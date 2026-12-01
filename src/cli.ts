@@ -118,6 +118,7 @@ serve options:
       --port <n>           Port (default 5678)
       --host <host>        Interface to bind (default 127.0.0.1)
       --allow-host <name>  Extra Host header to accept; repeatable
+      --concurrency <n>    Parallel Lighthouse runs for scans this server starts
 
 ci options:
       --branch <name>      Branch (default GITHUB_HEAD_REF or GITHUB_REF_NAME)
@@ -559,6 +560,7 @@ async function commandServe(ctx: Context, args: string[]): Promise<number> {
     'port': { type: 'string' },
     'host': { type: 'string' },
     'allow-host': { type: 'string', multiple: true },
+    'concurrency': { type: 'string' },
   })
   const { file, config } = await resolveConfig(ctx, values, scanOverrides(values, undefined))
   const remote = ctx.env['UNLIGHTHOUSE_SYNC']
@@ -569,7 +571,8 @@ async function commandServe(ctx: Context, args: string[]): Promise<number> {
         log: line => ctx.err.write(`${line}\n`),
       })
     : null
-  const engine = openEngine(ctx, file, config)
+  const concurrency = int(values, 'concurrency')
+  const engine = openEngine(ctx, concurrency === undefined ? file : { ...file, concurrency }, config)
   remote?.watch(engine.bus)
   syncSchedules(engine.store, config.schedules ?? [], parseOverrides)
   const resumed = engine.scanner.recover()

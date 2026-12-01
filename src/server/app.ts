@@ -1,10 +1,12 @@
 import type { Server } from 'bun'
+import packageJson from '../../package.json' with { type: 'json' }
 import { ReportGenerator } from 'lighthouse/report/generator/report-generator.js'
 import { redactFlowReport, redactReport } from '../audit/reconcile.ts'
 import type { Store } from '../contracts.ts'
 import { UnlighthouseError, toErrorPayload } from '../errors.ts'
 import type { ErrorCode } from '../errors.ts'
 import type { EventBus } from '../events.ts'
+import { createMcpHandler } from '../mcp/server.ts'
 import { operations as defaultOperations } from '../ops/operations.ts'
 import type { AnyOperation, OperationContext } from '../ops/registry.ts'
 import { invoke } from '../ops/registry.ts'
@@ -103,6 +105,14 @@ export function createServer(options: ServerOptions): UnlighthouseServer {
   const development = options.development ?? false
   let cookieName = 'unlighthouse_token'
   let dashboardHtml: Promise<string> | null = null
+  const mcp = createMcpHandler({
+    store,
+    scanner,
+    operations,
+    version: packageJson.version,
+    ...(options.notifier ? { notifier: options.notifier } : {}),
+    ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+  })
 
   function guard(request: Request, needsOrigin: boolean): Response | null {
     if (!hostAllowed(request, allowed))
@@ -186,6 +196,28 @@ export function createServer(options: ServerOptions): UnlighthouseServer {
     catch (error) {
       return errorResponse(error)
     }
+  }
+
+  async function handleMcp(request: Request): Promise<Response> {
+    const denied = guard(request, true)
+    if (denied)
+      return denied
+    if (request.method !== 'POST')
+      return new Response(null, { status: 405, headers: { allow: 'POST', ...NO_STORE } })
+    const length = Number(request.headers.get('content-length') ?? 0)
+    if (length > MAX_BODY_BYTES)
+      return failure('INVALID_INPUT', 'Request body too large', 413)
+    let message: unknown
+    try {
+      message = JSON.parse(await request.text())
+    }
+    catch {
+      return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, { status: 400, headers: NO_STORE })
+    }
+    const reply = await mcp.handle(message)
+    if (!reply)
+      return new Response(null, { status: 202, headers: NO_STORE })
+    return Response.json(reply, { headers: NO_STORE })
   }
 
   function handleReport(request: Request & { params: { scanId: string, device: string } }): Response {
@@ -289,6 +321,7 @@ export function createServer(options: ServerOptions): UnlighthouseServer {
     routes: {
       '/__unlighthouse/dashboard.html': dashboard,
       '/api/:operation': request => handleApi(request),
+      '/mcp': request => handleMcp(request),
       '/report/:scanId/:device': request => handleReport(request),
       '/export/:scanId/:file': request => handleCsv(request),
       '/thumb/:scanId/:device': request => handleThumbnail(request),

@@ -81,6 +81,7 @@ Transport rules: HTTP is `POST /api/<operation>` with a JSON body; MCP exposes e
 - **Dashboard** (`unlighthouse serve`): sites, live scan progress, overview, pages table, issues, page detail with the full Lighthouse report, compare.
 - **CI** (`unlighthouse ci`): scans, finds the baseline (latest finished scan of the same site and devices, preferring the base branch), checks budgets, writes Markdown (also to `$GITHUB_STEP_SUMMARY`) and JSON, exits non-zero on failure.
 - **MCP** (`unlighthouse mcp`): stdio JSON-RPC server implemented in-repo (no SDK dependency). Agents start at `scans.summary` and drill down.
+  `unlighthouse serve` also answers MCP at `POST /mcp` (Streamable HTTP, JSON responses only, stateless: no SSE, no sessions; `GET`/`DELETE` get 405) with the same handler, behind the API's Host, Origin and token checks.
 - **Static export** (`unlighthouse export`): a self-contained folder with the dashboard and a data snapshot, readable without a server. `--format csv` writes `pages.csv` and `issues.csv` instead (columns in `docs/export.md`); the server serves them at `GET /export/<scanId>/pages.csv` and `issues.csv`.
 
 ## Layout

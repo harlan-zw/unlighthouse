@@ -196,6 +196,59 @@ describe('server', () => {
   })
 })
 
+function mcp(message: unknown, headers: Record<string, string> = bearer): Promise<Response> {
+  return fetch(`${server.url}/mcp`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream', ...headers },
+    body: typeof message === 'string' ? message : JSON.stringify(message),
+  })
+}
+
+describe('MCP over HTTP', () => {
+  test('initializes, lists tools and calls one with a Bearer token', async () => {
+    const init = await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } })
+    expect(init.status).toBe(200)
+    expect(init.headers.get('content-type')).toContain('application/json')
+    const initialized = await init.json() as { id: number, result: { protocolVersion: string, serverInfo: { name: string } } }
+    expect(initialized.id).toBe(1)
+    expect(initialized.result.protocolVersion).toBe('2025-06-18')
+    expect(initialized.result.serverInfo.name).toBe('unlighthouse')
+
+    const listed = await (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json() as { result: { tools: { name: string }[] } }
+    expect(listed.result.tools.map(tool => tool.name)).toContain('scans_list')
+
+    const called = await (await mcp({ jsonrpc: '2.0', id: 'call', method: 'tools/call', params: { name: 'scans_list', arguments: {} } })).json() as { id: string, result: { isError: boolean, content: { text: string }[] } }
+    expect(called.id).toBe('call')
+    expect(called.result.isError).toBe(false)
+    expect(called.result.content[0]!.text).toContain(scanId)
+  })
+
+  test('answers a notification with 202 and no body', async () => {
+    const response = await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })
+    expect(response.status).toBe(202)
+    expect(await response.text()).toBe('')
+  })
+
+  test('replies with a JSON-RPC parse error for invalid JSON', async () => {
+    const response = await mcp('{not json')
+    expect(response.status).toBe(400)
+    expect(((await response.json()) as { error: { code: number } }).error.code).toBe(-32700)
+  })
+
+  test('requires the token and rejects foreign origins', async () => {
+    const ping = { jsonrpc: '2.0', id: 1, method: 'ping' }
+    expect((await mcp(ping, {})).status).toBe(401)
+    expect((await mcp(ping, { authorization: 'Bearer wrong' })).status).toBe(401)
+    expect((await mcp(ping, { ...bearer, origin: 'https://evil.example' })).status).toBe(403)
+    expect((await mcp(ping, { ...bearer, host: 'evil.example' })).status).toBe(403)
+  })
+
+  test('has no SSE stream or sessions', async () => {
+    expect((await fetch(`${server.url}/mcp`, { headers: { ...bearer, accept: 'text/event-stream' } })).status).toBe(405)
+    expect((await fetch(`${server.url}/mcp`, { method: 'DELETE', headers: bearer })).status).toBe(405)
+  })
+})
+
 describe('server on all interfaces', () => {
   test('marks itself exposed and still requires the token', async () => {
     const exposed = createServer({ store, scanner, bus, host: '0.0.0.0', port: 0, token: TOKEN, allowedHosts: ['unlighthouse.lan'] })

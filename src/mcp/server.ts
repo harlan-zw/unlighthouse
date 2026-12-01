@@ -65,6 +65,7 @@ export interface McpServerOptions {
   version: string
   operations?: AnyOperation[]
   notifier?: OperationContext['notifier']
+  scheduler?: OperationContext['scheduler']
   input?: ReadableStream<Uint8Array>
   write?: (line: string) => void
   log?: (message: string) => void
@@ -124,7 +125,7 @@ export function createMcpHandler(options: Omit<McpServerOptions, 'input' | 'writ
     const started = performance.now()
     try {
       const input = parseInput(operation, args)
-      const data = await operation.handler({ store: options.store, scanner: options.scanner, signal, ...(options.notifier ? { notifier: options.notifier } : {}) }, input)
+      const data = await operation.handler({ store: options.store, scanner: options.scanner, signal, ...(options.notifier ? { notifier: options.notifier } : {}), ...(options.scheduler ? { scheduler: options.scheduler } : {}) }, input)
       log(`${name} ok in ${Math.round(performance.now() - started)} ms`)
       return {
         content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
