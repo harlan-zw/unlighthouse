@@ -2,7 +2,7 @@
 
 The dashboard is the marketing prop for "agentic-first Lighthouse scans of a whole site". It shows one thing well: a whole site was scanned and thousands of findings became a short list of issues. Reports are what users generate through the agent primitives (CLI, MCP), so the panel stays an issue list.
 
-Design: https://claude.ai/artifact/JLfvPAfs1XuAUHFmrpXjRK. The artboard sources are in `docs/specs/v1-panel/*.dc.html` (static HTML plus a small `renderVals()` script with sample data). They define layout, copy and tokens; sample numbers are not real.
+Design: https://claude.ai/artifact/Fmz9x5yZNVWTsTiKd6LALy. The artboard sources are in `docs/specs/v1-panel/*.dc.html` (static HTML plus a small `renderVals()` script with sample data). They define layout, copy and tokens; sample numbers are not real.
 
 ## Decisions
 

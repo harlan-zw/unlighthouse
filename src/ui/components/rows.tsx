@@ -3,6 +3,8 @@ import type { ScanSummary } from '../../analysis/summary.ts'
 import type { Scan, ScanStats, ScanStatus } from '../../types.ts'
 import { formatCount, formatWhen } from '../format.ts'
 import { useQuery, useScanEvents } from '../hooks.ts'
+import { Progress } from '@/components/ui/progress.tsx'
+import { TableCell } from '@/components/ui/table.tsx'
 import { isActive } from './controls.tsx'
 
 export interface ScanFigures {
@@ -40,26 +42,28 @@ export function FigureCells({ figures, scan }: { figures: ScanFigures, scan: Sca
   const baseline = summary?.baseline
   return (
     <>
-      <span className="site-row-issues">
-        <span className="big num">{summary ? formatCount(summary.issueCount) : figures.loading ? '' : '—'}</span>
-        <span className="muted">issues</span>
-      </span>
-      <span className="site-row-delta num">
+      <TableCell>
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-base font-semibold tabular-nums">{summary ? formatCount(summary.issueCount) : figures.loading ? '' : '—'}</span>
+          <span className="text-muted-foreground">issues</span>
+        </span>
+      </TableCell>
+      <TableCell>
         {running
           ? (
-              <span className="mini-progress">
-                <span className="mini-track"><span className="mini-fill" style={{ width: `${progress}%` }} /></span>
-                <span className="accent-text">{`${progress}%`}</span>
+              <span className="flex min-w-36 items-center gap-2.5">
+                <Progress value={progress} aria-label="Scan progress" className="flex-1" />
+                <span className="tabular-nums">{`${progress}%`}</span>
               </span>
             )
           : baseline && (
-              <>
-                {baseline.issues.new > 0 && <span className="c-new">{`+${formatCount(baseline.issues.new)} new`}</span>}
-                {baseline.issues.fixed > 0 && <span className="c-fixed">{`${formatCount(baseline.issues.fixed)} fixed`}</span>}
-              </>
-            )}
-      </span>
-      <span className="muted site-row-when">{running ? 'scanning' : scan ? formatWhen(scan.createdAt) : '—'}</span>
+            <span className="flex gap-3 tabular-nums">
+              {baseline.issues.new > 0 && <span className="text-new">{`+${formatCount(baseline.issues.new)} new`}</span>}
+              {baseline.issues.fixed > 0 && <span className="text-fixed">{`${formatCount(baseline.issues.fixed)} fixed`}</span>}
+            </span>
+          )}
+      </TableCell>
+      <TableCell className="text-right text-muted-foreground">{running ? 'scanning' : scan ? formatWhen(scan.createdAt) : '—'}</TableCell>
     </>
   )
 }

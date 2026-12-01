@@ -1,17 +1,31 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
-import type { TemplateCount } from '../../contracts.ts'
+import { InboxIcon, Loader2Icon, MonitorIcon, SmartphoneIcon, TriangleAlertIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { Device, PageStatus, ScanStatus, Severity } from '../../types.ts'
 import { ApiError } from '../api.ts'
-import { formatCount } from '../format.ts'
+import { Badge } from '@/components/ui/badge.tsx'
+import { Button } from '@/components/ui/button.tsx'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx'
+import { Skeleton as SkeletonBlock } from '@/components/ui/skeleton.tsx'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx'
+import { cn } from '@/lib/utils.ts'
 
 export type Tone = 'good' | 'average' | 'poor' | 'neutral' | 'info' | 'accent'
 
-export function Badge({ tone = 'neutral', children, title, pulse }: { tone?: Tone, children: ReactNode, title?: string, pulse?: boolean }) {
+const TONES: Record<Tone, string> = {
+  good: 'text-score-good',
+  average: 'text-score-average',
+  poor: 'text-score-poor',
+  neutral: 'text-muted-foreground',
+  info: 'text-foreground',
+  accent: 'text-foreground',
+}
+
+export function StatusPill({ tone = 'neutral', children, title, pulse }: { tone?: Tone, children: ReactNode, title?: string, pulse?: boolean }) {
   return (
-    <span className={`badge t-${tone}${pulse ? ' pulse' : ''}`} title={title}>
-      <span className="badge-dot" aria-hidden="true" />
+    <Badge variant="outline" className={cn('gap-1.5 font-normal', TONES[tone])} title={title}>
+      <span className={cn('size-1.5 rounded-full bg-current', pulse && 'animate-pulse')} aria-hidden="true" />
       {children}
-    </span>
+    </Badge>
   )
 }
 
@@ -47,112 +61,85 @@ const SCAN_PILLS: Record<ScanStatus, { tone: Tone, label: string }> = {
 
 export function ScanPill({ status }: { status: ScanStatus }) {
   const { tone, label } = SCAN_PILLS[status]
-  return <Badge tone={tone} pulse={status === 'discovering' || status === 'auditing'}>{label}</Badge>
+  return <StatusPill tone={tone} pulse={status === 'discovering' || status === 'auditing'}>{label}</StatusPill>
 }
 
 export function StatusBadge({ status }: { status: ScanStatus | PageStatus }) {
   const tone = status in SCAN_TONES ? SCAN_TONES[status as ScanStatus] : PAGE_TONES[status as PageStatus]
   const pulse = status === 'discovering' || status === 'auditing' || status === 'running'
-  return <Badge tone={tone} pulse={pulse}>{status}</Badge>
+  return <StatusPill tone={tone} pulse={pulse}>{status}</StatusPill>
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
-  return <Badge tone={severity === 'fail' ? 'poor' : 'average'}>{severity === 'fail' ? 'Fail' : 'Warn'}</Badge>
-}
-
-function DeviceIcon({ device }: { device: Device | 'all' }) {
-  if (device === 'mobile') {
-    return (
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="4" y="1.5" width="8" height="13" rx="1.5" />
-        <path d="M7 12h2" />
-      </svg>
-    )
-  }
-  if (device === 'desktop') {
-    return (
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="1.5" y="2.5" width="13" height="8.5" rx="1" />
-        <path d="M5.5 14h5M8 11v3" />
-      </svg>
-    )
-  }
-  return null
-}
-
-export function DeviceLabel({ device }: { device: Device }) {
-  return (
-    <span className="device-label">
-      <DeviceIcon device={device} />
-      {device === 'mobile' ? 'Mobile' : 'Desktop'}
-    </span>
-  )
-}
-
-export function Segmented<T extends string>({ value, options, onChange, label, size }: { value: T, options: Array<{ value: T, label: ReactNode, title?: string }>, onChange: (value: T) => void, label: string, size?: 'sm' }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = options.findIndex(option => option.value === value)
-    let next = -1
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown')
-      next = (index + 1) % options.length
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
-      next = (index - 1 + options.length) % options.length
-    const target = options[next]
-    if (!target)
-      return
-    event.preventDefault()
-    onChange(target.value)
-    requestAnimationFrame(() => ref.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus())
-  }
-  return (
-    <div className={`segmented${size === 'sm' ? ' sm' : ''}`} role="radiogroup" aria-label={label} ref={ref} onKeyDown={onKeyDown}>
-      {options.map(option => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={option.value === value}
-          tabIndex={option.value === value ? 0 : -1}
-          title={option.title}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  )
+  return <StatusPill tone={severity === 'fail' ? 'poor' : 'average'}>{severity === 'fail' ? 'Fail' : 'Warn'}</StatusPill>
 }
 
 export function DeviceToggle<T extends Device | 'all'>({ value, devices, onChange, includeAll }: { value: T, devices: Device[], onChange: (device: T) => void, includeAll?: boolean }) {
-  const options: Array<{ value: T, label: ReactNode, title?: string }> = []
+  const options: Array<{ value: T, label: string }> = []
   if (includeAll)
     options.push({ value: 'all' as T, label: 'All' })
-  for (const device of devices) {
-    options.push({
-      value: device as T,
-      title: device === 'mobile' ? 'Mobile' : 'Desktop',
-      label: (
-        <>
-          <DeviceIcon device={device} />
-          <span className="seg-text">{device === 'mobile' ? 'Mobile' : 'Desktop'}</span>
-        </>
-      ),
-    })
-  }
-  return <Segmented value={value} options={options} onChange={onChange} label="Device" />
+  for (const device of devices)
+    options.push({ value: device as T, label: device === 'mobile' ? 'Mobile' : 'Desktop' })
+  return (
+    <ToggleGroup
+      variant="outline"
+      size="sm"
+      spacing={0}
+      aria-label="Device"
+      value={[value]}
+      onValueChange={(next) => {
+        const picked = options.find(option => option.value === next[0])
+        if (picked)
+          onChange(picked.value)
+      }}
+    >
+      {options.map(option => (
+        <ToggleGroupItem key={option.value} value={option.value} aria-label={option.label} title={option.label}>
+          {option.value === 'mobile' && <SmartphoneIcon />}
+          {option.value === 'desktop' && <MonitorIcon />}
+          <span className={option.value === 'all' ? undefined : 'max-sm:sr-only'}>{option.label}</span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
+
+const ALL = '__all__'
+
+export interface SelectOption {
+  value: string
+  label: string
+}
+
+export function FilterSelect({ label, value, options, onChange, placeholder, mono, disabled, className }: { label: string, value: string, options: SelectOption[], onChange: (value: string) => void, placeholder: string, mono?: boolean, disabled?: boolean, className?: string }) {
+  const known = value === '' || options.some(option => option.value === value)
+  const items = [{ value: ALL, label: placeholder }, ...(known ? [] : [{ value, label: value }]), ...options]
+  return (
+    <Select
+      items={items}
+      value={value || ALL}
+      onValueChange={next => onChange(next === null || next === ALL ? '' : next)}
+      disabled={disabled ?? false}
+    >
+      <SelectTrigger size="sm" aria-label={label} className={cn('max-w-64', value && 'border-foreground/30', mono && 'font-mono text-xs', className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false} align="start">
+        {items.map(item => (
+          <SelectItem key={item.value} value={item.value} className={cn(mono && item.value !== ALL && 'font-mono text-xs')}>{item.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
 }
 
 export function EmptyState({ title, children, action, compact }: { title: string, children?: ReactNode, action?: ReactNode, compact?: boolean }) {
   return (
-    <div className={`state${compact ? ' compact' : ''}`}>
-      <svg className="state-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
-        <path d="M3.5 9.5h17M8 14h8" />
-      </svg>
-      <p className="state-title">{title}</p>
-      {children && <div className="state-body">{children}</div>}
-      {action && <div className="state-action">{action}</div>}
+    <div className={cn('flex flex-col items-center justify-center gap-2 px-6 text-center', compact ? 'py-10' : 'py-20')}>
+      <InboxIcon className="size-5 text-muted-foreground" aria-hidden="true" />
+      <p className="text-sm font-medium">{title}</p>
+      {children && <div className="max-w-md text-sm text-muted-foreground break-words">{children}</div>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   )
 }
@@ -161,49 +148,28 @@ export function ErrorState({ error, onRetry, compact }: { error: Error, onRetry?
   const code = error instanceof ApiError ? error.code : null
   const title = code === 'NOT_FOUND' ? 'Not found' : code === 'UNAUTHORIZED' || code === 'FORBIDDEN' ? 'Not allowed' : 'Something went wrong'
   return (
-    <div className={`state error${compact ? ' compact' : ''}`} role="alert">
-      <svg className="state-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-        <path d="M12 3.5 21.5 20h-19Z" />
-        <path d="M12 10v4.5M12 17v.5" />
-      </svg>
-      <p className="state-title">{title}</p>
-      <div className="state-body">
+    <div className={cn('flex flex-col items-center justify-center gap-2 px-6 text-center', compact ? 'py-10' : 'py-20')} role="alert">
+      <TriangleAlertIcon className="size-5 text-score-poor" aria-hidden="true" />
+      <p className="text-sm font-medium">{title}</p>
+      <div className="flex max-w-md flex-col items-center gap-2 text-sm text-muted-foreground break-words">
         {error.message}
-        {code && <code className="state-code">{code}</code>}
+        {code && <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{code}</code>}
       </div>
-      {onRetry && (
-        <div className="state-action">
-          <button type="button" className="btn" onClick={onRetry}>Try again</button>
-        </div>
-      )}
+      {onRetry && <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>Try again</Button>}
     </div>
   )
 }
 
 export function Skeleton({ lines = 3, height }: { lines?: number, height?: number }) {
   return (
-    <div className="skeleton-group" aria-busy="true" aria-label="Loading">
+    <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading">
       {Array.from({ length: lines }, (_, i) => (
-        <div key={i} className="skeleton" style={height ? { height } : { width: `${92 - ((i * 17) % 40)}%` }} />
+        <SkeletonBlock key={i} style={height ? { height } : { width: `${92 - ((i * 17) % 40)}%`, height: 14 }} />
       ))}
     </div>
   )
 }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
-  return <span className="spinner" role="status" aria-label={label} />
-}
-
-export function TemplateFilter({ value, options, onChange }: { value: string, options: TemplateCount[] | undefined, onChange: (template: string) => void }) {
-  const known = options?.some(option => option.template === value) ?? false
-  return (
-    <label className="field">
-      <span>Template</span>
-      <select className="select mono" value={value} disabled={!options && !value} onChange={event => onChange(event.target.value)}>
-        <option value="">{options ? `All templates (${formatCount(options.length)})` : 'All templates'}</option>
-        {value && !known && <option value={value}>{value}</option>}
-        {options?.map(option => <option key={option.template} value={option.template}>{`${option.template} · ${formatCount(option.pages)}`}</option>)}
-      </select>
-    </label>
-  )
+  return <Loader2Icon className="size-4 animate-spin text-muted-foreground" role="status" aria-label={label} />
 }

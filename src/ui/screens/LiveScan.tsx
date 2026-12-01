@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import { CheckIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button.tsx'
+import { Card, CardContent } from '@/components/ui/card.tsx'
+import { Progress } from '@/components/ui/progress.tsx'
+import { cn } from '@/lib/utils.ts'
 import { ScanPill, isActive } from '../components/controls.tsx'
-import { TopBar } from '../components/layout.tsx'
+import { Panel, TopBar } from '../components/layout.tsx'
 import { formatCount, hostOf, pathOf, plural } from '../format.ts'
 import { useScanEvents } from '../hooks.ts'
+import { RouteLink } from '../links.tsx'
 import { useRestart } from '../restart.ts'
-import { Link, routeHref } from '../router.tsx'
 import { samplePerTemplate, useScope } from '../scope.tsx'
 
 type FeedKind = 'found' | 'audit' | 'failed' | 'done'
@@ -123,6 +128,13 @@ export function LiveScanPage({ onLeave }: { onLeave: () => void }) {
     return () => cancelAnimationFrame(frame)
   }, [target])
 
+  useEffect(() => {
+    if (!done || merge < 1)
+      return
+    const timer = setTimeout(onLeave, 1500)
+    return () => clearTimeout(timer)
+  }, [done, merge, onLeave])
+
   const active = scan ? isActive(scan.status) : false
   useEffect(() => {
     if (!active)
@@ -155,93 +167,108 @@ export function LiveScanPage({ onLeave }: { onLeave: () => void }) {
   ]
   const elapsed = scan.startedAt ? (scan.finishedAt ?? now) - scan.startedAt : 0
 
+  const counters = [
+    { label: 'pages', value: stats.discovered },
+    { label: 'templates', value: tpl.size },
+    { label: `audits of ${formatCount(stats.done + stats.queued)}`, value: stats.done },
+    { label: target !== null ? 'issues' : 'findings', value: shown, final: target !== null },
+  ]
+  const feedTone: Record<FeedKind, string> = { found: 'text-muted-foreground', audit: 'text-foreground', failed: 'text-score-poor', done: 'text-fixed' }
+
   return (
     <>
       <TopBar
-        crumbs={[{ label: host, href: routeHref({ name: 'site', siteId: scan.siteId }) }, { label: 'Scans', href: routeHref({ name: 'site', siteId: scan.siteId }) }, { label: number ? `#${number}` : scan.id }]}
+        crumbs={[{ label: host, route: { name: 'site', siteId: scan.siteId } }, { label: 'Scans', route: { name: 'site', siteId: scan.siteId } }, { label: number ? `#${number}` : scan.id }]}
         status={<ScanPill status={scan.status} />}
         actions={(
           <>
-            <span className="mono muted small">{[scan.devices.join(' + '), workers ? `${workers} workers` : null].filter(Boolean).join(' · ')}</span>
-            <button type="button" className="btn btn-primary" onClick={() => void restart()} disabled={busy}>{active ? 'Restart' : 'Scan again'}</button>
+            <span className="font-mono text-xs text-muted-foreground">{[scan.devices.join(' + '), workers ? `${workers} workers` : null].filter(Boolean).join(' · ')}</span>
+            <Button size="sm" onClick={() => void restart()} disabled={busy}>{active ? 'Restart' : 'Scan again'}</Button>
           </>
         )}
       />
-      {error && <p className="field-error pad-x" role="alert">{error}</p>}
-      <div className="steps">
+      {error && <p className="px-4 pt-3 text-sm text-destructive md:px-6" role="alert">{error}</p>}
+      <div className="grid grid-cols-1 gap-4 border-b px-4 py-5 sm:grid-cols-3 md:px-6">
         {steps.map(step => (
-          <div key={step.name} className={`step${step.progress > 0 || step.running ? ' on' : ''}`}>
-            <span className="step-name">
-              <span className={`step-mark${step.complete ? ' full' : ''}`} aria-hidden="true">{step.complete ? '✓' : ''}</span>
+          <div key={step.name} className={cn('flex flex-col gap-2.5', step.progress > 0 || step.running ? 'text-foreground' : 'text-muted-foreground')}>
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <span className={cn('inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border', step.complete ? 'border-primary bg-primary text-primary-foreground' : step.running ? 'border-foreground' : 'border-muted-foreground/40')} aria-hidden="true">
+                {step.complete && <CheckIcon className="size-3" />}
+              </span>
               {step.name}
             </span>
-            <span className="step-bar"><span className={`step-fill${step.running && step.name === 'Discover' ? ' indeterminate' : ''}`} style={{ width: `${Math.round(step.progress * 100)}%` }} /></span>
+            <Progress
+              value={step.running && step.name === 'Discover' ? null : Math.round(step.progress * 100)}
+              aria-label={step.name}
+              className={cn('[&_[data-slot=progress-track]]:h-1', step.running && step.name === 'Discover' && '[&_[data-slot=progress-indicator]]:w-1/3 [&_[data-slot=progress-indicator]]:animate-pulse')}
+            />
           </div>
         ))}
       </div>
-      <section className="counters" aria-label="Counters" aria-live="polite">
-        <div className="counter"><span className="counter-value num">{formatCount(stats.discovered)}</span><span className="muted">pages</span></div>
-        <div className="counter"><span className="counter-value num">{formatCount(tpl.size)}</span><span className="muted">templates</span></div>
-        <div className="counter"><span className="counter-value num">{formatCount(stats.done)}</span><span className="muted">{`audits of ${formatCount(stats.done + stats.queued)}`}</span></div>
-        <div className={`counter${target !== null ? ' final' : ''}`}><span className="counter-value num">{formatCount(shown)}</span><span className="muted">{target !== null ? 'issues' : 'findings'}</span></div>
+      <section className="grid grid-cols-2 gap-3 border-b px-4 py-4 md:px-6 lg:grid-cols-4" aria-label="Counters" aria-live="polite">
+        {counters.map(counter => (
+          <Card key={counter.label} size="sm" className={cn(counter.final && 'bg-muted ring-foreground/30')}>
+            <CardContent className="flex flex-col gap-1">
+              <span className="text-3xl font-semibold tracking-tight tabular-nums">{formatCount(counter.value)}</span>
+              <span className="text-sm text-muted-foreground">{counter.label}</span>
+            </CardContent>
+          </Card>
+        ))}
       </section>
-      <div className="live-cols">
-        <section className="panel live-templates" aria-label="Templates">
-          <div className="panel-head">
-            <span>Templates</span>
-            <span className="muted">{sample > 0 ? `${sample} sampled each` : 'all audited'}</span>
-          </div>
-          {visible.map(([pattern, state]) => {
-            const dots = Math.max(1, Math.min(MAX_DOTS, state.pages))
-            const filled = Math.min(dots, state.audited)
-            return (
-              <div key={pattern} className="live-template">
-                <span className="mono truncate" title={pattern}>{pattern}</span>
-                <span className="share"><span className="share-fill" style={{ width: `${Math.round((state.pages / biggest) * 100)}%` }} /></span>
-                <span className="num text-2 right">{formatCount(state.pages)}</span>
-                <span className="dots" role="img" aria-label={`${filled} of ${dots} sampled pages audited`}>
-                  {Array.from({ length: dots }, (_, i) => <span key={i} className={`dot${i < filled ? ' on' : ''}`} />)}
-                </span>
+      <div className="flex flex-wrap items-start gap-5 px-4 py-6 md:px-6">
+        <Panel className="min-w-0 flex-[3_1_420px]" title="Templates" actions={<span className="text-xs text-muted-foreground">{sample > 0 ? `${sample} sampled each` : 'all audited'}</span>} flush>
+          <div className="divide-y" aria-label="Templates">
+            {visible.map(([pattern, state]) => {
+              const dots = Math.max(1, Math.min(MAX_DOTS, state.pages))
+              const filled = Math.min(dots, state.audited)
+              return (
+                <div key={pattern} className="grid min-h-11 grid-cols-[minmax(0,1fr)_56px_auto] items-center gap-3.5 px-4 text-xs sm:grid-cols-[minmax(0,1fr)_90px_56px_90px]">
+                  <span className="truncate font-mono" title={pattern}>{pattern}</span>
+                  <Progress value={Math.round((state.pages / biggest) * 100)} aria-label={`${pattern} pages`} className="max-sm:hidden [&_[data-slot=progress-track]]:h-1 [&_[data-slot=progress-indicator]]:bg-muted-foreground" />
+                  <span className="text-right text-muted-foreground tabular-nums">{formatCount(state.pages)}</span>
+                  <span className="flex justify-end gap-1.5" role="img" aria-label={`${filled} of ${dots} sampled pages audited`}>
+                    {Array.from({ length: dots }, (_, i) => <span key={i} className={cn('size-2.5 rounded-[3px]', i < filled ? 'bg-foreground' : 'bg-muted-foreground/25')} />)}
+                  </span>
+                </div>
+              )
+            })}
+            {rest.length > 0 && (
+              <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_56px_auto] items-center gap-3.5 px-4 text-xs sm:grid-cols-[minmax(0,1fr)_90px_56px_90px]">
+                <span className="text-muted-foreground">{`${formatCount(rest.length)} more templates`}</span>
+                <span className="max-sm:hidden" />
+                <span className="text-right text-muted-foreground tabular-nums">{formatCount(rest.reduce((sum, [, state]) => sum + state.pages, 0))}</span>
+                <span />
               </div>
-            )
-          })}
-          {rest.length > 0 && (
-            <div className="live-template">
-              <span className="muted">{`${formatCount(rest.length)} more templates`}</span>
-              <span />
-              <span className="num text-2 right">{formatCount(rest.reduce((sum, [, state]) => sum + state.pages, 0))}</span>
-              <span />
-            </div>
-          )}
-        </section>
-        <section className="panel live-activity" aria-label="Activity">
-          <div className="panel-head">
-            <span>Activity</span>
-            <span className="muted num">{clock(elapsed)}</span>
+            )}
           </div>
-          <ol className="feed">
+        </Panel>
+        <Panel className="min-w-0 flex-[2_1_300px]" title="Activity" actions={<span className="text-xs text-muted-foreground tabular-nums">{clock(elapsed)}</span>} flush>
+          <ol className="flex min-h-57 flex-col gap-0.5 px-4 py-2.5 font-mono text-xs leading-7">
             {feed.map((entry, i) => (
-              <li key={entry.id} style={{ opacity: Math.max(0.35, 1 - i * 0.08) }}>
-                <span className={`feed-kind k-${entry.kind}`}>{entry.kind}</span>
-                <span className="truncate">{entry.text}</span>
+              <li key={entry.id} className="flex gap-2.5 overflow-hidden whitespace-nowrap" style={{ opacity: Math.max(0.35, 1 - i * 0.08) }}>
+                <span className={cn('w-14 shrink-0', feedTone[entry.kind])}>{entry.kind}</span>
+                <span className="truncate text-muted-foreground">{entry.text}</span>
               </li>
             ))}
           </ol>
-        </section>
-        {(scan.status === 'failed' || scan.status === 'cancelled') && scan.error && <p className="scan-error mono" role="alert">{scan.error}</p>}
+        </Panel>
+        {(scan.status === 'failed' || scan.status === 'cancelled') && scan.error && <p className="basis-full font-mono text-sm break-words text-score-poor" role="alert">{scan.error}</p>}
         {target !== null && summary && merge >= 1 && (
-          <section className="panel live-top" aria-label="Top issues">
-            <div className="panel-head">
-              <span>Top issues</span>
-              <Link to={routeHref({ name: 'scan', scanId: scan.id })} onClick={onLeave}>{`All ${formatCount(summary.issueCount)} issues`}</Link>
+          <Panel
+            className="basis-full ring-foreground/30"
+            title="Top issues"
+            actions={<RouteLink className="text-sm underline-offset-4 hover:underline" route={{ name: 'scan', scanId: scan.id }} onClick={onLeave}>{`All ${formatCount(summary.issueCount)} issues`}</RouteLink>}
+            flush
+          >
+            <div className="divide-y">
+              {summary.topIssues.slice(0, 4).map(issue => (
+                <RouteLink key={issue.auditId} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 text-sm hover:bg-muted/40" route={{ name: 'issue', scanId: scan.id, auditId: issue.auditId }}>
+                  <span className="font-medium">{issue.title}</span>
+                  <span className="text-muted-foreground tabular-nums">{plural(issue.pages, 'page')}</span>
+                </RouteLink>
+              ))}
             </div>
-            {summary.topIssues.slice(0, 4).map(issue => (
-              <Link key={issue.auditId} className="top-row" to={routeHref({ name: 'issue', scanId: scan.id, auditId: issue.auditId })}>
-                <span className="issue-title">{issue.title}</span>
-                <span className="num text-2">{plural(issue.pages, 'page')}</span>
-              </Link>
-            ))}
-          </section>
+          </Panel>
         )}
       </div>
     </>

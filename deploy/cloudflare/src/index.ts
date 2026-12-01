@@ -107,7 +107,7 @@ export class UnlighthouseContainer extends Container<Env> {
       UNLIGHTHOUSE_SYNC: `http://${SYNC_HOST}`,
       UNLIGHTHOUSE_SYNC_TOKEN: env.UNLIGHTHOUSE_TOKEN,
     }
-    this.entrypoint = ['bun', '/app/src/cli.ts', 'serve', '--host', '0.0.0.0', '--port', String(PORT), '--allow-host', env.PUBLIC_HOST]
+    this.entrypoint = ['bun', '--config=/app/bunfig.toml', '/app/src/cli.ts', 'serve', '--host', '0.0.0.0', '--port', String(PORT), '--allow-host', env.PUBLIC_HOST, ...(env.CONCURRENCY ? ['--concurrency', env.CONCURRENCY] : [])]
   }
 
   private async api<T>(operation: string, body: unknown): Promise<T> {

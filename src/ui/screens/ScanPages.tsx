@@ -1,12 +1,17 @@
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { SearchIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { PageQuery, TemplateCount } from '../../contracts.ts'
-import { CATEGORIES, METRICS, type Device, type Page, type PageStatus, type Scan } from '../../types.ts'
+import { CATEGORIES, METRICS, type Page, type PageStatus, type Scan } from '../../types.ts'
+import { Button } from '@/components/ui/button.tsx'
+import { Input } from '@/components/ui/input.tsx'
 import { useDebounced, useDocumentTitle, useQuery } from '../hooks.ts'
-import { CATEGORY_LABELS, CATEGORY_SHORT, hostOf, METRIC_LABELS, METRIC_SHORT, plural } from '../format.ts'
-import { Link, navigate, routeHref, useSearchParams } from '../router.tsx'
-import { DeviceToggle, EmptyState, ErrorState, ScanPill, Skeleton, StatusBadge, TemplateFilter } from '../components/controls.tsx'
+import { CATEGORY_LABELS, CATEGORY_SHORT, formatCount, hostOf, METRIC_LABELS, METRIC_SHORT, plural } from '../format.ts'
+import { RouteLink, useGo } from '../links.tsx'
+import type { PageListSearch } from '../router.tsx'
+import { DeviceToggle, EmptyState, ErrorState, FilterSelect, ScanPill, Skeleton, StatusBadge } from '../components/controls.tsx'
 import { DataTable, type Column, type SortState } from '../components/DataTable.tsx'
-import { Hero, TopBar } from '../components/layout.tsx'
+import { Hero, Pad, TopBar } from '../components/layout.tsx'
 import { MetricValue, Score } from '../components/score.tsx'
 import { useScope } from '../scope.tsx'
 
@@ -15,20 +20,36 @@ const STATUSES: PageStatus[] = ['done', 'failed', 'skipped', 'queued', 'running'
 type SortKey = NonNullable<PageQuery['sort']>
 const SORT_KEYS: readonly string[] = [...CATEGORIES, ...METRICS, 'url', 'template']
 
+type SearchPatch = { [K in keyof PageListSearch]?: PageListSearch[K] | null }
+
+function merge(prev: PageListSearch, next: SearchPatch): PageListSearch {
+  const out: Record<string, unknown> = { ...prev }
+  for (const [key, value] of Object.entries(next)) {
+    if (value === null || value === undefined || value === '')
+      delete out[key]
+    else
+      out[key] = value
+  }
+  return out as PageListSearch
+}
+
 function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number, templates: TemplateCount[] | undefined }) {
-  const [params, setParams] = useSearchParams()
-  const device = (params.get('device') as Device | null) ?? 'all'
-  const template = params.get('template') ?? ''
-  const status = (params.get('status') as PageStatus | null) ?? ''
-  const sortParam = params.get('sort')
+  const go = useGo()
+  const params = useSearch({ from: '/scans/$scanId/pages' })
+  const navigate = useNavigate({ from: '/scans/$scanId/pages' })
+  const setParams = (next: SearchPatch) => void navigate({ search: prev => merge(prev, next), replace: true })
+  const device = params.device ?? 'all'
+  const template = params.template ?? ''
+  const status = params.status ?? ''
+  const sortParam = params.sort
   const sort: SortKey = sortParam && SORT_KEYS.includes(sortParam) ? sortParam as SortKey : 'performance'
-  const order = params.get('order') === 'desc' ? 'desc' : 'asc'
-  const offset = Math.max(0, Number(params.get('offset') ?? 0) || 0)
-  const [search, setSearch] = useState(params.get('q') ?? '')
+  const order = params.order ?? 'asc'
+  const offset = params.offset ?? 0
+  const [search, setSearch] = useState(params.q ?? '')
   const debounced = useDebounced(search, 250)
 
   useEffect(() => {
-    if ((params.get('q') ?? '') !== debounced)
+    if ((params.q ?? '') !== debounced)
       setParams({ q: debounced, offset: null })
   }, [debounced])
 
@@ -43,17 +64,16 @@ function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number,
     input.search = debounced
   const pages = useQuery('pages.list', input, refresh)
 
-  const pageHref = (page: Page) => routeHref({ name: 'page', scanId: scan.id, url: page.url, device: page.device })
   const columns: Column<Page>[] = [
     {
       key: 'url',
       header: 'Page',
       sortable: true,
-      className: 'cell-url',
+      className: 'max-w-96',
       render: page => (
-        <span className="url-cell">
-          <Link to={pageHref(page)} className="url-path" title={page.url}>{page.path}</Link>
-          <span className="cell-sub mono">{page.template}</span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <RouteLink route={{ name: 'page', scanId: scan.id, url: page.url, device: page.device }} className="truncate font-medium underline-offset-4 hover:underline" title={page.url}>{page.path}</RouteLink>
+          <span className="truncate font-mono text-[11px] text-muted-foreground">{page.template}</span>
         </span>
       ),
     },
@@ -61,7 +81,7 @@ function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number,
       key: 'device',
       header: <span className="sr-only">Device</span>,
       render: page => (
-        <span className="faint" title={page.device}>
+        <span className="text-muted-foreground" title={page.device}>
           {page.device === 'mobile' ? 'M' : 'D'}
           <span className="sr-only">{page.device}</span>
         </span>
@@ -75,7 +95,7 @@ function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number,
       defaultOrder: 'asc' as const,
       align: 'right' as const,
       ...(category === 'performance' ? {} : { hideBelow: 'sm' as const }),
-      render: (page: Page) => page.status === 'done' ? <Score score={page.scores[category]} label={CATEGORY_LABELS[category]} /> : category === 'performance' ? <StatusBadge status={page.status} /> : <span className="faint">—</span>,
+      render: (page: Page) => page.status === 'done' ? <Score score={page.scores[category]} label={CATEGORY_LABELS[category]} /> : category === 'performance' ? <StatusBadge status={page.status} /> : <span className="text-muted-foreground">—</span>,
     })),
     ...METRICS.map(metric => ({
       key: metric,
@@ -92,24 +112,16 @@ function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number,
   const onSort = (next: SortState) => setParams({ sort: next.key, order: next.order, offset: null })
 
   return (
-    <div className="table-wrap">
-      <div className="toolbar" role="search">
-        <label className="field grow">
-          <span>Search</span>
-          <input className="input input-search" type="search" placeholder="Filter by URL" value={search} onChange={event => setSearch(event.target.value)} />
+    <div>
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 md:px-6" role="search">
+        <label className="relative min-w-0 flex-[1_1_220px]">
+          <span className="sr-only">Search</span>
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input className="h-8 pl-8" type="search" placeholder="Filter by URL" value={search} onChange={event => setSearch(event.target.value)} />
         </label>
-        <div className="field">
-          <span className="field-label">Device</span>
-          <DeviceToggle value={device} devices={scan.devices} includeAll onChange={value => setParams({ device: value === 'all' ? null : value, offset: null })} />
-        </div>
-        <TemplateFilter value={template} options={templates} onChange={next => setParams({ template: next || null, offset: null })} />
-        <label className="field">
-          <span>Status</span>
-          <select className="select" value={status} onChange={event => setParams({ status: event.target.value || null, offset: null })}>
-            <option value="">Any status</option>
-            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
+        <DeviceToggle value={device} devices={scan.devices} includeAll onChange={value => setParams({ device: value === 'all' ? null : value, offset: null })} />
+        <FilterSelect label="Template" value={template} placeholder={templates ? `All templates (${formatCount(templates.length)})` : 'All templates'} mono options={templates?.map(option => ({ value: option.template, label: `${option.template} · ${formatCount(option.pages)}` })) ?? []} onChange={next => setParams({ template: next || null, offset: null })} />
+        <FilterSelect label="Status" value={status} placeholder="Any status" options={STATUSES.map(s => ({ value: s, label: s }))} onChange={next => setParams({ status: STATUSES.find(s => s === next) ?? null, offset: null })} />
       </div>
       {pages.error
         ? <ErrorState error={pages.error} onRetry={pages.reload} compact />
@@ -122,10 +134,9 @@ function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number,
               loading={pages.loading}
               sort={{ key: sort, order }}
               onSortChange={onSort}
-              onRowActivate={page => navigate(pageHref(page))}
-              maxHeight="calc(100vh - 220px)"
+              onRowActivate={page => go({ name: 'page', scanId: scan.id, url: page.url, device: page.device })}
               empty={(
-                <EmptyState title="No pages match" compact action={<button type="button" className="btn btn-sm" onClick={() => { setSearch(''); setParams({ q: null, device: null, template: null, status: null, offset: null }) }}>Clear filters</button>} />
+                <EmptyState title="No pages match" compact action={<Button variant="outline" size="sm" onClick={() => { setSearch(''); setParams({ q: null, device: null, template: null, status: null, offset: null }) }}>Clear filters</Button>} />
               )}
               pagination={{ offset, limit: LIMIT, total: pages.data?.total ?? 0, onChange: next => setParams({ offset: next || null }) }}
             />
@@ -139,12 +150,12 @@ export function PagesPage() {
   const host = scan ? hostOf(scan.origin) : '…'
   useDocumentTitle(host === '…' ? 'Pages' : `Pages · ${host}`)
   if (error && !scan)
-    return <ErrorState error={error} />
+    return <><TopBar crumbs={[{ label: 'Pages' }]} /><ErrorState error={error} /></>
   if (!scan)
-    return <><TopBar crumbs={[{ label: host }, { label: 'Pages' }]} /><div className="pad"><Skeleton lines={6} height={36} /></div></>
+    return <><TopBar crumbs={[{ label: host }, { label: 'Pages' }]} /><Pad><Skeleton lines={6} height={36} /></Pad></>
   return (
     <>
-      <TopBar crumbs={[{ label: host, href: routeHref({ name: 'site', siteId: scan.siteId }) }, { label: 'Pages' }]} status={<ScanPill status={scan.status} />} />
+      <TopBar crumbs={[{ label: host, route: { name: 'site', siteId: scan.siteId } }, { label: 'Pages' }]} status={<ScanPill status={scan.status} />} />
       <Hero title={summary ? plural(summary.pages.discovered, 'page') : 'Pages'} />
       <PagesTable scan={scan} refresh={refresh} templates={templates} />
     </>

@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createHttpClient, type Client } from './api.ts'

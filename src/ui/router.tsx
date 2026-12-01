@@ -1,183 +1,269 @@
-import { useEffect, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
-import type { Device } from '../types.ts'
+import {
+  createBrowserHistory,
+  createHashHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  notFound,
+  Outlet,
+  redirect,
+  retainSearchParams,
+  rootRouteId,
+  useLocation,
+} from '@tanstack/react-router'
+import { CATEGORIES, DEVICES, type Category, type Device, type PageStatus } from '../types.ts'
+import { buttonVariants } from '@/components/ui/button.tsx'
+import { SidebarProvider } from '@/components/ui/sidebar.tsx'
+import { TooltipProvider } from '@/components/ui/tooltip.tsx'
+import { EmptyState } from './components/controls.tsx'
+import { CloseSidebarOnNavigate, HomeFrame, ScanFrame, SiteFrame } from './components/frames.tsx'
+import { TopBar } from './components/layout.tsx'
+import { RouteLink } from './links.tsx'
+import { ComparePage } from './screens/Compare.tsx'
+import { HomePage } from './screens/Home.tsx'
+import { IssueDetailPage } from './screens/IssueDetail.tsx'
+import { LinksPage } from './screens/ScanLinks.tsx'
+import { PageDetailPage } from './screens/PageDetail.tsx'
+import { PagesPage } from './screens/ScanPages.tsx'
+import { ScanPage } from './screens/Scan.tsx'
+import { SitePage } from './screens/Site.tsx'
+import { TemplatesPage } from './screens/Templates.tsx'
 
-export type Route =
-  | { name: 'home' }
-  | { name: 'site', siteId: number }
-  | { name: 'scan', scanId: string }
-  | { name: 'issue', scanId: string, auditId: string }
-  | { name: 'templates', scanId: string }
-  | { name: 'pages', scanId: string }
-  | { name: 'links', scanId: string }
-  | { name: 'page', scanId: string, url: string, device: Device }
-  | { name: 'compare', siteId: number | null, base: string | null, head: string | null }
-  | { name: 'redirect', to: string }
-  | { name: 'not-found', path: string }
+type Search = Record<string, unknown>
 
-const PRESERVED = ['mock']
-const SECTIONS = ['templates', 'pages', 'links'] as const
+const PAGE_STATUSES: readonly PageStatus[] = ['queued', 'running', 'done', 'failed', 'skipped']
 
-type Params = Record<string, string | number | null | undefined>
-
-let hashRouting = false
-
-export function enableHashRouting(): void {
-  hashRouting = true
+function text(search: Search, key: string): string | undefined {
+  const value = search[key]
+  if (typeof value === 'number')
+    return String(value)
+  return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-function current(): string {
-  if (!hashRouting)
-    return location.pathname + location.search
-  const value = location.hash.slice(1)
-  return value.startsWith('/') ? value : `/${value}`
+function oneOf<T extends string>(search: Search, key: string, options: readonly T[]): T | undefined {
+  const value = text(search, key)
+  return options.find(option => option === value)
 }
 
-export function href(path: string, params: Params = {}): string {
-  const search = new URLSearchParams()
-  const now = current()
-  const currentParams = new URLSearchParams(now.includes('?') ? now.slice(now.indexOf('?')) : '')
-  for (const key of PRESERVED) {
-    if (currentParams.has(key))
-      search.set(key, currentParams.get(key) ?? '')
+function count(search: Search, key: string): number | undefined {
+  const value = text(search, key)
+  return value && /^\d+$/.test(value) ? Number(value) : undefined
+}
+
+function compact<T extends Record<string, unknown>>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> }
+}
+
+export function parseSearch(search: string): Record<string, string> {
+  return Object.fromEntries(new URLSearchParams(search))
+}
+
+export function stringifySearch(search: Record<string, unknown>): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(search)) {
+    if (value !== undefined && value !== null)
+      params.set(key, String(value))
   }
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== null && value !== undefined && value !== '')
-      search.set(key, String(value))
-  }
-  const query = search.toString().replace(/=(&|$)/g, '$1')
-  const target = query ? `${path}?${query}` : path
-  return hashRouting ? `#${target}` : target
+  const query = params.toString().replace(/=(&|$)/g, '$1')
+  return query ? `?${query}` : ''
 }
 
-export function routeHref(route: Route): string {
-  switch (route.name) {
-    case 'home': return href('/')
-    case 'site': return href(`/sites/${route.siteId}`)
-    case 'scan': return href(`/scans/${encodeURIComponent(route.scanId)}`)
-    case 'issue': return href(`/scans/${encodeURIComponent(route.scanId)}/issues/${encodeURIComponent(route.auditId)}`)
-    case 'templates':
-    case 'pages':
-    case 'links': return href(`/scans/${encodeURIComponent(route.scanId)}/${route.name}`)
-    case 'page': return href(`/scans/${encodeURIComponent(route.scanId)}/page`, { url: route.url, device: route.device })
-    case 'compare': return href('/compare', { site: route.siteId, base: route.base, head: route.head })
-    case 'redirect': return href(route.to)
-    case 'not-found': return href(route.path)
-  }
+export interface IssueSearch {
+  category?: Category
+  template?: string
+  device?: Device
 }
 
-export function parseRoute(pathname: string, search: string): Route {
-  const params = new URLSearchParams(search)
-  const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent)
-  if (parts.length === 0)
-    return { name: 'home' }
-  if (parts[0] === 'sites' && parts.length === 2 && /^\d+$/.test(parts[1] ?? ''))
-    return { name: 'site', siteId: Number(parts[1]) }
-  if (parts[0] === 'scans' && parts[1]) {
-    const scanId = parts[1]
-    const section = parts[2]
-    if (parts.length === 2)
-      return { name: 'scan', scanId }
-    if (parts.length === 3 && (section === 'issues' || section === 'overview'))
-      return { name: 'redirect', to: `/scans/${encodeURIComponent(scanId)}` }
-    if (parts.length === 3 && section === 'page') {
-      const url = params.get('url')
-      const device = params.get('device') === 'desktop' ? 'desktop' : 'mobile'
-      if (url)
-        return { name: 'page', scanId, url, device }
-    }
-    if (parts.length === 3 && (SECTIONS as readonly string[]).includes(section ?? ''))
-      return { name: section as typeof SECTIONS[number], scanId }
-    if (parts.length === 4 && section === 'issues' && parts[3])
-      return { name: 'issue', scanId, auditId: parts[3] }
-  }
-  if (parts[0] === 'compare' && parts.length === 1) {
-    const site = params.get('site')
-    return { name: 'compare', siteId: site && /^\d+$/.test(site) ? Number(site) : null, base: params.get('base'), head: params.get('head') }
-  }
-  return { name: 'not-found', path: pathname }
+export interface PageListSearch {
+  device?: Device
+  template?: string
+  status?: PageStatus
+  sort?: string
+  order?: 'asc' | 'desc'
+  offset?: number
+  q?: string
 }
 
-const NAVIGATE = 'unlighthouse:navigate'
-
-function subscribe(callback: () => void): () => void {
-  window.addEventListener('popstate', callback)
-  window.addEventListener('hashchange', callback)
-  window.addEventListener(NAVIGATE, callback)
-  return () => {
-    window.removeEventListener('popstate', callback)
-    window.removeEventListener('hashchange', callback)
-    window.removeEventListener(NAVIGATE, callback)
-  }
-}
-
-function snapshot(): string {
-  return current()
-}
-
-export function navigate(to: string, options: { replace?: boolean } = {}): void {
-  const target = hashRouting && to.startsWith('#') ? to.slice(1) : to
-  if (target === snapshot())
-    return
-  if (hashRouting && options.replace)
-    location.replace(`#${target}`)
-  else if (hashRouting)
-    location.hash = target
-  else if (options.replace)
-    history.replaceState(null, '', target)
-  else
-    history.pushState(null, '', target)
-  window.dispatchEvent(new Event(NAVIGATE))
-  if (!options.replace)
-    window.scrollTo(0, 0)
-}
-
-export function useLocation(): { pathname: string, search: string } {
-  const value = useSyncExternalStore(subscribe, snapshot, () => '/')
-  const index = value.indexOf('?')
-  return index === -1 ? { pathname: value, search: '' } : { pathname: value.slice(0, index), search: value.slice(index) }
-}
-
-export function useRoute(): Route {
-  const { pathname, search } = useLocation()
-  return parseRoute(pathname, search)
-}
-
-export function useSearchParams(): [URLSearchParams, (next: Params, options?: { replace?: boolean }) => void] {
-  const { pathname, search } = useLocation()
-  const params = new URLSearchParams(search)
-  const update = (next: Params, options: { replace?: boolean } = { replace: true }) => {
-    const merged: Params = {}
-    for (const [key, value] of params)
-      merged[key] = value
-    Object.assign(merged, next)
-    navigate(href(pathname, merged), options)
-  }
-  return [params, update]
-}
-
-export function isPlainClick(event: MouseEvent): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.defaultPrevented
-}
-
-export function Link({ to, children, onClick, ...rest }: { to: string, children: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
+function NotFound() {
+  const { pathname } = useLocation()
   return (
-    <a
-      {...rest}
-      href={to}
-      onClick={(event) => {
-        onClick?.(event)
-        if (!isPlainClick(event) || rest.target)
-          return
-        event.preventDefault()
-        navigate(to)
-      }}
-    >
-      {children}
-    </a>
+    <HomeFrame>
+      <TopBar crumbs={[{ label: 'Not found' }]} />
+      <EmptyState title="Page not found" action={<RouteLink className={buttonVariants({ variant: 'outline' })} route={{ name: 'home' }}>Home</RouteLink>}>
+        <span className="font-mono">{pathname}</span>
+      </EmptyState>
+    </HomeFrame>
   )
 }
 
-export function Redirect({ to }: { to: string }) {
-  useEffect(() => navigate(href(to), { replace: true }), [to])
-  return null
+const rootRoute = createRootRoute({
+  validateSearch: (search: Search): { mock?: string } => {
+    const mock = search['mock']
+    return typeof mock === 'string' ? { mock } : {}
+  },
+  search: { middlewares: [retainSearchParams(['mock'])] },
+  component: () => (
+    <TooltipProvider>
+      <SidebarProvider>
+        <CloseSidebarOnNavigate />
+        <Outlet />
+      </SidebarProvider>
+    </TooltipProvider>
+  ),
+})
+
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  component: () => <HomeFrame><HomePage /></HomeFrame>,
+})
+
+const siteRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sites/$siteId',
+  beforeLoad: ({ params }) => {
+    if (!/^\d+$/.test(params.siteId))
+      throw notFound({ routeId: rootRouteId })
+  },
+  component: function SiteScreen() {
+    const siteId = Number(siteRoute.useParams().siteId)
+    return <SiteFrame siteId={siteId} preferred={null}><SitePage siteId={siteId} /></SiteFrame>
+  },
+})
+
+const compareRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/compare',
+  validateSearch: (search: Search) => compact({ site: count(search, 'site'), base: text(search, 'base'), head: text(search, 'head') }),
+  component: function CompareScreen() {
+    const { site, base, head } = compareRoute.useSearch()
+    return (
+      <SiteFrame siteId={site ?? null} preferred={head ?? null}>
+        <ComparePage siteId={site ?? null} base={base ?? null} head={head ?? null} />
+      </SiteFrame>
+    )
+  },
+})
+
+const scanRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/scans/$scanId',
+  component: function ScanLayout() {
+    const { scanId } = scanRoute.useParams()
+    return <ScanFrame key={scanId} scanId={scanId}><Outlet /></ScanFrame>
+  },
+})
+
+const scanIndexRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: '/',
+  validateSearch: (search: Search): IssueSearch => compact({
+    category: oneOf(search, 'category', CATEGORIES),
+    template: text(search, 'template'),
+    device: oneOf(search, 'device', DEVICES),
+  }),
+  component: ScanPage,
+})
+
+const issuesRedirectRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: 'issues',
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/scans/$scanId', params: { scanId: params.scanId }, replace: true })
+  },
+})
+
+const overviewRedirectRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: 'overview',
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/scans/$scanId', params: { scanId: params.scanId }, replace: true })
+  },
+})
+
+const issueRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: 'issues/$auditId',
+  component: function IssueScreen() {
+    const { auditId } = issueRoute.useParams()
+    return <IssueDetailPage key={auditId} auditId={auditId} />
+  },
+})
+
+const templatesRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: 'templates',
+  component: TemplatesPage,
+})
+
+const pagesRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: 'pages',
+  validateSearch: (search: Search): PageListSearch => compact({
+    device: oneOf(search, 'device', DEVICES),
+    template: text(search, 'template'),
+    status: oneOf(search, 'status', PAGE_STATUSES),
+    sort: text(search, 'sort'),
+    order: oneOf(search, 'order', ['asc', 'desc'] as const),
+    offset: count(search, 'offset'),
+    q: text(search, 'q'),
+  }),
+  component: PagesPage,
+})
+
+const linksRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: 'links',
+  component: LinksPage,
+})
+
+const pageRoute = createRoute({
+  getParentRoute: () => scanRoute,
+  path: 'page',
+  validateSearch: (search: Search): { url: string, device: Device } => ({
+    url: text(search, 'url') ?? '',
+    device: oneOf(search, 'device', DEVICES) ?? 'mobile',
+  }),
+  beforeLoad: ({ search }) => {
+    if (!search.url)
+      throw notFound({ routeId: rootRouteId })
+  },
+  component: function PageScreen() {
+    const { scanId } = pageRoute.useParams()
+    const { url, device } = pageRoute.useSearch()
+    return <PageDetailPage key={`${url}:${device}`} scanId={scanId} url={url} device={device} />
+  },
+})
+
+const routeTree = rootRoute.addChildren([
+  homeRoute,
+  siteRoute,
+  compareRoute,
+  scanRoute.addChildren([
+    scanIndexRoute,
+    issuesRedirectRoute,
+    overviewRedirectRoute,
+    issueRoute,
+    templatesRoute,
+    pagesRoute,
+    linksRoute,
+    pageRoute,
+  ]),
+])
+
+export function createAppRouter(hash: boolean) {
+  return createRouter({
+    routeTree,
+    history: hash ? createHashHistory() : createBrowserHistory(),
+    parseSearch,
+    stringifySearch,
+    notFoundMode: 'root',
+    defaultNotFoundComponent: NotFound,
+  })
+}
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>
+  }
 }

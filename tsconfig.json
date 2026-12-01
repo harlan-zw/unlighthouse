@@ -27,7 +27,10 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "forceConsistentCasingInFileNames": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "@/*": ["./src/ui/*"]
+    }
   },
   "include": ["src", "test", "scripts", "examples", "unlighthouse.config.ts"]
 }

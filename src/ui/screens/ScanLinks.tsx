@@ -2,10 +2,9 @@ import type { BrokenLink } from '../../contracts.ts'
 import type { Scan } from '../../types.ts'
 import { useDocumentTitle, useQuery } from '../hooks.ts'
 import { hostOf, pathOf, plural } from '../format.ts'
-import { Badge, EmptyState, ErrorState, ScanPill, Skeleton } from '../components/controls.tsx'
+import { EmptyState, ErrorState, ScanPill, Skeleton, StatusPill } from '../components/controls.tsx'
 import { DataTable, type Column } from '../components/DataTable.tsx'
-import { Hero, TopBar } from '../components/layout.tsx'
-import { routeHref } from '../router.tsx'
+import { Hero, Pad, TopBar } from '../components/layout.tsx'
 import { useScope } from '../scope.tsx'
 
 function statusText(status: number): string {
@@ -27,23 +26,23 @@ function LinksTable({ scan, refresh }: { scan: Scan, refresh: number }) {
       key: 'status',
       header: 'Status',
       sortValue: link => link.status,
-      render: link => <Badge tone={link.status >= 500 || link.status === 0 ? 'poor' : 'average'} title={statusText(link.status)}>{link.status === 0 ? 'ERR' : String(link.status)}</Badge>,
+      render: link => <StatusPill tone={link.status >= 500 || link.status === 0 ? 'poor' : 'average'} title={statusText(link.status)}>{link.status === 0 ? 'ERR' : String(link.status)}</StatusPill>,
     },
     {
       key: 'url',
       header: 'Broken URL',
-      className: 'cell-url',
+      className: 'max-w-96',
       sortValue: link => link.url,
-      render: link => <a className="url-path link" href={link.url} target="_blank" rel="noreferrer" title={link.url}>{pathOf(link.url)}</a>,
+      render: link => <a className="block truncate font-mono text-xs underline-offset-4 hover:underline" href={link.url} target="_blank" rel="noreferrer" title={link.url}>{pathOf(link.url)}</a>,
     },
     {
       key: 'from',
       header: 'Linked from',
-      className: 'cell-url',
+      className: 'max-w-96',
       sortValue: link => link.from,
-      render: link => <a className="url-path" href={link.from} target="_blank" rel="noreferrer" title={link.from}>{pathOf(link.from)}</a>,
+      render: link => <a className="block truncate font-mono text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={link.from} target="_blank" rel="noreferrer" title={link.from}>{pathOf(link.from)}</a>,
     },
-    { key: 'reason', header: 'Reason', hideBelow: 'sm', render: link => <span className="muted">{statusText(link.status)}</span> },
+    { key: 'reason', header: 'Reason', hideBelow: 'sm', render: link => <span className="text-muted-foreground">{statusText(link.status)}</span> },
   ]
   if (links.error)
     return <ErrorState error={links.error} onRetry={links.reload} />
@@ -65,16 +64,14 @@ export function LinksPage() {
   const host = scan ? hostOf(scan.origin) : '…'
   useDocumentTitle(host === '…' ? 'Links' : `Links · ${host}`)
   if (error && !scan)
-    return <ErrorState error={error} />
+    return <><TopBar crumbs={[{ label: 'Links' }]} /><ErrorState error={error} /></>
   if (!scan)
-    return <><TopBar crumbs={[{ label: host }, { label: 'Links' }]} /><div className="pad"><Skeleton lines={6} height={36} /></div></>
+    return <><TopBar crumbs={[{ label: host }, { label: 'Links' }]} /><Pad><Skeleton lines={6} height={36} /></Pad></>
   return (
     <>
-      <TopBar crumbs={[{ label: host, href: routeHref({ name: 'site', siteId: scan.siteId }) }, { label: 'Links' }]} status={<ScanPill status={scan.status} />} />
+      <TopBar crumbs={[{ label: host, route: { name: 'site', siteId: scan.siteId } }, { label: 'Links' }]} status={<ScanPill status={scan.status} />} />
       <Hero title={summary ? plural(summary.brokenLinks, 'broken link') : 'Links'} />
-      <div className="table-wrap">
-        <LinksTable scan={scan} refresh={refresh} />
-      </div>
+      <LinksTable scan={scan} refresh={refresh} />
     </>
   )
 }

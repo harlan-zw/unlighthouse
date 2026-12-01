@@ -1,7 +1,7 @@
+import '@fontsource-variable/inter'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
-import { enableHashRouting } from './router.tsx'
 import { createStaticClient, type Snapshot } from './static.ts'
 import { applyTheme, readTheme } from './theme.ts'
 
@@ -12,7 +12,6 @@ declare global {
 }
 
 applyTheme(readTheme())
-enableHashRouting()
 
 const root = document.getElementById('root')
 const snapshot = window.UNLIGHTHOUSE_SNAPSHOT
@@ -21,7 +20,7 @@ if (root && snapshot) {
     location.replace(`#/scans/${encodeURIComponent(snapshot.scanId)}`)
   createRoot(root).render(
     <StrictMode>
-      <App client={createStaticClient(snapshot)} />
+      <App client={createStaticClient(snapshot)} hash />
     </StrictMode>,
   )
 }

@@ -10,7 +10,9 @@
   },
   "vars": {
     // The Host the dashboard is reached at; Unlighthouse rejects other Host headers.
-    "PUBLIC_HOST": "unlighthouse.example.workers.dev"
+    "PUBLIC_HOST": "unlighthouse.example.workers.dev",
+    // Parallel audits (serve --concurrency); empty keeps the CPU-based default.
+    "CONCURRENCY": ""
   },
   "secrets": {
     "required": ["UNLIGHTHOUSE_TOKEN"]

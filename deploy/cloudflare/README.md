@@ -59,6 +59,18 @@ Open `https://<PUBLIC_HOST>/` and paste the token, or open `/?token=<token>` onc
 
 `bun run check` regenerates `worker-configuration.d.ts` and typechecks the Worker.
 
+To audit several pages at once, set `CONCURRENCY` in `vars` to `"2"` (passed to `serve --concurrency`) together with a larger `instance_type` such as `standard-4`. Parallel audits share the CPU, so performance scores get noisier.
+
+### Agents (MCP)
+
+`unlighthouse serve` answers MCP over Streamable HTTP at `/mcp`, so a remote agent uses the same tools as `unlighthouse mcp`:
+
+```sh
+claude mcp add --transport http unlighthouse https://<PUBLIC_HOST>/mcp --header "Authorization: Bearer $UNLIGHTHOUSE_TOKEN"
+```
+
+Responses are plain JSON (no SSE stream, no sessions). With Cloudflare Access in front, also pass `--header "CF-Access-Client-Id: …" --header "CF-Access-Client-Secret: …"`.
+
 ### Cloudflare Access (outer layer)
 
 Cloudflare Access sits in front of the token check, so a visitor has to sign in with an allowed email before the token form appears. A self-hosted Access application on the `PUBLIC_HOST` domain (24 h session) with two policies works well:

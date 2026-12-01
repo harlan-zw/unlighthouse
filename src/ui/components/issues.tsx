@@ -1,11 +1,14 @@
 import type { ScanSummary } from '../../analysis/summary.ts'
 import type { TemplateCount } from '../../contracts.ts'
 import type { Category, Issue, Severity } from '../../types.ts'
+import { Badge } from '@/components/ui/badge.tsx'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
+import { cn } from '@/lib/utils.ts'
 import { CATEGORY_LABELS, reliabilityText } from '../format.ts'
 
 const SEVERITY: Record<Severity, { label: string, bars: [string, string, string] }> = {
-  fail: { label: 'High', bars: ['var(--sev-high)', 'var(--sev-high)', 'var(--sev-high)'] },
-  warn: { label: 'Medium', bars: ['var(--sev-medium)', 'var(--sev-medium)', 'var(--sev-off)'] },
+  fail: { label: 'High', bars: ['fill-severity-high', 'fill-severity-high', 'fill-severity-high'] },
+  warn: { label: 'Medium', bars: ['fill-severity-medium', 'fill-severity-medium', 'fill-muted-foreground/30'] },
 }
 
 export function severityLabel(severity: Severity): string {
@@ -15,27 +18,43 @@ export function severityLabel(severity: Severity): string {
 export function SeverityIcon({ severity }: { severity: Severity }) {
   const { label, bars } = SEVERITY[severity]
   return (
-    <svg className="severity-icon" width="16" height="16" viewBox="0 0 16 16" role="img" aria-label={`${label} severity`}>
-      <rect x="1" y="9" width="3" height="5" rx="1" fill={bars[0]} />
-      <rect x="6.5" y="5" width="3" height="9" rx="1" fill={bars[1]} />
-      <rect x="12" y="1" width="3" height="13" rx="1" fill={bars[2]} />
+    <svg className="size-4 shrink-0" viewBox="0 0 16 16" role="img" aria-label={`${label} severity`}>
+      <rect x="1" y="9" width="3" height="5" rx="1" className={bars[0]} />
+      <rect x="6.5" y="5" width="3" height="9" rx="1" className={bars[1]} />
+      <rect x="12" y="1" width="3" height="13" rx="1" className={bars[2]} />
     </svg>
   )
 }
 
 export function CategoryPill({ category }: { category: Category | null }) {
-  return <span className="pill">{category ? CATEGORY_LABELS[category] : '—'}</span>
+  return <Badge variant="outline" className="font-normal text-muted-foreground">{category ? CATEGORY_LABELS[category] : '—'}</Badge>
 }
 
-export function TemplateTag({ children }: { children: string }) {
-  return <span className="tpl-tag" title={children}>{children}</span>
+export function TemplateTag({ children, className }: { children: string, className?: string }) {
+  return (
+    <Badge variant="secondary" className={cn('max-w-56 justify-start rounded-md font-mono text-[11px] font-normal', className)} title={children}>
+      <span className="truncate">{children}</span>
+    </Badge>
+  )
 }
 
 export const LAB_TITLE = 'Lab score, measured locally under parallel load'
 
 export function LabTag({ summary }: { summary: ScanSummary | undefined }) {
-  const title = [LAB_TITLE, ...(summary?.warnings.map(reliabilityText) ?? [])].join('\n')
-  return <span className="lab-tag" title={title} aria-label={title} tabIndex={0}>lab</span>
+  const lines = [LAB_TITLE, ...(summary?.warnings.map(reliabilityText) ?? [])]
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span tabIndex={0} aria-label={lines.join('. ')} />}
+        className="cursor-help rounded-sm border px-1 text-[11px] leading-4 font-normal text-muted-foreground"
+      >
+        lab
+      </TooltipTrigger>
+      <TooltipContent className="flex-col items-start">
+        {lines.map(line => <span key={line}>{line}</span>)}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function itemSummary(issue: Issue): string {

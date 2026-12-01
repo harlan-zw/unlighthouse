@@ -10,7 +10,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY package.json bun.lock tsconfig.json ./
+COPY package.json bun.lock tsconfig.json bunfig.toml ./
 RUN bun install --frozen-lockfile --production
 COPY src ./src
 
@@ -26,5 +26,5 @@ WORKDIR /data
 VOLUME /data
 EXPOSE 5678
 
-ENTRYPOINT ["bun", "/app/src/cli.ts"]
+ENTRYPOINT ["bun", "--config=/app/bunfig.toml", "/app/src/cli.ts"]
 CMD ["--help"]

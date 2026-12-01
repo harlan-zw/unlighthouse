@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { BunPlugin } from 'bun'
+import tailwind from 'bun-plugin-tailwind'
 import { staticBundle } from '../src/server/static-bundle.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -150,7 +151,7 @@ async function buildTarget(target: Target, plugin: BunPlugin, packages: string[]
     entrypoints: [join(ROOT, 'src/cli.ts')],
     target: 'bun',
     minify: true,
-    plugins: [plugin],
+    plugins: [plugin, tailwind],
     // Without package.json loading a compiled binary cannot resolve packages on disk, so lib/ would not load.
     compile: { target: TARGETS[target], outfile: binary, autoloadPackageJson: true },
   })
