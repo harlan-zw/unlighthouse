@@ -48,7 +48,14 @@ export function IssueDetailPage({ auditId }: { auditId: string }) {
   if (!scan || !data || !issue)
     return <><TopBar crumbs={crumbs} /><Pad><Skeleton lines={5} height={28} /></Pad></>
 
-  const call = `issues.get\n  scan: ${scan.id}\n  audit: ${issue.auditId}`
+  const call = `issues_get\n  scanId: ${scan.id}\n  auditId: ${issue.auditId}`
+  const prompt = [
+    `Unlighthouse scan ${scan.id} of ${scan.origin} found the issue "${issue.title}".`,
+    'Use the unlighthouse MCP tools:',
+    `1. issues_get with scanId "${scan.id}" and auditId "${issue.auditId}" for its pages and elements.`,
+    'Fix this issue in this codebase.',
+    `After deploying, run scans_start with site "${scan.origin}" and wait with scans_wait, then check that the issue is gone.`,
+  ].join('\n')
   const byTemplate = new Map<string, { urls: Set<string>, example: string, device: Device }>()
   for (const page of data.pages) {
     const entry = byTemplate.get(page.template) ?? { urls: new Set<string>(), example: page.url, device: page.device }
@@ -73,7 +80,7 @@ export function IssueDetailPage({ auditId }: { auditId: string }) {
         crumbs={crumbs}
         actions={(
           <>
-            <CopyButton text={call}>Copy for agent</CopyButton>
+            <CopyButton text={prompt}>Copy for agent</CopyButton>
             {client.mode === 'live' && <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href={`/export/${encodeURIComponent(scan.id)}/issues.csv`} download>Export CSV</a>}
           </>
         )}
@@ -131,7 +138,7 @@ export function IssueDetailPage({ auditId }: { auditId: string }) {
             </div>
           </section>
         </div>
-        <aside className="flex flex-[1_1_280px] flex-col gap-5 border-t bg-sidebar/50 px-5 py-6 lg:max-w-85 lg:border-t-0 lg:border-l" aria-label="Issue properties">
+        <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-5 border-t bg-sidebar/50 px-5 py-6 lg:max-w-85 lg:border-t-0 lg:border-l" aria-label="Issue properties">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm">
             <dt className="text-muted-foreground">Category</dt>
             <dd>{issue.category ? CATEGORY_LABELS[issue.category] : '—'}</dd>
@@ -145,7 +152,7 @@ export function IssueDetailPage({ auditId }: { auditId: string }) {
           <Separator />
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">Agent</span>
-            <pre className="overflow-x-auto rounded-md border bg-muted/50 px-3 py-2.5 font-mono text-xs leading-5">{call}</pre>
+            <pre className="rounded-md border bg-muted/50 px-3 py-2.5 font-mono text-xs leading-5 break-words whitespace-pre-wrap">{call}</pre>
           </div>
           {report && (
             <a className="inline-flex items-center gap-1.5 text-sm underline-offset-4 hover:underline" href={report} target="_blank" rel="noreferrer">

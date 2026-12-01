@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table.tsx
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { cn } from '@/lib/utils.ts'
 import { EmptyState, ErrorState, Skeleton } from '../components/controls.tsx'
-import { CategoryPill } from '../components/issues.tsx'
+import { CategoryPill, LabTag } from '../components/issues.tsx'
 import { Hero, Pad, TopBar } from '../components/layout.tsx'
 import { RATING_TEXT } from '../components/score.tsx'
 import { CATEGORY_LABELS, formatCount, formatMetric, formatScore, formatWhen, hostOf, METRIC_SHORT, plural, scoreRating, shortCommit } from '../format.ts'
@@ -160,7 +160,10 @@ export function ComparePage({ siteId, base, head }: { siteId: number | null, bas
             return (
               <Card key={category} size="sm">
                 <CardContent className="flex flex-col gap-1.5">
-                  <span className="truncate text-sm text-muted-foreground">{CATEGORY_LABELS[category]}</span>
+                  <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                    <span className="truncate">{CATEGORY_LABELS[category]}</span>
+                    {category === 'performance' && <LabTag summary={headSummary.data} />}
+                  </span>
                   <span className="flex flex-wrap items-baseline gap-2">
                     <span className={cn('text-xl font-semibold tabular-nums', RATING_TEXT[scoreRating(median)])}>{formatScore(median)}</span>
                     <span className={cn('text-xs tabular-nums', flat ? 'text-muted-foreground' : delta !== null && delta > 0 ? 'text-fixed' : 'text-new')}>{text}</span>

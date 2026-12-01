@@ -124,6 +124,8 @@ export function IssuesPage() {
       counts.set(issue.category, (counts.get(issue.category) ?? 0) + 1)
   }
   const rows = sortIssues(category ? all.filter(issue => issue.category === category) : all, sort)
+  const stopped = scan.status === 'failed' || scan.status === 'cancelled'
+  const bare = stopped && all.length === 0
   const baseline = summary?.baseline
   const prev = baseline ? siteScans.numberOf(baseline.scanId) : null
   const prevLabel = prev ? `#${prev}` : 'previous'
@@ -146,7 +148,7 @@ export function IssuesPage() {
         status={<ScanPill status={scan.status} />}
         actions={(
           <>
-            {summary && <CopyButton text={agentPrompt}>Copy for agent</CopyButton>}
+            {summary && !bare && <CopyButton text={agentPrompt}>Copy for agent</CopyButton>}
             {baseline && <RouteLink className={buttonVariants({ variant: 'outline', size: 'sm' })} route={{ name: 'compare', siteId: scan.siteId, base: baseline.scanId, head: scan.id }}>{`Compare with ${prevLabel}`}</RouteLink>}
             {client.mode !== 'static' && <Button size="sm" onClick={() => void restart()} disabled={busy}>Rescan</Button>}
           </>
@@ -154,8 +156,8 @@ export function IssuesPage() {
       />
       {restartError && <p className="px-4 pt-3 text-sm text-destructive md:px-6" role="alert">{restartError}</p>}
       <Hero
-        title={summary ? plural(summary.issueCount, 'issue') : '—'}
-        sub={summary ? [`${plural(summary.findingCount, 'finding')}`, plural(summary.pages.discovered, 'page'), templates ? plural(templates.length, 'template') : null].filter(Boolean).join(' · ') : undefined}
+        title={stopped ? `Scan ${scan.status}` : summary ? plural(summary.issueCount, 'issue') : '—'}
+        sub={stopped ? [scan.error, all.length > 0 ? `${plural(all.length, 'issue')} found before it stopped` : null].filter(Boolean).join(' · ') || undefined : summary ? [`${plural(summary.findingCount, 'finding')}`, plural(summary.pages.discovered, 'page'), templates ? plural(templates.length, 'template') : null].filter(Boolean).join(' · ') : undefined}
         aside={baseline && (
           <RouteLink className="flex flex-wrap gap-3.5 text-sm text-muted-foreground tabular-nums hover:text-foreground" route={{ name: 'compare', siteId: scan.siteId, base: baseline.scanId, head: scan.id }}>
             {baseline.issues.new > 0 && <span className="text-new">{`+${formatCount(baseline.issues.new)} new`}</span>}
@@ -164,8 +166,7 @@ export function IssuesPage() {
           </RouteLink>
         )}
       />
-      {scan.status === 'failed' && scan.error && <p className="border-b px-4 py-3 font-mono text-sm break-words text-score-poor md:px-6" role="alert">{scan.error}</p>}
-      <section className="grid grid-cols-2 gap-3 border-b px-4 py-4 sm:grid-cols-3 md:px-6 lg:grid-cols-5" aria-label="Categories">
+      {!bare && <section className="grid grid-cols-2 gap-3 border-b px-4 py-4 sm:grid-cols-3 md:px-6 lg:grid-cols-5" aria-label="Categories">
         {CATEGORIES.map((c) => {
           const median = categoryMedian(summary, c, device)
           const on = category === c
@@ -184,15 +185,13 @@ export function IssuesPage() {
             </Card>
           )
         })}
-      </section>
-      <section aria-label="Issues">
+      </section>}
+      {!bare && <section aria-label="Issues">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-3 md:px-6">
           <div className="flex flex-wrap gap-1.5">
             <FilterSelect label="Category" value={category ?? ''} placeholder="All categories" options={CATEGORIES.map(c => ({ value: c, label: CATEGORY_LABELS[c] }))} onChange={value => setSearch({ category: (CATEGORIES.find(c => c === value) ?? null) })} />
             <FilterSelect label="Template" value={template} placeholder="Any template" mono options={templates?.map(t => ({ value: t.template, label: t.template })) ?? []} onChange={value => setSearch({ template: value || null })} />
-            {scan.devices.length > 1 && (
-              <FilterSelect label="Device" value={device ?? ''} placeholder="Any device" options={scan.devices.map(d => ({ value: d, label: d === 'mobile' ? 'Mobile' : 'Desktop' }))} onChange={value => setSearch({ device: scan.devices.find(d => d === value) ?? null })} />
-            )}
+            <FilterSelect label="Device" value={device ?? ''} placeholder="Any device" disabled={scan.devices.length < 2} options={scan.devices.map(d => ({ value: d, label: d === 'mobile' ? 'Mobile' : 'Desktop' }))} onChange={value => setSearch({ device: scan.devices.find(d => d === value) ?? null })} />
           </div>
           <Button variant="ghost" size="sm" onClick={() => setSort(SORTS[(SORTS.findIndex(entry => entry.id === sort) + 1) % SORTS.length]?.id ?? 'impact')} aria-label={`Sort: ${sortLabel}`}>
             <ArrowDownUpIcon data-icon="inline-start" />
@@ -224,7 +223,7 @@ export function IssuesPage() {
             ))}
           </ul>
         )}
-      </section>
+      </section>}
     </>
   )
 }

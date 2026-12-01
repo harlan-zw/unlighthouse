@@ -7,6 +7,7 @@ import { useGo } from '../links.tsx'
 import { DeviceToggle, EmptyState, ErrorState, SeverityBadge, Skeleton, StatusBadge } from '../components/controls.tsx'
 import { Callout, Hero, Pad, Panel, TopBar, type Crumb } from '../components/layout.tsx'
 import { useScope } from '../scope.tsx'
+import { LabTag } from '../components/issues.tsx'
 import { MetricValue, ScoreRing } from '../components/score.tsx'
 import type { PageDetail } from '../shapes.ts'
 
@@ -78,7 +79,7 @@ function Findings({ findings }: { findings: Finding[] }) {
 export function PageDetailPage({ scanId, url, device }: { scanId: string, url: string, device: Device }) {
   const client = useClient()
   const go = useGo()
-  const { scan } = useScope()
+  const { scan, summary } = useScope()
   const page = useQuery('pages.get', { scanId, url, device })
   const data = page.data
   const host = scan ? hostOf(scan.origin) : '…'
@@ -131,7 +132,7 @@ export function PageDetailPage({ scanId, url, device }: { scanId: string, url: s
             )}
             <Panel title="Scores">
               <div className="flex flex-wrap justify-around gap-6">
-                {CATEGORIES.map(category => <ScoreRing key={category} score={data.scores[category]} label={CATEGORY_LABELS[category]} size={72} />)}
+                {CATEGORIES.map(category => <ScoreRing key={category} score={data.scores[category]} label={CATEGORY_LABELS[category]} size={72} tag={category === 'performance' ? <LabTag summary={summary} /> : undefined} />)}
               </div>
             </Panel>
             <div className="flex flex-wrap gap-5">

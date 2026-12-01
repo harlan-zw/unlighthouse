@@ -1,6 +1,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { SearchIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import type { ScanSummary } from '../../analysis/summary.ts'
 import type { PageQuery, TemplateCount } from '../../contracts.ts'
 import { CATEGORIES, METRICS, type Page, type PageStatus, type Scan } from '../../types.ts'
 import { Button } from '@/components/ui/button.tsx'
@@ -10,6 +11,7 @@ import { CATEGORY_LABELS, CATEGORY_SHORT, formatCount, hostOf, METRIC_LABELS, ME
 import { RouteLink, useGo } from '../links.tsx'
 import type { PageListSearch } from '../router.tsx'
 import { DeviceToggle, EmptyState, ErrorState, FilterSelect, ScanPill, Skeleton, StatusBadge } from '../components/controls.tsx'
+import { LabTag } from '../components/issues.tsx'
 import { DataTable, type Column, type SortState } from '../components/DataTable.tsx'
 import { Hero, Pad, TopBar } from '../components/layout.tsx'
 import { MetricValue, Score } from '../components/score.tsx'
@@ -33,7 +35,7 @@ function merge(prev: PageListSearch, next: SearchPatch): PageListSearch {
   return out as PageListSearch
 }
 
-function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number, templates: TemplateCount[] | undefined }) {
+function PagesTable({ scan, summary, refresh, templates }: { scan: Scan, summary: ScanSummary | undefined, refresh: number, templates: TemplateCount[] | undefined }) {
   const go = useGo()
   const params = useSearch({ from: '/scans/$scanId/pages' })
   const navigate = useNavigate({ from: '/scans/$scanId/pages' })
@@ -89,7 +91,7 @@ function PagesTable({ scan, refresh, templates }: { scan: Scan, refresh: number,
     },
     ...CATEGORIES.map(category => ({
       key: category,
-      header: CATEGORY_SHORT[category],
+      header: category === 'performance' ? <span className="inline-flex items-center gap-1.5">{CATEGORY_SHORT[category]}<LabTag summary={summary} /></span> : CATEGORY_SHORT[category],
       title: CATEGORY_LABELS[category],
       sortable: true,
       defaultOrder: 'asc' as const,
@@ -157,7 +159,7 @@ export function PagesPage() {
     <>
       <TopBar crumbs={[{ label: host, route: { name: 'site', siteId: scan.siteId } }, { label: 'Pages' }]} status={<ScanPill status={scan.status} />} />
       <Hero title={summary ? plural(summary.pages.discovered, 'page') : 'Pages'} />
-      <PagesTable scan={scan} refresh={refresh} templates={templates} />
+      <PagesTable scan={scan} summary={summary} refresh={refresh} templates={templates} />
     </>
   )
 }

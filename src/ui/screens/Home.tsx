@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { DEVICES } from '../../types.ts'
+import { ApiError } from '../api.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table.tsx'
@@ -15,6 +16,28 @@ import { RouteLink, useGo, type Route } from '../links.tsx'
 import type { SiteListItem } from '../shapes.ts'
 
 type OptionKey = 'mobile' | 'desktop' | 'sample' | 'auth'
+
+function parseSite(input: string): string | null {
+  const text = input.trim()
+  if (text === '' || /\s/.test(text))
+    return null
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`)
+    const named = url.hostname.includes('.') || url.hostname === 'localhost' || url.hostname.includes(':')
+    return (url.protocol === 'https:' || url.protocol === 'http:') && named ? url.href : null
+  }
+  catch {
+    return null
+  }
+}
+
+function startMessage(err: unknown): string {
+  if (err instanceof ApiError && err.code === 'INVALID_INPUT')
+    return 'Enter a valid site URL'
+  if (err instanceof ApiError && err.code === 'UNAUTHORIZED')
+    return 'Not authorised to start scans'
+  return 'Could not start the scan. Try again.'
+}
 
 function ScanForm() {
   const client = useClient()
@@ -39,25 +62,20 @@ function ScanForm() {
     { key: 'auth', label: 'Requires login' },
   ]
   const devices = DEVICES.filter(device => on[device])
+  const site = parseSite(url)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setError(null)
-    let site: string
-    try {
-      site = new URL(/^https?:\/\//.test(url.trim()) ? url.trim() : `https://${url.trim()}`).href
-    }
-    catch {
-      setError('Enter a full URL')
+    if (!site)
       return
-    }
     setBusy(true)
     try {
       const scan = await client.call('scans.start', { site, devices, ...(on.sample ? {} : { sampling: { perTemplate: 0 } }), ...(authConfigured && !on.auth ? { auth: false } : {}) })
       go({ name: 'scan', scanId: scan.id })
     }
     catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(startMessage(err))
     }
     finally {
       setBusy(false)
@@ -77,13 +95,16 @@ function ScanForm() {
             inputMode="url"
             placeholder="https://your-site.com"
             value={url}
-            onChange={event => setUrl(event.target.value)}
-            aria-invalid={error ? true : undefined}
+            onChange={(event) => {
+              setUrl(event.target.value)
+              setError(null)
+            }}
+            aria-invalid={error || (url.trim() !== '' && !site) ? true : undefined}
             aria-describedby={error ? 'scan-error' : undefined}
             autoComplete="url"
             spellCheck={false}
           />
-          <Button type="submit" size="lg" className="h-11 px-6" disabled={busy || url.trim() === '' || devices.length === 0}>Scan</Button>
+          <Button type="submit" size="lg" className="h-11 px-6" disabled={busy || !site || devices.length === 0}>Scan</Button>
         </form>
         <div className="flex flex-wrap gap-1.5">
           {options.map(({ key, label }) => {

@@ -903,7 +903,7 @@ export function createMockClient(options: MockOptions = {}): MockClient {
     'issues.get': input => world.getIssue(input.scanId, input.auditId),
     'compare': input => world.compare(input.base, input.head),
     'budgets.check': input => world.budgets(input.scanId),
-    'config.defaults': () => ({ devices: ['mobile', 'desktop'], sampling: { perTemplate: 5 }, authConfigured: true }),
+    'config.defaults': () => ({ devices: ['mobile', 'desktop'], sampling: { perTemplate: 5 }, authConfigured: false }),
   }
 
   const ensureTimer = () => {

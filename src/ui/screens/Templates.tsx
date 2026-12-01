@@ -18,10 +18,12 @@ const HEADERS = ['Perf', 'A11y', 'Best pr.', 'SEO', 'Agentic'] as const
 
 function SampleRow({ scanId, page }: { scanId: string, page: Page }) {
   const detail = useQuery('pages.get', { scanId, url: page.url, device: page.device })
+  const count = detail.data ? detail.data.findings.length : null
   return (
-    <RouteLink className="flex items-center justify-between gap-4 rounded-md px-3 py-2 text-sm hover:bg-muted/60" route={{ name: 'page', scanId, url: page.url, device: page.device }}>
+    <RouteLink className="grid grid-cols-[minmax(0,1fr)_auto_5.5rem] items-center gap-x-4 rounded-md px-3 py-2 text-sm hover:bg-muted/60" route={{ name: 'page', scanId, url: page.url, device: page.device }}>
       <span className="truncate font-mono text-xs" title={page.url}>{pathOf(page.url)}</span>
-      <span className="shrink-0 text-xs text-muted-foreground">{`${page.device === 'mobile' ? 'Mobile' : 'Desktop'}${detail.data ? ` · ${plural(detail.data.findings.length, 'issue')}` : ''}`}</span>
+      <span className="text-xs text-muted-foreground">{page.device === 'mobile' ? 'Mobile' : 'Desktop'}</span>
+      <span className={cn('text-right text-xs tabular-nums', count === null ? 'text-muted-foreground' : count > 0 ? 'text-foreground' : 'text-muted-foreground')}>{count === null ? '…' : plural(count, 'issue')}</span>
     </RouteLink>
   )
 }
@@ -34,7 +36,7 @@ function Samples({ scanId, template }: { scanId: string, template: string }) {
     return <Skeleton lines={3} height={28} />
   if (pages.data.items.length === 0)
     return <EmptyState title="No audited pages" compact />
-  return <div className="flex max-w-3xl flex-col">{pages.data.items.map(page => <SampleRow key={`${page.url}|${page.device}`} scanId={scanId} page={page} />)}</div>
+  return <div className="flex flex-col">{pages.data.items.map(page => <SampleRow key={`${page.url}|${page.device}`} scanId={scanId} page={page} />)}</div>
 }
 
 export function TemplatesPage() {
@@ -100,7 +102,9 @@ export function TemplatesPage() {
                     </TableRow>
                     <CollapsibleContent render={<tr className="bg-muted/20" />}>
                       <td colSpan={8} className="px-4 pt-1 pb-3 md:px-8">
-                        <Samples scanId={scan.id} template={t.template} />
+                        <div className="sticky left-4 w-[calc(100vw-4rem)] md:left-8 md:w-[min(48rem,calc(100vw-23rem))]">
+                          <Samples scanId={scan.id} template={t.template} />
+                        </div>
                       </td>
                     </CollapsibleContent>
                   </Collapsible>

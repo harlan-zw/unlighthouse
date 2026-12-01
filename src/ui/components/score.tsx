@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { METRIC_THRESHOLDS } from '../../analysis/thresholds.ts'
 import type { Device, Metric } from '../../types.ts'
 import { cn } from '@/lib/utils.ts'
@@ -21,7 +22,7 @@ export function RatingIcon({ rating }: { rating: Rating }) {
   )
 }
 
-export function ScoreRing({ score, label, size = 64 }: { score: number | null | undefined, label?: string, size?: number }) {
+export function ScoreRing({ score, label, size = 64, tag }: { score: number | null | undefined, label?: string, size?: number, tag?: ReactNode }) {
   const rating = scoreRating(score)
   const stroke = Math.max(3, Math.round(size / 14))
   const radius = (size - stroke) / 2
@@ -50,7 +51,7 @@ export function ScoreRing({ score, label, size = 64 }: { score: number | null | 
         </svg>
         <span className="absolute text-lg font-semibold tabular-nums" aria-hidden="true">{text}</span>
       </span>
-      {label && <figcaption className="text-xs text-muted-foreground" aria-hidden="true">{label}</figcaption>}
+      {label && <figcaption className="flex items-center gap-1.5 text-xs text-muted-foreground"><span aria-hidden="true">{label}</span>{tag}</figcaption>}
     </figure>
   )
 }
