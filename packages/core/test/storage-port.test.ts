@@ -1,30 +1,22 @@
 import type { ScanInsert, Storage } from '@unlighthouse/contracts/ports'
 import type { ExtractedMetrics, Scan, ScanId } from '@unlighthouse/contracts/types/atoms'
-import { readdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { drizzleStorage } from '@unlighthouse/core/storage/drizzle'
+import { drizzleStorage, INIT_SQL_STATEMENTS } from '@unlighthouse/core/storage/drizzle'
 import { memoryStorage } from '@unlighthouse/core/storage/memory'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { describe, expect, it } from 'vitest'
 
-// Apply every drizzle-kit migration in order. Filenames carry a numeric
-// prefix (0000_, 0001_, …) plus a random slug, so sort lexically and
-// concatenate — yields the current full schema without pinning a name.
-const MIGRATIONS_DIR = resolve(__dirname, '../migrations/sqlite')
-const INIT_SQL = readdirSync(MIGRATIONS_DIR)
-  .filter(f => f.endsWith('.sql'))
-  .sort()
-  .map(f => readFileSync(resolve(MIGRATIONS_DIR, f), 'utf8'))
-  .join('\n--> statement-breakpoint\n')
-
 function makeDrizzleStorage(): Storage {
   const sqlite = new Database(':memory:')
-  // Apply schema. Migration file uses --> statement-breakpoint markers from drizzle-kit.
-  for (const stmt of INIT_SQL.split('--> statement-breakpoint')) {
-    const trimmed = stmt.trim()
-    if (trimmed)
-      sqlite.exec(trimmed)
+  for (const statement of INIT_SQL_STATEMENTS) {
+    try {
+      sqlite.exec(statement)
+    }
+    catch (error) {
+      // Upgrade statements can repeat columns created by the fresh schema.
+      if (!(error instanceof Error && /duplicate column name/i.test(error.message)))
+        throw error
+    }
   }
   const db = drizzle(sqlite)
   // Compose row repo with the memory blob store; drizzle adapter is row-only.
@@ -49,7 +41,10 @@ function makeScanInsert(overrides: Partial<ScanInsert> = {}): ScanInsert {
     ciCommit: null,
     ciCommitMessage: null,
   }
-  return { ...base, ...overrides }
+  return {
+    ...base,
+    ...overrides,
+  }
 }
 
 function makeMetrics(url: string): ExtractedMetrics {
@@ -74,7 +69,10 @@ function makeMetrics(url: string): ExtractedMetrics {
 }
 
 const backends: Array<[string, () => Storage]> = [
-  ['memory', () => memoryStorage()],
+  [
+    'memory',
+    () => memoryStorage(),
+  ],
   ['drizzle (better-sqlite3 :memory:)', makeDrizzleStorage],
 ]
 
@@ -98,7 +96,10 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
     const s = createStorage()
     const insert = makeScanInsert()
     await s.scans.create(insert)
-    await s.scans.update(insert.scanId, { status: 'complete', completedAt: isoNow() })
+    await s.scans.update(insert.scanId, {
+      status: 'complete',
+      completedAt: isoNow(),
+    })
     const after = await s.scans.get(insert.scanId)
     expect(after?.status).toBe('complete')
     expect(after?.completedAt).not.toBeNull()
@@ -108,9 +109,18 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
 
   it('scans.list({ site }) filters by site, paginates', async () => {
     const s = createStorage()
-    await s.scans.create(makeScanInsert({ site: 'https://a.test', startedAt: isoNow(-5000) }))
-    await s.scans.create(makeScanInsert({ site: 'https://a.test', startedAt: isoNow(-3000) }))
-    await s.scans.create(makeScanInsert({ site: 'https://b.test', startedAt: isoNow(-1000) }))
+    await s.scans.create(makeScanInsert({
+      site: 'https://a.test',
+      startedAt: isoNow(-5000),
+    }))
+    await s.scans.create(makeScanInsert({
+      site: 'https://a.test',
+      startedAt: isoNow(-3000),
+    }))
+    await s.scans.create(makeScanInsert({
+      site: 'https://b.test',
+      startedAt: isoNow(-1000),
+    }))
 
     const all = await s.scans.list({ site: 'https://a.test' })
     expect(all.items.length).toBe(2)
@@ -127,9 +137,21 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
 
   it('scans.findPrevious excludes given scanId; returns most recent same-site/device complete', async () => {
     const s = createStorage()
-    const older = makeScanInsert({ site: 'https://x.test', status: 'complete', startedAt: isoNow(-10_000) })
-    const newer = makeScanInsert({ site: 'https://x.test', status: 'complete', startedAt: isoNow(-5_000) })
-    const current = makeScanInsert({ site: 'https://x.test', status: 'complete', startedAt: isoNow() })
+    const older = makeScanInsert({
+      site: 'https://x.test',
+      status: 'complete',
+      startedAt: isoNow(-10_000),
+    })
+    const newer = makeScanInsert({
+      site: 'https://x.test',
+      status: 'complete',
+      startedAt: isoNow(-5_000),
+    })
+    const current = makeScanInsert({
+      site: 'https://x.test',
+      status: 'complete',
+      startedAt: isoNow(),
+    })
     await s.scans.create(older)
     await s.scans.create(newer)
     await s.scans.create(current)
@@ -146,7 +168,9 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
     const s = createStorage()
     const insert = makeScanInsert()
     await s.scans.create(insert)
-    await s.routes.putBatch(insert.scanId, 'mobile', [makeMetrics('https://example.com/a')])
+    await s.routes.putBatch(insert.scanId, 'mobile', [
+      makeMetrics('https://example.com/a'),
+    ])
     await s.scans.delete(insert.scanId)
     expect(await s.scans.get(insert.scanId)).toBeNull()
     const remaining = await s.routes.listForScan(insert.scanId)
@@ -170,8 +194,14 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
     const insert = makeScanInsert()
     await s.scans.create(insert)
     const url = 'https://example.com/dup'
-    await s.routes.upsert(insert.scanId, 'mobile', { ...makeMetrics(url), scorePerformance: 0.1 })
-    await s.routes.upsert(insert.scanId, 'mobile', { ...makeMetrics(url), scorePerformance: 0.9 })
+    await s.routes.upsert(insert.scanId, 'mobile', {
+      ...makeMetrics(url),
+      scorePerformance: 0.1,
+    })
+    await s.routes.upsert(insert.scanId, 'mobile', {
+      ...makeMetrics(url),
+      scorePerformance: 0.9,
+    })
     const got = await s.routes.get(insert.scanId, url, 'mobile')
     expect(got?.scorePerformance).toBe(0.9)
     const list = await s.routes.listForScan(insert.scanId)
@@ -196,7 +226,10 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
     await s.scans.create(insert)
     const url = 'https://example.com/target'
     const screenshotBlobKey = `scans/${insert.scanId}/screenshots/custom.webp`
-    await s.routes.upsert(insert.scanId, 'mobile', { ...makeMetrics(url), screenshotBlobKey })
+    await s.routes.upsert(insert.scanId, 'mobile', {
+      ...makeMetrics(url),
+      screenshotBlobKey,
+    })
     await s.routes.upsert(insert.scanId, 'desktop', makeMetrics(url))
     await s.routes.upsert(insert.scanId, 'mobile', makeMetrics('https://example.com/other'))
 
@@ -224,8 +257,14 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
     const insert = makeScanInsert()
     await s.scans.create(insert)
     const url = 'https://example.com/matrix'
-    await s.routes.upsert(insert.scanId, 'mobile', { ...makeMetrics(url), scorePerformance: 0.5 })
-    await s.routes.upsert(insert.scanId, 'desktop', { ...makeMetrics(url), scorePerformance: 0.9 })
+    await s.routes.upsert(insert.scanId, 'mobile', {
+      ...makeMetrics(url),
+      scorePerformance: 0.5,
+    })
+    await s.routes.upsert(insert.scanId, 'desktop', {
+      ...makeMetrics(url),
+      scorePerformance: 0.9,
+    })
 
     const mob = await s.routes.get(insert.scanId, url, 'mobile')
     const des = await s.routes.get(insert.scanId, url, 'desktop')
