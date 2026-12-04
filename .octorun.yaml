@@ -1,0 +1,40 @@
+# Octorun pull request review configuration for harlan-zw/unlighthouse.
+# Enables Stage 0 PR Gate, shadow Stage 1 Direction scoring, live Stage 2
+# bundle-cpu checks across packages, and visual-ui checks on the client UI.
+version: 1
+
+review:
+  roles:
+    - correctness
+    - security
+  ignorePaths:
+    - '**/dist/**'
+    - '**/*.snap'
+
+gate:
+  enabled: true
+  skipProseOnly: true
+  sanityMaxFiles: 3
+  sanityMaxLines: 40
+  directionMode: shadow
+  directionMinLines: 80
+
+checks:
+  - id: bundle-cpu
+    paths:
+      - 'packages/**'
+    mode: live
+    metrics:
+      - bundle-size
+      - cpu-time
+      - allocations
+      - tree-shaking
+  - id: visual-ui
+    paths:
+      - 'packages/client/**'
+    mode: live
+    metrics:
+      - layout
+      - accessibility
+      - copy
+      - responsive
