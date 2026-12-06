@@ -139,28 +139,24 @@ jobs:
 
 ## CSV Reports
 
-You can generate a CSV report by providing the `--reporter csv` or `--reporter csvExpanded` flag.
+Use `unlighthouse-ci` to export a CSV with one row per scanned URL. Use `--reporter csv` for overall and category scores, or `--reporter csvExpanded` to include individual Lighthouse audits.
 
 ```bash
-unlighthouse-ci --site <your-site> --reporter csv
+unlighthouse-ci --site https://example.com --reporter csvExpanded
 ```
+
+Open `.unlighthouse/ci-result.csv` after the scan finishes. If you pass `--output-path reports`, open `reports/ci-result.csv` instead. You don't need `--build-static` to export a CSV.
 
 Note: This report format is experimental and may change in the future.
 
-This will generate a report like the following (`csvExpanded` sample):
+In an expanded report, numeric audit columns such as LCP show the measured value. Binary audit columns such as Color Contrast use `1` for pass and `0` for fail, not a count of findings. A blank audit cell means there was no value to export for that page, for example when the audit did not apply. The available columns depend on the audits Lighthouse ran.
+
+Here's an example of `csvExpanded` output:
 
 ```csv
-URL,Score,Performance,Accessibility,Best Practices,SEO,Largest Contentful Paint,Cumulative Layout Shift,FID,Blocking,Color Contrast,Headings,Image Alts,Link Names,Errors,Inspector Issues,Images Responsive,Image Aspect Ratio,Indexable,Tap Targets
-"/",93,72,100,100,100,3211.44,0,290.36,562.29,1,1,1,1,1,1,1,1,1,1
-"/blog",94,77,100,100,100,3911.7,0,205.57,260.03,1,1,1,1,1,1,1,1,1,1
-"/blog/2023-april",88,51,100,100,100,4925.84,0,311.24,797.95,1,1,1,1,1,1,1,1,1,1
-"/blog/2023-february",96,82,100,100,100,3207.98,0,209.96,302.01,1,1,1,1,1,1,1,1,1,1
-"/blog/nuxt-3-migration-cheatsheet",85,43,97,100,100,4373.88,0,1581.52,2820.75,0,1,1,1,1,1,1,1,1,1
-"/blog/vue-automatic-component-imports",93,74,97,100,100,1696.51,0,793.36,1314.27,0,1,1,1,1,1,1,1,1,1
-"/blog/vue-use-head-v1",82,30,97,100,100,8053.8,0,379.59,1127.99,0,1,1,1,1,1,1,1,1,1
-"/projects",92,66,100,100,100,3666.86,0,322.48,625.51,1,1,1,1,1,1,1,1,1,1
-"/sponsors",92,69,100,100,100,4438.15,0,362.62,408.63,1,1,1,1,1,1,1,1,1,1
-"/talks",98,90,100,100,100,864.86,0,390.93,427.94,1,1,1,1,1,1,1,1,1,1
+URL,Score,Performance,Accessibility,Best Practices,SEO,FCP,LCP,CLS,FID,TBT,Color Contrast,Headings,Image Alts,Link Names,Errors,Inspector Issues,Images Responsive,Image Aspect Ratio,Indexable
+"/",98,100,100,100,92,140.98,279.17,0,68.82,0,1,1,1,1,1,1,1,1,1
+"/blog",97,100,97,100,92,149.49,271.21,0,51.46,0,0,1,1,1,1,1,1,1,1
 ```
 
 ## JSON Reports
