@@ -62,6 +62,8 @@ export interface RiplhAuditorOptions {
   userAgent?: string
   /** Explicit Chrome / chrome-headless-shell binary path for Layer 2. */
   executablePath?: string
+  /** Lazy host Chrome resolver (honours `chrome.useSystem` and download fallback) used when Layer 2 launches. */
+  resolveExecutablePath?: () => Promise<string | undefined>
   /** Connect Layer 2 to an existing Chrome DevTools WebSocket endpoint instead of launching one. */
   browserWSEndpoint?: string
   /** Extra CLI flags passed to `launchBrowser` in Layer 2. */
@@ -167,8 +169,13 @@ export function isCacheableHttpResponse(response: CachedHttpResponse): boolean {
       return false
     if (name === 'pragma' && /\bno-cache\b/i.test(value))
       return false
-    if (name === 'vary' && value.trim().length > 0)
-      return false
+    if (name === 'vary' && value.trim().length > 0) {
+      // Allow standard compression negotiation (`Vary: Accept-Encoding`), but
+      // reject `*` and any request-dependent header (Cookie, Authorization, Origin, etc.).
+      const varyTokens = value.split(',').map(v => v.trim().toLowerCase()).filter(Boolean)
+      if (varyTokens.some(token => token !== 'accept-encoding'))
+        return false
+    }
     if (name === 'set-cookie')
       return false
   }
@@ -702,6 +709,7 @@ function normalizeRiplhLhr(
       ...existingEnv,
     },
     configSettings: {
+      ...existingConfig,
       formFactor: args.device,
       throttlingMethod,
       screenEmulation: isDesktop
@@ -720,7 +728,6 @@ function normalizeRiplhLhr(
             disabled: false,
           },
       emulatedUserAgent: resolvedUa,
-      ...existingConfig,
       throttling: {
         ...defaultThrottling,
         ...existingThrottling,
@@ -750,6 +757,7 @@ function createLazyBrowserLayer(opts: {
   indexedDb?: Record<string, IndexedDbSeedSpec>
   userAgent?: string
   executablePath?: string
+  resolveExecutablePath?: () => Promise<string | undefined>
   browserWSEndpoint?: string
   chromeFlags?: string[]
   logger?: Logger
@@ -799,9 +807,10 @@ function createLazyBrowserLayer(opts: {
       }
 
       const { launchBrowser } = await import('riplh/browser/node')
+      const resolvedExecutablePath = opts.executablePath ?? await opts.resolveExecutablePath?.()
       opts.logger?.debug?.('Launching Chrome for riplh Layer 2 browser audit')
       const launched = await launchBrowser({
-        executablePath: opts.executablePath,
+        executablePath: resolvedExecutablePath,
         args: opts.chromeFlags,
       })
       const adapter = createBrowserLayer({
@@ -922,6 +931,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
           indexedDb: opts.indexedDb,
           userAgent: defaultUa,
           executablePath: opts.executablePath,
+          resolveExecutablePath: opts.resolveExecutablePath,
           browserWSEndpoint: opts.browserWSEndpoint,
           chromeFlags: opts.chromeFlags,
           logger: opts.logger,

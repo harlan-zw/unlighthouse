@@ -22,7 +22,7 @@ import {
   splitCategoriesAuditor,
   weightedPick,
 } from '@unlighthouse/core/auditors/route'
-import { createLighthouseLoader } from './lighthouse-download'
+import { createLighthouseLoader, resolveChromeExecutablePath } from './lighthouse-download'
 
 type AuditorProviderConfig = z.infer<typeof AuditorProvider>
 type AuditorRouterStrategyConfig = z.infer<typeof AuditorRouterStrategy>
@@ -66,6 +66,12 @@ function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Aud
       return createRiplhAuditor({
         layer: p.layer,
         executablePath: p.executablePath,
+        resolveExecutablePath: () => resolveChromeExecutablePath({
+          executablePath: p.executablePath,
+          chrome: opts.config.chrome,
+          env: opts.env,
+          logger,
+        }),
         browserWSEndpoint: p.browserWSEndpoint,
         site: opts.config.site,
         auth: opts.config.auth,

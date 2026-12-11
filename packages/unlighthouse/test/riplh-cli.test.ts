@@ -1,8 +1,14 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { Browser, computeExecutablePath, detectBrowserPlatform } from '@puppeteer/browsers'
+import { PUPPETEER_REVISIONS } from 'puppeteer-core/internal/revisions.js'
 import { describe, expect, it } from 'vitest'
 import { resolveAuditor } from '../src/auditor'
 import { createCiCli } from '../src/cli/ci'
 import { parseRootArgs } from '../src/cli/createCli'
 import { parseAuditorOverride, pickOptions } from '../src/cli/util'
+import { resolveChromeExecutablePath } from '../src/lighthouse-download'
 
 describe('riplh default auditor and CLI flags', () => {
   it('defaults resolveAuditor to riplh when config.auditor is omitted', () => {
@@ -65,5 +71,39 @@ describe('riplh default auditor and CLI flags', () => {
     expect(ciParsed.options.auditor).toBe('riplh')
     expect(ciParsed.options.layer).toBe('browser')
     expect(parseAuditorOverride(ciParsed.options.auditor, ciParsed.options.layer)).toEqual({ name: 'riplh', layer: 'browser' })
+  })
+
+  it('resolves downloaded Chrome from downloadFallbackCacheDir when chrome.useSystem is false', async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), 'unlighthouse-riplh-chrome-'))
+    const platform = detectBrowserPlatform()
+    expect(platform).toBeTruthy()
+    const expectedPath = computeExecutablePath({
+      browser: Browser.CHROME,
+      buildId: PUPPETEER_REVISIONS.chrome,
+      cacheDir,
+      platform: platform!,
+    })
+    mkdirSync(dirname(expectedPath), { recursive: true })
+    writeFileSync(expectedPath, '')
+
+    const resolved = await resolveChromeExecutablePath({
+      chrome: {
+        useSystem: false,
+        useDownloadFallback: true,
+        downloadFallbackCacheDir: cacheDir,
+      },
+      env: { CHROME_PATH: '', RIPLH_CHROME_PATH: '' },
+      resolveRuntimePackage: specifier => specifier,
+    })
+    expect(resolved).toBe(expectedPath)
+
+    await expect(resolveChromeExecutablePath({
+      chrome: {
+        useSystem: false,
+        useDownloadFallback: false,
+        downloadFallbackCacheDir: cacheDir,
+      },
+      env: { CHROME_PATH: '', RIPLH_CHROME_PATH: '' },
+    })).rejects.toThrow('Chrome was not found')
   })
 })

@@ -81,7 +81,10 @@ describe('createRiplhAuditor', () => {
     expect(auditor.capabilities.supportsThrottling).toBe(false)
     expect(auditor.capabilities.categories).toContain('agentic-browsing')
 
-    const report = await auditor.audit('https://example.test/', undefined, { device: 'mobile' })
+    const report = await auditor.audit('https://example.test/', undefined, {
+      device: 'mobile',
+      lighthouseFlags: { throttlingMethod: 'provided' },
+    })
 
     expect(report.auditor).toBe('riplh')
     expect(report.requestedUrl).toBe('https://example.test/')
@@ -93,14 +96,15 @@ describe('createRiplhAuditor', () => {
     expect(report.extracted?.scoreBestPractices).toBeTypeOf('number')
     expect(report.extracted?.scoreAgenticBrowsing).toBeTypeOf('number')
 
-    const cfg = report.configSettings as { throttling?: Record<string, number> }
+    const cfg = report.configSettings as { throttlingMethod?: string, throttling?: Record<string, number> }
+    expect(cfg.throttlingMethod).toBe('provided')
     expect(cfg.throttling).toMatchObject({
-      rttMs: expect.any(Number),
-      throughputKbps: expect.any(Number),
-      cpuSlowdownMultiplier: expect.any(Number),
-      requestLatencyMs: expect.any(Number),
-      downloadThroughputKbps: expect.any(Number),
-      uploadThroughputKbps: expect.any(Number),
+      rttMs: 0,
+      throughputKbps: 0,
+      cpuSlowdownMultiplier: 1,
+      requestLatencyMs: 0,
+      downloadThroughputKbps: 0,
+      uploadThroughputKbps: 0,
     })
 
     const contract = reconcileToContract({
@@ -213,8 +217,12 @@ describe('wrapCacheableSiteCache', () => {
       { pragma: 'no-cache' },
     ],
     [
-      'Vary header',
-      { 'cache-control': 'public, max-age=3600', 'vary': 'Accept-Encoding' },
+      'Vary: Cookie header',
+      { 'cache-control': 'public, max-age=3600', 'vary': 'Accept-Encoding, Cookie' },
+    ],
+    [
+      'Vary: * header',
+      { 'cache-control': 'public, max-age=3600', 'vary': '*' },
     ],
     [
       'Set-Cookie header',
@@ -246,7 +254,7 @@ describe('wrapCacheableSiteCache', () => {
     cache.setHttpResponse?.('https://example.test/err.css', makeCachedHttpResponse({}, 401))
     expect(innerSet).not.toHaveBeenCalled()
 
-    const ok = makeCachedHttpResponse({ 'cache-control': 'public, max-age=3600' }, 200)
+    const ok = makeCachedHttpResponse({ 'cache-control': 'public, max-age=3600', 'vary': 'Accept-Encoding' }, 200)
     cache.setHttpResponse?.('https://example.test/ok.css', ok)
     expect(innerSet).toHaveBeenCalledTimes(1)
   })
