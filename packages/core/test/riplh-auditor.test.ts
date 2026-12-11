@@ -115,8 +115,8 @@ describe('createRiplhAuditor', () => {
       auditor: report.auditor,
     })
     expect(contract.provenance.performanceSource).toMatchObject({
-      _tag: 'lab',
-      auditor: 'riplh',
+      _tag: 'unavailable',
+      reason: expect.stringContaining('Static riplh audit'),
     })
 
     await auditor.close?.()
@@ -135,13 +135,16 @@ describe('createRiplhAuditor', () => {
         maxInFlight = Math.max(maxInFlight, inFlight)
         try {
           await new Promise(r => setTimeout(r, 15))
-          return ctx.audit({
-            url: ctx.url,
-            html: SAMPLE_HTML,
-            statusCode: 200,
-            headers: { 'content-type': 'text/html' },
-            options: ctx.options,
-          })
+          return {
+            ...ctx.audit({
+              url: ctx.url,
+              html: SAMPLE_HTML,
+              statusCode: 200,
+              headers: { 'content-type': 'text/html' },
+              options: ctx.options,
+            }),
+            layer: 'browser',
+          }
         }
         finally {
           inFlight--
@@ -179,6 +182,18 @@ describe('createRiplhAuditor', () => {
     expect(browserRuns).toBe(3)
     expect(maxInFlight).toBe(1)
     expect(reports.every(r => r.concurrency === 1)).toBe(true)
+
+    const browserContract = reconcileToContract({
+      scanId: '00000000-0000-0000-0000-000000000002',
+      url: 'https://example.test/a',
+      device: 'mobile',
+      lhr: reports[0]!,
+      auditor: reports[0]!.auditor,
+    })
+    expect(browserContract.provenance.performanceSource).toMatchObject({
+      _tag: 'lab',
+      auditor: 'riplh',
+    })
 
     await auditor.close?.()
     expect(stubBrowser.close).toHaveBeenCalledTimes(1)

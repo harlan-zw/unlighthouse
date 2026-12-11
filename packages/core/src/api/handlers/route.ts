@@ -215,16 +215,45 @@ export const routeRescan: Handler<typeof RouteRescan> = {
     const emit: EmitFn = ctx.core.hooks
       ? ctx.core.hooks.callHook
       : async () => {}
-    const result = await auditRoute({
-      auditor: ctx.auditor,
-      storage: ctx.storage,
-      config: ctx.config,
-      emit,
-    }, {
-      scanId: input.scanId,
-      url: input.url,
-      device,
-    })
+
+    let auditor = ctx.auditor
+    let ephemeralAuditor: HandlerCtx['auditor'] | null = null
+    if (input.auditor || input.layer) {
+      if (input.layer && input.auditor === 'local') {
+        throw new UnlighthouseError({
+          code: 'CONFIG_INVALID',
+          message: 'route.rescan: layer is only supported with auditor "riplh".',
+        })
+      }
+      if (!ctx.resolveAuditor) {
+        throw new UnlighthouseError({
+          code: 'NOT_SUPPORTED',
+          message: 'This host does not support per-route auditor overrides.',
+        })
+      }
+      const override = input.auditor === 'local'
+        ? { name: 'local' as const }
+        : { name: 'riplh' as const, ...(input.layer ? { layer: input.layer } : {}) }
+      ephemeralAuditor = ctx.resolveAuditor(override)
+      auditor = ephemeralAuditor
+    }
+
+    let result: Awaited<ReturnType<typeof auditRoute>>
+    try {
+      result = await auditRoute({
+        auditor,
+        storage: ctx.storage,
+        config: ctx.config,
+        emit,
+      }, {
+        scanId: input.scanId,
+        url: input.url,
+        device,
+      })
+    }
+    finally {
+      await ephemeralAuditor?.close?.()
+    }
     if (!result.ok) {
       throw new UnlighthouseError({
         code: result.error.code,

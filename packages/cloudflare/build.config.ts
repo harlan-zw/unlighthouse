@@ -31,6 +31,20 @@ export default defineBuildConfig({
       input: ['./src/auditors/container.ts'],
       rolldown: { external: [...externals, '@unlighthouse/core/auditors/remote-lighthouse'] },
     },
+    // Worker-native two-layer riplh auditor (`riplh/edge` WASM + `riplh/browser`).
+    {
+      type: 'bundle',
+      input: ['./src/auditors/riplh.ts'],
+      rolldown: {
+        external: [
+          ...externals,
+          '@unlighthouse/contracts/types/atoms',
+          '@unlighthouse/core/report',
+          'riplh',
+          'riplh/browser',
+        ],
+      },
+    },
     {
       type: 'bundle',
       input: [

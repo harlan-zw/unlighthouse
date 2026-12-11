@@ -26,7 +26,7 @@ The engine knows nothing about *where* it runs. Every runtime-specific concern i
 |---|---|---|
 | `SeedSource` | Produce URLs to scan (`seeds(): AsyncIterable<Seed>`) | `core/seeds/`: `sitemap`, `manual`, `fuse` (compose/dedup). CF: `workerSitemapSeeds` |
 | `Crawler` | Drive the seed→audit loop (`run(): AsyncIterable<CrawlEvent>`) | `core/crawlers/`: `html`, `parallel-map`. The CF app owns durable Workflow orchestration instead of implementing this port. |
-| `Auditor` | Produce a Lighthouse report for one URL (`audit(url, page?, opts?)`) + advertise `capabilities` | `core/auditors/`: `local`, `cdp-connect`, `remote-lighthouse`, `psi`, `crux`, `dataforseo`, `mock`; `route/` (AuditorRouter). CF: Worker-safe Container transport over `remote-lighthouse` |
+| `Auditor` | Produce a Lighthouse report for one URL (`audit(url, page?, opts?)`) + advertise `capabilities` | `core/auditors/`: `riplh` (default), `local`, `cdp-connect`, `remote-lighthouse`, `psi`, `crux`, `dataforseo`, `mock`; `route/` (AuditorRouter). CF: `auditors/riplh` (Workers WASM + Browser Rendering) and Container transport over `remote-lighthouse` |
 | `Storage` | Persist a scan's data | `core/storage/`: `drizzle` (rows), `unstorage-blobs`, `memory`. CF: `d1-r2` |
 | `RateLimiter` | Gate audits against a quota bucket (`check` / `consume` / `remaining`) | `core/rate-limiters/`: `unstorage` (token bucket over any unstorage backend). CF: `createRateLimiterClient` over `RateLimiterDO` |
 
@@ -120,11 +120,11 @@ Deployment composition is not a package. `apps/cloudflare/` owns the maintained 
 
 | Host | Crawler | Auditor | Rows | Blobs | Fan-out |
 |---|---|---|---|---|---|
-| Local CLI (`unlighthouse`) | `html` | `local` (chrome-launcher + Puppeteer) | `drizzle` + `node:sqlite` | `unstorage` + fs | WS broadcast |
-| MCP (`unlighthouse-mcp`) | inherits CLI | inherits CLI | inherits CLI storage | inherits CLI storage | — (request/response + progress) |
-| CF app (`apps/cloudflare`) | bounded Workflow discovery | PSI or Container Lighthouse, optional CrUX | shared `drizzle` repositories + D1 | `BlobStore` + R2 | polling; optional event adapter remains package-local |
+| Local CLI (`unlighthouse`) | `html` | `riplh` (`auto` default; `--layer` static/auto/escalate/browser, `--auditor local` for Chrome Lighthouse drill-down) | `drizzle` + `node:sqlite` | `unstorage` + fs | WS broadcast |
+| MCP (`unlighthouse-mcp`) | inherits CLI | inherits CLI (`route_rescan` supports `auditor`/`layer` drill-down) | inherits CLI storage | inherits CLI storage | — (request/response + progress) |
+| CF app (`apps/cloudflare`) | bounded Workflow discovery | PSI, `riplh` (`@unlighthouse/cloudflare/auditors/riplh`), or Container Lighthouse, optional CrUX | shared `drizzle` repositories + D1 | `BlobStore` + R2 | polling; optional event adapter remains package-local |
 
-The CLI's `resolveAuditor` also supports `psi`, `crux`, `dataforseo`, `cdp-connect`, `mock`, and router strategies via config.
+The CLI's `resolveAuditor` also supports `local`, `psi`, `crux`, `dataforseo`, `cdp-connect`, `mock`, and router strategies via config.
 
 ## Cloudflare Workflows and Durable Objects
 

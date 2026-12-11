@@ -76,6 +76,8 @@ describe('mCP tool surface', () => {
     const names = new Set(tools.map(t => t.name))
 
     // Curated hidden-set (PR #315). Listed by MCP tool name (dots → underscores).
+    // `route_rescan` is intentionally exposed so agents can drill down into
+    // individual failing routes with `auditor: 'local'` or `layer: 'browser'`.
     const mustBeHidden = [
       'scan_cancel',
       'scan_pause',
@@ -83,7 +85,6 @@ describe('mCP tool surface', () => {
       'scan_delete',
       'scan_current',
       'scan_rescanAll',
-      'route_rescan',
       'history_delete',
       'history_rescan',
       'sites_create',
@@ -102,6 +103,7 @@ describe('mCP tool surface', () => {
     expect(names.has('pack_run')).toBe(true)
     expect(names.has('pack_list')).toBe(true)
     expect(names.has('scan_summary')).toBe(true)
+    expect(names.has('route_rescan')).toBe(true)
   })
 
   it('pack tool descriptions spell out the agent calling sequence', async () => {
