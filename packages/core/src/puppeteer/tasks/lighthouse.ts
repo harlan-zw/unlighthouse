@@ -135,9 +135,10 @@ export const runLighthouseTask: PuppeteerTask = async (props) => {
 
   if (resolvedConfig.scanner.engine === 'riplh') {
     const samples: Result[] = []
+    const bypassVerdictCache = resolvedConfig.scanner.samples > 1
     for (let i = 0; i < resolvedConfig.scanner.samples; i++) {
       try {
-        const res = await runRiplhAudit(routeReport, page, clonedRouteReport.route.url, generateReportArtifacts)
+        const res = await runRiplhAudit(routeReport, page, clonedRouteReport.route.url, generateReportArtifacts, { bypassVerdictCache })
         samples.push(res)
       }
       catch (e: any) {

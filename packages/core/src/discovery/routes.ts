@@ -1,6 +1,7 @@
 import type { NormalisedRoute } from '../types'
 import { groupBy, map, sampleSize } from 'lodash-es'
 import { useLogger } from '../logger'
+import { requiresChrome } from '../resolveConfig'
 import { isScanOrigin, normaliseRoute } from '../router'
 import { useUnlighthouse } from '../unlighthouse'
 import { parseRobotsTxt } from '../util/robotsTxtParser'
@@ -94,6 +95,10 @@ export const resolveReportableRoutes: () => Promise<NormalisedRoute[]> = async (
     hooks.hook('discovered-internal-links', (path, internalLinks) => {
       // sanity check the internal links, may need javascript to run
       if (path === '/' && internalLinks.length <= 0 && resolvedConfig.scanner.skipJavascript) {
+        if (!requiresChrome(resolvedConfig)) {
+          logger.warn('No internal links discovered on home page in static riplh mode; keeping HTTP discovery enabled.')
+          return
+        }
         resolvedConfig.scanner.skipJavascript = false
         resolvedConfig.cache = false
         worker.routeReports.clear()

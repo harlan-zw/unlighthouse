@@ -8,18 +8,50 @@ import { useUnlighthouse } from '../../unlighthouse'
 import { ReportArtifacts } from '../../util'
 import { resolvePageHeaders, resolveRequestHeaders, toBrowserCookies } from '../../util/requestHeaders'
 
-const scanCaches = new WeakMap<UnlighthouseContext, SiteAssetCache>()
+const scanCaches = new WeakMap<UnlighthouseContext, Promise<SiteAssetCache>>()
 const MAX_REDIRECT_HOPS = 10
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const RIPLH_SUBRESOURCE_TYPES = new Set(['Stylesheet', 'Script', 'Font', 'Image'])
+const UNCACHEABLE_DIRECTIVE_RE = /\b(?:no-store|no-cache|private|max-age\s*=\s*0)\b/i
 
-async function getScanCache(ctx: UnlighthouseContext): Promise<SiteAssetCache> {
+function isCacheableHttpResponse(headers?: Record<string, string>): boolean {
+  if (!headers)
+    return true
+  const cc = headers['cache-control'] || headers['Cache-Control'] || ''
+  if (cc && UNCACHEABLE_DIRECTIVE_RE.test(cc))
+    return false
+  const pragma = headers.pragma || headers.Pragma || ''
+  if (pragma.toLowerCase().includes('no-cache'))
+    return false
+  return true
+}
+
+/**
+ * Wrap a `SiteAssetCache` so raw HTTP responses marked `no-store`, `no-cache`, `private`,
+ * or `max-age=0` are never replayed into later browser navigations.
+ */
+export function wrapCacheableSiteCache(base: SiteAssetCache): SiteAssetCache {
+  return {
+    ...base,
+    async setHttpResponse(url, entry) {
+      if (!isCacheableHttpResponse(entry.headers))
+        return
+      await base.setHttpResponse?.(url, entry)
+    },
+  }
+}
+
+/**
+ * Return one shared `SiteAssetCache` per scan, storing the initialization promise
+ * synchronously so concurrent first audits never allocate separate caches.
+ */
+export function getScanCache(ctx: UnlighthouseContext): Promise<SiteAssetCache> {
   const existing = scanCaches.get(ctx)
   if (existing)
     return existing
-  const { createMemoryCache } = await import('riplh')
-  const cache = createMemoryCache()
-  scanCaches.set(ctx, cache)
-  return cache
+  const created = import('riplh').then(({ createMemoryCache }) => wrapCacheableSiteCache(createMemoryCache()))
+  scanCaches.set(ctx, created)
+  return created
 }
 
 function getOrigin(url: string): string {
@@ -64,7 +96,8 @@ export function createScopedRiplhFetch(
             headers.set(k, v)
         }
       }
-      if (resolvedConfig.userAgent && !headers.has('user-agent'))
+      // Configured user-agent takes precedence over riplh's default User-Agent header.
+      if (resolvedConfig.userAgent)
         headers.set('user-agent', resolvedConfig.userAgent)
 
       const res = await baseFetch(currentUrl, {
@@ -88,7 +121,6 @@ export function createScopedRiplhFetch(
         method = 'GET'
         body = undefined
       }
-      // Strip caller-provided authorization/cookie headers across origin boundaries as well.
       if (getOrigin(nextUrl) !== getOrigin(currentUrl)) {
         callerHeaders.delete('authorization')
         callerHeaders.delete('cookie')
@@ -100,10 +132,24 @@ export function createScopedRiplhFetch(
   }
 }
 
+function mergeCdpRequestHeaders(
+  original: Record<string, string> | undefined,
+  extra: Record<string, string>,
+): Array<{ name: string, value: string }> {
+  const merged = new Map<string, { name: string, value: string }>()
+  for (const [name, value] of Object.entries(original || {}))
+    merged.set(name.toLowerCase(), { name, value: String(value) })
+  for (const [name, value] of Object.entries(extra)) {
+    if (!merged.has(name.toLowerCase()))
+      merged.set(name.toLowerCase(), { name, value })
+  }
+  return [...merged.values()]
+}
+
 /**
  * Wrap a CDP transport so every incognito browser context created by `riplh` receives
- * Unlighthouse's configured cookies, extra headers, origin-scoped HTTP Basic Auth, and storage
- * before `Page.navigate` executes.
+ * Unlighthouse's configured cookies, origin-scoped extra headers, origin-scoped HTTP Basic Auth
+ * (including main Document challenges), and origin-scoped storage without leaking secrets to third parties.
  */
 export function createAuthenticatedCdpTransport(
   transport: CdpSessionTransport,
@@ -122,6 +168,7 @@ export function createAuthenticatedCdpTransport(
   const auth = resolvedConfig.auth || null
   const authWiredSessions = new Set<string>()
   const preppedSessions = new Set<string>()
+  const pausedBySession = new Map<string, Map<string, { url: string, headers: Record<string, string> }>>()
 
   const buildStorageInitScript = (): string | null => {
     if (!siteOrigin || (!localStorageEntries && !sessionStorageEntries))
@@ -157,17 +204,39 @@ export function createAuthenticatedCdpTransport(
 
   return {
     async send(method, params = {}, sessionId) {
-      if (sessionId && method === 'Fetch.enable' && auth) {
-        wireAuthHandler(sessionId)
-        return transport.send(method, { ...params, handleAuthRequests: true }, sessionId)
+      if (sessionId && method === 'Fetch.enable' && (auth || hasExtraHeaders)) {
+        const patterns = Array.isArray(params.patterns) ? [...params.patterns] : []
+        // Intercept all same-origin requests (including Document, XHR, Fetch) so Basic Auth
+        // challenges and extraHeaders apply ONLY to the scanned origin, never third-party hosts.
+        if (siteOrigin)
+          patterns.push({ urlPattern: `${siteOrigin}/*`, requestStage: 'Request' })
+        if (auth)
+          wireAuthHandler(sessionId)
+        return transport.send(method, {
+          ...params,
+          patterns,
+          ...(auth ? { handleAuthRequests: true } : {}),
+        }, sessionId)
+      }
+      if (sessionId && method === 'Fetch.continueRequest' && hasExtraHeaders && siteOrigin) {
+        const reqId = String(params.requestId ?? '')
+        const paused = pausedBySession.get(sessionId)?.get(reqId)
+        pausedBySession.get(sessionId)?.delete(reqId)
+        if (paused && getOrigin(paused.url) === siteOrigin && !params.headers) {
+          return transport.send(method, {
+            ...params,
+            headers: mergeCdpRequestHeaders(paused.headers, extraHeaders),
+          }, sessionId)
+        }
+      }
+      if (sessionId && method === 'Fetch.fulfillRequest') {
+        pausedBySession.get(sessionId)?.delete(String(params.requestId ?? ''))
       }
       if (sessionId && method === 'Page.navigate' && !preppedSessions.has(sessionId)) {
         preppedSessions.add(sessionId)
         const prep: Array<Promise<unknown>> = []
         if (cookies.length)
           prep.push(transport.send('Network.setCookies', { cookies }, sessionId).catch(() => {}))
-        if (hasExtraHeaders)
-          prep.push(transport.send('Network.setExtraHTTPHeaders', { headers: extraHeaders }, sessionId).catch(() => {}))
         if (storageScript)
           prep.push(transport.send('Page.addScriptToEvaluateOnNewDocument', { source: storageScript }, sessionId).catch(() => {}))
         if (prep.length)
@@ -176,11 +245,45 @@ export function createAuthenticatedCdpTransport(
       return transport.send(method, params, sessionId)
     },
     on(method, handler, sessionId) {
+      if (sessionId && method === 'Fetch.requestPaused' && (auth || hasExtraHeaders)) {
+        transport.on(method, (ev) => {
+          const reqUrl = String(ev?.request?.url ?? '')
+          const reqType = String(ev?.resourceType ?? '')
+          const reqId = String(ev?.requestId ?? '')
+          const reqHeaders = (ev?.request?.headers || {}) as Record<string, string>
+          const isSameOrigin = !!siteOrigin && getOrigin(reqUrl) === siteOrigin
+
+          // Non-subresource requests (Document, XHR, Fetch, etc.) were only paused by our same-origin pattern:
+          // continue them directly with origin-scoped headers instead of forwarding to riplh's subresource cache.
+          if (!RIPLH_SUBRESOURCE_TYPES.has(reqType)) {
+            const headers = isSameOrigin && hasExtraHeaders
+              ? mergeCdpRequestHeaders(reqHeaders, extraHeaders)
+              : undefined
+            void transport.send('Fetch.continueRequest', {
+              requestId: reqId,
+              ...(headers ? { headers } : {}),
+            }, sessionId).catch(() => {})
+            return
+          }
+
+          if (isSameOrigin && hasExtraHeaders) {
+            let map = pausedBySession.get(sessionId)
+            if (!map) {
+              map = new Map()
+              pausedBySession.set(sessionId, map)
+            }
+            map.set(reqId, { url: reqUrl, headers: reqHeaders })
+          }
+          handler(ev)
+        }, sessionId)
+        return
+      }
       transport.on(method, handler, sessionId)
     },
     clearSession(sessionId) {
       authWiredSessions.delete(sessionId)
       preppedSessions.delete(sessionId)
+      pausedBySession.delete(sessionId)
       transport.clearSession(sessionId)
     },
     async close() {
@@ -272,7 +375,7 @@ export function toLighthouseResult(
 }
 
 /**
- * Pick the median `riplh` sample by performance score (falling back to LCP, then average score)
+ * Pick the median `riplh` sample by performance score (falling back to LCP)
  * because Lighthouse's `computeMedianRun` expects `interactive` and `speed-index` audits that `riplh` omits.
  */
 export function pickMedianRiplhRun(samples: Result[]): Result {
@@ -295,10 +398,14 @@ export async function runRiplhAudit(
   page: Page | undefined,
   targetUrl: string,
   generateReportArtifacts: (report: Result) => { html: string, json: string },
+  options: { bypassVerdictCache?: boolean } = {},
 ): Promise<Result> {
   const ctx = useUnlighthouse()
   const { resolvedConfig } = ctx
-  const layer = resolvedConfig.scanner.riplhLayer || 'auto'
+  const configuredLayer = resolvedConfig.scanner.riplhLayer || 'auto'
+  const effectiveLayer = options.bypassVerdictCache && configuredLayer === 'auto'
+    ? 'browser'
+    : configuredLayer
   const formFactor = resolvedConfig.lighthouseOptions.formFactor === 'desktop' ? 'desktop' : 'mobile'
   const onlyCategories = resolvedConfig.lighthouseOptions.onlyCategories?.length
     ? resolvedConfig.lighthouseOptions.onlyCategories
@@ -309,7 +416,7 @@ export async function runRiplhAudit(
   const scopedFetch = createScopedRiplhFetch(resolvedConfig)
 
   let browserAdapter: any
-  if (layer !== 'static' && page) {
+  if (effectiveLayer !== 'static' && page) {
     const { createBrowserLayer, createWebSocketCdpTransport } = await import('riplh/browser')
     const wsUrl = page.browser().wsEndpoint()
     // Reuse Puppeteer's already-running Chrome via CDP; leave browser lifecycle to puppeteer-cluster,
@@ -327,7 +434,7 @@ export async function runRiplhAudit(
     cache,
     fetch: scopedFetch,
     browser: browserAdapter,
-    layer,
+    layer: effectiveLayer,
     options: {
       formFactor,
       onlyCategories,
@@ -335,7 +442,7 @@ export async function runRiplhAudit(
   })
 
   try {
-    const out = await auditor.auditUrl(targetUrl, { layer })
+    const out = await auditor.auditUrl(targetUrl, { layer: effectiveLayer })
     const report = toLighthouseResult(out.lhr as unknown as Record<string, any>, targetUrl, resolvedConfig)
     const { html, json } = generateReportArtifacts(report)
     await writeFile(join(routeReport.artifactPath, ReportArtifacts.reportJson), json)

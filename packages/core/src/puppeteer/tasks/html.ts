@@ -16,8 +16,8 @@ export const extractHtmlPayload: (page: Page, route: string) => Promise<{ succes
 // ... (rest of extractHtmlPayload remains the same)
   const { worker, resolvedConfig } = useUnlighthouse()
 
-  // if we don't need to execute any javascript we can do a less expensive fetch of the URL
-  if (resolvedConfig.scanner.skipJavascript) {
+  // if we don't need to execute any javascript (or no Chrome page exists in static riplh mode) use HTTP fetch
+  if (resolvedConfig.scanner.skipJavascript || !page) {
     const { valid, response, redirected, redirectUrl } = await fetchUrlRaw(route, resolvedConfig)
     if (!valid || !response)
       return { success: false, message: `Invalid response from URL ${route} code: ${response?.status || '404'}.` }
