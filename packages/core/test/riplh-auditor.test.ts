@@ -317,7 +317,11 @@ describe('wrapCacheableSiteCache', () => {
   it('refuses caching max-age=0 subresources when credentials arrive via extraHeaders', async () => {
     let cssFetches = 0
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
       if (url.endsWith('/app.css')) {
         cssFetches++
         return new Response('body { color: #111; }', {
@@ -325,10 +329,18 @@ describe('wrapCacheableSiteCache', () => {
           headers: { 'content-type': 'text/css', 'cache-control': 'public, max-age=0' },
         })
       }
-      if (url.endsWith('/robots.txt'))
-        return new Response('User-agent: *\nAllow: /\n', { status: 200, headers: { 'content-type': 'text/plain' } })
-      if (url.endsWith('/llms.txt'))
-        return new Response('# Sample\n', { status: 200, headers: { 'content-type': 'text/plain' } })
+      if (url.endsWith('/robots.txt')) {
+        return new Response('User-agent: *\nAllow: /\n', {
+          status: 200,
+          headers: { 'content-type': 'text/plain' },
+        })
+      }
+      if (url.endsWith('/llms.txt')) {
+        return new Response('# Sample\n', {
+          status: 200,
+          headers: { 'content-type': 'text/plain' },
+        })
+      }
       return new Response('<!doctype html><html lang="en"><head><title>T</title><link rel="stylesheet" href="/app.css"></head><body><h1>Hi</h1></body></html>', {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8' },
@@ -347,7 +359,13 @@ describe('wrapCacheableSiteCache', () => {
           capturedCache = ctx.cache
           await ctx.cache.setHttpResponse?.('https://example.test/app.css', makeCachedHttpResponse({ 'cache-control': 'public, max-age=0' }, 200))
           return {
-            ...ctx.audit({ url: ctx.url, html: SAMPLE_HTML, statusCode: 200, headers: { 'content-type': 'text/html' }, options: ctx.options }),
+            ...ctx.audit({
+              url: ctx.url,
+              html: SAMPLE_HTML,
+              statusCode: 200,
+              headers: { 'content-type': 'text/html' },
+              options: ctx.options,
+            }),
             layer: 'browser',
           }
         },
@@ -363,11 +381,22 @@ describe('wrapCacheableSiteCache', () => {
   it('reuses seeded robots.txt via seedSiteFile without refetching', async () => {
     const requested: string[] = []
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
       requested.push(url)
-      if (url.endsWith('/llms.txt'))
-        return new Response('# Sample\n', { status: 200, headers: { 'content-type': 'text/plain' } })
-      return new Response(SAMPLE_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
+      if (url.endsWith('/llms.txt')) {
+        return new Response('# Sample\n', {
+          status: 200,
+          headers: { 'content-type': 'text/plain' },
+        })
+      }
+      return new Response(SAMPLE_HTML, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
     }) as unknown as typeof globalThis.fetch
 
     const auditor = createRiplhAuditor({
@@ -396,7 +425,9 @@ describe('createHtmlPrefetchCache', () => {
         html: `<title>${finalUrl}</title>`,
         statusCode: 200,
         headers: { 'content-type': 'text/html' },
-        redirectChain: url === finalUrl ? [] : [url],
+        redirectChain: url === finalUrl
+          ? []
+          : [url],
         ttfbMs: 12,
       })
 
@@ -907,22 +938,25 @@ describe('createAuthenticatedCdpTransport', () => {
           headers: { 'content-type': 'text/html' },
           options: ctx.options,
         })
-        if (ctx.staticJsFingerprint) {
-          await ctx.cache.setBundleVerdict?.(`mobile:${ctx.staticJsFingerprint}`, {
-            fingerprint: ctx.staticJsFingerprint,
-            elementCount: out.stats.elementCount,
-            consoleErrors: [],
-            deprecations: [],
-            thirdPartyCookies: [],
-            inspectorIssues: [],
-            geoOnStart: false,
-            notifOnStart: false,
-            cls: 0,
-            tbtMs: 120,
-            longTaskCount: 1,
-            sourceUrl: ctx.url,
-          })
+        const manifest = ctx.extractSubresourceManifest({ url: ctx.url, html })
+        const fp = ctx.staticJsFingerprint ?? lazy.adapter.fingerprint(ctx.url, html, manifest)
+        const verdict = {
+          jsFingerprint: fp,
+          formFactor: 'mobile' as const,
+          elementCount: out.stats.elementCount,
+          consoleErrors: [],
+          deprecations: [],
+          thirdPartyCookies: [],
+          inspectorIssues: [],
+          geoOnStart: false,
+          notifOnStart: false,
+          cls: 0,
+          tbtMs: 120,
+          sourceUrl: ctx.url,
+          profile: ctx.staticProfile ?? lazy.adapter.extractProfile?.(ctx.url, html, manifest),
         }
+        await ctx.cache.setBundleVerdict?.(`mobile:${fp}`, verdict)
+        await ctx.cache.addOriginVerdict?.(`mobile:${new URL(ctx.url).origin}`, verdict)
         return { ...out, layer: 'browser' }
       },
       close: vi.fn(async () => {}),

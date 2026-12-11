@@ -86,7 +86,9 @@ export function createHtmlPrefetchCache(opts: HtmlPrefetchCacheOptions = {}): Ht
       pruneExpired(now)
       const finalKey = normaliseUrl(doc.finalUrl) ?? doc.finalUrl
       const urlKey = normaliseUrl(doc.url) ?? doc.url
-      const keys = finalKey === urlKey ? [finalKey] : [finalKey, urlKey]
+      const keys = finalKey === urlKey
+        ? [finalKey]
+        : [finalKey, urlKey]
       for (const k of keys) {
         const existing = entries.get(k)
         if (existing)
@@ -837,8 +839,12 @@ function normalizeRiplhLhr(
     ...(args.layer || args.browserProvenance
       ? {
           riplh: {
-            ...(args.layer ? { layer: args.layer } : {}),
-            ...(args.browserProvenance ? { browserProvenance: args.browserProvenance } : {}),
+            ...(args.layer
+              ? { layer: args.layer }
+              : {}),
+            ...(args.browserProvenance
+              ? { browserProvenance: args.browserProvenance }
+              : {}),
           },
         }
       : {}),
@@ -1407,6 +1413,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
       includeCss: true,
       includeLayout: true,
       includeAgentic: true,
+      includeAxe: false,
     },
   })
 
@@ -1440,6 +1447,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
         includeCss: true,
         includeLayout: true,
         includeAgentic,
+        includeAxe: false,
         formFactor: device,
         onlyCategories: onlyCategories ?? null,
       }
@@ -1460,11 +1468,13 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
         : undefined
       let output: Awaited<ReturnType<typeof riplhAuditor.auditUrl>>
       try {
-        const auditUrlOverrides: RiplhAuditUrlOptions & { prefetchedDocument?: PrefetchedHtmlDocument } = {
+        const auditUrlOverrides: RiplhAuditUrlOptions = {
           layer: effectiveLayer,
           options: riplhOptions,
           signal,
-          ...(prefetched ? { prefetchedDocument: prefetched } : {}),
+          ...(prefetched
+            ? { prefetchedDocument: prefetched }
+            : {}),
         }
         output = await riplhAuditor.auditUrl(url, auditUrlOverrides)
       }
