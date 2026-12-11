@@ -1051,7 +1051,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
         }
         set.add(signal)
       }
-      let output: FullAuditOutput
+      let output: Awaited<ReturnType<typeof riplhAuditor.auditUrl>>
       try {
         output = await riplhAuditor.auditUrl(url, {
           layer: effectiveLayer,
