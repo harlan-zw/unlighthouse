@@ -2,6 +2,7 @@ import type {
   CrawlSession,
   CrawlStats,
   Logger,
+  ReconciledReport,
   ScanId,
   ScanStatus,
   ScanSummary,
@@ -17,6 +18,7 @@ import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { HookEvent, HookMap } from '@unlighthouse/contracts/hooks'
 import type { Hookable } from 'hookable'
 import type { PackRegistry } from './packs/index'
+import type { LighthouseResult } from './report/types'
 import { UnlighthouseConfigSchema } from '@unlighthouse/contracts/config'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createHookEvent } from '@unlighthouse/contracts/hooks'
@@ -24,6 +26,7 @@ import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { normaliseDeviceMatrix, parseScanId, parseUrl } from '@unlighthouse/contracts/types/atoms'
 import { createHooks } from 'hookable'
 import { createPackRegistry } from './packs/index'
+import { routeCacheKey } from './packs/reconcile-context'
 import { persistStableEvents } from './persist-events'
 import { createScanLifecycle } from './scan/lifecycle'
 import { auditRoute, nowIso, toStructuredError } from './scan/route-audit'
@@ -452,19 +455,29 @@ function createSession(deps: SessionDeps): CrawlSession {
     await lifecycle.discovering()
 
     let firstUrlSeen = false
+    const MAX_PREFETCHED_PACK_ROUTES = 100
+    const prefetchedContracts = new Map<string, ReconciledReport>()
+    const prefetchedLhrs = new Map<string, LighthouseResult>()
 
     // Audit one URL on one device via the shared `auditRoute` (same code the
     // Cloudflare Workflows drive per durable step), then fold the result into
     // the in-memory stats the crawl loop reports.
     async function auditOnDevice(url: string, device: 'mobile' | 'desktop'): Promise<void> {
-      const { ok } = await auditRoute(
+      const result = await auditRoute(
         { auditor, storage, config: deps.config, logger: deps.logger, emit, routeMatcher },
         { scanId, url, device, signal },
       )
-      if (ok)
+      if (result.ok) {
         stats.scanned++
-      else
+        const key = routeCacheKey(url, device)
+        if (result.contract && prefetchedContracts.size < MAX_PREFETCHED_PACK_ROUTES)
+          prefetchedContracts.set(key, result.contract)
+        if (result.lhr && prefetchedLhrs.size < MAX_PREFETCHED_PACK_ROUTES)
+          prefetchedLhrs.set(key, result.lhr)
+      }
+      else {
         stats.failed++
+      }
     }
 
     // `scanner.include` / `scanner.exclude` scope the audit set. createFilter
@@ -565,6 +578,8 @@ function createSession(deps: SessionDeps): CrawlSession {
     }
 
     if (signal.aborted) {
+      prefetchedContracts.clear()
+      prefetchedLhrs.clear()
       setStatus('cancelled')
       const reason = internal.signal.aborted
         ? (internal.signal.reason as string | undefined)
@@ -576,7 +591,14 @@ function createSession(deps: SessionDeps): CrawlSession {
     // Aggregate scores, run built-in packs, write the terminal `complete` row,
     // and emit scan:complete — all via the shared `finalizeScan` (same code the
     // Cloudflare Workflows call when their queue drains).
-    const summary = await lifecycle.complete(stats)
+    let summary: ScanSummary
+    try {
+      summary = await lifecycle.complete(stats, { prefetchedContracts, prefetchedLhrs })
+    }
+    finally {
+      prefetchedContracts.clear()
+      prefetchedLhrs.clear()
+    }
     setStatus('complete')
     resolveDone({ scanId, summary })
   }

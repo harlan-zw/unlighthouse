@@ -2,9 +2,11 @@ import type { BrowserLayerAdapter, CachedHttpResponse, CdpSessionTransport, Site
 import { describe, expect, it, vi } from 'vitest'
 import {
   createAuthenticatedCdpTransport,
+  createHtmlPrefetchCache,
   createLazyBrowserLayer,
   createRiplhAuditor,
   createScopedRiplhFetch,
+  createSharedRiplhBrowserPool,
   isCacheableHttpResponse,
   wrapCacheableSiteCache,
 } from '../src/auditors/riplh'
@@ -225,10 +227,6 @@ describe('wrapCacheableSiteCache', () => {
       { 'cache-control': 'private, max-age=60' },
     ],
     [
-      'Cache-Control: max-age=0',
-      { 'cache-control': 'public, max-age=0' },
-    ],
-    [
       'Pragma: no-cache',
       { pragma: 'no-cache' },
     ],
@@ -305,6 +303,172 @@ describe('wrapCacheableSiteCache', () => {
     }
     await cache.addOriginVerdict?.('mobile:https://example.test', verdict)
     expect(innerAddOrigin).toHaveBeenCalledWith('mobile:https://example.test', verdict)
+  })
+
+  it('allows max-age=0 without auth credentials and Vary: Origin on single-scan caches', () => {
+    const maxAgeZero = makeCachedHttpResponse({ 'cache-control': 'public, max-age=0' }, 200)
+    expect(isCacheableHttpResponse(maxAgeZero)).toBe(true)
+    expect(isCacheableHttpResponse(maxAgeZero, { hasCredentials: true })).toBe(false)
+
+    const varyOrigin = makeCachedHttpResponse({ 'cache-control': 'public, max-age=3600', 'vary': 'Accept-Encoding, Origin' }, 200)
+    expect(isCacheableHttpResponse(varyOrigin)).toBe(true)
+  })
+
+  it('refuses caching max-age=0 subresources when credentials arrive via extraHeaders', async () => {
+    let cssFetches = 0
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.endsWith('/app.css')) {
+        cssFetches++
+        return new Response('body { color: #111; }', {
+          status: 200,
+          headers: { 'content-type': 'text/css', 'cache-control': 'public, max-age=0' },
+        })
+      }
+      if (url.endsWith('/robots.txt'))
+        return new Response('User-agent: *\nAllow: /\n', { status: 200, headers: { 'content-type': 'text/plain' } })
+      if (url.endsWith('/llms.txt'))
+        return new Response('# Sample\n', { status: 200, headers: { 'content-type': 'text/plain' } })
+      return new Response('<!doctype html><html lang="en"><head><title>T</title><link rel="stylesheet" href="/app.css"></head><body><h1>Hi</h1></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
+    }) as unknown as typeof globalThis.fetch
+
+    let capturedCache: SiteAssetCache | undefined
+    const auditor = createRiplhAuditor({
+      layer: 'browser',
+      site: 'https://example.test',
+      extraHeaders: { Authorization: 'Bearer secret-token' },
+      fetch: fetchMock,
+      browser: {
+        fingerprint: () => 'fp',
+        async run(ctx) {
+          capturedCache = ctx.cache
+          await ctx.cache.setHttpResponse?.('https://example.test/app.css', makeCachedHttpResponse({ 'cache-control': 'public, max-age=0' }, 200))
+          return {
+            ...ctx.audit({ url: ctx.url, html: SAMPLE_HTML, statusCode: 200, headers: { 'content-type': 'text/html' }, options: ctx.options }),
+            layer: 'browser',
+          }
+        },
+        close: async () => {},
+      },
+    })
+    await auditor.audit('https://example.test/', undefined, { device: 'mobile' })
+    expect(await capturedCache?.getHttpResponse?.('https://example.test/app.css')).toBeUndefined()
+    expect(cssFetches).toBe(0)
+    await auditor.close?.()
+  })
+
+  it('reuses seeded robots.txt via seedSiteFile without refetching', async () => {
+    const requested: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      requested.push(url)
+      if (url.endsWith('/llms.txt'))
+        return new Response('# Sample\n', { status: 200, headers: { 'content-type': 'text/plain' } })
+      return new Response(SAMPLE_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    }) as unknown as typeof globalThis.fetch
+
+    const auditor = createRiplhAuditor({
+      layer: 'static',
+      site: 'https://example.test',
+      fetch: fetchMock,
+    })
+    await auditor.seedSiteFile('https://example.test', '/robots.txt', {
+      status: 200,
+      content: 'User-agent: *\nAllow: /\n',
+    })
+    await auditor.audit('https://example.test/', undefined, { device: 'mobile' })
+    expect(requested.some(u => u.endsWith('/robots.txt'))).toBe(false)
+    await auditor.close?.()
+  })
+})
+
+describe('createHtmlPrefetchCache', () => {
+  it('consumes normalized entries once, honors maxEntries eviction, and expires stale entries', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    try {
+      const cache = createHtmlPrefetchCache({ maxEntries: 2, ttlMs: 500 })
+      const makeDoc = (url: string, finalUrl = url) => ({
+        url,
+        finalUrl,
+        html: `<title>${finalUrl}</title>`,
+        statusCode: 200,
+        headers: { 'content-type': 'text/html' },
+        redirectChain: url === finalUrl ? [] : [url],
+        ttfbMs: 12,
+      })
+
+      cache.set(makeDoc('https://example.test/old', 'https://example.test/final'))
+      expect(cache.size()).toBe(1)
+      expect(cache.consume('https://example.test/final')?.html).toBe('<title>https://example.test/final</title>')
+      expect(cache.consume('https://example.test/final')).toBeUndefined()
+      expect(cache.consume('https://example.test/old')).toBeUndefined()
+
+      cache.set(makeDoc('https://example.test/a'))
+      cache.set(makeDoc('https://example.test/b'))
+      cache.set(makeDoc('https://example.test/c'))
+      expect(cache.size()).toBe(2)
+      expect(cache.consume('https://example.test/a')).toBeUndefined()
+
+      now.mockReturnValue(2_000)
+      expect(cache.consume('https://example.test/b')).toBeUndefined()
+    }
+    finally {
+      now.mockRestore()
+    }
+  })
+})
+
+describe('createSharedRiplhBrowserPool', () => {
+  it('round-robins warm browser slots, restarts unhealthy slots, and closes all processes', async () => {
+    let launchCount = 0
+    const closedUrls: string[] = []
+    const deadUrls = new Set<string>()
+
+    const pool = createSharedRiplhBrowserPool({
+      size: 2,
+      launch: async () => {
+        const id = ++launchCount
+        const wsUrl = `ws://127.0.0.1:${9200 + id}/devtools/browser/${id}`
+        return {
+          wsUrl,
+          close: async () => { closedUrls.push(wsUrl) },
+        }
+      },
+      checkHealth: async handle => !deadUrls.has(handle.wsUrl),
+    })
+
+    const s1 = await pool.acquire()
+    const s2 = await pool.acquire()
+    const s3 = await pool.acquire()
+    expect(s1.index).toBe(0)
+    expect(s2.index).toBe(1)
+    expect(s3.index).toBe(0)
+    expect(s3.wsUrl).toBe(s1.wsUrl)
+    expect(launchCount).toBe(2)
+
+    // Explicit unhealthy mark restarts slot 1 on next acquire.
+    s2.markUnhealthy()
+    const s4 = await pool.acquire()
+    expect(s4.index).toBe(1)
+    expect(s4.wsUrl).not.toBe(s2.wsUrl)
+    expect(closedUrls).toContain(s2.wsUrl)
+    expect(launchCount).toBe(3)
+
+    // Health-check crash detection restarts slot 0 automatically.
+    deadUrls.add(s1.wsUrl)
+    const s5 = await pool.acquire()
+    expect(s5.index).toBe(0)
+    expect(s5.wsUrl).not.toBe(s1.wsUrl)
+    expect(closedUrls).toContain(s1.wsUrl)
+    expect(launchCount).toBe(4)
+
+    await pool.close()
+    expect(closedUrls).toContain(s4.wsUrl)
+    expect(closedUrls).toContain(s5.wsUrl)
+    await expect(pool.acquire()).rejects.toThrow(/closed/i)
   })
 })
 

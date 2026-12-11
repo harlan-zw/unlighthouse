@@ -1,6 +1,6 @@
 import type { PackReconcileCtx } from '@unlighthouse/contracts/packs'
 import type { BlobStore, LighthouseResult } from '@unlighthouse/contracts/ports'
-import type { Device, ScanId, ScanRoute } from '@unlighthouse/contracts/types/atoms'
+import type { Device, ReconciledReport, ScanId, ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import { decompressLhr } from '../report/extract'
 import { loadRouteContract } from '../report/route-contracts'
 
@@ -9,9 +9,13 @@ export interface CreatePackReconcileCtxOptions {
   routes: ScanRoute[]
   blobs: BlobStore
   logger?: PackReconcileCtx['logger']
+  /** In-memory contracts captured during the active scan, keyed by `routeCacheKey(url, device)`. */
+  prefetchedContracts?: ReadonlyMap<string, ReconciledReport>
+  /** In-memory LHRs captured during the active scan, keyed by `routeCacheKey(url, device)`. */
+  prefetchedLhrs?: ReadonlyMap<string, LighthouseResult>
 }
 
-function routeCacheKey(url: string, device: ScanRoute['device']): string {
+export function routeCacheKey(url: string, device: ScanRoute['device']): string {
   return `${url}|${device}`
 }
 
@@ -23,8 +27,10 @@ export function createPackReconcileCtx(opts: CreatePackReconcileCtxOptions): Pac
       routesByKey.set(key, route)
   }
 
-  const lhrCache = new Map<string, LighthouseResult | null>()
-  const reconciledCache = new Map<string, Awaited<ReturnType<NonNullable<PackReconcileCtx['getReconciled']>>>>()
+  const lhrCache = new Map<string, LighthouseResult | null>(opts.prefetchedLhrs)
+  const lhrInFlight = new Map<string, Promise<LighthouseResult | null>>()
+  const reconciledCache = new Map<string, Awaited<ReturnType<NonNullable<PackReconcileCtx['getReconciled']>>>>(opts.prefetchedContracts)
+  const reconciledInFlight = new Map<string, Promise<Awaited<ReturnType<NonNullable<PackReconcileCtx['getReconciled']>>>>>()
 
   return {
     scanId: opts.scanId,
@@ -33,32 +39,50 @@ export function createPackReconcileCtx(opts: CreatePackReconcileCtxOptions): Pac
       const key = routeCacheKey(url, device)
       if (lhrCache.has(key))
         return lhrCache.get(key) ?? null
+      const pending = lhrInFlight.get(key)
+      if (pending)
+        return pending
 
-      const route = routesByKey.get(key)
-      if (!route?.lhrBlobKey) {
-        lhrCache.set(key, null)
-        return null
-      }
+      const task = (async () => {
+        const route = routesByKey.get(key)
+        if (!route?.lhrBlobKey) {
+          lhrCache.set(key, null)
+          return null
+        }
 
-      const gz = await opts.blobs.get(route.lhrBlobKey)
-      if (!gz) {
-        lhrCache.set(key, null)
-        return null
-      }
+        const gz = await opts.blobs.get(route.lhrBlobKey)
+        if (!gz) {
+          lhrCache.set(key, null)
+          return null
+        }
 
-      const lhr = decompressLhr(gz)
-      lhrCache.set(key, lhr)
-      return lhr
+        const lhr = decompressLhr(gz)
+        lhrCache.set(key, lhr)
+        return lhr
+      })().finally(() => {
+        lhrInFlight.delete(key)
+      })
+      lhrInFlight.set(key, task)
+      return task
     },
     async getReconciled(url, device) {
       const key = routeCacheKey(url, device)
       if (reconciledCache.has(key))
         return reconciledCache.get(key) ?? null
+      const pending = reconciledInFlight.get(key)
+      if (pending)
+        return pending
 
-      const route = routesByKey.get(key)
-      const contract = route ? await loadRouteContract(opts.blobs, route) : null
-      reconciledCache.set(key, contract)
-      return contract
+      const task = (async () => {
+        const route = routesByKey.get(key)
+        const contract = route ? await loadRouteContract(opts.blobs, route) : null
+        reconciledCache.set(key, contract)
+        return contract
+      })().finally(() => {
+        reconciledInFlight.delete(key)
+      })
+      reconciledInFlight.set(key, task)
+      return task
     },
     logger: opts.logger,
   }

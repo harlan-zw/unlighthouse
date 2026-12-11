@@ -247,6 +247,12 @@ export async function extractSitemapRoutes(deps: ExtractSitemapDeps, site: strin
   }
 }
 
+export interface RobotsTxtFetchResult {
+  status?: number
+  content?: string
+  errorMessage?: string
+}
+
 export interface SitemapSeedsOptions {
   resolvedConfig: FetchConfig
   siteUrl: URL
@@ -254,23 +260,46 @@ export interface SitemapSeedsOptions {
   sitemaps?: true | string[]
   /** Discover sitemap URLs from robots.txt when no explicit URLs are configured. */
   robotsTxt?: boolean
+  fetchTimeoutMs?: number
+  fetchMaxRetries?: number
+  /** Receive the fetched robots.txt result so downstream auditors can reuse it without another request. */
+  onRobotsTxt?: (origin: string, res: RobotsTxtFetchResult) => void
   logger?: Logger
   signal?: AbortSignal
 }
+
+const DEFAULT_SITEMAP_TIMEOUT_MS = 8_000
+const DEFAULT_SITEMAP_MAX_RETRIES = 1
+const MAX_ROBOTS_TXT_CACHE_CHARS = 65_536
 
 async function discoverRobotsSitemaps(opts: SitemapSeedsOptions, signal?: AbortSignal): Promise<string[]> {
   if (signal?.aborted)
     return []
   const { origin } = opts.siteUrl
   const robotsUrl = new URL('/robots.txt', origin)
-  const { valid, response } = await fetchUrlRaw(robotsUrl.href, opts.resolvedConfig, {
+  const { valid, response, error } = await fetchUrlRaw(robotsUrl.href, opts.resolvedConfig, {
     client: createSitemapClient(opts.resolvedConfig, origin),
     logger: opts.logger,
-    timeoutMs: 8_000,
-    maxRetries: 1,
+    timeoutMs: opts.fetchTimeoutMs ?? DEFAULT_SITEMAP_TIMEOUT_MS,
+    maxRetries: opts.fetchMaxRetries ?? DEFAULT_SITEMAP_MAX_RETRIES,
     signal,
   })
-  if (!valid || !response || new URL(response.url || robotsUrl).origin !== origin)
+  if (signal?.aborted)
+    return []
+  const sameOrigin = response ? new URL(response.url || robotsUrl).origin === origin : false
+  if (response && sameOrigin) {
+    opts.onRobotsTxt?.(origin, {
+      status: response.status,
+      content: response.data.slice(0, MAX_ROBOTS_TXT_CACHE_CHARS),
+    })
+  }
+  else if (!response) {
+    opts.onRobotsTxt?.(origin, {
+      status: 0,
+      errorMessage: error instanceof Error ? error.message : String(error ?? 'Failed to fetch robots.txt'),
+    })
+  }
+  if (!valid || !response || !sameOrigin)
     return []
 
   return parseRobotsTxt(response.data).sitemaps
@@ -304,6 +333,8 @@ export function sitemapSeeds(opts: SitemapSeedsOptions): SeedSource {
           const deps: ExtractSitemapDeps = {
             resolvedConfig: opts.resolvedConfig,
             siteUrl: opts.siteUrl,
+            fetchTimeoutMs: opts.fetchTimeoutMs ?? DEFAULT_SITEMAP_TIMEOUT_MS,
+            fetchMaxRetries: opts.fetchMaxRetries ?? DEFAULT_SITEMAP_MAX_RETRIES,
             logger,
             signal,
           }

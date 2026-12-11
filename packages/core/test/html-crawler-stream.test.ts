@@ -367,3 +367,99 @@ it('exits immediately after maxRoutes are audited while a slow seed source is st
     await consume
   }
 })
+
+it('skips HTML fetches once maxRoutes is reached when ignoreI18nPages is false', async () => {
+  const fetched: string[] = []
+  const audited: string[] = []
+  const crawler = htmlCrawler({
+    fetch: async (input) => {
+      const url = String(input)
+      fetched.push(url)
+      return new Response('<a href="/one">One</a><a href="/two">Two</a>', { headers: { 'content-type': 'text/html' } })
+    },
+  })
+  for await (const _event of crawler.run({
+    seeds: seedsFor(['http://localhost/']),
+    maxRoutes: 2,
+    ignoreI18nPages: false,
+    audit: async (url) => { audited.push(url) },
+  })) { /* Drain. */ }
+  expect(audited).toEqual(['http://localhost/', 'http://localhost/one'])
+  // Only the homepage needed HTML link discovery; once maxRoutes (2) was reached, /one skipped fetchHtml.
+  expect(fetched).toEqual(['http://localhost/'])
+})
+
+it('captures prefetched HTML documents with redirectChain, headers, and ttfbMs and sends a Chrome-like default UA', async () => {
+  const docs: Array<{ url: string, finalUrl: string, html: string, statusCode: number, headers: Record<string, string>, redirectChain: string[], ttfbMs: number }> = []
+  const userAgents: Array<string | null> = []
+  const crawler = htmlCrawler({
+    onHtmlFetched: doc => docs.push(doc),
+    fetch: async (input, init) => {
+      userAgents.push(new Headers(init?.headers).get('user-agent'))
+      const url = String(input)
+      if (url === 'http://localhost/start')
+        return new Response(null, { status: 301, headers: { location: '/final' } })
+      return new Response('<h1>Final</h1>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'x-cache': 'HIT' },
+      })
+    },
+  })
+  for await (const _event of crawler.run({
+    seeds: seedsFor(['http://localhost/start']),
+    audit: async () => {},
+  })) { /* Drain. */ }
+  expect(userAgents[0]).toMatch(/Chrome\//)
+  expect(docs).toHaveLength(1)
+  expect(docs[0]).toMatchObject({
+    url: 'http://localhost/start',
+    finalUrl: 'http://localhost/final',
+    html: '<h1>Final</h1>',
+    statusCode: 200,
+    redirectChain: ['http://localhost/start'],
+  })
+  expect(docs[0]!.headers['x-cache']).toBe('HIT')
+  expect(docs[0]!.ttfbMs).toBeGreaterThanOrEqual(0)
+})
+
+it('primes the first seed before fanning remaining routes out to full concurrency', async () => {
+  let firstAuditDone = false
+  let startedBeforeFirstDone = 0
+  let inFlight = 0
+  let peakAfterPrime = 0
+  const audited: string[] = []
+
+  const crawler = htmlCrawler({
+    concurrency: 4,
+    primeFirstSeed: true,
+    fetch: async () => new Response('<p>Page</p>', { headers: { 'content-type': 'text/html' } }),
+  })
+
+  for await (const _event of crawler.run({
+    seeds: seedsFor(['http://localhost/first', 'http://localhost/second', 'http://localhost/third', 'http://localhost/fourth']),
+    audit: async (url) => {
+      if (url !== 'http://localhost/first' && !firstAuditDone)
+        startedBeforeFirstDone++
+      inFlight++
+      if (firstAuditDone)
+        peakAfterPrime = Math.max(peakAfterPrime, inFlight)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      audited.push(url)
+      if (url === 'http://localhost/first')
+        firstAuditDone = true
+      inFlight--
+    },
+  })) { /* Drain. */ }
+
+  expect(startedBeforeFirstDone).toBe(0)
+  expect(peakAfterPrime).toBeGreaterThanOrEqual(2)
+  expect(audited).toHaveLength(4)
+
+  // Single-route site exits cleanly with primeFirstSeed enabled.
+  const singleAudits: string[] = []
+  for await (const _event of crawler.run({
+    seeds: seedsFor(['http://localhost/only']),
+    audit: async (url) => { singleAudits.push(url) },
+  })) { /* Drain. */ }
+  expect(singleAudits).toEqual(['http://localhost/only'])
+})

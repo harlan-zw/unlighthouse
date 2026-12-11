@@ -4,6 +4,7 @@
 import type { Logger, UnlighthouseOptions } from '@unlighthouse/contracts'
 import type { AuditorConfig, AuditorProvider, AuditorRouterConfig, AuditorRouterStrategy, UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { Auditor, NamedAuditor } from '@unlighthouse/contracts/ports'
+import type { HtmlPrefetchCache } from '@unlighthouse/core/auditors/riplh'
 import type { CategoryAssignments, PickFn } from '@unlighthouse/core/auditors/route'
 import type { z } from 'zod'
 import { createCdpConnectAuditor } from '@unlighthouse/core/auditors/cdp-connect'
@@ -36,6 +37,8 @@ export interface ResolveAuditorOptions {
   /** Host-resolved chrome-launcher flags; core never reads the environment. */
   chromeFlags?: string[]
   env?: NodeJS.ProcessEnv
+  /** Optional crawler HTML prefetch cache shared with riplh auditors. */
+  prefetchCache?: HtmlPrefetchCache
 }
 
 function withTag(logger: Logger | undefined, tag: string): Logger | undefined {
@@ -86,6 +89,7 @@ function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Aud
           ? { lighthouseFlags: flags }
           : undefined,
         perfConcurrency: opts.config.scanner?.perfConcurrency,
+        prefetchCache: opts.prefetchCache,
         logger,
       })
     }

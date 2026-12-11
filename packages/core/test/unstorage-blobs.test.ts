@@ -75,4 +75,26 @@ describe('unstorage BlobStore adapter', () => {
     now.mockReturnValue(5_000)
     expect(Array.from((await blobs.get('overwrite')) ?? [])).toEqual([2])
   })
+
+  it('skips writing empty metadata sidecars when put is called without options', async () => {
+    const driver = memoryDriver()
+    const blobs = unstorageBlobs({ driver })
+    await blobs.put('reports/plain.json', new Uint8Array([1, 2, 3]))
+
+    const instance = driver.getInstance?.() as Map<string, unknown>
+    expect(instance.has('reports:plain.json')).toBe(true)
+    expect(instance.has('reports:plain.json$')).toBe(false)
+  })
+
+  it('skips metadata reads on get/has/list when ttlEnabled is false', async () => {
+    const driver = memoryDriver()
+    const getItemSpy = vi.spyOn(driver, 'getItem')
+    const blobs = unstorageBlobs({ driver, ttlEnabled: false })
+    await blobs.put('reports/fast.json', new Uint8Array([4, 5]))
+
+    expect(Array.from((await blobs.get('reports/fast.json')) ?? [])).toEqual([4, 5])
+    expect(await blobs.has('reports/fast.json')).toBe(true)
+    expect(await blobs.list('reports/')).toEqual(['reports/fast.json'])
+    expect(getItemSpy).not.toHaveBeenCalled()
+  })
 })
