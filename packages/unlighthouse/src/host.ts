@@ -67,6 +67,8 @@ export interface UnlighthouseHost {
    * (e.g. multi-device matrix from `--device mobile,desktop`).
    */
   start: (overrides?: UnlighthouseCoreRunOverrides) => Promise<CrawlSession>
+  /** Release long-lived resources (e.g. shared browser owned by the auditor). */
+  close?: () => Promise<void>
 }
 
 export interface CreateUnlighthouseHostOptions {
@@ -415,6 +417,9 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
       },
     }),
     start,
+    async close() {
+      await portsRef?.handlerCtx.auditor.close?.()
+    },
   }
   return result
 }

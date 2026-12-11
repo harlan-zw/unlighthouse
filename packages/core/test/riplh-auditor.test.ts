@@ -1,0 +1,441 @@
+import type { BrowserLayerAdapter, CachedHttpResponse, CdpSessionTransport, SiteAssetCache } from 'riplh'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  createAuthenticatedCdpTransport,
+  createRiplhAuditor,
+  createScopedRiplhFetch,
+  isCacheableHttpResponse,
+  wrapCacheableSiteCache,
+} from '../src/auditors/riplh'
+import { reconcileToContract } from '../src/report/extract'
+
+const SAMPLE_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sample page for riplh auditor tests.">
+  <title>Sample Page</title>
+</head>
+<body>
+  <main>
+    <h1>Hello Unlighthouse</h1>
+    <p>Fast Rust-powered Lighthouse and axe-core auditing.</p>
+    <a href="/about">Read about us</a>
+  </main>
+</body>
+</html>`
+
+function mockHtmlFetch(html = SAMPLE_HTML): typeof globalThis.fetch {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url
+    if (url.endsWith('/robots.txt')) {
+      return new Response('User-agent: *\nAllow: /\n', {
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+      })
+    }
+    if (url.endsWith('/llms.txt')) {
+      return new Response('# Sample Site\n', {
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+      })
+    }
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'public, max-age=300',
+      },
+    })
+  }) as unknown as typeof globalThis.fetch
+}
+
+function makeCachedHttpResponse(headers: Record<string, string>, status = 200): CachedHttpResponse {
+  return {
+    status,
+    headers,
+    responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
+    bodyBase64: '',
+    bodyText: '',
+    transferBytes: 0,
+    contentType: 'text/css',
+    protocol: 'h2',
+  }
+}
+
+describe('createRiplhAuditor', () => {
+  it('audits in static layer without launching Chrome and extracts all categories including agentic-browsing', async () => {
+    const fetchMock = mockHtmlFetch()
+    const auditor = createRiplhAuditor({
+      layer: 'static',
+      site: 'https://example.test',
+      fetch: fetchMock,
+    })
+
+    expect(auditor.capabilities.reliablePerfScores).toBe(false)
+    expect(auditor.capabilities.supportsThrottling).toBe(false)
+    expect(auditor.capabilities.categories).toContain('agentic-browsing')
+
+    const report = await auditor.audit('https://example.test/', undefined, {
+      device: 'mobile',
+      lighthouseFlags: { throttlingMethod: 'provided' },
+    })
+
+    expect(report.auditor).toBe('riplh')
+    expect(report.requestedUrl).toBe('https://example.test/')
+    expect(report.finalUrl).toBe('https://example.test/')
+    expect(report.extracted?.auditor).toBe('riplh')
+    expect(report.extracted?.scoreSeo).toBeTypeOf('number')
+    expect(report.extracted?.scoreAccessibility).toBeTypeOf('number')
+    expect(report.extracted?.scorePerformance).toBeTypeOf('number')
+    expect(report.extracted?.scoreBestPractices).toBeTypeOf('number')
+    expect(report.extracted?.scoreAgenticBrowsing).toBeTypeOf('number')
+
+    const cfg = report.configSettings as { throttlingMethod?: string, throttling?: Record<string, number> }
+    expect(cfg.throttlingMethod).toBe('provided')
+    expect(cfg.throttling).toMatchObject({
+      rttMs: 0,
+      throughputKbps: 0,
+      cpuSlowdownMultiplier: 1,
+      requestLatencyMs: 0,
+      downloadThroughputKbps: 0,
+      uploadThroughputKbps: 0,
+    })
+
+    const contract = reconcileToContract({
+      scanId: '00000000-0000-0000-0000-000000000001',
+      url: 'https://example.test/',
+      device: 'mobile',
+      lhr: report,
+      auditor: report.auditor,
+    })
+    expect(contract.provenance.performanceSource).toMatchObject({
+      _tag: 'lab',
+      auditor: 'riplh',
+    })
+
+    await auditor.close?.()
+  })
+
+  it('bypasses bundle verdict reuse on multi-sample runs under layer=auto and serializes browser perf by default', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    let browserRuns = 0
+
+    const stubBrowser: BrowserLayerAdapter = {
+      fingerprint: () => 'fp-shared',
+      async run(ctx) {
+        browserRuns++
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        try {
+          await new Promise(r => setTimeout(r, 15))
+          return ctx.audit({
+            url: ctx.url,
+            html: SAMPLE_HTML,
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            options: ctx.options,
+          })
+        }
+        finally {
+          inFlight--
+        }
+      },
+      applyVerdict: output => output,
+      close: vi.fn(async () => {}),
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'auto',
+      site: 'https://example.test',
+      fetch: mockHtmlFetch(),
+      browser: stubBrowser,
+    })
+
+    expect(auditor.capabilities.reliablePerfScores).toBe(true)
+    expect(auditor.capabilities.supportsThrottling).toBe(true)
+
+    const reports = await Promise.all([
+      auditor.audit('https://example.test/a', undefined, {
+        device: 'mobile',
+        sample: { index: 0, total: 3 },
+      }),
+      auditor.audit('https://example.test/a', undefined, {
+        device: 'mobile',
+        sample: { index: 1, total: 3 },
+      }),
+      auditor.audit('https://example.test/a', undefined, {
+        device: 'mobile',
+        sample: { index: 2, total: 3 },
+      }),
+    ])
+
+    expect(browserRuns).toBe(3)
+    expect(maxInFlight).toBe(1)
+    expect(reports.every(r => r.concurrency === 1)).toBe(true)
+
+    await auditor.close?.()
+    expect(stubBrowser.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports reliablePerfScores=false when perfConcurrency=parallel', () => {
+    const auditor = createRiplhAuditor({
+      layer: 'auto',
+      perfConcurrency: 'parallel',
+      site: 'https://example.test',
+    })
+    expect(auditor.capabilities.reliablePerfScores).toBe(false)
+  })
+})
+
+describe('wrapCacheableSiteCache', () => {
+  it.each([
+    [
+      'Cache-Control: no-store',
+      { 'cache-control': 'no-store' },
+    ],
+    [
+      'Cache-Control: no-cache',
+      { 'cache-control': 'no-cache' },
+    ],
+    [
+      'Cache-Control: private',
+      { 'cache-control': 'private, max-age=60' },
+    ],
+    [
+      'Cache-Control: max-age=0',
+      { 'cache-control': 'public, max-age=0' },
+    ],
+    [
+      'Pragma: no-cache',
+      { pragma: 'no-cache' },
+    ],
+    [
+      'Vary: Cookie header',
+      { 'cache-control': 'public, max-age=3600', 'vary': 'Accept-Encoding, Cookie' },
+    ],
+    [
+      'Vary: * header',
+      { 'cache-control': 'public, max-age=3600', 'vary': '*' },
+    ],
+    [
+      'Set-Cookie header',
+      { 'cache-control': 'public, max-age=3600', 'set-cookie': 'sid=abc' },
+    ],
+  ])('refuses to cache responses with %s', (_label, headers) => {
+    const resp = makeCachedHttpResponse(headers)
+    expect(isCacheableHttpResponse(resp)).toBe(false)
+
+    const innerSet = vi.fn()
+    const cache = wrapCacheableSiteCache({
+      getAsset: () => undefined,
+      setAsset: () => {},
+      setHttpResponse: innerSet,
+    } satisfies SiteAssetCache)
+
+    cache.setHttpResponse?.('https://example.test/app.css', resp)
+    expect(innerSet).not.toHaveBeenCalled()
+  })
+
+  it('caches clean 200 responses and rejects non-2xx responses', () => {
+    const innerSet = vi.fn()
+    const cache = wrapCacheableSiteCache({
+      getAsset: () => undefined,
+      setAsset: () => {},
+      setHttpResponse: innerSet,
+    } satisfies SiteAssetCache)
+
+    cache.setHttpResponse?.('https://example.test/err.css', makeCachedHttpResponse({}, 401))
+    expect(innerSet).not.toHaveBeenCalled()
+
+    const ok = makeCachedHttpResponse({ 'cache-control': 'public, max-age=3600', 'vary': 'Accept-Encoding' }, 200)
+    cache.setHttpResponse?.('https://example.test/ok.css', ok)
+    expect(innerSet).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('createScopedRiplhFetch', () => {
+  it('scopes Authorization, Cookie, and extraHeaders to siteOrigin across redirects and preserves configured userAgent', async () => {
+    const seen: Array<{ url: string, headers: Record<string, string> }> = []
+    const baseFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
+      const hdrs = Object.fromEntries(new Headers(init?.headers).entries())
+      seen.push({ url, headers: hdrs })
+      if (url === 'https://app.test/start') {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://cdn.other.test/final' },
+        })
+      }
+      return new Response('ok', { status: 200 })
+    }) as unknown as typeof globalThis.fetch
+
+    const scoped = createScopedRiplhFetch({
+      baseFetch,
+      siteOrigin: 'https://app.test',
+      auth: { username: 'alice', password: 'secret' },
+      cookies: [
+        { name: 'session', value: 'tok123' },
+      ],
+      extraHeaders: { 'X-Api-Key': 'k-secret' },
+      userAgent: 'CustomAgent/1.0',
+    })
+
+    const res = await scoped('https://app.test/start', {
+      headers: { 'User-Agent': 'riplh-default-ua' },
+    })
+    expect(res.status).toBe(200)
+    expect(seen).toHaveLength(2)
+
+    // Hop 1 (same origin): secrets attached, configured UA wins over caller UA.
+    expect(seen[0]!.headers.authorization).toMatch(/^Basic /)
+    expect(seen[0]!.headers.cookie).toBe('session=tok123')
+    expect(seen[0]!.headers['x-api-key']).toBe('k-secret')
+    expect(seen[0]!.headers['user-agent']).toBe('CustomAgent/1.0')
+
+    // Hop 2 (cross origin): secrets stripped, configured UA preserved.
+    expect(seen[1]!.headers.authorization).toBeUndefined()
+    expect(seen[1]!.headers.cookie).toBeUndefined()
+    expect(seen[1]!.headers['x-api-key']).toBeUndefined()
+    expect(seen[1]!.headers['user-agent']).toBe('CustomAgent/1.0')
+  })
+})
+
+describe('createAuthenticatedCdpTransport', () => {
+  function createMockTransport() {
+    const sent: Array<{ method: string, params?: Record<string, unknown>, sessionId?: string }> = []
+    const listeners = new Map<string, Array<(params: any) => void>>()
+
+    const transport: CdpSessionTransport = {
+      async send(method, params, sessionId) {
+        sent.push({ method, params, sessionId })
+        return {}
+      },
+      on(method, handler, sessionId) {
+        const key = `${sessionId ?? ''}:${method}`
+        const list = listeners.get(key) ?? []
+        list.push(handler)
+        listeners.set(key, list)
+      },
+      clearSession() {},
+    }
+
+    function emit(method: string, params: any, sessionId?: string) {
+      const key = `${sessionId ?? ''}:${method}`
+      for (const h of listeners.get(key) ?? [])
+        h(params)
+    }
+
+    return { transport, sent, emit }
+  }
+
+  it('scopes headers, Basic Auth, cookies, storage, and UA strictly without calling Network.setExtraHTTPHeaders', async () => {
+    const { transport, sent, emit } = createMockTransport()
+    const wrapped = createAuthenticatedCdpTransport(transport, {
+      siteOrigin: 'https://app.test',
+      auth: { username: 'alice', password: 'secret' },
+      cookies: [
+        { name: 'sid', value: '1' },
+        { name: 'other', value: '2', domain: 'evil.test' },
+      ],
+      extraHeaders: { 'X-Token': 'top-secret' },
+      localStorage: { jwt: 'abc' },
+      sessionStorage: { mode: 'admin' },
+      userAgent: 'CustomAgent/2.0',
+    })
+
+    // 1. Fetch.enable adds siteOrigin pattern + handleAuthRequests
+    await wrapped.send('Fetch.enable', {
+      patterns: [
+        { resourceType: 'Script', requestStage: 'Request' },
+      ],
+    }, 's1')
+    const fetchEnable = sent.find(c => c.method === 'Fetch.enable')
+    expect(fetchEnable?.params?.handleAuthRequests).toBe(true)
+    expect(fetchEnable?.params?.patterns).toEqual([
+      { resourceType: 'Script', requestStage: 'Request' },
+      { urlPattern: 'https://app.test/*', requestStage: 'Request' },
+    ])
+
+    // 2. Emulation.setUserAgentOverride forces configured UA over riplh default
+    await wrapped.send('Emulation.setUserAgentOverride', { userAgent: 'riplh-mobile' }, 's1')
+    const uaCall = sent.find(c => c.method === 'Emulation.setUserAgentOverride')
+    expect(uaCall?.params?.userAgent).toBe('CustomAgent/2.0')
+
+    // 3. Fetch.requestPaused: Document continued directly with same-origin headers; NOT forwarded to subresource handler
+    const subresourceHandler = vi.fn(async (ev: any) => {
+      await wrapped.send('Fetch.continueRequest', { requestId: ev.requestId }, 's1')
+    })
+    wrapped.on('Fetch.requestPaused', subresourceHandler, 's1')
+
+    emit('Fetch.requestPaused', {
+      requestId: 'doc-1',
+      resourceType: 'Document',
+      request: {
+        url: 'https://app.test/page',
+        headers: { Accept: 'text/html' },
+      },
+    }, 's1')
+    expect(subresourceHandler).not.toHaveBeenCalled()
+    const docContinue = sent.find(c => c.method === 'Fetch.continueRequest' && c.params?.requestId === 'doc-1')
+    expect(docContinue?.params?.headers).toEqual(expect.arrayContaining([
+      { name: 'X-Token', value: 'top-secret' },
+      {
+        name: 'Authorization',
+        value: expect.stringMatching(/^Basic /),
+      },
+    ]))
+
+    // 4. Third-party Script subresource forwarded to riplh, continued WITHOUT secret headers
+    emit('Fetch.requestPaused', {
+      requestId: 'cdn-1',
+      resourceType: 'Script',
+      request: { url: 'https://cdn.other.test/app.js', headers: {} },
+    }, 's1')
+    await Promise.resolve()
+    expect(subresourceHandler).toHaveBeenCalledTimes(1)
+    const cdnContinue = sent.find(c => c.method === 'Fetch.continueRequest' && c.params?.requestId === 'cdn-1')
+    expect(cdnContinue?.params?.headers).toBeUndefined()
+
+    // 5. Fetch.authRequired: ProvideCredentials ONLY for siteOrigin, Default for third-party
+    emit('Fetch.authRequired', {
+      requestId: 'auth-same',
+      authChallenge: { origin: 'https://app.test' },
+    }, 's1')
+    emit('Fetch.authRequired', {
+      requestId: 'auth-other',
+      authChallenge: { origin: 'https://cdn.other.test' },
+    }, 's1')
+    const sameAuth = sent.find(c => c.method === 'Fetch.continueWithAuth' && c.params?.requestId === 'auth-same')
+    const otherAuth = sent.find(c => c.method === 'Fetch.continueWithAuth' && c.params?.requestId === 'auth-other')
+    expect(sameAuth?.params?.authChallengeResponse).toEqual({
+      response: 'ProvideCredentials',
+      username: 'alice',
+      password: 'secret',
+    })
+    expect(otherAuth?.params?.authChallengeResponse).toEqual({ response: 'Default' })
+
+    // 6. Page.navigate injects origin-scoped cookies + origin-guarded storage script
+    await wrapped.send('Page.navigate', { url: 'https://app.test/page' }, 's1')
+    const setCookies = sent.find(c => c.method === 'Network.setCookies')
+    expect(setCookies?.params?.cookies).toEqual([
+      { name: 'sid', value: '1', url: 'https://app.test' },
+    ])
+    const storageCall = sent.find(c => c.method === 'Page.addScriptToEvaluateOnNewDocument')
+    expect(String(storageCall?.params?.source)).toContain('window.location.origin === "https://app.test"')
+    expect(String(storageCall?.params?.source)).toContain('localStorage.setItem("jwt"')
+
+    // 7. NEVER calls page-wide Network.setExtraHTTPHeaders
+    expect(sent.some(c => c.method === 'Network.setExtraHTTPHeaders')).toBe(false)
+  })
+})

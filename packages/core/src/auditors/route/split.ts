@@ -25,7 +25,11 @@ function assignedCategories(assignments: CategoryAssignments): Category[] {
 function assignedEntries(assignments: CategoryAssignments): Array<[Category, NamedAuditor]> {
   return assignedCategories(assignments).flatMap((category) => {
     const assignee = assignments[category]
-    return assignee ? [[category, assignee]] : []
+    return assignee
+      ? [
+          [category, assignee],
+        ]
+      : []
   })
 }
 
@@ -127,12 +131,25 @@ export function splitCategoriesAuditor(opts: SplitCategoriesOptions): Auditor {
       // the reconciled report's `provenance.auditors`).
       const distinct = new Set(Object.values(perCategoryAuditor))
       const onlyAuditor = distinct.values().next().value
-      const rowAuditor = distinct.size === 1 && onlyAuditor ? onlyAuditor : 'split'
+      const rowAuditor = distinct.size === 1 && onlyAuditor
+        ? onlyAuditor
+        : 'split'
 
       const out = attachExtractedRouteData(mergedLhr, url, rowAuditor)
       out.auditor = rowAuditor
       out.auditors = perCategoryAuditor
       return out
+    },
+    async close(): Promise<void> {
+      const seen = new Set<Auditor>()
+      const tasks: Array<Promise<void> | void> = []
+      for (const [, assignee] of assignedEntries(assignments)) {
+        if (!seen.has(assignee.auditor)) {
+          seen.add(assignee.auditor)
+          tasks.push(assignee.auditor.close?.())
+        }
+      }
+      await Promise.allSettled(tasks)
     },
   }
 }

@@ -79,6 +79,10 @@
       "types": "./dist/auditors/psi.d.mts",
       "import": "./dist/auditors/psi.mjs"
     },
+    "./auditors/riplh": {
+      "types": "./dist/auditors/riplh.d.mts",
+      "import": "./dist/auditors/riplh.mjs"
+    },
     "./auditors/route": {
       "types": "./dist/auditors/route/index.d.mts",
       "import": "./dist/auditors/route/index.mjs"
@@ -173,6 +177,7 @@
   },
   "dependencies": {
     "@unlighthouse/contracts": "workspace:*",
+    "riplh": "catalog:dependencies",
     "tinypool": "catalog:",
     "ws": "catalog:dependencies",
     "zod": "catalog:"

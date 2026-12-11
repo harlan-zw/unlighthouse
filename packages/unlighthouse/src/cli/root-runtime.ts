@@ -18,7 +18,11 @@ function createCliRuntime(options: CliEntryOptions = {}) {
   const argv = options.argv ?? process.argv.slice(2)
   const env = options.env ?? process.env
   const debugEnv = env.DEBUG
-  const rootLogger = createLogger({ level: debugEnv === '1' || debugEnv === 'true' || debugEnv === '*' ? 4 : 3 })
+  const rootLogger = createLogger({
+    level: debugEnv === '1' || debugEnv === 'true' || debugEnv === '*'
+      ? 4
+      : 3,
+  })
   return {
     argv,
     env,
@@ -74,7 +78,9 @@ function killLighthouseChromes(runtime: CliRuntime): void {
   }
   catch (err) {
     // pkill exits 1 when nothing matched — that's the common, fine case.
-    const status = err && typeof err === 'object' && 'status' in err ? err.status : undefined
+    const status = err && typeof err === 'object' && 'status' in err
+      ? err.status
+      : undefined
     if (status !== 1)
       logOperationalWarn('cli.chrome_reap_failed', err, { status }, log)
   }
@@ -142,6 +148,14 @@ function setupGracefulShutdown(
       logOperationalWarn('cli.shutdown_scan_cancel_failed', err, {}, log)
     }
 
+    // Release any long-lived auditor resources (e.g. riplh Layer 2 Chrome).
+    try {
+      await unlighthouse.close?.()
+    }
+    catch (err) {
+      logOperationalWarn('cli.shutdown_auditor_close_failed', err, {}, log)
+    }
+
     // Best-effort DB close. drizzle adapters expose .close on the
     // wrapped client (libsql Client and better-sqlite3 Database both
     // have it). Catch errors — already-closed is fine.
@@ -203,11 +217,13 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
   const start = new Date()
 
   const unlighthouse = await createUnlighthouseHost({
-    userConfig: pickOptions(options),
+    userConfig: pickOptions(options, env),
     behavior: { generateClient: true, showBanner: true, label: 'cli' },
     logger: rootLogger,
     env,
-    onResolvedConfig: config => options.history ? undefined : validateHost(config, rootLogger),
+    onResolvedConfig: config => options.history
+      ? undefined
+      : validateHost(config, rootLogger),
   })
 
   if (!unlighthouse.resolvedConfig.site && !unlighthouse.resolvedConfig.urls?.length) {
@@ -223,7 +239,12 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
   setMaxListeners(0)
 
   log.debug(`Scan mode — site: ${options.site}`)
-  log.debug(`Options: ${JSON.stringify({ site: options.site, urls: options.urls, device: options.device, samples: options.samples })}`)
+  log.debug(`Options: ${JSON.stringify({
+    site: options.site,
+    urls: options.urls,
+    device: options.device,
+    samples: options.samples,
+  })}`)
 
   log.debug(`Config resolved — site: ${unlighthouse.resolvedConfig.site}`)
   validateOptions(unlighthouse.resolvedConfig)
@@ -254,7 +275,9 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
   })
 
   const { scanId } = await unlighthouse.start(
-    deviceOverride && deviceOverride.length > 0 ? { device: deviceOverride } : undefined,
+    deviceOverride && deviceOverride.length > 0
+      ? { device: deviceOverride }
+      : undefined,
   )
   log.info(`Scan started — scanId: ${scanId}`)
 
@@ -266,7 +289,9 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
     const siteId = encodeURIComponent(parsedUrl.origin)
     await storage.sites.create({
       id: siteId,
-      name: parsedUrl.port ? `${parsedUrl.hostname}:${parsedUrl.port}` : parsedUrl.hostname,
+      name: parsedUrl.port
+        ? `${parsedUrl.hostname}:${parsedUrl.port}`
+        : parsedUrl.hostname,
       // Store the bare origin (the domain-level site), not the full scanned
       // URL — keeps the model consistent with orchestrate's origin-keyed site.
       url: parsedUrl.origin,

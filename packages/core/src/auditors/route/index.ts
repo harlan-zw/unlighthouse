@@ -118,6 +118,9 @@ export function routeAuditors(opts: RouteAuditorsOptions): Auditor {
       }
       return picked.audit(url, page, auditOpts)
     },
+    async close(): Promise<void> {
+      await Promise.allSettled(opts.auditors.map(a => a.auditor.close?.()))
+    },
   }
 }
 
@@ -148,7 +151,9 @@ export function weightedPick(weights: Record<string, number>): PickFn {
     if (!auditors.length)
       throw new UnlighthouseError({ code: ErrorCodes.NO_AUDITOR_AVAILABLE, message: 'routeAuditors: no auditors configured' })
     const weightOf = (name: string) =>
-      Object.hasOwn(weights, name) ? weights[name]! : 1
+      Object.hasOwn(weights, name)
+        ? weights[name]!
+        : 1
     const total = auditors.reduce((sum, a) => sum + weightOf(a.name), 0)
     if (total <= 0) {
       const fallback = auditors[0]
@@ -213,6 +218,9 @@ export function fallbackAuditor(auditors: NamedAuditor[]): Auditor {
         }
       }
       throw new AggregateError(errors, `fallbackAuditor: all ${candidates.length} auditors failed for ${url}`)
+    },
+    async close(): Promise<void> {
+      await Promise.allSettled(auditors.map(a => a.auditor.close?.()))
     },
   }
 }

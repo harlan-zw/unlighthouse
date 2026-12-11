@@ -49,6 +49,7 @@ const aliasEntries = [
   ['@unlighthouse/core/auditors/dataforseo', './packages/core/src/auditors/dataforseo.ts'],
   ['@unlighthouse/core/auditors/local', './packages/core/src/auditors/local.ts'],
   ['@unlighthouse/core/auditors/psi', './packages/core/src/auditors/psi.ts'],
+  ['@unlighthouse/core/auditors/riplh', './packages/core/src/auditors/riplh.ts'],
   ['@unlighthouse/core/auditors/route', './packages/core/src/auditors/route/index.ts'],
   ['@unlighthouse/core/util/path', './packages/core/src/util/path.ts'],
   ['@unlighthouse/core/util/fetch', './packages/core/src/util/fetch.ts'],

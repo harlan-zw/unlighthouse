@@ -38,6 +38,7 @@ try {
       root,
       outputPath: root,
       cache: false,
+      auditor: { name: 'local' },
       chrome: { useSystem: false, downloadFallbackCacheDir: join(output, 'chrome') },
       lighthouseOptions: { locale: 'fr' },
       scanner: { samples: 1, maxRoutes: 1, crawler: true, sitemap: false },
