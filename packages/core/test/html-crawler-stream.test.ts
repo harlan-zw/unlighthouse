@@ -103,6 +103,56 @@ describe('hTML crawler', () => {
     finally { await site.close() }
   })
 
+  it('audits geo-redirected x-default homepages and follows links after canonical www host redirects', async () => {
+    // 1. Geo-redirected homepage: / -> /au where /au points x-default back at /
+    const geoSite = await fixture({
+      '/': { status: 302, headers: { location: '/au' } },
+      '/au': '<link rel="alternate" hreflang="x-default" href="/"><a href="/au/pricing">Pricing</a>',
+      '/au/pricing': '<p>Pricing</p>',
+    })
+    const geoAudits: string[] = []
+    try {
+      for await (const _event of htmlCrawler().run({
+        seeds: seedsFor([geoSite.origin]),
+        ignoreI18nPages: true,
+        audit: async (url) => { geoAudits.push(new URL(url).pathname) },
+      })) { /* Drain. */ }
+      expect(geoAudits.sort()).toEqual(['/au', '/au/pricing'])
+    }
+    finally { await geoSite.close() }
+
+    // 2. Canonical host redirect: www.rust-lang.org/ -> rust-lang.org/
+    const hostAudits: string[] = []
+    const hostCrawler = htmlCrawler({
+      site: 'https://www.rust-lang.org',
+      fetch: async (input) => {
+        const url = String(input)
+        if (url === 'https://www.rust-lang.org/') {
+          return new Response(null, {
+            status: 301,
+            headers: { location: 'https://rust-lang.org/' },
+          })
+        }
+        if (url === 'https://rust-lang.org/') {
+          return new Response('<link rel="alternate" hreflang="x-default" href="https://www.rust-lang.org/"><a href="https://rust-lang.org/learn">Learn</a>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          })
+        }
+        if (url === 'https://rust-lang.org/learn') {
+          return new Response('<p>Learn Rust</p>', { status: 200, headers: { 'content-type': 'text/html' } })
+        }
+        return new Response('Not found', { status: 404 })
+      },
+    })
+    for await (const _event of hostCrawler.run({
+      seeds: seedsFor(['https://www.rust-lang.org/']),
+      ignoreI18nPages: true,
+      audit: async (url) => { hostAudits.push(url) },
+    })) { /* Drain. */ }
+    expect(hostAudits.sort()).toEqual(['https://rust-lang.org/', 'https://rust-lang.org/learn'])
+  })
+
   it('limits discovered routes and does not follow links in page mode', async () => {
     const site = await fixture({ '/': '<a href="/one">One</a><a href="/two">Two</a>', '/one': '<p>One</p>', '/two': '<p>Two</p>' })
     try {

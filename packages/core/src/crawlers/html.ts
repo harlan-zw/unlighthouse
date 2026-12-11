@@ -137,10 +137,11 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     const events: CrawlEvent[] = []
     const pending: string[] = []
     const discovered = new Set<string>()
+    const seedKeys = new Set<string>()
     const audited = new Set<string>()
     const tasks = new Set<Promise<void>>()
     const waiters = new Set<() => void>()
-    let host: string | undefined
+    const allowedHosts = new Set<string>()
     let seedsDone = false
     let seedFailure: { error: unknown } | undefined
     const checkSeedFailure = () => {
@@ -168,9 +169,15 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       const parsed = new URL(raw)
       if (!['http:', 'https:'].includes(parsed.protocol))
         throw new Error(`Unsupported seed protocol: ${parsed.protocol}`)
-      if (!seed && host && parsed.host !== host)
+      if (!seed && allowedHosts.size > 0 && !allowedHosts.has(parsed.host))
         return
-      host ??= parsed.host
+      if (seed) {
+        allowedHosts.add(parsed.host)
+        seedKeys.add(key)
+      }
+      else if (allowedHosts.size === 0) {
+        allowedHosts.add(parsed.host)
+      }
       discovered.add(key)
       pending.push(key)
       if (!seed)
@@ -186,6 +193,18 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         return
       }
       const url = result.url
+      const inputKey = normaliseUrl(input) ?? input
+      if (seedKeys.has(inputKey)) {
+        // When a seed redirects to its canonical host (e.g. www.example.com →
+        // example.com), allow links on the redirected host so discovery keeps
+        // working instead of dropping every link on the site.
+        try {
+          allowedHosts.add(new URL(url).host)
+        }
+        catch (_err) {
+          // Ignore malformed redirected URLs.
+        }
+      }
       const discovery = extractPageDiscovery({ html: result.html, pageUrl: url, siteUrl: url })
       if (!(runOpts.noFollow ?? opts.noFollow)) {
         for (const link of discovery.links)
@@ -197,7 +216,17 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         }
       }
       const key = normaliseUrl(url) ?? url
-      const duplicate = runOpts.ignoreI18nPages && isI18nAlternatePage(url, discovery.xDefault)
+      // When the requested URL itself IS the x-default and redirected to a
+      // regional URL (e.g. stripe.com/ → stripe.com/au), do not skip it as an
+      // i18n duplicate or the whole scan produces zero routes.
+      const redirectedFromXDefault = Boolean(
+        discovery.xDefault && inputKey === normaliseUrl(discovery.xDefault, url),
+      )
+      const duplicate = Boolean(
+        runOpts.ignoreI18nPages
+        && !redirectedFromXDefault
+        && isI18nAlternatePage(url, discovery.xDefault),
+      )
       if (!audited.has(key) && !duplicate) {
         audited.add(key)
         emit({ type: 'url-started', url })

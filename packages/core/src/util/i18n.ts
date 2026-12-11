@@ -29,6 +29,10 @@ export function normaliseUrl(href: string, base?: string): string | undefined {
  * Returns `false` when there is no x-default, the x-default is the page itself,
  * or either URL is unparseable (fail-open: scan the page).
  */
+function stripWww(host: string): string {
+  return host.toLowerCase().replace(/^www\./, '')
+}
+
 export function isI18nAlternatePage(currentUrl: string, xDefaultHref: string | undefined | null): boolean {
   if (!xDefaultHref)
     return false
@@ -36,7 +40,26 @@ export function isI18nAlternatePage(currentUrl: string, xDefaultHref: string | u
   const xDefault = normaliseUrl(xDefaultHref, currentUrl)
   if (!current || !xDefault)
     return false
-  return current !== xDefault
+  if (current === xDefault)
+    return false
+  // A www-only host difference with identical path and query (e.g.
+  // https://rust-lang.org/ vs x-default https://www.rust-lang.org/) is a
+  // canonical host redirect, not an alternate locale duplicate.
+  try {
+    const curParsed = new URL(current)
+    const defParsed = new URL(xDefault)
+    if (
+      stripWww(curParsed.host) === stripWww(defParsed.host)
+      && curParsed.pathname === defParsed.pathname
+      && curParsed.search === defParsed.search
+    ) {
+      return false
+    }
+  }
+  catch (_err) {
+    // Fall through to exact mismatch when URL parsing fails.
+  }
+  return true
 }
 
 /**

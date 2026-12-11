@@ -21,6 +21,7 @@ import type {
   SiteAssetCache,
 } from 'riplh'
 import { Buffer } from 'node:buffer'
+import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createMemoryCache, createAuditor as createRiplhCoreAuditor } from 'riplh'
 import { createSerialLane } from './audit-pool'
 import { LIGHTHOUSE_DEFAULT_CATEGORIES } from './categories'
@@ -893,6 +894,21 @@ function createLazyBrowserLayer(opts: {
   }
 }
 
+function throwIfScanAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted)
+    return
+  const reason = signal.reason instanceof Error
+    ? signal.reason.message
+    : typeof signal.reason === 'string' && signal.reason.length > 0
+      ? signal.reason
+      : 'Scan cancelled.'
+  throw new UnlighthouseError({
+    code: 'SCAN_CANCELLED',
+    message: reason,
+    cause: signal.reason,
+  })
+}
+
 export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
   const layer: RiplhLayer = opts.layer ?? 'auto'
   const parallelPerf = opts.perfConcurrency === 'parallel'
@@ -946,10 +962,26 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
           logger: opts.logger,
         })
 
+  // Serialize Layer 2 browser execution (not Layer 1 fetches or deduped sibling pages)
+  // when perfConcurrency !== 'parallel' so whole-site crawling stays parallel while
+  // Chrome performance measurements remain uncontended (D-042).
+  const perfLane = createSerialLane()
+
+  const serializeBrowserAdapter = (adapter: BrowserLayerAdapter): BrowserLayerAdapter => {
+    if (parallelPerf)
+      return adapter
+    return {
+      ...adapter,
+      run: ctx => perfLane.run(() => adapter.run(ctx)),
+    }
+  }
+
   const riplhAuditor = createRiplhCoreAuditor({
     fetch: scopedFetch,
     cache: sharedCache,
-    browser: lazyBrowser?.adapter,
+    browser: lazyBrowser
+      ? serializeBrowserAdapter(lazyBrowser.adapter)
+      : undefined,
     layer,
     timeoutMs: opts.timeoutMs ?? 15_000,
     options: {
@@ -959,13 +991,10 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
     },
   })
 
-  // Serialize Layer 2 browser-backed perf audits when perfConcurrency !== 'parallel'.
-  const perfLane = createSerialLane()
-
   return {
     capabilities,
     async audit(url: string, _page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
-      auditOpts?.signal?.throwIfAborted()
+      throwIfScanAborted(auditOpts?.signal)
       const device = auditOpts?.device ?? 'mobile'
       const mergedFlags: Record<string, unknown> = {
         ...(defaultFlags ?? {}),
@@ -994,17 +1023,12 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
       }
 
       const serialize = effectiveLayer !== 'static' && !parallelPerf && includesPerformanceCategory(onlyCategories)
-      const runAudit = async () => {
-        auditOpts?.signal?.throwIfAborted()
-        return riplhAuditor.auditUrl(url, {
-          layer: effectiveLayer,
-          options: riplhOptions,
-        })
-      }
-
-      const output = serialize
-        ? await perfLane.run(runAudit)
-        : await runAudit()
+      throwIfScanAborted(auditOpts?.signal)
+      const output = await riplhAuditor.auditUrl(url, {
+        layer: effectiveLayer,
+        options: riplhOptions,
+      })
+      throwIfScanAborted(auditOpts?.signal)
       const normalized = normalizeRiplhLhr(output.lhr, {
         url,
         device,
