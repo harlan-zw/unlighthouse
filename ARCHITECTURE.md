@@ -122,7 +122,7 @@ Deployment composition is not a package. `apps/cloudflare/` owns the maintained 
 |---|---|---|---|---|---|
 | Local CLI (`unlighthouse`) | `html` | `riplh` (`auto` default; `--layer` static/auto/escalate/browser, `--auditor local` for Chrome Lighthouse drill-down) | `drizzle` + `node:sqlite` | `unstorage` + fs | WS broadcast |
 | MCP (`unlighthouse-mcp`) | inherits CLI | inherits CLI (`route_rescan` supports `auditor`/`layer` drill-down) | inherits CLI storage | inherits CLI storage | — (request/response + progress) |
-| CF app (`apps/cloudflare`) | bounded Workflow discovery | PSI, `riplh` (`@unlighthouse/cloudflare/auditors/riplh`), or Container Lighthouse, optional CrUX | shared `drizzle` repositories + D1 | `BlobStore` + R2 | polling; optional event adapter remains package-local |
+| CF app (`apps/cloudflare`) | bounded Workflow discovery | PSI or Container Lighthouse, optional CrUX (`@unlighthouse/cloudflare/auditors/riplh` available as a Worker-native adapter) | shared `drizzle` repositories + D1 | `BlobStore` + R2 | polling; optional event adapter remains package-local |
 
 The CLI's `resolveAuditor` also supports `local`, `psi`, `crux`, `dataforseo`, `cdp-connect`, `mock`, and router strategies via config.
 

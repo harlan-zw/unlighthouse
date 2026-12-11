@@ -123,11 +123,14 @@ function normalizeEdgeLhr(
     }
   }
 
+  const resolvedUa = rawLhr.userAgent || ''
+
   return {
     ...rawLhr,
     lighthouseVersion: rawLhr.lighthouseVersion || '13.7.0',
     requestedUrl: rawLhr.requestedUrl || args.url,
     finalUrl: rawLhr.finalUrl || rawLhr.mainDocumentUrl || args.url,
+    userAgent: resolvedUa,
     ...(args.layer === 'static'
       ? {
           performanceSource: {
@@ -138,8 +141,8 @@ function normalizeEdgeLhr(
       : {}),
     categories,
     environment: {
-      networkUserAgent: rawLhr.userAgent || '',
-      hostUserAgent: rawLhr.userAgent || '',
+      networkUserAgent: resolvedUa,
+      hostUserAgent: resolvedUa,
       benchmarkIndex: 1000,
       ...existingEnv,
     },
@@ -147,6 +150,7 @@ function normalizeEdgeLhr(
       ...existingConfig,
       formFactor: args.device,
       throttlingMethod,
+      emulatedUserAgent: resolvedUa,
       screenEmulation: isDesktop
         ? {
             mobile: false,
