@@ -61,6 +61,14 @@ export function validateOptions(resolvedOptions: UserConfig) {
   if (resolvedOptions.site && !isValidUrl(resolvedOptions.site))
     return handleError('Please provide a valid site URL.')
 
+  const engine = resolvedOptions.scanner?.engine
+  if (engine && engine !== 'lighthouse' && engine !== 'riplh')
+    return handleError(`Invalid --engine "${engine}". Expected "lighthouse" or "riplh".`)
+
+  const riplhLayer = resolvedOptions.scanner?.riplhLayer
+  if (riplhLayer && !['auto', 'static', 'escalate', 'browser'].includes(riplhLayer))
+    return handleError(`Invalid --riplh-layer "${riplhLayer}". Expected "auto", "static", "escalate", or "browser".`)
+
   if (resolvedOptions?.ci?.reporter === 'lighthouseServer') {
     if (!resolvedOptions?.ci?.reporterConfig?.lhciBuildToken) {
       handleError(
@@ -120,6 +128,12 @@ export function pickOptions(options: CiOptions | CliOptions): UserConfig {
     picked.scanner.device = 'desktop'
   else if (options.mobile)
     picked.scanner.device = 'mobile'
+
+  if (options.engine)
+    picked.scanner.engine = options.engine
+
+  if (options.riplhLayer)
+    picked.scanner.riplhLayer = options.riplhLayer
 
   if (options.disableRobotsTxt)
     picked.scanner.robotsTxt = false

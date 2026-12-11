@@ -13,6 +13,7 @@ import { useUnlighthouse } from '../../unlighthouse'
 import { base64ToBuffer, ReportArtifacts } from '../../util'
 import { resolveRequestHeaders } from '../../util/requestHeaders'
 import { setupPage } from '../util'
+import { runRiplhAudit } from './riplh'
 
 export function normaliseLighthouseResult(route: UnlighthouseRouteReport, result: Result): LighthouseReport {
   const { resolvedConfig, runtimeSettings } = useUnlighthouse()
@@ -126,14 +127,49 @@ export const runLighthouseTask: PuppeteerTask = async (props) => {
     }
   }
 
-  await setupPage(page)
-
-  const port = new URL(page.browser().wsEndpoint()).port
   // allow changing behavior of the page
   const clonedRouteReport = { ...routeReport }
   // just modify the url for the unlighthouse request
   if (resolvedConfig.defaultQueryParams)
     clonedRouteReport.route.url = withQuery(clonedRouteReport.route.url, resolvedConfig.defaultQueryParams)
+
+  if (resolvedConfig.scanner.engine === 'riplh') {
+    const samples: Result[] = []
+    for (let i = 0; i < resolvedConfig.scanner.samples; i++) {
+      try {
+        const res = await runRiplhAudit(routeReport, page, clonedRouteReport.route.url, generateReportArtifacts)
+        samples.push(res)
+      }
+      catch (e: any) {
+        logger.error('Failed to run riplh for route', e)
+        routeReport.tasks.runLighthouseTask = 'failed'
+        return routeReport
+      }
+    }
+    let report: Result = samples[0]
+    if (!report) {
+      logger.error(`Task \`runLighthouseTask\` (riplh) has failed to run for path "${routeReport.route.path}".`)
+      routeReport.tasks.runLighthouseTask = 'failed'
+      return routeReport
+    }
+    if (samples.length > 1) {
+      try {
+        report = computeMedianRun(samples)
+      }
+      catch (e) {
+        logger.warn('Error when computing median score, possibly audit failed.', e)
+      }
+      const { html, json } = generateReportArtifacts(report)
+      await writeFile(join(routeReport.artifactPath, ReportArtifacts.reportHtml), html)
+      await writeFile(reportJsonPath, json)
+    }
+    routeReport.report = normaliseLighthouseResult(routeReport, report)
+    return routeReport
+  }
+
+  await setupPage(page)
+
+  const port = new URL(page.browser().wsEndpoint()).port
 
   // Normalize the artifact path to use forward slashes for cross-platform compatibility
   const routeReportForArgs = {

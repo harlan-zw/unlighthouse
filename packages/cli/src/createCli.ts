@@ -18,6 +18,8 @@ export default function createCli() {
 
   cli.option('--desktop', 'Simulate device as desktop.')
   cli.option('--mobile', 'Simulate device as mobile.')
+  cli.option('--engine <engine>', 'Audit engine to use: lighthouse or riplh. Default: lighthouse.')
+  cli.option('--riplh-layer <layer>', 'Execution layer when using --engine riplh: auto, static, escalate, or browser. Default: auto.')
 
   cli.option('--site <site>', 'Host URL to scan.')
   cli.option('--user-agent <user-agent>', 'Specify a top-level user agent all requests will use.')

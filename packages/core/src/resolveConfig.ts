@@ -7,6 +7,7 @@ import { computeExecutablePath, detectBrowserPlatform, install } from '@puppetee
 import { Launcher } from 'chrome-launcher'
 import { createDefu, defu } from 'defu'
 import { pick } from 'lodash-es'
+import { Cluster } from 'puppeteer-cluster'
 import puppeteer, { launch } from 'puppeteer-core'
 import { PUPPETEER_REVISIONS } from 'puppeteer-core/internal/revisions.js'
 import { defaultConfig } from './constants'
@@ -184,6 +185,10 @@ export const resolveUserConfig: (userConfig: UserConfig) => Promise<ResolvedUser
   config.puppeteerClusterOptions = defu(config.puppeteerClusterOptions, {
     timeout: 120_000,
   })
+  // riplh isolates each browser-layer audit in an incognito CDP BrowserContext and shares one site cache,
+  // so page-level concurrency avoids spawning a Chrome process per worker unless explicitly overridden.
+  if (config.scanner?.engine === 'riplh' && userConfig.puppeteerClusterOptions?.concurrency === undefined)
+    config.puppeteerClusterOptions.concurrency = Cluster.CONCURRENCY_PAGE
   config.puppeteerOptions = defu(config.puppeteerOptions, {
     // set viewport
     headless: true,

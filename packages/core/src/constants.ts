@@ -185,6 +185,8 @@ export const defaultConfig: UserConfig = {
     sitemap: true,
     robotsTxt: true,
     device: 'mobile',
+    engine: 'lighthouse',
+    riplhLayer: 'auto',
   },
   // @ts-expect-error provided by server package, may not be provided in CI mode
   server: {

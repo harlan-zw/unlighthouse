@@ -15,6 +15,8 @@ export interface CliOptions {
   throttle?: boolean
   desktop?: boolean
   mobile?: boolean
+  engine?: 'lighthouse' | 'riplh'
+  riplhLayer?: 'auto' | 'static' | 'escalate' | 'browser'
   cache?: boolean
   version?: boolean
   root?: string

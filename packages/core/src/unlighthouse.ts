@@ -328,6 +328,8 @@ export async function createUnlighthouse(userConfig: UserConfig, provider: Provi
         `${label('Scanning')} ${resolvedConfig.site}`,
         `${label('Route Discovery')} ${mode} ${ctx.routes.length > 1 ? (colorize('dim', (`${ctx.routes.length} initial URLs`))) : ''}`,
       ])
+      if (resolvedConfig.scanner.engine === 'riplh')
+        title.push(`${label('Engine')} riplh (${resolvedConfig.scanner.riplhLayer || 'auto'})`)
       if (ctx.routeDefinitions?.length)
         title.push(`${label('Route Definitions')} ${ctx.routeDefinitions.length}`)
 

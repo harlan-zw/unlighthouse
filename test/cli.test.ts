@@ -116,6 +116,14 @@ describe('cli args', () => {
     const picked = pickOptions(options)
     expect(picked.auth).toEqual({ username: 'admin', password: 'pa:ss' })
   })
+
+  it('maps --engine and --riplh-layer onto scanner options', () => {
+    const cli = createCli()
+    const { options } = cli.parse(argsv(['--engine', 'riplh', '--riplh-layer', 'static']))
+    const picked = pickOptions(options)
+    expect(picked.scanner?.engine).toBe('riplh')
+    expect(picked.scanner?.riplhLayer).toBe('static')
+  })
 })
 
 describe('ci args', () => {

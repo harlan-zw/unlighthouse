@@ -479,6 +479,24 @@ export interface ResolvedUserConfig {
      */
     robotsTxt: boolean
     /**
+     * Audit engine used to scan routes.
+     * - `'lighthouse'`: Full Chrome Lighthouse per route (default).
+     * - `'riplh'`: Two-layer Rust + thin Chrome CDP engine with shared site cache and JS-fingerprint dedupe.
+     *
+     * @default 'lighthouse'
+     */
+    engine: 'lighthouse' | 'riplh'
+    /**
+     * Execution layer when `scanner.engine` is `'riplh'`.
+     * - `'auto'`: Run static Rust first, then Chrome once per unique JS fingerprint and reuse verdicts across matching routes.
+     * - `'static'`: Zero-Chrome static Rust/WASM analysis only.
+     * - `'escalate'`: Static Rust by default; escalate JS-dependent shells to Chrome.
+     * - `'browser'`: Run Chrome gap audit on every route.
+     *
+     * @default 'auto'
+     */
+    riplhLayer: 'auto' | 'static' | 'escalate' | 'browser'
+    /**
      * Alias to switch the device used for scanning.
      * Set to false if you want to manually configure it.
      *

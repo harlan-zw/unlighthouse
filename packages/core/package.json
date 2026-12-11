@@ -66,6 +66,7 @@
     "puppeteer-core": "catalog:dependencies",
     "radix3": "catalog:dependencies",
     "regexparam": "catalog:dependencies",
+    "riplh": "catalog:dependencies",
     "sanitize-filename": "catalog:dependencies",
     "sitemapper": "catalog:dependencies",
     "slugify": "catalog:dependencies",
