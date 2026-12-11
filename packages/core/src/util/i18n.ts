@@ -20,6 +20,32 @@ export function normaliseUrl(href: string, base?: string): string | undefined {
   }
 }
 
+function stripWww(host: string): string {
+  return host.toLowerCase().replace(/^www\./, '')
+}
+
+/** True when two URLs match after normalisation, ignoring a leading `www.` host difference. */
+export function isSameUrlIgnoringWww(urlA: string, hrefB: string, baseForB?: string): boolean {
+  const a = normaliseUrl(urlA)
+  const b = normaliseUrl(hrefB, baseForB ?? urlA)
+  if (!a || !b)
+    return false
+  if (a === b)
+    return true
+  try {
+    const parsedA = new URL(a)
+    const parsedB = new URL(b)
+    return (
+      stripWww(parsedA.host) === stripWww(parsedB.host)
+      && parsedA.pathname === parsedB.pathname
+      && parsedA.search === parsedB.search
+    )
+  }
+  catch (_err) {
+    return false
+  }
+}
+
 /**
  * A page is an i18n alternate (duplicate) when it declares a
  * `<link rel="alternate" hreflang="x-default">` pointing at a *different* URL
@@ -29,10 +55,6 @@ export function normaliseUrl(href: string, base?: string): string | undefined {
  * Returns `false` when there is no x-default, the x-default is the page itself,
  * or either URL is unparseable (fail-open: scan the page).
  */
-function stripWww(host: string): string {
-  return host.toLowerCase().replace(/^www\./, '')
-}
-
 export function isI18nAlternatePage(currentUrl: string, xDefaultHref: string | undefined | null): boolean {
   if (!xDefaultHref)
     return false
@@ -40,26 +62,7 @@ export function isI18nAlternatePage(currentUrl: string, xDefaultHref: string | u
   const xDefault = normaliseUrl(xDefaultHref, currentUrl)
   if (!current || !xDefault)
     return false
-  if (current === xDefault)
-    return false
-  // A www-only host difference with identical path and query (e.g.
-  // https://rust-lang.org/ vs x-default https://www.rust-lang.org/) is a
-  // canonical host redirect, not an alternate locale duplicate.
-  try {
-    const curParsed = new URL(current)
-    const defParsed = new URL(xDefault)
-    if (
-      stripWww(curParsed.host) === stripWww(defParsed.host)
-      && curParsed.pathname === defParsed.pathname
-      && curParsed.search === defParsed.search
-    ) {
-      return false
-    }
-  }
-  catch (_err) {
-    // Fall through to exact mismatch when URL parsing fails.
-  }
-  return true
+  return !isSameUrlIgnoringWww(current, xDefault)
 }
 
 /**

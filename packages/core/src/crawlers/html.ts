@@ -3,7 +3,7 @@ import type { Crawler, CrawlerRunOptions, CrawlerState, CrawlEvent } from '@unli
 import type { FetchConfig } from '../util/fetch'
 import { resolveFetchHeaders } from '../util/fetch'
 import { extractPageDiscovery } from '../util/html-discovery'
-import { isI18nAlternatePage, normaliseUrl, sameHostCanonical } from '../util/i18n'
+import { isI18nAlternatePage, isSameUrlIgnoringWww, normaliseUrl, sameHostCanonical } from '../util/i18n'
 
 export interface HtmlCrawlerOptions {
   concurrency?: number
@@ -216,11 +216,12 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         }
       }
       const key = normaliseUrl(url) ?? url
-      // When the requested URL itself IS the x-default and redirected to a
-      // regional URL (e.g. stripe.com/ → stripe.com/au), do not skip it as an
-      // i18n duplicate or the whole scan produces zero routes.
+      // When the requested URL itself IS the x-default (modulo www.) and
+      // redirected to a regional URL (e.g. stripe.com/ -> stripe.com/au or
+      // www.example.com/ -> example.com/au), do not skip it as an i18n duplicate
+      // or the whole scan produces zero routes.
       const redirectedFromXDefault = Boolean(
-        discovery.xDefault && inputKey === normaliseUrl(discovery.xDefault, url),
+        discovery.xDefault && isSameUrlIgnoringWww(input, discovery.xDefault, url),
       )
       const duplicate = Boolean(
         runOpts.ignoreI18nPages

@@ -543,4 +543,54 @@ describe('createAuthenticatedCdpTransport', () => {
     })
     await auditor.close?.()
   })
+
+  it('skips queued Layer 2 browser runs with SCAN_CANCELLED when aborted while waiting on the serial lane', async () => {
+    const controller = new AbortController()
+    const startedFirst = Promise.withResolvers<void>()
+    const releaseFirst = Promise.withResolvers<void>()
+    const executedUrls: string[] = []
+
+    const stubBrowser: BrowserLayerAdapter = {
+      fingerprint: url => `fp-${url}`,
+      async run(ctx) {
+        executedUrls.push(ctx.url)
+        if (ctx.url.endsWith('/first')) {
+          startedFirst.resolve()
+          await releaseFirst.promise
+        }
+        return {
+          ...ctx.audit({
+            url: ctx.url,
+            html: SAMPLE_HTML,
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            options: ctx.options,
+          }),
+          layer: 'browser',
+        }
+      },
+      applyVerdict: output => output,
+      close: vi.fn(async () => {}),
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'browser',
+      site: 'https://example.test',
+      fetch: mockHtmlFetch(),
+      browser: stubBrowser,
+    })
+
+    const first = auditor.audit('https://example.test/first', undefined, { signal: controller.signal })
+    await startedFirst.promise
+    const second = auditor.audit('https://example.test/second', undefined, { signal: controller.signal })
+    // Yield so `second` queues behind `first` on `perfLane`
+    await new Promise(r => setTimeout(r, 10))
+    controller.abort('site-timeout')
+    releaseFirst.resolve()
+
+    await expect(first).rejects.toMatchObject({ code: 'SCAN_CANCELLED' })
+    await expect(second).rejects.toMatchObject({ code: 'SCAN_CANCELLED' })
+    expect(executedUrls).toEqual(['https://example.test/first'])
+    await auditor.close?.()
+  })
 })

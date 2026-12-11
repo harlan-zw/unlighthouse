@@ -151,6 +151,37 @@ describe('hTML crawler', () => {
       audit: async (url) => { hostAudits.push(url) },
     })) { /* Drain. */ }
     expect(hostAudits.sort()).toEqual(['https://rust-lang.org/', 'https://rust-lang.org/learn'])
+
+    // 3. Combined www -> apex + geo redirect: www.example.test/ -> example.test/au with x-default="/"
+    const combinedAudits: string[] = []
+    const combinedCrawler = htmlCrawler({
+      site: 'https://www.example.test',
+      fetch: async (input) => {
+        const url = String(input)
+        if (url === 'https://www.example.test/') {
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://example.test/au' },
+          })
+        }
+        if (url === 'https://example.test/au') {
+          return new Response('<link rel="alternate" hreflang="x-default" href="/"><a href="/au/pricing">Pricing</a>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          })
+        }
+        if (url === 'https://example.test/au/pricing') {
+          return new Response('<p>Pricing</p>', { status: 200, headers: { 'content-type': 'text/html' } })
+        }
+        return new Response('Not found', { status: 404 })
+      },
+    })
+    for await (const _event of combinedCrawler.run({
+      seeds: seedsFor(['https://www.example.test/']),
+      ignoreI18nPages: true,
+      audit: async (url) => { combinedAudits.push(url) },
+    })) { /* Drain. */ }
+    expect(combinedAudits.sort()).toEqual(['https://example.test/au', 'https://example.test/au/pricing'])
   })
 
   it('limits discovered routes and does not follow links in page mode', async () => {
