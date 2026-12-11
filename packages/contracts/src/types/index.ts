@@ -6,6 +6,7 @@ import type http from 'node:http'
 import type https from 'node:https'
 import type { Page, LaunchOptions as PuppeteerLaunchOptions } from 'puppeteer-core'
 import type { QueryObject } from 'ufo'
+import type { UnlighthouseConfig } from '../config'
 import type { Pack } from '../packs'
 import type { AuditorReport } from '../ports/auditor'
 import type { Assertion, Device, ScanId } from './atoms'
@@ -704,7 +705,10 @@ type DeepPartial<T> = T extends (...args: never[]) => unknown
 // (`reconciler`, `reportSchema`, `ui`, …). DeepPartial would make each of those
 // optional, letting an incomplete pack typecheck and fail only at runtime, so
 // it is excluded from the partial and kept whole.
-export type UserConfig = DeepPartial<Omit<ResolvedUserConfig, 'packs'>> & { packs?: Pack[] }
+export type UserConfig = DeepPartial<Omit<ResolvedUserConfig, 'packs'>> & {
+  packs?: Pack[]
+  auditor?: UnlighthouseConfig['auditor']
+}
 
 export interface RuntimeSettings {
   /**

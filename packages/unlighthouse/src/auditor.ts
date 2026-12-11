@@ -12,6 +12,7 @@ import { createDataForSeoAuditor } from '@unlighthouse/core/auditors/dataforseo'
 import { createLocalAuditor } from '@unlighthouse/core/auditors/local'
 import { createMockAuditor } from '@unlighthouse/core/auditors/mock'
 import { createPsiAuditor } from '@unlighthouse/core/auditors/psi'
+import { createRiplhAuditor } from '@unlighthouse/core/auditors/riplh'
 import {
   createUnstorageRateLimiter,
   fallbackAuditor,
@@ -56,6 +57,32 @@ function resolveIndexedDbSeed(value: unknown): UnlighthouseOptions['indexedDb'] 
 function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Auditor {
   const logger = withTag(opts.logger, `auditors/${p.name}`)
   switch (p.name) {
+    case 'riplh': {
+      const rawFlags = p.lighthouseOptions ?? opts.config.lighthouseOptions
+      const flags = rawFlags && typeof rawFlags === 'object'
+        ? rawFlags as Record<string, unknown>
+        : undefined
+      const indexedDb = resolveIndexedDbSeed(opts.config.indexedDb)
+      return createRiplhAuditor({
+        layer: p.layer,
+        executablePath: p.executablePath,
+        browserWSEndpoint: p.browserWSEndpoint,
+        site: opts.config.site,
+        auth: opts.config.auth,
+        cookies: opts.config.cookies,
+        extraHeaders: opts.config.extraHeaders,
+        localStorage: opts.config.localStorage,
+        sessionStorage: opts.config.sessionStorage,
+        indexedDb,
+        userAgent: opts.config.userAgent,
+        chromeFlags: opts.chromeFlags,
+        defaults: flags
+          ? { lighthouseFlags: flags }
+          : undefined,
+        perfConcurrency: opts.config.scanner?.perfConcurrency,
+        logger,
+      })
+    }
     case 'local': {
       // `lighthouseOptions` are Lighthouse `Flags` (e.g. onlyCategories, throttling).
       // Pass as `lighthouseFlags`; `createLocalProvider` builds the config via
@@ -71,14 +98,31 @@ function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Aud
         || !!(sessionStorage && Object.keys(sessionStorage).length)
         || !!(indexedDb && Object.keys(indexedDb).length)
       return createLocalAuditor({
-        loadRuntime: createLighthouseLoader({ logger, env: opts.env, chrome: opts.config.chrome, local: true }),
+        loadRuntime: createLighthouseLoader({
+          logger,
+          env: opts.env,
+          chrome: opts.config.chrome,
+          local: true,
+        }),
         defaults: (flags || hasStorage || chromeFlags?.length)
           ? {
-              ...(flags ? { lighthouseFlags: flags } : {}),
-              ...(chromeFlags?.length ? { launchOptions: { chromeFlags } } : {}),
-              ...(localStorage ? { localStorage } : {}),
-              ...(sessionStorage ? { sessionStorage } : {}),
-              ...(indexedDb ? { indexedDb } : {}),
+              ...(flags
+                ? { lighthouseFlags: flags }
+                : {}),
+              ...(chromeFlags?.length
+                ? {
+                    launchOptions: { chromeFlags },
+                  }
+                : {}),
+              ...(localStorage
+                ? { localStorage }
+                : {}),
+              ...(sessionStorage
+                ? { sessionStorage }
+                : {}),
+              ...(indexedDb
+                ? { indexedDb }
+                : {}),
             }
           : undefined,
         logger,
@@ -97,7 +141,12 @@ function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Aud
     case 'mock':
       return createMockAuditor({ logger })
     case 'cdp-connect':
-      return createCdpConnectAuditor({ browserWSEndpoint: p.browserWSEndpoint, headers: p.headers, logger, loadRuntime: createLighthouseLoader({ logger, env: opts.env }) })
+      return createCdpConnectAuditor({
+        browserWSEndpoint: p.browserWSEndpoint,
+        headers: p.headers,
+        logger,
+        loadRuntime: createLighthouseLoader({ logger, env: opts.env }),
+      })
   }
 }
 
@@ -135,7 +184,7 @@ function pickerFor(
  * (or `fallbackAuditor` for the chain-on-error strategy).
  */
 export function resolveAuditor(opts: ResolveAuditorOptions): Auditor {
-  const cfg: AuditorConfigValue = opts.config.auditor ?? { name: 'local' }
+  const cfg: AuditorConfigValue = opts.config.auditor ?? { name: 'riplh' }
 
   // Router / split forms — discriminated by presence of `strategy`.
   if ('strategy' in cfg) {
@@ -156,7 +205,10 @@ export function resolveAuditor(opts: ResolveAuditorOptions): Auditor {
     }))
     if (cfg.strategy === 'fallback')
       return fallbackAuditor(auditors)
-    return routeAuditors({ auditors, pick: pickerFor(cfg.strategy, cfg.router) })
+    return routeAuditors({
+      auditors,
+      pick: pickerFor(cfg.strategy, cfg.router),
+    })
   }
 
   return buildSingle(cfg, opts)

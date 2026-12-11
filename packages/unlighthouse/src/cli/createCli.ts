@@ -28,6 +28,8 @@ export const ROOT_ARGS: ArgsDef = {
   'site': { type: 'string', description: 'Host URL to scan.' },
   'host': { type: 'string', description: 'Network host to bind the dashboard server to. Defaults to 127.0.0.1 (loopback). Use --host 0.0.0.0 to expose on the network.' },
   'user-agent': { type: 'string', description: 'Specify a top-level user agent all requests will use.' },
+  'auditor': { type: 'string', description: 'Audit backend to use: `riplh` (default), `local` (Chrome Lighthouse), `psi`, `crux`, or `mock`.' },
+  'layer': { type: 'string', description: 'riplh execution layer: `auto` (default), `static` (zero Chrome), `escalate`, or `browser`.' },
   'router-prefix': { type: 'string', description: 'The URL path prefix for the client and API to run from.' },
   'sitemaps': { type: 'string', description: 'Comma separated list of sitemaps to use for scanning. Providing these will override any in robots.txt.' },
   'samples': { type: 'string', description: 'Specify the amount of samples to run.' },
@@ -58,13 +60,19 @@ export const ROOT_ARGS: ArgsDef = {
  * was passed, otherwise it stayed undefined (caching left to config defaults).
  */
 export function rootArgsToOptions(args: Record<string, unknown>, rawArgs: string[]): CliOptions {
-  const str = (k: string): string | undefined => (typeof args[k] === 'string' && args[k] !== '' ? args[k] as string : undefined)
+  const str = (k: string): string | undefined => (typeof args[k] === 'string' && args[k] !== ''
+    ? args[k] as string
+    : undefined)
   const bool = (k: string): boolean | undefined => {
     const definition = ROOT_ARGS[k]
-    const alias = definition && 'alias' in definition ? definition.alias : undefined
+    const alias = definition && 'alias' in definition
+      ? definition.alias
+      : undefined
     const supplied = rawArgs.some(arg => arg === `--${k}` || arg === `--no-${k}`
       || arg.startsWith(`--${k}=`) || (typeof alias === 'string' && arg === `-${alias}`))
-    return supplied && typeof args[k] === 'boolean' ? args[k] : undefined
+    return supplied && typeof args[k] === 'boolean'
+      ? args[k]
+      : undefined
   }
 
   const samplesRaw = str('samples')
@@ -80,9 +88,13 @@ export function rootArgsToOptions(args: Record<string, unknown>, rawArgs: string
     site: str('site'),
     host: str('host'),
     userAgent: str('user-agent'),
+    auditor: str('auditor'),
+    layer: str('layer'),
     routerPrefix: str('router-prefix'),
     sitemaps: str('sitemaps'),
-    samples: samplesRaw != null ? Number(samplesRaw) : undefined,
+    samples: samplesRaw != null
+      ? Number(samplesRaw)
+      : undefined,
     throttle: bool('throttle'),
     enableJavascript: bool('enable-javascript'),
     disableJavascript: bool('disable-javascript'),
@@ -173,7 +185,9 @@ export function buildCli(deps: BuildCliDeps): CommandDef {
       description: 'Scan your entire website with Google Lighthouse.',
     },
     args: ROOT_ARGS,
-    subCommands: isSubcommandInvocation(argv) ? subCommands : undefined,
+    subCommands: isSubcommandInvocation(argv)
+      ? subCommands
+      : undefined,
     async run({ args, rawArgs }) {
       await deps.runRoot(rootArgsToOptions(args as Record<string, unknown>, rawArgs), rawArgs)
     },

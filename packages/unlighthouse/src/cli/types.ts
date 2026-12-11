@@ -32,6 +32,8 @@ export interface CliOptions {
   disableDynamicSampling?: boolean
   sitemaps?: string
   userAgent?: string
+  auditor?: string
+  layer?: string
   history?: boolean
   assert?: boolean
 }

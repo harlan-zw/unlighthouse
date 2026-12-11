@@ -24,6 +24,7 @@ export default defineConfig([{
     './src/auditors/dataforseo.ts',
     './src/auditors/local.ts',
     './src/auditors/psi.ts',
+    './src/auditors/riplh.ts',
     './src/auditors/route/index.ts',
     './src/auditors/local-worker.ts',
     './src/storage/index.ts',
@@ -49,7 +50,7 @@ export default defineConfig([{
   dts: true,
   platform: 'node',
   deps: {
-    neverBundle: ['lighthouse', 'puppeteer-core', '@puppeteer/browsers'],
+    neverBundle: ['lighthouse', 'puppeteer-core', '@puppeteer/browsers', 'riplh', /^riplh\//],
     alwaysBundle: ['@mdream/js', 'chrome-launcher', 'consola', 'fflate', 'h3', 'hookable', 'ofetch', 'radix3', 'ufo', /^unstorage(\/|$)/, /^drizzle-orm(\/|$)/],
     dts: { neverBundle: true, alwaysBundle: ['h3', 'hookable', 'consola', 'ofetch', 'ufo'] },
   },

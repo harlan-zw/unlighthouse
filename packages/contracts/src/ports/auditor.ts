@@ -191,6 +191,8 @@ export interface Auditor {
   audit: (url: string, page?: Page, opts?: AuditOpts) => Promise<AuditorReport>
   // Read at construction; router `pick` functions consult this for per-category routing.
   readonly capabilities: AuditorCapabilities
+  /** Optional lifecycle hook to release long-lived resources (e.g. a shared headless browser). */
+  close?: () => Promise<void> | void
 }
 
 // Router is a composer that *is* an Auditor — core never knows it isn't concrete.

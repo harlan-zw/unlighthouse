@@ -9,6 +9,78 @@ import { fetchUrlRaw, normaliseHost } from '../index.ts'
 import { handleError } from './errors'
 
 const VALID_DEVICES: readonly Device[] = ['mobile', 'desktop']
+const VALID_AUDITORS = [
+  'riplh',
+  'local',
+  'psi',
+  'crux',
+  'mock',
+] as const
+const VALID_RIPLH_LAYERS = [
+  'auto',
+  'static',
+  'escalate',
+  'browser',
+] as const
+type CliAuditorName = (typeof VALID_AUDITORS)[number]
+type CliRiplhLayer = (typeof VALID_RIPLH_LAYERS)[number]
+
+export function parseAuditorOverride(
+  auditor: string | undefined,
+  layer: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): UserConfig['auditor'] | undefined {
+  if (!auditor && !layer)
+    return undefined
+
+  let name: CliAuditorName = 'riplh'
+  if (auditor !== undefined) {
+    if (!(VALID_AUDITORS as readonly string[]).includes(auditor)) {
+      handleError(`Invalid --auditor value "${auditor}". Expected one of: ${VALID_AUDITORS.join(', ')}.`)
+      return undefined
+    }
+    name = auditor as CliAuditorName
+  }
+
+  let parsedLayer: CliRiplhLayer | undefined
+  if (layer !== undefined) {
+    if (!(VALID_RIPLH_LAYERS as readonly string[]).includes(layer)) {
+      handleError(`Invalid --layer value "${layer}". Expected one of: ${VALID_RIPLH_LAYERS.join(', ')}.`)
+      return undefined
+    }
+    if (name !== 'riplh') {
+      handleError(`--layer is only supported with --auditor riplh (got --auditor ${name}).`)
+      return undefined
+    }
+    parsedLayer = layer as CliRiplhLayer
+  }
+
+  switch (name) {
+    case 'riplh':
+      return parsedLayer
+        ? { name: 'riplh', layer: parsedLayer }
+        : { name: 'riplh' }
+    case 'local':
+      return { name: 'local' }
+    case 'mock':
+      return { name: 'mock' }
+    case 'crux':
+      return {
+        name: 'crux',
+        ...(env.CRUX_API_KEY
+          ? { apiKey: env.CRUX_API_KEY }
+          : {}),
+      }
+    case 'psi': {
+      const apiKey = env.UNLIGHTHOUSE_GOOGLE_API_KEY || env.GOOGLE_API_KEY
+      if (!apiKey) {
+        handleError('Using --auditor psi requires GOOGLE_API_KEY or UNLIGHTHOUSE_GOOGLE_API_KEY.')
+        return undefined
+      }
+      return { name: 'psi', apiKey }
+    }
+  }
+}
 
 export function resolveCiReporter(
   cliReporter: CiOptions['reporter'],
@@ -125,10 +197,15 @@ export function validateOptions(resolvedOptions: UserConfig) {
 
 function splitOnce(value: string, separator: string): [string, string] {
   const index = value.indexOf(separator)
-  return index < 0 ? [value, ''] : [value.slice(0, index), value.slice(index + separator.length)]
+  return index < 0
+    ? [value, '']
+    : [
+        value.slice(0, index),
+        value.slice(index + separator.length),
+      ]
 }
 
-export function pickOptions(options: CiOptions | CliOptions): UserConfig {
+export function pickOptions(options: CiOptions | CliOptions, env: NodeJS.ProcessEnv = process.env): UserConfig {
   const picked: Omit<UserConfig, 'site' | 'root'> = {
     scanner: {},
     urls: [],
@@ -139,9 +216,13 @@ export function pickOptions(options: CiOptions | CliOptions): UserConfig {
 
   // D-043: `--host` / UNLIGHTHOUSE_HOST override the loopback bind default.
   // defu deep-merges this over `server` defaults so port/open survive.
-  const host = options.host ?? process.env.UNLIGHTHOUSE_HOST
-  if (host)
-    picked.server = { ...(picked.server ?? {}), hostname: host }
+  const host = options.host ?? env.UNLIGHTHOUSE_HOST
+  if (host) {
+    picked.server = {
+      ...(picked.server ?? {}),
+      hostname: host,
+    }
+  }
 
   if (options.throttle !== undefined)
     scanner.throttle = options.throttle
@@ -223,7 +304,9 @@ export function pickOptions(options: CiOptions | CliOptions): UserConfig {
   }
 
   if (options.userAgent) {
-    const extraHeaders = typeof picked.extraHeaders === 'object' && picked.extraHeaders ? picked.extraHeaders : {}
+    const extraHeaders = typeof picked.extraHeaders === 'object' && picked.extraHeaders
+      ? picked.extraHeaders
+      : {}
     extraHeaders['User-Agent'] = options.userAgent
     picked.extraHeaders = extraHeaders
     // set lighthouse
@@ -242,6 +325,10 @@ export function pickOptions(options: CiOptions | CliOptions): UserConfig {
     picked.defaultQueryParams = defaultQueryParams
   }
 
+  const auditorOverride = parseAuditorOverride(options.auditor, options.layer, env)
+  if (auditorOverride)
+    picked.auditor = auditorOverride
+
   const config = pickKeys(options, [
     // root level options
     'samples',
@@ -259,14 +346,17 @@ export function pickOptions(options: CiOptions | CliOptions): UserConfig {
   ) as UserConfig
 }
 
-export function pickCiOptions(options: CiOptions): UserConfig {
+export function pickCiOptions(options: CiOptions, env: NodeJS.ProcessEnv = process.env): UserConfig {
   const ci: NonNullable<UserConfig['ci']> = {}
   if (options.budget !== undefined)
     ci.budget = options.budget
   if (options.buildStatic !== undefined)
     ci.buildStatic = options.buildStatic
-  if (options.reporter !== undefined)
-    ci.reporter = options.reporter === 'false' ? false : options.reporter
+  if (options.reporter !== undefined) {
+    ci.reporter = options.reporter === 'false'
+      ? false
+      : options.reporter
+  }
   const reporterConfig = Object.fromEntries(Object.entries({
     lhciHost: options.lhciHost,
     lhciBuildToken: options.lhciBuildToken,
@@ -274,5 +364,8 @@ export function pickCiOptions(options: CiOptions): UserConfig {
   }).filter(([, value]) => value !== undefined))
   if (Object.keys(reporterConfig).length)
     ci.reporterConfig = reporterConfig
-  return { ...pickOptions(options), ci }
+  return {
+    ...pickOptions(options, env),
+    ci,
+  }
 }

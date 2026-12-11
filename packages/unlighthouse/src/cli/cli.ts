@@ -13,11 +13,15 @@ export interface CliEntryOptions {
 function argFromArgv(argv: string[], name: string): string | undefined {
   const flag = `--${name}`
   const idx = argv.indexOf(flag)
-  const next = idx !== -1 ? argv[idx + 1] : undefined
+  const next = idx !== -1
+    ? argv[idx + 1]
+    : undefined
   if (next && !next.startsWith('-'))
     return next
   const eq = argv.find(a => a.startsWith(`${flag}=`))
-  return eq ? eq.slice(flag.length + 1) : undefined
+  return eq
+    ? eq.slice(flag.length + 1)
+    : undefined
 }
 
 /** Build the CLI command without parsing arguments or touching process lifecycle. */
@@ -34,14 +38,17 @@ export function createCliCommand(options: CliEntryOptions = {}) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
   }
 
+  let activeCtx: { auditor?: { close?: () => Promise<void> | void } } | undefined
+
   function onError(cmd: Command, err: unknown): never {
     emitError(err, agent, env)
     process.exit(exitCodeForError(err, cmd))
   }
 
-  // Projected subcommands are one-shot; the ctx holds a DB handle that keeps
-  // the loop alive, so flush stdout and exit once the command has emitted.
+  // Projected subcommands are one-shot; the ctx holds a DB handle (and optional
+  // riplh Layer 2 browser) that keeps the loop alive, so close cleanly and exit.
   async function onComplete(): Promise<void> {
+    await activeCtx?.auditor?.close?.()
     await new Promise<void>(resolve => process.stdout.write('', () => resolve()))
     process.exit(0)
   }
@@ -60,12 +67,16 @@ export function createCliCommand(options: CliEntryOptions = {}) {
       },
       createCtx: async () => {
         const { buildCliContext } = await import('./ctx')
-        return buildCliContext({
+        const ctx = await buildCliContext({
           site: argFromArgv(argv, 'site'),
           root: argFromArgv(argv, 'root'),
+          auditor: argFromArgv(argv, 'auditor'),
+          layer: argFromArgv(argv, 'layer'),
           debug: argv.includes('--debug') || argv.includes('-d'),
           env,
         })
+        activeCtx = ctx
+        return ctx
       },
       emit,
       onError,

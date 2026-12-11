@@ -1,0 +1,1004 @@
+/**
+ * Two-layer riplh auditor for Unlighthouse v1.
+ *
+ * Layer 1 (Rust + native N-API, zero Chrome) audits HTML, CSS, JS AST, images,
+ * a11y (axe-core), SEO, Best Practices, and Agentic Browsing in milliseconds.
+ * Layer 2 (optional lightweight CDP gap-filler via `riplh/browser`) lazily
+ * launches a single shared Chrome / chrome-headless-shell process ONLY when
+ * runtime signals (hydration, CLS, TBT, console errors, deprecations) are
+ * needed, and deduplicates across sibling routes sharing the same JS bundle
+ * fingerprint.
+ */
+import type { IndexedDbSeedSpec, Logger } from '@unlighthouse/contracts'
+import type { AuditOpts, Auditor, AuditorCapabilities, AuditorReport, Page } from '@unlighthouse/contracts/ports'
+import type {
+  AuditLayer,
+  BrowserLayerAdapter,
+  CachedHttpResponse,
+  CdpSessionTransport,
+  AuditOptions as RiplhAuditOptions,
+  LighthouseResult as RiplhLighthouseResult,
+  SiteAssetCache,
+} from 'riplh'
+import { Buffer } from 'node:buffer'
+import { createMemoryCache, createAuditor as createRiplhCoreAuditor } from 'riplh'
+import { createSerialLane } from './audit-pool'
+import { LIGHTHOUSE_DEFAULT_CATEGORIES } from './categories'
+import { attachExtractedRouteData } from './lighthouse-report'
+import { buildIndexedDbInjectionScript, buildStorageInjectionScript } from './storage-injection'
+
+export type RiplhLayer = AuditLayer
+
+export interface RiplhCookieInput {
+  name: string
+  value: string
+  domain?: string
+  path?: string
+  url?: string
+  secure?: boolean | string
+  httpOnly?: boolean | string
+  sameSite?: string
+  [key: string]: unknown
+}
+
+export interface RiplhAuditorOptions {
+  /** Target execution layer: `auto` (default), `static` (zero Chrome), `escalate`, or `browser`. */
+  layer?: RiplhLayer
+  /** Primary site URL used to scope credentials, cookies, headers, and storage to one origin. */
+  site?: string
+  /** Optional HTTP Basic Auth credentials (scoped strictly to `site` origin). */
+  auth?: { username: string, password: string } | false
+  /** Optional cookies (scoped strictly to `site` origin). */
+  cookies?: RiplhCookieInput[] | false
+  /** Optional extra HTTP headers (scoped strictly to `site` origin, except `User-Agent`). */
+  extraHeaders?: Record<string, string> | false
+  /** Optional `localStorage` entries injected only on `site` origin in Layer 2. */
+  localStorage?: Record<string, unknown>
+  /** Optional `sessionStorage` entries injected only on `site` origin in Layer 2. */
+  sessionStorage?: Record<string, unknown>
+  /** Optional IndexedDB seed injected only on `site` origin in Layer 2. */
+  indexedDb?: Record<string, IndexedDbSeedSpec>
+  /** Top-level User-Agent override (takes precedence over riplh defaults in both Layer 1 and Layer 2). */
+  userAgent?: string
+  /** Explicit Chrome / chrome-headless-shell binary path for Layer 2. */
+  executablePath?: string
+  /** Connect Layer 2 to an existing Chrome DevTools WebSocket endpoint instead of launching one. */
+  browserWSEndpoint?: string
+  /** Extra CLI flags passed to `launchBrowser` in Layer 2. */
+  chromeFlags?: string[]
+  /** Default Lighthouse flags (e.g. `onlyCategories`, `throttling`, `throttlingMethod`, `emulatedUserAgent`). */
+  defaults?: {
+    lighthouseFlags?: Record<string, unknown>
+  }
+  /**
+   * D-042: serialize browser-backed performance audits by default so CPU contention
+   * does not distort Layer 2 TBT/LCP measurements.
+   */
+  perfConcurrency?: 'serial' | 'parallel'
+  /** Optional request timeout in ms (default: 15000). */
+  timeoutMs?: number
+  /** Tagged logger; absent = silent. */
+  logger?: Logger
+  /** Custom fetch override (primarily for tests). */
+  fetch?: typeof globalThis.fetch
+  /** Custom Layer 2 browser adapter override (primarily for tests or edge bindings). */
+  browser?: BrowserLayerAdapter
+}
+
+const MAX_REDIRECTS = 10
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const UNCACHEABLE_CC_RE = /\b(?:no-store|no-cache|private|max-age=0)\b/i
+const RIPLH_FETCH_SUBRESOURCES = new Set([
+  'Stylesheet',
+  'Script',
+  'Font',
+  'Image',
+])
+
+const MOBILE_THROTTLING = {
+  rttMs: 150,
+  throughputKbps: 1638.4,
+  requestLatencyMs: 562.5,
+  downloadThroughputKbps: 1474.56,
+  uploadThroughputKbps: 675,
+  cpuSlowdownMultiplier: 4,
+} as const
+
+const DESKTOP_THROTTLING = {
+  rttMs: 40,
+  throughputKbps: 10240,
+  requestLatencyMs: 0,
+  downloadThroughputKbps: 0,
+  uploadThroughputKbps: 0,
+  cpuSlowdownMultiplier: 1,
+} as const
+
+const PROVIDED_THROTTLING = {
+  rttMs: 0,
+  throughputKbps: 0,
+  requestLatencyMs: 0,
+  downloadThroughputKbps: 0,
+  uploadThroughputKbps: 0,
+  cpuSlowdownMultiplier: 1,
+} as const
+
+function safeOrigin(url: string | undefined): string | undefined {
+  if (!url)
+    return undefined
+  try {
+    return new URL(url).origin
+  }
+  catch {
+    return undefined
+  }
+}
+
+function getHeaderCaseInsensitive(headers: Record<string, string>, name: string): string | undefined {
+  const lower = name.toLowerCase()
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower)
+      return v
+  }
+  return undefined
+}
+
+function hasHeaderCaseInsensitive(headers: Record<string, string>, name: string): boolean {
+  return getHeaderCaseInsensitive(headers, name) !== undefined
+}
+
+/**
+ * Shared-cache safety guard for HTTP responses reused between Layer 1 and Layer 2.
+ * Rejects non-2xx responses and any response carrying private/no-store/no-cache/max-age=0,
+ * Pragma: no-cache, Vary, or Set-Cookie headers.
+ */
+export function isCacheableHttpResponse(response: CachedHttpResponse): boolean {
+  if (response.status < 200 || response.status >= 300)
+    return false
+
+  const entries: Array<[string, string]> = [
+    ...Object.entries(response.headers ?? {}),
+    ...(response.responseHeaders ?? []).map((h): [string, string] => [h.name, h.value]),
+  ]
+
+  for (const [rawName, rawValue] of entries) {
+    const name = rawName.toLowerCase()
+    const value = String(rawValue ?? '')
+    if (name === 'cache-control' && UNCACHEABLE_CC_RE.test(value))
+      return false
+    if (name === 'pragma' && /\bno-cache\b/i.test(value))
+      return false
+    if (name === 'vary' && value.trim().length > 0)
+      return false
+    if (name === 'set-cookie')
+      return false
+  }
+  return true
+}
+
+/** Wraps a `SiteAssetCache` so uncacheable or personalized HTTP responses are never cached. */
+export function wrapCacheableSiteCache(inner: SiteAssetCache): SiteAssetCache {
+  return {
+    getAsset: url => inner.getAsset(url),
+    setAsset: (url, summary) => inner.setAsset(url, summary),
+    getStylesheet: inner.getStylesheet
+      ? url => inner.getStylesheet!(url)
+      : undefined,
+    setStylesheet: inner.setStylesheet
+      ? (url, entry) => inner.setStylesheet!(url, entry)
+      : undefined,
+    deleteStylesheet: inner.deleteStylesheet
+      ? url => inner.deleteStylesheet!(url)
+      : undefined,
+    getSiteFile: inner.getSiteFile
+      ? (origin, path) => inner.getSiteFile!(origin, path)
+      : undefined,
+    setSiteFile: inner.setSiteFile
+      ? (origin, path, resource) => inner.setSiteFile!(origin, path, resource)
+      : undefined,
+    getHttpResponse: inner.getHttpResponse
+      ? url => inner.getHttpResponse!(url)
+      : undefined,
+    setHttpResponse: inner.setHttpResponse
+      ? (url, response) => {
+          if (!isCacheableHttpResponse(response))
+            return
+          return inner.setHttpResponse!(url, response)
+        }
+      : undefined,
+    getBundleVerdict: inner.getBundleVerdict
+      ? key => inner.getBundleVerdict!(key)
+      : undefined,
+    setBundleVerdict: inner.setBundleVerdict
+      ? (key, verdict) => inner.setBundleVerdict!(key, verdict)
+      : undefined,
+  }
+}
+
+export interface ScopedRiplhFetchOptions {
+  baseFetch?: typeof globalThis.fetch
+  siteOrigin?: string
+  auth?: { username: string, password: string } | false
+  cookies?: RiplhCookieInput[] | false
+  extraHeaders?: Record<string, string> | false
+  userAgent?: string
+}
+
+/**
+ * Origin-scoped `fetch` wrapper for Layer 1 requests.
+ * Follows redirects manually so `Authorization`, `Cookie`, and custom `extraHeaders`
+ * are attached ONLY on hops matching `siteOrigin` and never leak cross-origin.
+ * Configured `userAgent` always takes precedence over riplh's default UA.
+ */
+export function createScopedRiplhFetch(opts: ScopedRiplhFetchOptions): typeof globalThis.fetch {
+  const baseFetch = opts.baseFetch ?? globalThis.fetch
+  const siteOrigin = opts.siteOrigin
+  const extraHeaders = opts.extraHeaders && typeof opts.extraHeaders === 'object'
+    ? opts.extraHeaders
+    : {}
+  const authHeader = opts.auth && typeof opts.auth === 'object'
+    ? `Basic ${Buffer.from(`${opts.auth.username}:${opts.auth.password}`).toString('base64')}`
+    : undefined
+  const cookieHeader = Array.isArray(opts.cookies) && opts.cookies.length > 0
+    ? opts.cookies.map(c => `${c.name}=${c.value}`).join('; ')
+    : undefined
+  const configuredUa = opts.userAgent || getHeaderCaseInsensitive(extraHeaders, 'user-agent')
+
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    let currentUrl = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url
+    let method = init?.method ?? (input instanceof Request
+      ? input.method
+      : 'GET')
+    let body = init?.body ?? (input instanceof Request
+      ? input.body
+      : undefined)
+    const baseHeaders = new Headers(input instanceof Request
+      ? input.headers
+      : undefined)
+    if (init?.headers) {
+      new Headers(init.headers).forEach((value, key) => {
+        baseHeaders.set(key, value)
+      })
+    }
+
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const headers = new Headers(baseHeaders)
+      const targetOrigin = safeOrigin(currentUrl)
+      if (siteOrigin && targetOrigin === siteOrigin) {
+        for (const [key, value] of Object.entries(extraHeaders)) {
+          if (key.toLowerCase() === 'user-agent')
+            continue
+          headers.set(key, value)
+        }
+        if (authHeader && !hasHeaderCaseInsensitive(extraHeaders, 'authorization') && !headers.has('authorization'))
+          headers.set('authorization', authHeader)
+        if (cookieHeader && !hasHeaderCaseInsensitive(extraHeaders, 'cookie') && !headers.has('cookie'))
+          headers.set('cookie', cookieHeader)
+      }
+      if (configuredUa)
+        headers.set('user-agent', configuredUa)
+
+      const response = await baseFetch(currentUrl, {
+        ...init,
+        method,
+        headers,
+        body,
+        redirect: 'manual',
+      })
+
+      if (REDIRECT_STATUSES.has(response.status)) {
+        const location = response.headers.get('location')
+        if (location) {
+          if (hop === MAX_REDIRECTS)
+            throw new Error(`Too many redirects while fetching ${currentUrl}`)
+          // Drain body to avoid leaking sockets across hops.
+          await response.body?.cancel?.().catch(() => {
+            // Stream may already be closed or locked on redirect responses.
+          })
+          currentUrl = new URL(location, currentUrl).toString()
+          if (response.status === 303 || ((response.status === 301 || response.status === 302) && method !== 'GET' && method !== 'HEAD')) {
+            method = 'GET'
+            body = undefined
+          }
+          continue
+        }
+      }
+
+      if (!response.url) {
+        try {
+          Object.defineProperty(response, 'url', { value: currentUrl, configurable: true })
+        }
+        catch {
+          // Non-configurable Response.url in some runtimes; leave as-is.
+        }
+      }
+      return response
+    }
+
+    throw new Error(`Too many redirects while fetching ${currentUrl}`)
+  }
+}
+
+export interface AuthenticatedCdpTransportOptions {
+  siteOrigin?: string
+  auth?: { username: string, password: string } | false
+  cookies?: RiplhCookieInput[] | false
+  extraHeaders?: Record<string, string> | false
+  localStorage?: Record<string, unknown>
+  sessionStorage?: Record<string, unknown>
+  indexedDb?: Record<string, IndexedDbSeedSpec>
+  userAgent?: string
+}
+
+function toCdpHeaderEntries(
+  existing: Record<string, unknown> | Array<{ name: string, value: string }> | undefined,
+  extra: Record<string, string>,
+): Array<{ name: string, value: string }> {
+  const merged = new Map<string, { name: string, value: string }>()
+  if (Array.isArray(existing)) {
+    for (const h of existing) {
+      merged.set(h.name.toLowerCase(), {
+        name: h.name,
+        value: String(h.value),
+      })
+    }
+  }
+  else if (existing && typeof existing === 'object') {
+    for (const [k, v] of Object.entries(existing)) {
+      merged.set(k.toLowerCase(), {
+        name: k,
+        value: String(v),
+      })
+    }
+  }
+  for (const [k, v] of Object.entries(extra))
+    merged.set(k.toLowerCase(), { name: k, value: v })
+  return [
+    ...merged.values(),
+  ]
+}
+
+function toBrowserCookies(cookies: RiplhCookieInput[], siteOrigin: string): Array<Record<string, unknown>> {
+  const siteUrl = new URL(siteOrigin)
+  const out: Array<Record<string, unknown>> = []
+  for (const c of cookies) {
+    if (!c.name)
+      continue
+    if (c.url) {
+      if (safeOrigin(String(c.url)) !== siteOrigin)
+        continue
+    }
+    else if (c.domain) {
+      const normalized = String(c.domain).replace(/^\./, '').toLowerCase()
+      const host = siteUrl.hostname.toLowerCase()
+      if (host !== normalized && !host.endsWith(`.${normalized}`))
+        continue
+    }
+    const entry: Record<string, unknown> = {
+      name: c.name,
+      value: c.value,
+      url: c.url
+        ? String(c.url)
+        : siteOrigin,
+    }
+    if (c.path)
+      entry.path = String(c.path)
+    if (c.secure !== undefined)
+      entry.secure = c.secure === true || c.secure === 'true'
+    if (c.httpOnly !== undefined)
+      entry.httpOnly = c.httpOnly === true || c.httpOnly === 'true'
+    if (c.sameSite)
+      entry.sameSite = String(c.sameSite)
+    out.push(entry)
+  }
+  return out
+}
+
+function buildOriginScopedStorageScript(
+  siteOrigin: string,
+  opts: Pick<AuthenticatedCdpTransportOptions, 'localStorage' | 'sessionStorage' | 'indexedDb'>,
+): string {
+  const parts = [
+    buildStorageInjectionScript({ localStorage: opts.localStorage, sessionStorage: opts.sessionStorage }),
+    buildIndexedDbInjectionScript(opts.indexedDb),
+  ].filter(Boolean)
+  if (parts.length === 0)
+    return ''
+  return `if (window.location && window.location.origin === ${JSON.stringify(siteOrigin)}) {\n${parts.join('\n')}\n}`
+}
+
+/**
+ * Wraps a `CdpSessionTransport` with strict origin-scoped authentication, headers,
+ * cookies, web storage, and User-Agent precedence.
+ *
+ * Security invariants:
+ * - Never calls page-wide `Network.setExtraHTTPHeaders` (would leak secrets to 3P origins).
+ * - Uses `Fetch.enable` with `{ urlPattern: `${siteOrigin}/*` }` and `handleAuthRequests`
+ *   so Basic Auth and custom headers only apply to `siteOrigin`.
+ * - Non-subresource paused requests (`Document`, `XHR`, `Fetch`, etc.) are continued
+ *   directly with merged headers instead of being forwarded to riplh's subresource handler.
+ * - Cookies and storage scripts are strictly scoped to `siteOrigin`.
+ * - Configured `userAgent` overrides riplh's default `Emulation.setUserAgentOverride`.
+ */
+export function createAuthenticatedCdpTransport(
+  inner: CdpSessionTransport,
+  opts: AuthenticatedCdpTransportOptions,
+): CdpSessionTransport {
+  const siteOrigin = opts.siteOrigin
+  const auth = opts.auth && typeof opts.auth === 'object'
+    ? opts.auth
+    : undefined
+  const rawExtraHeaders = opts.extraHeaders && typeof opts.extraHeaders === 'object'
+    ? opts.extraHeaders
+    : {}
+  const configuredUa = opts.userAgent || getHeaderCaseInsensitive(rawExtraHeaders, 'user-agent')
+
+  const originHeaders: Record<string, string> = {}
+  for (const [key, value] of Object.entries(rawExtraHeaders)) {
+    if (key.toLowerCase() === 'user-agent')
+      continue
+    originHeaders[key] = value
+  }
+  if (auth && !hasHeaderCaseInsensitive(originHeaders, 'authorization'))
+    originHeaders.Authorization = `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}`
+
+  const hasOriginHeaders = Object.keys(originHeaders).length > 0
+  const needsOriginFetch = Boolean(siteOrigin && (hasOriginHeaders || auth))
+  const browserCookies = siteOrigin && Array.isArray(opts.cookies) && opts.cookies.length > 0
+    ? toBrowserCookies(opts.cookies, siteOrigin)
+    : []
+  const storageScript = siteOrigin
+    ? buildOriginScopedStorageScript(siteOrigin, opts)
+    : ''
+
+  const initializedSessions = new Set<string>()
+  const fetchEnabledSessions = new Set<string>()
+  const authListenerSessions = new Set<string>()
+  const pausedRequests = new Map<string, { sessionId?: string, url: string, headers?: Record<string, unknown> }>()
+
+  function attachAuthHandler(sessionId?: string): void {
+    if (!auth || !siteOrigin)
+      return
+    const key = sessionId ?? '__root__'
+    if (authListenerSessions.has(key))
+      return
+    authListenerSessions.add(key)
+    inner.on('Fetch.authRequired', (ev: any) => {
+      const challengeOrigin = safeOrigin(ev?.authChallenge?.origin ?? ev?.request?.url)
+      const isSameOrigin = challengeOrigin === siteOrigin
+      void inner.send('Fetch.continueWithAuth', {
+        requestId: ev?.requestId,
+        authChallengeResponse: isSameOrigin
+          ? { response: 'ProvideCredentials', username: auth.username, password: auth.password }
+          : { response: 'Default' },
+      }, sessionId).catch(() => {
+        // Target session may detach before the auth challenge response settles.
+      })
+    }, sessionId)
+  }
+
+  async function ensureSessionInitialized(sessionId?: string): Promise<void> {
+    const key = sessionId ?? '__root__'
+    if (initializedSessions.has(key))
+      return
+    initializedSessions.add(key)
+
+    if (browserCookies.length > 0)
+      await inner.send('Network.setCookies', { cookies: browserCookies }, sessionId)
+    if (storageScript)
+      await inner.send('Page.addScriptToEvaluateOnNewDocument', { source: storageScript }, sessionId)
+    if (configuredUa)
+      await inner.send('Emulation.setUserAgentOverride', { userAgent: configuredUa }, sessionId)
+    if (needsOriginFetch && !fetchEnabledSessions.has(key)) {
+      fetchEnabledSessions.add(key)
+      attachAuthHandler(sessionId)
+      await inner.send('Fetch.enable', {
+        patterns: [
+          { urlPattern: `${siteOrigin}/*`, requestStage: 'Request' },
+        ],
+        handleAuthRequests: Boolean(auth),
+      }, sessionId)
+      // Fallback handler if caller did not register its own Fetch.requestPaused listener.
+      inner.on('Fetch.requestPaused', (ev: any) => {
+        const reqUrl = String(ev?.request?.url ?? '')
+        const isSameOrigin = siteOrigin && safeOrigin(reqUrl) === siteOrigin
+        const headers = isSameOrigin && hasOriginHeaders
+          ? toCdpHeaderEntries(ev?.request?.headers, originHeaders)
+          : undefined
+        void inner.send('Fetch.continueRequest', {
+          requestId: ev?.requestId,
+          ...(headers
+            ? { headers }
+            : {}),
+        }, sessionId).catch(() => {
+          // Request or session may close before Fetch.continueRequest is acknowledged.
+        })
+      }, sessionId)
+    }
+  }
+
+  return {
+    async send(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<any> {
+      const key = sessionId ?? '__root__'
+      if (method === 'Fetch.enable' && needsOriginFetch) {
+        fetchEnabledSessions.add(key)
+        attachAuthHandler(sessionId)
+        const existingPatterns = Array.isArray(params?.patterns)
+          ? [...params.patterns]
+          : []
+        const originPattern = `${siteOrigin}/*`
+        const hasOriginPattern = existingPatterns.some((p: any) => p?.urlPattern === originPattern)
+        if (!hasOriginPattern)
+          existingPatterns.push({ urlPattern: originPattern, requestStage: 'Request' })
+        return inner.send(method, {
+          ...params,
+          patterns: existingPatterns,
+          handleAuthRequests: Boolean(auth) || Boolean(params?.handleAuthRequests),
+        }, sessionId)
+      }
+
+      if (method === 'Emulation.setUserAgentOverride' && configuredUa) {
+        return inner.send(method, {
+          ...params,
+          userAgent: configuredUa,
+        }, sessionId)
+      }
+
+      if (method === 'Fetch.continueRequest') {
+        const reqId = typeof params?.requestId === 'string'
+          ? params.requestId
+          : undefined
+        const tracked = reqId
+          ? pausedRequests.get(reqId)
+          : undefined
+        if (reqId)
+          pausedRequests.delete(reqId)
+        if (tracked && siteOrigin && safeOrigin(tracked.url) === siteOrigin && hasOriginHeaders) {
+          const base = (params?.headers as Array<{ name: string, value: string }> | undefined) ?? tracked.headers
+          return inner.send(method, {
+            ...params,
+            headers: toCdpHeaderEntries(base, originHeaders),
+          }, sessionId)
+        }
+        return inner.send(method, params, sessionId)
+      }
+
+      if (method === 'Fetch.fulfillRequest' || method === 'Fetch.failRequest') {
+        const reqId = typeof params?.requestId === 'string'
+          ? params.requestId
+          : undefined
+        if (reqId)
+          pausedRequests.delete(reqId)
+        return inner.send(method, params, sessionId)
+      }
+
+      if (method === 'Page.navigate') {
+        await ensureSessionInitialized(sessionId)
+        return inner.send(method, params, sessionId)
+      }
+
+      return inner.send(method, params, sessionId)
+    },
+
+    on(method: string, handler: (params: any) => void, sessionId?: string): void {
+      if (method === 'Fetch.requestPaused' && needsOriginFetch) {
+        inner.on(method, (ev: any) => {
+          const reqId = String(ev?.requestId ?? '')
+          const reqUrl = String(ev?.request?.url ?? '')
+          const resourceType = String(ev?.resourceType ?? '')
+          const isSubresource = RIPLH_FETCH_SUBRESOURCES.has(resourceType)
+
+          if (!isSubresource) {
+            const isSameOrigin = siteOrigin && safeOrigin(reqUrl) === siteOrigin
+            const headers = isSameOrigin && hasOriginHeaders
+              ? toCdpHeaderEntries(ev?.request?.headers, originHeaders)
+              : undefined
+            void inner.send('Fetch.continueRequest', {
+              requestId: reqId,
+              ...(headers
+                ? { headers }
+                : {}),
+            }, sessionId).catch(() => {
+              // Request or session may close before Fetch.continueRequest is acknowledged.
+            })
+            return
+          }
+
+          if (reqId)
+            pausedRequests.set(reqId, { sessionId, url: reqUrl, headers: ev?.request?.headers })
+          handler(ev)
+        }, sessionId)
+        return
+      }
+
+      inner.on(method, handler, sessionId)
+    },
+
+    clearSession(sessionId: string): void {
+      initializedSessions.delete(sessionId)
+      fetchEnabledSessions.delete(sessionId)
+      authListenerSessions.delete(sessionId)
+      for (const [reqId, meta] of pausedRequests.entries()) {
+        if (meta.sessionId === sessionId)
+          pausedRequests.delete(reqId)
+      }
+      inner.clearSession(sessionId)
+    },
+
+    close: inner.close
+      ? () => inner.close!()
+      : undefined,
+  }
+}
+
+function readOnlyCategories(flags: Record<string, unknown> | undefined): string[] | undefined {
+  const oc = flags?.onlyCategories
+  return Array.isArray(oc) && oc.length > 0
+    ? oc.map(String)
+    : undefined
+}
+
+function includesPerformanceCategory(onlyCategories: string[] | undefined): boolean {
+  if (!onlyCategories || onlyCategories.length === 0)
+    return true
+  return onlyCategories.includes('performance')
+}
+
+function normalizeRiplhLhr(
+  rawLhr: RiplhLighthouseResult,
+  args: {
+    url: string
+    device: 'mobile' | 'desktop'
+    lighthouseFlags?: Record<string, unknown>
+    userAgent?: string
+  },
+): Record<string, unknown> {
+  const isDesktop = args.device === 'desktop'
+  const throttlingMethod = typeof args.lighthouseFlags?.throttlingMethod === 'string'
+    ? args.lighthouseFlags.throttlingMethod
+    : 'simulate'
+  const defaultThrottling = throttlingMethod === 'provided'
+    ? PROVIDED_THROTTLING
+    : isDesktop
+      ? DESKTOP_THROTTLING
+      : MOBILE_THROTTLING
+  const existingConfig = (rawLhr.configSettings && typeof rawLhr.configSettings === 'object')
+    ? rawLhr.configSettings
+    : {}
+  const existingThrottling = (existingConfig.throttling && typeof existingConfig.throttling === 'object')
+    ? existingConfig.throttling as Record<string, unknown>
+    : {}
+  const flagThrottling = (args.lighthouseFlags?.throttling && typeof args.lighthouseFlags.throttling === 'object')
+    ? args.lighthouseFlags.throttling as Record<string, unknown>
+    : {}
+  const existingEnv = (rawLhr.environment && typeof rawLhr.environment === 'object')
+    ? rawLhr.environment
+    : {}
+  const resolvedUa = args.userAgent || rawLhr.userAgent || ''
+
+  const categories: Record<string, unknown> = { ...rawLhr.categories }
+  const agentic = rawLhr.categories['agentic-browsing']
+  if (agentic) {
+    categories['agentic-browsing'] = {
+      ...agentic,
+      categoryScoreDisplayMode: agentic.categoryScoreDisplayMode ?? 'fraction',
+    }
+  }
+
+  return {
+    ...rawLhr,
+    lighthouseVersion: rawLhr.lighthouseVersion || '13.7.0',
+    requestedUrl: rawLhr.requestedUrl || args.url,
+    finalUrl: rawLhr.finalUrl || rawLhr.mainDocumentUrl || args.url,
+    userAgent: resolvedUa,
+    categories,
+    environment: {
+      networkUserAgent: resolvedUa,
+      hostUserAgent: resolvedUa,
+      benchmarkIndex: 1000,
+      ...existingEnv,
+    },
+    configSettings: {
+      formFactor: args.device,
+      throttlingMethod,
+      screenEmulation: isDesktop
+        ? {
+            mobile: false,
+            width: 1350,
+            height: 940,
+            deviceScaleFactor: 1,
+            disabled: false,
+          }
+        : {
+            mobile: true,
+            width: 412,
+            height: 823,
+            deviceScaleFactor: 1.75,
+            disabled: false,
+          },
+      emulatedUserAgent: resolvedUa,
+      ...existingConfig,
+      throttling: {
+        ...defaultThrottling,
+        ...existingThrottling,
+        ...flagThrottling,
+      },
+    },
+  }
+}
+
+interface LazyBrowserState {
+  adapter: BrowserLayerAdapter
+  close: () => Promise<void>
+}
+
+/**
+ * Create a lazy Layer 2 `BrowserLayerAdapter` that only launches Chrome (or connects
+ * to `browserWSEndpoint`) when Layer 2 `run()` is actually invoked. Pure static hits
+ * and `layer: 'static'` never spawn a browser process.
+ */
+function createLazyBrowserLayer(opts: {
+  siteOrigin?: string
+  auth?: { username: string, password: string } | false
+  cookies?: RiplhCookieInput[] | false
+  extraHeaders?: Record<string, string> | false
+  localStorage?: Record<string, unknown>
+  sessionStorage?: Record<string, unknown>
+  indexedDb?: Record<string, IndexedDbSeedSpec>
+  userAgent?: string
+  executablePath?: string
+  browserWSEndpoint?: string
+  chromeFlags?: string[]
+  logger?: Logger
+}): { adapter: BrowserLayerAdapter, ensureHelpers: () => Promise<void>, close: () => Promise<void> } {
+  let statePromise: Promise<LazyBrowserState> | null = null
+  let browserLayerHelpersPromise: Promise<typeof import('riplh/browser')> | null = null
+  let closed = false
+
+  function loadBrowserHelpers(): Promise<typeof import('riplh/browser')> {
+    browserLayerHelpersPromise ??= import('riplh/browser')
+    return browserLayerHelpersPromise
+  }
+
+  function ensureBrowser(): Promise<LazyBrowserState> {
+    if (closed)
+      return Promise.reject(new Error('riplh auditor has been closed'))
+    if (statePromise)
+      return statePromise
+
+    statePromise = (async () => {
+      const browserMod = await loadBrowserHelpers()
+      const { createBrowserLayer, createWebSocketCdpTransport } = browserMod
+      const authOpts: AuthenticatedCdpTransportOptions = {
+        siteOrigin: opts.siteOrigin,
+        auth: opts.auth,
+        cookies: opts.cookies,
+        extraHeaders: opts.extraHeaders,
+        localStorage: opts.localStorage,
+        sessionStorage: opts.sessionStorage,
+        indexedDb: opts.indexedDb,
+        userAgent: opts.userAgent,
+      }
+
+      if (opts.browserWSEndpoint) {
+        const wsUrl = opts.browserWSEndpoint
+        const adapter = createBrowserLayer({
+          connect: async () => {
+            const ws = new WebSocket(wsUrl)
+            const raw = createWebSocketCdpTransport(ws)
+            return createAuthenticatedCdpTransport(raw, authOpts)
+          },
+        })
+        return {
+          adapter,
+          close: () => adapter.close(),
+        }
+      }
+
+      const { launchBrowser } = await import('riplh/browser/node')
+      opts.logger?.debug?.('Launching Chrome for riplh Layer 2 browser audit')
+      const launched = await launchBrowser({
+        executablePath: opts.executablePath,
+        args: opts.chromeFlags,
+      })
+      const adapter = createBrowserLayer({
+        cpuThrottleRate: launched.cpuThrottleRate,
+        connect: async () => {
+          const ws = new WebSocket(launched.wsUrl)
+          const raw = createWebSocketCdpTransport(ws)
+          return createAuthenticatedCdpTransport(raw, authOpts)
+        },
+        close: () => launched.close(),
+      })
+      return {
+        adapter,
+        close: async () => {
+          await adapter.close()
+          await launched.close()
+        },
+      }
+    })().catch((err) => {
+      statePromise = null
+      throw err
+    })
+
+    return statePromise
+  }
+
+  // Pre-load pure-JS `riplh/browser` helpers (fingerprint + verdict replay) before
+  // `auditUrl()` runs so page 1 and page 2+ compute identical JS fingerprints,
+  // while still never launching Chrome until `run()` is actually needed.
+  let cachedHelpers: typeof import('riplh/browser') | null = null
+
+  async function ensureHelpers(): Promise<void> {
+    if (!cachedHelpers)
+      cachedHelpers = await loadBrowserHelpers()
+  }
+
+  const adapter: BrowserLayerAdapter = {
+    fingerprint(url, html, manifest) {
+      if (!cachedHelpers)
+        throw new Error('riplh/browser helpers not initialized before fingerprint()')
+      return cachedHelpers.computeJsFingerprint(url, html, manifest)
+    },
+    async run(ctx) {
+      await ensureHelpers()
+      const state = await ensureBrowser()
+      return state.adapter.run(ctx)
+    },
+    applyVerdict(output, verdict) {
+      if (!cachedHelpers)
+        return output
+      return cachedHelpers.applyBundleVerdict(output, verdict)
+    },
+    async close() {
+      closed = true
+      const current = statePromise
+      statePromise = null
+      if (current) {
+        const state = await current.catch(() => {
+          // Ignore prior launch failure during shutdown cleanup.
+          return null
+        })
+        await state?.close()
+      }
+    },
+  }
+
+  return {
+    adapter,
+    ensureHelpers,
+    close: () => adapter.close(),
+  }
+}
+
+export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
+  const layer: RiplhLayer = opts.layer ?? 'auto'
+  const parallelPerf = opts.perfConcurrency === 'parallel'
+  const siteOrigin = safeOrigin(opts.site)
+  const defaultFlags = opts.defaults?.lighthouseFlags
+  const defaultUa = opts.userAgent
+
+  // D-042 capability honesty: static-only mode estimates performance without a browser,
+  // and explicit parallel browser perf contends on CPU. Serialized Layer 2 (`auto`,
+  // `escalate`, `browser`) preserves reliable lab perf scores.
+  const reliablePerfScores = layer !== 'static' && !parallelPerf
+  const capabilities: AuditorCapabilities = {
+    reliablePerfScores,
+    reliableFieldData: false,
+    supportsThrottling: layer !== 'static',
+    categories: [...LIGHTHOUSE_DEFAULT_CATEGORIES],
+  }
+
+  // Allocate one shared cache synchronously so concurrent first audits never race.
+  const sharedCache = wrapCacheableSiteCache(createMemoryCache())
+  const scopedFetch = createScopedRiplhFetch({
+    baseFetch: opts.fetch,
+    siteOrigin,
+    auth: opts.auth,
+    cookies: opts.cookies,
+    extraHeaders: opts.extraHeaders,
+    userAgent: defaultUa,
+  })
+
+  const lazyBrowser = opts.browser
+    ? {
+        adapter: opts.browser,
+        ensureHelpers: async () => {},
+        close: () => opts.browser!.close(),
+      }
+    : layer === 'static'
+      ? null
+      : createLazyBrowserLayer({
+          siteOrigin,
+          auth: opts.auth,
+          cookies: opts.cookies,
+          extraHeaders: opts.extraHeaders,
+          localStorage: opts.localStorage,
+          sessionStorage: opts.sessionStorage,
+          indexedDb: opts.indexedDb,
+          userAgent: defaultUa,
+          executablePath: opts.executablePath,
+          browserWSEndpoint: opts.browserWSEndpoint,
+          chromeFlags: opts.chromeFlags,
+          logger: opts.logger,
+        })
+
+  const riplhAuditor = createRiplhCoreAuditor({
+    fetch: scopedFetch,
+    cache: sharedCache,
+    browser: lazyBrowser?.adapter,
+    layer,
+    timeoutMs: opts.timeoutMs ?? 15_000,
+    options: {
+      includeCss: true,
+      includeLayout: true,
+      includeAgentic: true,
+    },
+  })
+
+  // Serialize Layer 2 browser-backed perf audits when perfConcurrency !== 'parallel'.
+  const perfLane = createSerialLane()
+
+  return {
+    capabilities,
+    async audit(url: string, _page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
+      auditOpts?.signal?.throwIfAborted()
+      const device = auditOpts?.device ?? 'mobile'
+      const mergedFlags: Record<string, unknown> = {
+        ...(defaultFlags ?? {}),
+        ...(auditOpts?.lighthouseFlags ?? {}),
+      }
+      const onlyCategories = readOnlyCategories(mergedFlags)
+      const includeAgentic = !onlyCategories || onlyCategories.includes('agentic-browsing')
+
+      // When collecting multiple samples under `layer: 'auto'`, force Layer 2 browser
+      // measurement instead of reusing a cached bundle verdict so repeated samples
+      // genuinely re-measure the route.
+      const isMultiSample = Boolean(auditOpts?.sample && auditOpts.sample.total > 1)
+      const effectiveLayer: RiplhLayer = isMultiSample && layer === 'auto'
+        ? 'browser'
+        : layer
+
+      if (effectiveLayer !== 'static')
+        await lazyBrowser?.ensureHelpers()
+
+      const riplhOptions: RiplhAuditOptions = {
+        includeCss: true,
+        includeLayout: true,
+        includeAgentic,
+        formFactor: device,
+        onlyCategories: onlyCategories ?? null,
+      }
+
+      const serialize = effectiveLayer !== 'static' && !parallelPerf && includesPerformanceCategory(onlyCategories)
+      const runAudit = async () => {
+        auditOpts?.signal?.throwIfAborted()
+        return riplhAuditor.auditUrl(url, {
+          layer: effectiveLayer,
+          options: riplhOptions,
+        })
+      }
+
+      const output = serialize
+        ? await perfLane.run(runAudit)
+        : await runAudit()
+      const normalized = normalizeRiplhLhr(output.lhr, {
+        url,
+        device,
+        lighthouseFlags: mergedFlags,
+        userAgent: defaultUa,
+      })
+
+      const report = attachExtractedRouteData(normalized, url, 'riplh')
+      report.concurrency = serialize ? 1 : undefined
+      return report
+    },
+    async close(): Promise<void> {
+      await lazyBrowser?.close()
+    },
+  }
+}

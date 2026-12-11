@@ -576,7 +576,7 @@ function resolvePerformanceSource(lhr: LighthouseResult, auditor: string | null,
   const supplied = PerformanceSourceSchema.safeParse(lhr.performanceSource)
   if (supplied.success)
     return supplied.data
-  const labAuditors = ['local', 'psi', 'remote-lighthouse', 'cdp-connect', 'dataforseo', 'container-lighthouse']
+  const labAuditors = ['riplh', 'local', 'psi', 'remote-lighthouse', 'cdp-connect', 'dataforseo', 'container-lighthouse']
   if (labAuditors.includes(auditor ?? ''))
     return { _tag: 'lab', auditor, capturedAt: lhr.fetchTime ?? capturedAt ?? new Date().toISOString() }
   return { _tag: 'unavailable', reason: 'The report does not identify its performance measurement source.' }

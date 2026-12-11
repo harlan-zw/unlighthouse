@@ -159,6 +159,13 @@ const ServerConfig = z
 
 // Auditor provider — one entry per supported backend (D-021).
 const AuditorProvider = z.discriminatedUnion('name', [
+  z.object({
+    name: z.literal('riplh'),
+    layer: z.enum(['auto', 'static', 'escalate', 'browser']).optional(),
+    executablePath: z.string().optional(),
+    browserWSEndpoint: z.string().optional(),
+    lighthouseOptions: z.unknown().optional(),
+  }),
   z.object({ name: z.literal('local'), lighthouseOptions: z.unknown().optional() }),
   z.object({ name: z.literal('psi'), apiKey: z.string() }),
   z.object({ name: z.literal('crux'), apiKey: z.string().optional() }),
@@ -290,7 +297,7 @@ export const defaultConfig: UnlighthouseConfig = {
     supportedExtensions: ['vue', 'md'],
   },
   client: {},
-  auditor: { name: 'local' },
+  auditor: { name: 'riplh' },
 }
 
 // Re-exports for direct use by command schemas / preset config layers.

@@ -24,6 +24,8 @@ export function createCiBaseCli() {
 
   cli.option('--site <site>', 'Host URL to scan.')
   cli.option('--user-agent <user-agent>', 'Specify a top-level user agent all requests will use.')
+  cli.option('--auditor <auditor>', 'Audit backend to use: `riplh` (default), `local` (Chrome Lighthouse), `psi`, `crux`, or `mock`.')
+  cli.option('--layer <layer>', 'riplh execution layer: `auto` (default), `static` (zero Chrome), `escalate`, or `browser`.')
   cli.option('--router-prefix <site>', 'The URL path prefix for the client and API to run from.')
   cli.option('--sitemaps <sitemaps>', 'Comma separated list of sitemaps to use for scanning. Providing these will override any in robots.txt.')
   cli.option('--samples <samples>', 'Specify the amount of samples to run.')

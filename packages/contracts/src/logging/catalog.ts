@@ -27,6 +27,7 @@ export const OPERATIONAL_LOG_CATALOG = {
   'cli.chrome_reap_failed': 'CLI failed to reap leaked Lighthouse Chrome processes during shutdown',
   'cli.shutdown_server_close_failed': 'CLI shutdown failed while closing the HTTP listener',
   'cli.shutdown_scan_cancel_failed': 'CLI shutdown failed while cancelling the active scan',
+  'cli.shutdown_auditor_close_failed': 'CLI shutdown failed while closing the auditor',
   'cli.shutdown_db_close_failed': 'CLI shutdown failed while closing the storage handle',
   'cli.compare_baseline_missing': 'CLI compare mode could not find a previous scan baseline',
   'github_action.pr_context_parse_failed': 'GitHub Action could not parse the event payload for PR comment context',

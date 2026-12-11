@@ -65,198 +65,222 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
 
   const unlighthouse = await createUnlighthouseHost({
     userConfig: {
-      ...pickCiOptions(options),
+      ...pickCiOptions(options, env),
     },
     behavior: { ws: null, label: 'ci' },
     env,
     onResolvedConfig: config => validateHost(config, logger),
   })
 
-  validateOptions(unlighthouse.resolvedConfig)
+  try {
+    validateOptions(unlighthouse.resolvedConfig)
 
-  // D-029: forward parsed `--device` matrix into the run overrides so CI
-  // runs can exercise mobile + desktop under a single scan id.
-  const deviceOverride = parseDevices(options)
-  // Await the session's completion contract directly. A pending hook promise
-  // does not keep Node alive, so a failed scan could previously let the CI
-  // process exit 0 without producing its report.
-  const session = await unlighthouse.start(
-    deviceOverride && deviceOverride.length > 0 ? { device: deviceOverride } : undefined,
-  )
-  const { scanId } = session
-  const { summary } = await session.done
-  const completedCount = summary.completed
-  const seconds = Math.round((Date.now() - start.getTime()) / 1000)
+    // D-029: forward parsed `--device` matrix into the run overrides so CI
+    // runs can exercise mobile + desktop under a single scan id.
+    const deviceOverride = parseDevices(options)
+    // Await the session's completion contract directly. A pending hook promise
+    // does not keep Node alive, so a failed scan could previously let the CI
+    // process exit 0 without producing its report.
+    const session = await unlighthouse.start(
+      deviceOverride && deviceOverride.length > 0
+        ? { device: deviceOverride }
+        : undefined,
+    )
+    const { scanId } = session
+    const { summary } = await session.done
+    const completedCount = summary.completed
+    const seconds = Math.round((Date.now() - start.getTime()) / 1000)
 
-  // A CI run with no usable route results cannot satisfy budgets or produce a
-  // meaningful report. Treat it as a failed run instead of writing an empty
-  // artifact and exiting successfully (which masks crawler/auditor failures).
-  if (completedCount === 0) {
-    logger.error(`Unlighthouse finished with no successful routes (${summary.failed} failed) after ${seconds}s.`)
-    return 1
-  }
-
-  logger.success(`Unlighthouse has finished scanning ${unlighthouse.resolvedConfig.site}: ${completedCount} routes in ${seconds}s.`)
-
-  const reporter = resolveCiReporter(options.reporter, unlighthouse.resolvedConfig.ci?.reporter)
-  const configuredBudget = unlighthouse.resolvedConfig.ci?.budget
-  let budgetFailed = false
-  if (reporter || configuredBudget !== undefined) {
-    // Hydrate UnlighthouseRouteReport shape from `storage.routes` + LHR blobs;
-    // hand off to the existing reporter pipeline (jsonSimple/jsonExpanded/csv).
-    const { items } = await unlighthouse.handlerCtx.storage.routes.listForScan(scanId, { pageSize: 10_000 })
-    // D-029: when `--device` narrows the run to a subset, also narrow the
-    // export so consumers only see the rows they asked for. Matrix scans
-    // (no narrowing, or narrowing to multiple devices) export every (url,
-    // device) row — one CSV/JSON row each.
-    const exportDeviceFilter = deviceOverride && deviceOverride.length > 0
-      ? new Set(deviceOverride)
-      : null
-    const filtered = exportDeviceFilter
-      ? items.filter(r => exportDeviceFilter.has(r.device))
-      : items
-    const hydrated = await Promise.all(filtered.map(async (r) => {
-      // D-034: read the reconciled report (the LH-version-isolated projection),
-      // not the raw LHR. `categories` (score + display mode) and `audits`
-      // (score / scoreDisplayMode / numericValue / displayValue) are all the
-      // reporters need; category `id` falls back to the key and audit
-      // `numericUnit` is dropped (the expected lossy fields — Step G).
-      const contract = await loadRouteContract(unlighthouse.handlerCtx.storage.blobs, r)
-      if (!contract)
-        return null
-      for (const [category, result] of Object.entries(contract.categories)) {
-        const budget = typeof configuredBudget === 'number'
-          ? configuredBudget
-          : configuredBudget?.[category as keyof typeof configuredBudget]
-        if (typeof result.score === 'number' && Number.isFinite(result.score)
-          && typeof budget === 'number' && Number.isFinite(budget) && result.score * 100 < budget) {
-          budgetFailed = true
-          logger.error(`${r.path} scored ${result.score * 100} for ${category}. Required score: ${budget}.`)
-        }
-      }
-      const categoriesArr: LighthouseReportCategory[] = Object.entries(contract.categories).map(([key, c]) => ({
-        key,
-        id: key,
-        title: ({ 'performance': 'Performance', 'accessibility': 'Accessibility', 'best-practices': 'Best Practices', 'seo': 'SEO' } as Record<string, string>)[key] ?? key,
-        score: c.score ?? null,
-        categoryScoreDisplayMode: c.categoryScoreDisplayMode ?? 'gauge',
-      }))
-      const gaugeCategories = categoriesArr.filter(c => c.categoryScoreDisplayMode !== 'fraction')
-      const scoreAverage = gaugeCategories.length
-        ? gaugeCategories.reduce((s, c) => s + (c.score ?? 0), 0) / gaugeCategories.length
-        : 0
-      const emptyComputedAudit = { score: 0, displayValue: '', details: { items: [] } }
-      const report: UnlighthouseRouteReport = {
-        route: reportRouteFor(r),
-        // D-029: each storage row is one (url, device) audit. Propagate the
-        // device through to the reporters so multi-device matrix scans emit
-        // distinct rows per form-factor instead of collapsing.
-        device: r.device,
-        report: {
-          score: scoreAverage,
-          categories: categoriesArr,
-          audits: contract.audits,
-          computed: {
-            imageIssues: emptyComputedAudit,
-            ariaIssues: emptyComputedAudit,
-          },
-        },
-        tasks: {
-          inspectHtmlTask: 'completed',
-          runLighthouseTask: 'completed',
-        },
-        artifactPath: '',
-        artifactUrl: '',
-        reportId: r.path,
-      }
-      return report
-    }))
-    const reports = hydrated.filter((x): x is NonNullable<typeof x> => x != null)
-    if (reporter) {
-      const lhrBlobKeys = new Map(filtered.map(row => [`${row.device}:${row.url}`, row.lhrBlobKey]))
-      // Lighthouse server upload is a raw-LHR export, rather than a reconciled report export.
-      const reporterConfig = reporter === 'csvExpanded'
-        ? {
-            ...unlighthouse.resolvedConfig.ci?.reporterConfig,
-            columns: unlighthouse.resolvedConfig.ci?.reporterConfig?.columns ?? unlighthouse.resolvedConfig.client?.columns,
-          }
-        : unlighthouse.resolvedConfig.ci?.reporterConfig
-      const payload = await generateReportPayload(reporter, reports, reporterConfig, async (report) => {
-        const key = lhrBlobKeys.get(`${report.device}:${report.route.url}`)
-        const blob = key ? await unlighthouse.handlerCtx.storage.blobs.get(key) : null
-        if (!blob)
-          throw new Error(`Missing Lighthouse report for ${report.route.url}.`)
-        return decompressLhr(blob)
-      })
-      if (reporter !== 'lighthouseServer') {
-        const path = await outputReport(reporter, unlighthouse.resolvedConfig, payload)
-        if (path)
-          logger.success(`Wrote ${reporter} report to ${path}`)
-      }
-    }
-  }
-
-  // #290/#275/#120: build an offline static report embedding a full snapshot
-  // (every route incl. the homepage + contract blobs), served by createStaticClient.
-  if (unlighthouse.resolvedConfig.ci?.buildStatic) {
-    unlighthouse.runtimeSettings.currentScanId = scanId
-    await unlighthouse.generateClient({ static: true })
-    logger.success(`Built static report at ${unlighthouse.runtimeSettings.generatedClientPath}`)
-  }
-
-  const db = unlighthouse.handlerCtx.storage.db
-
-  const assertionConfigs = unlighthouse.resolvedConfig.ci?.assertions
-  const assertEnabled = options.assert !== false
-  if (assertEnabled && assertionConfigs?.length && db) {
-    const { passed } = await runAssertions(db, scanId, assertionConfigs, logger)
-    if (!passed)
+    // A CI run with no usable route results cannot satisfy budgets or produce a
+    // meaningful report. Treat it as a failed run instead of writing an empty
+    // artifact and exiting successfully (which masks crawler/auditor failures).
+    if (completedCount === 0) {
+      logger.error(`Unlighthouse finished with no successful routes (${summary.failed} failed) after ${seconds}s.`)
       return 1
-  }
-
-  if (options.compare !== undefined && options.compare !== false && db) {
-    const target = typeof options.compare === 'string' ? options.compare : 'latest'
-    const branch = target === 'latest' ? undefined : target
-    let baseScanId: string | undefined
-
-    const asScan = await unlighthouse.handlerCtx.storage.scans.get(parseScanId(target))
-    if (asScan) {
-      baseScanId = asScan.scanId
-    }
-    else {
-      const device = unlighthouse.resolvedConfig.scanner?.device
-      const previous = await unlighthouse.handlerCtx.storage.scans.findPrevious({
-        site: unlighthouse.resolvedConfig.site,
-        device: typeof device === 'string' ? device : 'mobile',
-        excludeScanId: scanId,
-        branch,
-      })
-      baseScanId = previous?.scanId
     }
 
-    if (!baseScanId) {
-      logOperationalWarn('cli.compare_baseline_missing', null, { target, scanId, branch }, logger)
-    }
-    else {
-      const comparison = await compareScans(db, baseScanId, scanId)
-      logger.info(`Comparison vs scan ${baseScanId.slice(0, 8)}: ${comparison.improved} improved, ${comparison.regressed} regressed, ${comparison.unchanged} unchanged, ${comparison.newUrls} new urls, ${comparison.removedUrls} removed urls.`)
+    logger.success(`Unlighthouse has finished scanning ${unlighthouse.resolvedConfig.site}: ${completedCount} routes in ${seconds}s.`)
 
-      if (options.compareOutput) {
-        const full = await getComparisonSummary(db, comparison.id)
-        if (full) {
-          const markdown = formatComparisonMarkdown(full)
-          const outPath = resolve(options.compareOutput)
-          writeFileSync(outPath, markdown, 'utf8')
-          logger.success(`Wrote comparison markdown to ${outPath}`)
+    const reporter = resolveCiReporter(options.reporter, unlighthouse.resolvedConfig.ci?.reporter)
+    const configuredBudget = unlighthouse.resolvedConfig.ci?.budget
+    let budgetFailed = false
+    if (reporter || configuredBudget !== undefined) {
+      // Hydrate UnlighthouseRouteReport shape from `storage.routes` + LHR blobs;
+      // hand off to the existing reporter pipeline (jsonSimple/jsonExpanded/csv).
+      const { items } = await unlighthouse.handlerCtx.storage.routes.listForScan(scanId, { pageSize: 10_000 })
+      // D-029: when `--device` narrows the run to a subset, also narrow the
+      // export so consumers only see the rows they asked for. Matrix scans
+      // (no narrowing, or narrowing to multiple devices) export every (url,
+      // device) row — one CSV/JSON row each.
+      const exportDeviceFilter = deviceOverride && deviceOverride.length > 0
+        ? new Set(deviceOverride)
+        : null
+      const filtered = exportDeviceFilter
+        ? items.filter(r => exportDeviceFilter.has(r.device))
+        : items
+      const hydrated = await Promise.all(filtered.map(async (r) => {
+        // D-034: read the reconciled report (the LH-version-isolated projection),
+        // not the raw LHR. `categories` (score + display mode) and `audits`
+        // (score / scoreDisplayMode / numericValue / displayValue) are all the
+        // reporters need; category `id` falls back to the key and audit
+        // `numericUnit` is dropped (the expected lossy fields — Step G).
+        const contract = await loadRouteContract(unlighthouse.handlerCtx.storage.blobs, r)
+        if (!contract)
+          return null
+        for (const [category, result] of Object.entries(contract.categories)) {
+          const budget = typeof configuredBudget === 'number'
+            ? configuredBudget
+            : configuredBudget?.[category as keyof typeof configuredBudget]
+          if (typeof result.score === 'number' && Number.isFinite(result.score)
+            && typeof budget === 'number' && Number.isFinite(budget) && result.score * 100 < budget) {
+            budgetFailed = true
+            logger.error(`${r.path} scored ${result.score * 100} for ${category}. Required score: ${budget}.`)
+          }
+        }
+        const categoriesArr: LighthouseReportCategory[] = Object.entries(contract.categories).map(([key, c]) => ({
+          key,
+          id: key,
+          title: ({
+            'performance': 'Performance',
+            'accessibility': 'Accessibility',
+            'best-practices': 'Best Practices',
+            'seo': 'SEO',
+          } as Record<string, string>)[key] ?? key,
+          score: c.score ?? null,
+          categoryScoreDisplayMode: c.categoryScoreDisplayMode ?? 'gauge',
+        }))
+        const gaugeCategories = categoriesArr.filter(c => c.categoryScoreDisplayMode !== 'fraction')
+        const scoreAverage = gaugeCategories.length
+          ? gaugeCategories.reduce((s, c) => s + (c.score ?? 0), 0) / gaugeCategories.length
+          : 0
+        const emptyComputedAudit = {
+          score: 0,
+          displayValue: '',
+          details: { items: [] },
+        }
+        const report: UnlighthouseRouteReport = {
+          route: reportRouteFor(r),
+          // D-029: each storage row is one (url, device) audit. Propagate the
+          // device through to the reporters so multi-device matrix scans emit
+          // distinct rows per form-factor instead of collapsing.
+          device: r.device,
+          report: {
+            score: scoreAverage,
+            categories: categoriesArr,
+            audits: contract.audits,
+            computed: {
+              imageIssues: emptyComputedAudit,
+              ariaIssues: emptyComputedAudit,
+            },
+          },
+          tasks: {
+            inspectHtmlTask: 'completed',
+            runLighthouseTask: 'completed',
+          },
+          artifactPath: '',
+          artifactUrl: '',
+          reportId: r.path,
+        }
+        return report
+      }))
+      const reports = hydrated.filter((x): x is NonNullable<typeof x> => x != null)
+      if (reporter) {
+        const lhrBlobKeys = new Map(filtered.map(row => [`${row.device}:${row.url}`, row.lhrBlobKey]))
+        // Lighthouse server upload is a raw-LHR export, rather than a reconciled report export.
+        const reporterConfig = reporter === 'csvExpanded'
+          ? {
+              ...unlighthouse.resolvedConfig.ci?.reporterConfig,
+              columns: unlighthouse.resolvedConfig.ci?.reporterConfig?.columns ?? unlighthouse.resolvedConfig.client?.columns,
+            }
+          : unlighthouse.resolvedConfig.ci?.reporterConfig
+        const payload = await generateReportPayload(reporter, reports, reporterConfig, async (report) => {
+          const key = lhrBlobKeys.get(`${report.device}:${report.route.url}`)
+          const blob = key
+            ? await unlighthouse.handlerCtx.storage.blobs.get(key)
+            : null
+          if (!blob)
+            throw new Error(`Missing Lighthouse report for ${report.route.url}.`)
+          return decompressLhr(blob)
+        })
+        if (reporter !== 'lighthouseServer') {
+          const path = await outputReport(reporter, unlighthouse.resolvedConfig, payload)
+          if (path)
+            logger.success(`Wrote ${reporter} report to ${path}`)
         }
       }
+    }
 
-      if (comparison.regressed > 0) {
-        logger.error(`Comparison failed: ${comparison.regressed} route(s) regressed beyond threshold.`)
+    // #290/#275/#120: build an offline static report embedding a full snapshot
+    // (every route incl. the homepage + contract blobs), served by createStaticClient.
+    if (unlighthouse.resolvedConfig.ci?.buildStatic) {
+      unlighthouse.runtimeSettings.currentScanId = scanId
+      await unlighthouse.generateClient({ static: true })
+      logger.success(`Built static report at ${unlighthouse.runtimeSettings.generatedClientPath}`)
+    }
+
+    const db = unlighthouse.handlerCtx.storage.db
+
+    const assertionConfigs = unlighthouse.resolvedConfig.ci?.assertions
+    const assertEnabled = options.assert !== false
+    if (assertEnabled && assertionConfigs?.length && db) {
+      const { passed } = await runAssertions(db, scanId, assertionConfigs, logger)
+      if (!passed)
         return 1
+    }
+
+    if (options.compare !== undefined && options.compare !== false && db) {
+      const target = typeof options.compare === 'string'
+        ? options.compare
+        : 'latest'
+      const branch = target === 'latest'
+        ? undefined
+        : target
+      let baseScanId: string | undefined
+
+      const asScan = await unlighthouse.handlerCtx.storage.scans.get(parseScanId(target))
+      if (asScan) {
+        baseScanId = asScan.scanId
+      }
+      else {
+        const device = unlighthouse.resolvedConfig.scanner?.device
+        const previous = await unlighthouse.handlerCtx.storage.scans.findPrevious({
+          site: unlighthouse.resolvedConfig.site,
+          device: typeof device === 'string'
+            ? device
+            : 'mobile',
+          excludeScanId: scanId,
+          branch,
+        })
+        baseScanId = previous?.scanId
+      }
+
+      if (!baseScanId) {
+        logOperationalWarn('cli.compare_baseline_missing', null, { target, scanId, branch }, logger)
+      }
+      else {
+        const comparison = await compareScans(db, baseScanId, scanId)
+        logger.info(`Comparison vs scan ${baseScanId.slice(0, 8)}: ${comparison.improved} improved, ${comparison.regressed} regressed, ${comparison.unchanged} unchanged, ${comparison.newUrls} new urls, ${comparison.removedUrls} removed urls.`)
+
+        if (options.compareOutput) {
+          const full = await getComparisonSummary(db, comparison.id)
+          if (full) {
+            const markdown = formatComparisonMarkdown(full)
+            const outPath = resolve(options.compareOutput)
+            writeFileSync(outPath, markdown, 'utf8')
+            logger.success(`Wrote comparison markdown to ${outPath}`)
+          }
+        }
+
+        if (comparison.regressed > 0) {
+          logger.error(`Comparison failed: ${comparison.regressed} route(s) regressed beyond threshold.`)
+          return 1
+        }
       }
     }
-  }
 
-  return budgetFailed ? 1 : 0
+    return budgetFailed ? 1 : 0
+  }
+  finally {
+    await unlighthouse.close?.()
+  }
 }
