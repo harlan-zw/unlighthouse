@@ -15,6 +15,7 @@ import type {
   AuditLayer,
   BrowserLayerAdapter,
   CachedHttpResponse,
+  CdpSendOptions,
   CdpSessionTransport,
   AuditOptions as RiplhAuditOptions,
   LighthouseResult as RiplhLighthouseResult,
@@ -213,11 +214,20 @@ export function wrapCacheableSiteCache(inner: SiteAssetCache): SiteAssetCache {
           return inner.setHttpResponse!(url, response)
         }
       : undefined,
+    listHttpResponseUrls: inner.listHttpResponseUrls
+      ? () => inner.listHttpResponseUrls!()
+      : undefined,
     getBundleVerdict: inner.getBundleVerdict
       ? key => inner.getBundleVerdict!(key)
       : undefined,
     setBundleVerdict: inner.setBundleVerdict
       ? (key, verdict) => inner.setBundleVerdict!(key, verdict)
+      : undefined,
+    getOriginVerdicts: inner.getOriginVerdicts
+      ? key => inner.getOriginVerdicts!(key)
+      : undefined,
+    addOriginVerdict: inner.addOriginVerdict
+      ? (key, verdict) => inner.addOriginVerdict!(key, verdict)
       : undefined,
   }
 }
@@ -491,18 +501,18 @@ export function createAuthenticatedCdpTransport(
     }, sessionId)
   }
 
-  async function ensureSessionInitialized(sessionId?: string): Promise<void> {
+  async function ensureSessionInitialized(sessionId?: string, sendOptions?: CdpSendOptions): Promise<void> {
     const key = sessionId ?? '__root__'
     if (initializedSessions.has(key))
       return
     initializedSessions.add(key)
 
     if (browserCookies.length > 0)
-      await inner.send('Network.setCookies', { cookies: browserCookies }, sessionId)
+      await inner.send('Network.setCookies', { cookies: browserCookies }, sessionId, sendOptions)
     if (storageScript)
-      await inner.send('Page.addScriptToEvaluateOnNewDocument', { source: storageScript }, sessionId)
+      await inner.send('Page.addScriptToEvaluateOnNewDocument', { source: storageScript }, sessionId, sendOptions)
     if (configuredUa)
-      await inner.send('Emulation.setUserAgentOverride', { userAgent: configuredUa }, sessionId)
+      await inner.send('Emulation.setUserAgentOverride', { userAgent: configuredUa }, sessionId, sendOptions)
     if (needsOriginFetch && !fetchEnabledSessions.has(key)) {
       fetchEnabledSessions.add(key)
       attachAuthHandler(sessionId)
@@ -511,7 +521,7 @@ export function createAuthenticatedCdpTransport(
           { urlPattern: `${siteOrigin}/*`, requestStage: 'Request' },
         ],
         handleAuthRequests: Boolean(auth),
-      }, sessionId)
+      }, sessionId, sendOptions)
       // Fallback handler if caller did not register its own Fetch.requestPaused listener.
       inner.on('Fetch.requestPaused', (ev: any) => {
         const reqUrl = String(ev?.request?.url ?? '')
@@ -532,7 +542,7 @@ export function createAuthenticatedCdpTransport(
   }
 
   return {
-    async send(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<any> {
+    async send(method: string, params?: Record<string, unknown>, sessionId?: string, sendOptions?: CdpSendOptions): Promise<any> {
       const key = sessionId ?? '__root__'
       if (method === 'Fetch.enable' && needsOriginFetch) {
         fetchEnabledSessions.add(key)
@@ -548,14 +558,14 @@ export function createAuthenticatedCdpTransport(
           ...params,
           patterns: existingPatterns,
           handleAuthRequests: Boolean(auth) || Boolean(params?.handleAuthRequests),
-        }, sessionId)
+        }, sessionId, sendOptions)
       }
 
       if (method === 'Emulation.setUserAgentOverride' && configuredUa) {
         return inner.send(method, {
           ...params,
           userAgent: configuredUa,
-        }, sessionId)
+        }, sessionId, sendOptions)
       }
 
       if (method === 'Fetch.continueRequest') {
@@ -572,9 +582,9 @@ export function createAuthenticatedCdpTransport(
           return inner.send(method, {
             ...params,
             headers: toCdpHeaderEntries(base, originHeaders),
-          }, sessionId)
+          }, sessionId, sendOptions)
         }
-        return inner.send(method, params, sessionId)
+        return inner.send(method, params, sessionId, sendOptions)
       }
 
       if (method === 'Fetch.fulfillRequest' || method === 'Fetch.failRequest') {
@@ -583,15 +593,15 @@ export function createAuthenticatedCdpTransport(
           : undefined
         if (reqId)
           pausedRequests.delete(reqId)
-        return inner.send(method, params, sessionId)
+        return inner.send(method, params, sessionId, sendOptions)
       }
 
       if (method === 'Page.navigate') {
-        await ensureSessionInitialized(sessionId)
-        return inner.send(method, params, sessionId)
+        await ensureSessionInitialized(sessionId, sendOptions)
+        return inner.send(method, params, sessionId, sendOptions)
       }
 
-      return inner.send(method, params, sessionId)
+      return inner.send(method, params, sessionId, sendOptions)
     },
 
     on(method: string, handler: (params: any) => void, sessionId?: string): void {
@@ -871,6 +881,19 @@ export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter
         throw new Error('riplh/browser helpers not initialized before fingerprint()')
       return cachedHelpers.computeJsFingerprint(url, html, manifest)
     },
+    extractProfile(url, html, manifest) {
+      if (!cachedHelpers)
+        throw new Error('riplh/browser helpers not initialized before extractProfile()')
+      return cachedHelpers.extractBundleProfile(url, html, manifest)
+    },
+    matchVerdict(profile, candidates, matchOpts) {
+      if (!cachedHelpers)
+        return undefined
+      return cachedHelpers.matchBundleVerdict(profile, candidates, {
+        domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD,
+        ...matchOpts,
+      })
+    },
     async run(ctx) {
       await ensureHelpers()
       const state = await ensureBrowser()
@@ -1032,12 +1055,15 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
       ...adapter,
       run(ctx) {
         if (!includesPerformanceCategory(ctx.options.onlyCategories ?? undefined)) {
+          throwIfScanAborted(ctx.signal)
           checkQueuedAbort(ctx.url)
           return adapter.run(ctx)
         }
-        const { signal, cleanup } = resolveLaneSignal(ctx.url)
+        const { signal: urlSignal, cleanup } = resolveLaneSignal(ctx.url)
+        const signal = ctx.signal ?? urlSignal
         return perfLane.run(
           () => {
+            throwIfScanAborted(ctx.signal)
             checkQueuedAbort(ctx.url)
             return adapter.run(ctx)
           },
@@ -1109,7 +1135,12 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
         output = await riplhAuditor.auditUrl(url, {
           layer: effectiveLayer,
           options: riplhOptions,
+          signal,
         })
+      }
+      catch (err) {
+        throwIfScanAborted(signal)
+        throw err
       }
       finally {
         if (signal) {
