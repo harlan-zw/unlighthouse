@@ -206,8 +206,8 @@ catalogs:
       specifier: ^1.1.2
       version: 1.1.2
     riplh:
-      specifier: ^0.2.1
-      version: 0.2.1
+      specifier: ^0.2.2
+      version: 0.2.2
     tailwindcss:
       specifier: ^4.3.5
       version: 4.3.5
@@ -374,7 +374,7 @@ importers:
         version: 2.0.8(crossws@0.4.17(srvx@1.0.8))
       riplh:
         specifier: catalog:dependencies
-        version: 0.2.1
+        version: 0.2.2
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -415,7 +415,7 @@ importers:
         version: link:../contracts
       riplh:
         specifier: catalog:dependencies
-        version: 0.2.1
+        version: 0.2.2
       tinypool:
         specifier: 'catalog:'
         version: 2.2.0
@@ -2854,54 +2854,54 @@ packages:
   '@quansync/fs@1.0.0':
     resolution: {integrity: sha512-4TJ3DFtlf1L5LDMaM6CanJ/0lckGNtJcMjQ1NAV6zDmA0tEHKZtxNKin8EgPaVX1YzljbxckyT2tJrpQKAtngQ==}
 
-  '@riplh/rust-darwin-arm64@0.2.1':
-    resolution: {integrity: sha512-UU1VWHBNFy7W9/K0idRVB0QNMOc73bJUMgLVCoVeqQ+O4CuSBolYZ1F5aYYc6wgTSbAP+9xo8zAwU63ulvficw==}
+  '@riplh/rust-darwin-arm64@0.2.2':
+    resolution: {integrity: sha512-A9Y17Z+WO+6GsA+UvIgqqDHmHe/JijsGd1G/run74hsoIQQbDT0k1OfFhPaFJ94bzywdHjHdv3GP+//isEQcKw==}
     engines: {node: '>= 22.0.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@riplh/rust-darwin-x64@0.2.1':
-    resolution: {integrity: sha512-iZ+ejOfLbhsHoKFjBmibVuSMzp0CnwEA8QXUhfjOO49dkqO9YJGkzpPzhXfn/oRk1sCkkaU7wRM58zmRm5u0oA==}
+  '@riplh/rust-darwin-x64@0.2.2':
+    resolution: {integrity: sha512-qmYkTcOa0GJX28jS51IxfEtg2ZJ7p1EVzgiIzmrAzBp2jkErisoSzTMsX69IASzP+i1/zG9GJl5uIKLcG9JwQQ==}
     engines: {node: '>= 22.0.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@riplh/rust-linux-arm64-gnu@0.2.1':
-    resolution: {integrity: sha512-ll8uggiHyaPhzMeFMHY2jBkrypx8l4oVEGSyZMSnP5e4/ZgcUitZyGlqK/tBKdo0JKUEAw5ClSRfpO1a7Fxk0g==}
+  '@riplh/rust-linux-arm64-gnu@0.2.2':
+    resolution: {integrity: sha512-xWftpBTWEi9hScHZlHAKhYzc9G5alzsjh/KPzcC6TP/6VO6bpXAVUE2EuY/zrAMni/mhjdxywF3M8f01UIfoPQ==}
     engines: {node: '>= 22.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@riplh/rust-linux-arm64-musl@0.2.1':
-    resolution: {integrity: sha512-Z/3uEeF0Eo1MFkgHn4J2CQG9TEXmveyBrc6r1h49aa9tUqtXlvQ/j49/e0XiPi5eGPcqNnPMPIh4bFDOD7eDSw==}
+  '@riplh/rust-linux-arm64-musl@0.2.2':
+    resolution: {integrity: sha512-FCUG6/juP4BH2NEazNjBdsEYi4m2u9bpp9bchSB/nzmNNXYSWvOf74suWIkwXFUkvRp97a/BTPeZTN9M6CEpqw==}
     engines: {node: '>= 22.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@riplh/rust-linux-x64-gnu@0.2.1':
-    resolution: {integrity: sha512-0TF49SAgboItWNyprxBmIK950bozF6nvuns+XuOq16771NZxY3JvmM9pS92A0cboUZgRXmc1eQsPBZdmgOEC3A==}
+  '@riplh/rust-linux-x64-gnu@0.2.2':
+    resolution: {integrity: sha512-RJBQyh7d8/Ki2Xe15ZjZPmy1WWyozWUSCNHIxTE94oS0ra9oJYoKSaKenuCxF2KihcX6bf3h7QIg/PLXTPSqyA==}
     engines: {node: '>= 22.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@riplh/rust-linux-x64-musl@0.2.1':
-    resolution: {integrity: sha512-RjuwSub8O3RzLCVEcRhydE2gnJ9U5mHZy0w3cklQqwrzIYxd+fd3GIaRqmgmUThvL9hZfeRCuI6XuFNTeW9PkQ==}
+  '@riplh/rust-linux-x64-musl@0.2.2':
+    resolution: {integrity: sha512-V+fqPdrsVUttYjDoP1QKGqIvG/fp1ix5U9fW74cqH9QZfr0ONeHTblJfAUL6qBkLxluq1p/0VB4Rvsn57oT6vA==}
     engines: {node: '>= 22.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@riplh/rust-win32-arm64-msvc@0.2.1':
-    resolution: {integrity: sha512-n2Xoj407UskHgAhlIEELoTQPw/EvFMQaa29bhwuKqR4uU2P3xa7tPSjuzMYWLyjV9+7RE4enCVyO7imOrdJM0Q==}
+  '@riplh/rust-win32-arm64-msvc@0.2.2':
+    resolution: {integrity: sha512-L5e2AxKN1jQT5LDhMBhZEuKQqUonzePgXfL0MrbBkTMgkfxiHmspRyIETiA1AZEmaL+CKL5I3ZbVYxxP/AagbQ==}
     engines: {node: '>= 22.0.0'}
     cpu: [arm64]
     os: [win32]
 
-  '@riplh/rust-win32-x64-msvc@0.2.1':
-    resolution: {integrity: sha512-g62obBLcQiaR8y+eWpRg0bGdunQmV+H9PkS5nBceNcFk7JqjlzCVpCugLYPYJUG6jk06SaMZIq5Tmr8XyAENVw==}
+  '@riplh/rust-win32-x64-msvc@0.2.2':
+    resolution: {integrity: sha512-5JgLHK4HUkt07Ob1PdyG/Xa5/qdTpvQTMUgcbLqh/bkdaErS8P7TcMQPglizfyMTlgMYGL+pk3ecDKHatPzxFw==}
     engines: {node: '>= 22.0.0'}
     cpu: [x64]
     os: [win32]
@@ -7749,8 +7749,8 @@ packages:
     resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
     engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
 
-  riplh@0.2.1:
-    resolution: {integrity: sha512-Xfgo6Z+6PCs3T/g2oQwpu6TmqnNHWyDgkjAot4+TSn8FrsVgTC0cv1M4xNKBWUvrHoIoUdIC/Dbd52NNsvYNMA==}
+  riplh@0.2.2:
+    resolution: {integrity: sha512-OS41XLuM5sqHMhoJAMg2BaYb2pqNCa6MosiZXTsjeLUJ4iT0vSiAJ6crD4ntWzI2HK3rE55xODGfy+8Z+DO7lQ==}
     hasBin: true
 
   robots-parser@3.0.1:
@@ -12264,28 +12264,28 @@ snapshots:
     dependencies:
       quansync: 1.0.0
 
-  '@riplh/rust-darwin-arm64@0.2.1':
+  '@riplh/rust-darwin-arm64@0.2.2':
     optional: true
 
-  '@riplh/rust-darwin-x64@0.2.1':
+  '@riplh/rust-darwin-x64@0.2.2':
     optional: true
 
-  '@riplh/rust-linux-arm64-gnu@0.2.1':
+  '@riplh/rust-linux-arm64-gnu@0.2.2':
     optional: true
 
-  '@riplh/rust-linux-arm64-musl@0.2.1':
+  '@riplh/rust-linux-arm64-musl@0.2.2':
     optional: true
 
-  '@riplh/rust-linux-x64-gnu@0.2.1':
+  '@riplh/rust-linux-x64-gnu@0.2.2':
     optional: true
 
-  '@riplh/rust-linux-x64-musl@0.2.1':
+  '@riplh/rust-linux-x64-musl@0.2.2':
     optional: true
 
-  '@riplh/rust-win32-arm64-msvc@0.2.1':
+  '@riplh/rust-win32-arm64-msvc@0.2.2':
     optional: true
 
-  '@riplh/rust-win32-x64-msvc@0.2.1':
+  '@riplh/rust-win32-x64-msvc@0.2.2':
     optional: true
 
   '@rolldown/binding-android-arm-eabi@1.2.19':
@@ -18114,19 +18114,19 @@ snapshots:
 
   reusify@1.1.0: {}
 
-  riplh@0.2.1:
+  riplh@0.2.2:
     dependencies:
       parse5-sax-parser: 8.0.1
       saxes: 6.0.0
     optionalDependencies:
-      '@riplh/rust-darwin-arm64': 0.2.1
-      '@riplh/rust-darwin-x64': 0.2.1
-      '@riplh/rust-linux-arm64-gnu': 0.2.1
-      '@riplh/rust-linux-arm64-musl': 0.2.1
-      '@riplh/rust-linux-x64-gnu': 0.2.1
-      '@riplh/rust-linux-x64-musl': 0.2.1
-      '@riplh/rust-win32-arm64-msvc': 0.2.1
-      '@riplh/rust-win32-x64-msvc': 0.2.1
+      '@riplh/rust-darwin-arm64': 0.2.2
+      '@riplh/rust-darwin-x64': 0.2.2
+      '@riplh/rust-linux-arm64-gnu': 0.2.2
+      '@riplh/rust-linux-arm64-musl': 0.2.2
+      '@riplh/rust-linux-x64-gnu': 0.2.2
+      '@riplh/rust-linux-x64-musl': 0.2.2
+      '@riplh/rust-win32-arm64-msvc': 0.2.2
+      '@riplh/rust-win32-x64-msvc': 0.2.2
 
   robots-parser@3.0.1: {}
 
