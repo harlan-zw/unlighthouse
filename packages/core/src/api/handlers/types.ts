@@ -21,11 +21,17 @@ export interface AuditorInfo {
   ok?: boolean
 }
 
+export type RouteAuditorOverride
+  = | { name: 'riplh', layer?: 'auto' | 'static' | 'escalate' | 'browser' }
+    | { name: 'local' }
+
 export interface HandlerCtx {
   /** Core instance — projection layer calls `core.run()` / `core.session()`. */
   core: UnlighthouseCore
   /** Live auditor — used for single-URL rescans bypassing the crawler. */
   auditor: Auditor
+  /** Optional host factory for per-route drill-down overrides (`route.rescan` with `auditor`/`layer`). */
+  resolveAuditor?: (override: RouteAuditorOverride) => Auditor
   /** Storage adapter (drizzle / memory / d1+r2 / …). */
   storage: Storage
   /** Resolved + validated config. */

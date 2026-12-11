@@ -215,4 +215,43 @@ describe('route.rescan accepts device input', () => {
     const mobile = await storage.routes.get(scanId, 'http://example.com/', 'mobile')
     expect(mobile?.scorePerformance).toBe(0.9)
   })
+
+  it('supports per-route auditor/layer drill-down and closes ephemeral auditor', async () => {
+    const storage = memoryStorage()
+    const scanId = await runMatrixScan(storage)
+    const closed: string[] = []
+    const resolvedOverrides: unknown[] = []
+    const ctx = {
+      ...testHandlerCtx(storage),
+      resolveAuditor: (override: unknown) => {
+        resolvedOverrides.push(override)
+        return {
+          ...testHandlerCtx(storage).auditor,
+          close: () => {
+            closed.push('closed')
+          },
+        }
+      },
+    }
+
+    await routeRescan.run(
+      { scanId, url: testUrl('http://example.com/'), device: 'mobile', auditor: 'local' },
+      ctx,
+    )
+    await routeRescan.run(
+      { scanId, url: testUrl('http://example.com/'), device: 'mobile', layer: 'browser' },
+      ctx,
+    )
+
+    expect(resolvedOverrides).toEqual([
+      { name: 'local' },
+      { name: 'riplh', layer: 'browser' },
+    ])
+    expect(closed).toEqual(['closed', 'closed'])
+
+    await expect(routeRescan.run(
+      { scanId, url: testUrl('http://example.com/'), device: 'mobile', auditor: 'local', layer: 'browser' },
+      ctx,
+    )).rejects.toMatchObject({ code: 'CONFIG_INVALID' })
+  })
 })

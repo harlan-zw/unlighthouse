@@ -70,6 +70,7 @@ const aliasEntries = [
   ['@unlighthouse/core/packs/nuxt', './packages/core/src/packs/nuxt.ts'],
   ['@unlighthouse/cloudflare', './packages/cloudflare/src/index.ts'],
   ['@unlighthouse/cloudflare/auditors/container', './packages/cloudflare/src/auditors/container.ts'],
+  ['@unlighthouse/cloudflare/auditors/riplh', './packages/cloudflare/src/auditors/riplh.ts'],
   ['@unlighthouse/cloudflare/durable-objects', './packages/cloudflare/src/do/index.ts'],
   ['@unlighthouse/cloudflare/events', './packages/cloudflare/src/scan-events-emit.ts'],
   ['@unlighthouse/cloudflare/seeds', './packages/cloudflare/src/seeds/index.ts'],

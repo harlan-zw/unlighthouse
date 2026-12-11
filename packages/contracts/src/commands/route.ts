@@ -95,11 +95,13 @@ export const RouteAudits = defineCommand({
 // ── route.rescan ────────────────────────────────────────────────────────────
 export const RouteRescan = defineCommand({
   name: 'route.rescan',
-  description: 'Re-audit a single URL within an existing scan.',
+  description: 'Re-audit a single URL within an existing scan. Optionally drill down with auditor ("local" for full Chrome Lighthouse or "riplh") or riplh layer ("auto", "static", "escalate", "browser").',
   input: z.object({
     scanId: ScanIdSchema,
     url: UrlSchema,
     device: DeviceSchema.optional(),
+    auditor: z.enum(['riplh', 'local']).optional().describe('Override audit backend for this route ("local" for Chrome Lighthouse drill-down, or "riplh").'),
+    layer: z.enum(['auto', 'static', 'escalate', 'browser']).optional().describe('Override riplh execution layer for this route ("auto", "static", "escalate", or "browser").'),
   }),
   output: z.object({
     scanId: ScanIdSchema,
@@ -107,5 +109,4 @@ export const RouteRescan = defineCommand({
     metrics: ExtractedMetricsSchema,
   }),
   exitCodes: { ROUTE_NOT_FOUND: 66, SCAN_NOT_FOUND: 64 },
-  mcp: { hidden: true },
 })

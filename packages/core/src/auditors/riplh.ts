@@ -659,6 +659,7 @@ function normalizeRiplhLhr(
   args: {
     url: string
     device: 'mobile' | 'desktop'
+    layer?: string
     lighthouseFlags?: Record<string, unknown>
     userAgent?: string
   },
@@ -701,6 +702,14 @@ function normalizeRiplhLhr(
     requestedUrl: rawLhr.requestedUrl || args.url,
     finalUrl: rawLhr.finalUrl || rawLhr.mainDocumentUrl || args.url,
     userAgent: resolvedUa,
+    ...(args.layer === 'static'
+      ? {
+          performanceSource: {
+            _tag: 'unavailable',
+            reason: 'Static riplh audit estimates performance without executing a browser.',
+          },
+        }
+      : {}),
     categories,
     environment: {
       networkUserAgent: resolvedUa,
@@ -999,6 +1008,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
       const normalized = normalizeRiplhLhr(output.lhr, {
         url,
         device,
+        layer: output.layer ?? effectiveLayer,
         lighthouseFlags: mergedFlags,
         userAgent: defaultUa,
       })

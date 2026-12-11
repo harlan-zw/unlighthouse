@@ -15,6 +15,10 @@
       "types": "./dist/auditors/container.d.mts",
       "import": "./dist/auditors/container.mjs"
     },
+    "./auditors/riplh": {
+      "types": "./dist/auditors/riplh.d.mts",
+      "import": "./dist/auditors/riplh.mjs"
+    },
     "./durable-objects": {
       "types": "./dist/do/index.d.mts",
       "import": "./dist/do/index.mjs"
@@ -58,7 +62,8 @@
     "@unlighthouse/contracts": "workspace:*",
     "@unlighthouse/core": "workspace:*",
     "drizzle-orm": "catalog:dependencies",
-    "h3": "catalog:dependencies"
+    "h3": "catalog:dependencies",
+    "riplh": "catalog:dependencies"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:"

@@ -171,6 +171,12 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
   const handlerCtx: HandlerCtx = {
     core,
     auditor,
+    resolveAuditor: override => resolveAuditor({
+      config: { ...opts.config, auditor: override },
+      logger: opts.logger,
+      chromeFlags,
+      env: opts.env,
+    }),
     storage,
     config: opts.config,
     version,

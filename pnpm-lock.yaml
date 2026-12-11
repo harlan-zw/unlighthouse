@@ -372,6 +372,9 @@ importers:
       h3:
         specifier: catalog:dependencies
         version: 2.0.8(crossws@0.4.17(srvx@1.0.8))
+      riplh:
+        specifier: catalog:dependencies
+        version: 0.2.0
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
