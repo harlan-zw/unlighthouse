@@ -20,6 +20,32 @@ export function normaliseUrl(href: string, base?: string): string | undefined {
   }
 }
 
+function stripWww(host: string): string {
+  return host.toLowerCase().replace(/^www\./, '')
+}
+
+/** True when two URLs match after normalisation, ignoring a leading `www.` host difference. */
+export function isSameUrlIgnoringWww(urlA: string, hrefB: string, baseForB?: string): boolean {
+  const a = normaliseUrl(urlA)
+  const b = normaliseUrl(hrefB, baseForB ?? urlA)
+  if (!a || !b)
+    return false
+  if (a === b)
+    return true
+  try {
+    const parsedA = new URL(a)
+    const parsedB = new URL(b)
+    return (
+      stripWww(parsedA.host) === stripWww(parsedB.host)
+      && parsedA.pathname === parsedB.pathname
+      && parsedA.search === parsedB.search
+    )
+  }
+  catch (_err) {
+    return false
+  }
+}
+
 /**
  * A page is an i18n alternate (duplicate) when it declares a
  * `<link rel="alternate" hreflang="x-default">` pointing at a *different* URL
@@ -36,7 +62,7 @@ export function isI18nAlternatePage(currentUrl: string, xDefaultHref: string | u
   const xDefault = normaliseUrl(xDefaultHref, currentUrl)
   if (!current || !xDefault)
     return false
-  return current !== xDefault
+  return !isSameUrlIgnoringWww(current, xDefault)
 }
 
 /**

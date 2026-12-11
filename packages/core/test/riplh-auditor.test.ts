@@ -453,4 +453,144 @@ describe('createAuthenticatedCdpTransport', () => {
     // 7. NEVER calls page-wide Network.setExtraHTTPHeaders
     expect(sent.some(c => c.method === 'Network.setExtraHTTPHeaders')).toBe(false)
   })
+
+  it('runs Layer 1 fetches concurrently while keeping Layer 2 browser execution serialized', async () => {
+    let fetchInFlight = 0
+    let maxFetchInFlight = 0
+    let browserInFlight = 0
+    let maxBrowserInFlight = 0
+
+    const slowFetch: typeof globalThis.fetch = async (input) => {
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
+      if (url.endsWith('/robots.txt') || url.endsWith('/llms.txt'))
+        return new Response('', { status: 404 })
+      fetchInFlight++
+      maxFetchInFlight = Math.max(maxFetchInFlight, fetchInFlight)
+      try {
+        await new Promise(r => setTimeout(r, 25))
+        return new Response(SAMPLE_HTML, {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+      }
+      finally {
+        fetchInFlight--
+      }
+    }
+
+    const stubBrowser: BrowserLayerAdapter = {
+      fingerprint: url => `fp-${url}`,
+      async run(ctx) {
+        browserInFlight++
+        maxBrowserInFlight = Math.max(maxBrowserInFlight, browserInFlight)
+        try {
+          await new Promise(r => setTimeout(r, 15))
+          return {
+            ...ctx.audit({
+              url: ctx.url,
+              html: SAMPLE_HTML,
+              statusCode: 200,
+              headers: { 'content-type': 'text/html' },
+              options: ctx.options,
+            }),
+            layer: 'browser',
+          }
+        }
+        finally {
+          browserInFlight--
+        }
+      },
+      applyVerdict: output => output,
+      close: vi.fn(async () => {}),
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'auto',
+      site: 'https://example.test',
+      fetch: slowFetch,
+      browser: stubBrowser,
+    })
+
+    await Promise.all([
+      auditor.audit('https://example.test/p1'),
+      auditor.audit('https://example.test/p2'),
+      auditor.audit('https://example.test/p3'),
+    ])
+
+    expect(maxFetchInFlight).toBeGreaterThan(1)
+    expect(maxBrowserInFlight).toBe(1)
+    await auditor.close?.()
+  })
+
+  it('throws UnlighthouseError(SCAN_CANCELLED) when aborted with a non-Error reason', async () => {
+    const controller = new AbortController()
+    controller.abort('site-timeout')
+
+    const auditor = createRiplhAuditor({
+      layer: 'static',
+      site: 'https://example.test',
+      fetch: mockHtmlFetch(),
+    })
+
+    await expect(
+      auditor.audit('https://example.test/', undefined, { signal: controller.signal }),
+    ).rejects.toMatchObject({
+      code: 'SCAN_CANCELLED',
+    })
+    await auditor.close?.()
+  })
+
+  it('skips queued Layer 2 browser runs with SCAN_CANCELLED when aborted while waiting on the serial lane', async () => {
+    const controller = new AbortController()
+    const startedFirst = Promise.withResolvers<void>()
+    const releaseFirst = Promise.withResolvers<void>()
+    const executedUrls: string[] = []
+
+    const stubBrowser: BrowserLayerAdapter = {
+      fingerprint: url => `fp-${url}`,
+      async run(ctx) {
+        executedUrls.push(ctx.url)
+        if (ctx.url.endsWith('/first')) {
+          startedFirst.resolve()
+          await releaseFirst.promise
+        }
+        return {
+          ...ctx.audit({
+            url: ctx.url,
+            html: SAMPLE_HTML,
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            options: ctx.options,
+          }),
+          layer: 'browser',
+        }
+      },
+      applyVerdict: output => output,
+      close: vi.fn(async () => {}),
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'browser',
+      site: 'https://example.test',
+      fetch: mockHtmlFetch(),
+      browser: stubBrowser,
+    })
+
+    const first = auditor.audit('https://example.test/first', undefined, { signal: controller.signal })
+    await startedFirst.promise
+    const second = auditor.audit('https://example.test/second', undefined, { signal: controller.signal })
+    // Yield so `second` queues behind `first` on `perfLane`
+    await new Promise(r => setTimeout(r, 10))
+    controller.abort('site-timeout')
+    releaseFirst.resolve()
+
+    await expect(first).rejects.toMatchObject({ code: 'SCAN_CANCELLED' })
+    await expect(second).rejects.toMatchObject({ code: 'SCAN_CANCELLED' })
+    expect(executedUrls).toEqual(['https://example.test/first'])
+    await auditor.close?.()
+  })
 })

@@ -12,6 +12,9 @@ describe('isI18nAlternatePage', () => {
     expect(isI18nAlternatePage('https://x.com/page', 'https://x.com/page')).toBe(false)
     // trailing slash / hash differences are ignored
     expect(isI18nAlternatePage('https://x.com/page/', 'https://x.com/page#top')).toBe(false)
+    // www. vs apex host differences with identical path/query are ignored
+    expect(isI18nAlternatePage('https://rust-lang.org/', 'https://www.rust-lang.org/')).toBe(false)
+    expect(isI18nAlternatePage('https://www.rust-lang.org/learn', 'https://rust-lang.org/learn')).toBe(false)
   })
 
   it('returns true for a localized copy pointing at a different x-default', () => {

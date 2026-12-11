@@ -206,7 +206,7 @@ export function createScanPreviewIo(config: FetchConfig): ScanPreviewIo {
       const discovery = extractPageDiscovery({
         html: fetched.response.data,
         pageUrl: responseUrl,
-        siteUrl: site,
+        siteUrl: responseUrl,
       })
       if (discovery.cloudflareTrapLinks > 0 && discovery.links.length === 0) {
         return {

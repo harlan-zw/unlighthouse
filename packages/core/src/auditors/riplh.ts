@@ -21,6 +21,7 @@ import type {
   SiteAssetCache,
 } from 'riplh'
 import { Buffer } from 'node:buffer'
+import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createMemoryCache, createAuditor as createRiplhCoreAuditor } from 'riplh'
 import { createSerialLane } from './audit-pool'
 import { LIGHTHOUSE_DEFAULT_CATEGORIES } from './categories'
@@ -893,6 +894,21 @@ function createLazyBrowserLayer(opts: {
   }
 }
 
+function throwIfScanAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted)
+    return
+  const reason = signal.reason instanceof Error
+    ? signal.reason.message
+    : typeof signal.reason === 'string' && signal.reason.length > 0
+      ? signal.reason
+      : 'Scan cancelled.'
+  throw new UnlighthouseError({
+    code: 'SCAN_CANCELLED',
+    message: reason,
+    cause: signal.reason,
+  })
+}
+
 export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
   const layer: RiplhLayer = opts.layer ?? 'auto'
   const parallelPerf = opts.perfConcurrency === 'parallel'
@@ -946,10 +962,44 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
           logger: opts.logger,
         })
 
+  // Serialize Layer 2 Chrome execution when perfConcurrency !== 'parallel' while
+  // keeping Layer 1 fetches and deduped sibling pages concurrent (D-042).
+  // Track per-URL abort signals so queued Layer 2 runs bail out immediately when
+  // a scan is cancelled before they enter Chrome.
+  const perfLane = createSerialLane()
+  const activeSignals = new Map<string, Set<AbortSignal>>()
+
+  const checkQueuedAbort = (url: string): void => {
+    const signals = activeSignals.get(url)
+    if (!signals || signals.size === 0)
+      return
+    let abortedSignal: AbortSignal | undefined
+    for (const s of signals) {
+      if (!s.aborted)
+        return
+      abortedSignal = s
+    }
+    throwIfScanAborted(abortedSignal)
+  }
+
+  const serializeBrowserAdapter = (adapter: BrowserLayerAdapter): BrowserLayerAdapter => {
+    if (parallelPerf)
+      return adapter
+    return {
+      ...adapter,
+      run: ctx => perfLane.run(() => {
+        checkQueuedAbort(ctx.url)
+        return adapter.run(ctx)
+      }),
+    }
+  }
+
   const riplhAuditor = createRiplhCoreAuditor({
     fetch: scopedFetch,
     cache: sharedCache,
-    browser: lazyBrowser?.adapter,
+    browser: lazyBrowser
+      ? serializeBrowserAdapter(lazyBrowser.adapter)
+      : undefined,
     layer,
     timeoutMs: opts.timeoutMs ?? 15_000,
     options: {
@@ -959,13 +1009,10 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
     },
   })
 
-  // Serialize Layer 2 browser-backed perf audits when perfConcurrency !== 'parallel'.
-  const perfLane = createSerialLane()
-
   return {
     capabilities,
     async audit(url: string, _page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
-      auditOpts?.signal?.throwIfAborted()
+      throwIfScanAborted(auditOpts?.signal)
       const device = auditOpts?.device ?? 'mobile'
       const mergedFlags: Record<string, unknown> = {
         ...(defaultFlags ?? {}),
@@ -994,17 +1041,32 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
       }
 
       const serialize = effectiveLayer !== 'static' && !parallelPerf && includesPerformanceCategory(onlyCategories)
-      const runAudit = async () => {
-        auditOpts?.signal?.throwIfAborted()
-        return riplhAuditor.auditUrl(url, {
+      throwIfScanAborted(auditOpts?.signal)
+      const signal = auditOpts?.signal
+      if (signal) {
+        let set = activeSignals.get(url)
+        if (!set) {
+          set = new Set()
+          activeSignals.set(url, set)
+        }
+        set.add(signal)
+      }
+      let output: Awaited<ReturnType<typeof riplhAuditor.auditUrl>>
+      try {
+        output = await riplhAuditor.auditUrl(url, {
           layer: effectiveLayer,
           options: riplhOptions,
         })
       }
-
-      const output = serialize
-        ? await perfLane.run(runAudit)
-        : await runAudit()
+      finally {
+        if (signal) {
+          const set = activeSignals.get(url)
+          set?.delete(signal)
+          if (set && set.size === 0)
+            activeSignals.delete(url)
+        }
+      }
+      throwIfScanAborted(auditOpts?.signal)
       const normalized = normalizeRiplhLhr(output.lhr, {
         url,
         device,
