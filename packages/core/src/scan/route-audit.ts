@@ -31,10 +31,12 @@ import { ErrorCodes, toUnlighthouseError, UnlighthouseError } from '@unlighthous
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { ExtractedMetricsSchema, parseUrl } from '@unlighthouse/contracts/types/atoms'
 import { createPackReconcileCtx } from '../packs/reconcile-context'
-import { decompressLhr } from '../report/extract'
+import { assertLighthouseResult, reconcileRoute, reconcileToContract } from '../report/extract'
 import { routeArtifactKeys } from '../storage/artifact-keys'
 import { base64ToBytes } from '../util/base64'
 import { computeMedianRun } from '../util/median'
+
+const textEncoder = new TextEncoder()
 
 /** Emit on whatever hook/event bus the caller owns. */
 export type EmitFn = Hookable<HookMap>['callHook']
@@ -240,36 +242,19 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
     if (lhrGzip) {
       const artifactKeys = routeArtifactKeys(scanId, url, device)
       const { lhr: lhrKey, report: reportKey, contract: contractKey } = artifactKeys
-      await storage.blobs.put(lhrKey, lhrGzip).catch((err) => {
-        throw new UnlighthouseError({
-          code: ErrorCodes.ROUTE_ARTIFACT_WRITE_FAILED,
-          message: `Failed to store Lighthouse result for ${url} [${device}].`,
-          cause: err,
-        })
-      })
+      const lhr: LighthouseResult = assertLighthouseResult(report)
 
       // Reconciled per-route report — UI-shaped, decoupled from LHR shape.
-      // The raw artifact is validated once before any report consumer sees it.
-      let lhrCache: LighthouseResult | null = null
+      let reportBytes: Uint8Array | null = null
       try {
-        const { reconcileRoute } = await import('../report/extract')
-        lhrCache = decompressLhr(lhrGzip)
         const payload = reconcileRoute({
           url,
           path: metrics.path,
           routeName: metrics.routeName,
           reportBlobKey: reportKey,
-          lhr: lhrCache,
+          lhr,
         })
-        const bytes = new TextEncoder().encode(JSON.stringify(payload))
-        await storage.blobs.put(reportKey, bytes).catch((err) => {
-          logOperationalWarn('scan.reconciled_report_write_failed', err, {
-            scanId,
-            url,
-            device,
-            reportKey,
-          }, logger)
-        })
+        reportBytes = textEncoder.encode(JSON.stringify(payload))
       }
       catch (err) {
         logOperationalWarn('scan.reconciled_report_write_failed', err, {
@@ -280,22 +265,21 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
         }, logger)
       }
 
-      // D-030 contract reconciled report. Reuse the LHR gunzip if we already
-      // did one above. Packs that opt into `getReconciled` read this.
-      const { reconcileToContract } = await import('../report/extract')
-      const lhr = lhrCache ?? decompressLhr(lhrGzip)
-      const contract = reconcileToContract({ scanId, url, device, lhr, auditor: reportAuditor, auditors: reportAuditors, concurrency: reportConcurrency })
-      const contractBytes = new TextEncoder().encode(JSON.stringify(contract))
-      await storage.blobs.put(contractKey, contractBytes).catch((err) => {
-        throw new UnlighthouseError({
-          code: ErrorCodes.ROUTE_ARTIFACT_WRITE_FAILED,
-          message: `Failed to store route contract for ${url} [${device}].`,
-          cause: err,
-        })
+      // D-030 contract reconciled report. Packs that opt into `getReconciled` read this.
+      const contract = reconcileToContract({
+        scanId,
+        url,
+        device,
+        lhr,
+        auditor: reportAuditor,
+        auditors: reportAuditors,
+        concurrency: reportConcurrency,
       })
+      const contractBytes = textEncoder.encode(JSON.stringify(contract))
 
-      // Extract and store fullPageScreenshot as a separate blob.
+      // Extract fullPageScreenshot bytes if present.
       let screenshotBlobKey: string | null = null
+      let screenshotBytes: Uint8Array | null = null
       try {
         const fpScreenshot = lhr
           .fullPageScreenshot
@@ -303,22 +287,52 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
           ?.data
         if (fpScreenshot && typeof fpScreenshot === 'string') {
           const base64Data = fpScreenshot.replace(/^data:image\/\w+;base64,/, '')
-          const buf = base64ToBytes(base64Data)
-          await storage.blobs.put(artifactKeys.screenshot, buf).then(() => {
-            screenshotBlobKey = artifactKeys.screenshot
-          }).catch((err) => {
-            logOperationalWarn('scan.screenshot_write_failed', err, {
-              scanId,
-              url,
-              device,
-              screenshotKey: artifactKeys.screenshot,
-            }, logger)
-          })
+          screenshotBytes = base64ToBytes(base64Data)
         }
       }
       catch (err) {
         logOperationalWarn('scan.screenshot_extract_failed', err, { scanId, url, device }, logger)
       }
+
+      const blobWrites: Array<Promise<unknown>> = [
+        storage.blobs.put(lhrKey, lhrGzip).catch((err) => {
+          throw new UnlighthouseError({
+            code: ErrorCodes.ROUTE_ARTIFACT_WRITE_FAILED,
+            message: `Failed to store Lighthouse result for ${url} [${device}].`,
+            cause: err,
+          })
+        }),
+        storage.blobs.put(contractKey, contractBytes).catch((err) => {
+          throw new UnlighthouseError({
+            code: ErrorCodes.ROUTE_ARTIFACT_WRITE_FAILED,
+            message: `Failed to store route contract for ${url} [${device}].`,
+            cause: err,
+          })
+        }),
+      ]
+      if (reportBytes) {
+        blobWrites.push(storage.blobs.put(reportKey, reportBytes).catch((err) => {
+          logOperationalWarn('scan.reconciled_report_write_failed', err, {
+            scanId,
+            url,
+            device,
+            reportKey,
+          }, logger)
+        }))
+      }
+      if (screenshotBytes) {
+        blobWrites.push(storage.blobs.put(artifactKeys.screenshot, screenshotBytes).then(() => {
+          screenshotBlobKey = artifactKeys.screenshot
+        }).catch((err) => {
+          logOperationalWarn('scan.screenshot_write_failed', err, {
+            scanId,
+            url,
+            device,
+            screenshotKey: artifactKeys.screenshot,
+          }, logger)
+        }))
+      }
+      await Promise.all(blobWrites)
 
       // Publish the row only after required artifacts have committed, carrying
       // the exact keys that were written. Optional screenshot failures remain

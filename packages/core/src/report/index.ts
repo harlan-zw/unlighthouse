@@ -1,6 +1,6 @@
 // Report extraction and route-contract helpers. Cross-route analysis flows
 // through the pack system (see core/packs/).
 
-export { assertLighthouseResult, decompressLhr, extractRouteData, reconcileRoute, reconcileToContract } from './extract'
+export { assertLighthouseResult, decompressLhr, extractRouteData, extractRouteMetrics, reconcileRoute, reconcileToContract } from './extract'
 export { loadRouteContract, parseRouteContract, type RouteContract, routeContractBlobKey, routeContractBlobKeyForReport } from './route-contracts'
 export * from './types'

@@ -14,7 +14,15 @@ export interface ExtractSitemapDeps {
   fetchTimeoutMs?: number
   fetchMaxRetries?: number
   onResponse?: (response: FetchUrlResponse) => void
+  signal?: AbortSignal
 }
+
+export interface SitemapStreamState {
+  ignored: number
+  fetchedSitemaps: string[]
+}
+
+const SITEMAP_CHILD_CONCURRENCY = 4
 
 interface FetchedSitemapText {
   contentType: string | null
@@ -47,6 +55,8 @@ function createSitemapClient(config: FetchConfig, origin: string): FetchUrlClien
 }
 
 async function fetchSitemapText(deps: ExtractSitemapDeps, client: FetchUrlClient, sitemapUrl: string): Promise<FetchedSitemapText | null> {
+  if (deps.signal?.aborted)
+    return null
   const fetched = await fetchUrlRaw(
     sitemapUrl,
     deps.resolvedConfig,
@@ -55,6 +65,7 @@ async function fetchSitemapText(deps: ExtractSitemapDeps, client: FetchUrlClient
       logger: deps.logger,
       timeoutMs: deps.fetchTimeoutMs,
       maxRetries: deps.fetchMaxRetries,
+      signal: deps.signal,
     },
   )
   if (fetched.response)
@@ -69,86 +80,171 @@ async function fetchSitemapText(deps: ExtractSitemapDeps, client: FetchUrlClient
 }
 
 /**
- * Fetches routes from a sitemap file.
+ * Streams routes from one or more sitemaps as each sitemap loads.
+ * Child sitemaps inside a `<sitemapindex>` are fetched with bounded concurrency (4)
+ * and abort early when `deps.signal` fires.
  */
-export async function extractSitemapRoutes(deps: ExtractSitemapDeps, site: string, sitemaps: true | (string[])) {
+export async function* streamSitemapRoutes(
+  deps: ExtractSitemapDeps,
+  site: string,
+  sitemaps: true | string[],
+  state?: SitemapStreamState,
+): AsyncGenerator<string> {
+  const signal = deps.signal
+  if (signal?.aborted)
+    return
+
   // make sure we're working from the host name
   site = new URL(site).origin
   const logger = deps.logger
   const client = createSitemapClient(deps.resolvedConfig, deps.siteUrl.origin)
-  if (sitemaps === true || sitemaps.length === 0)
-    sitemaps = [`${site}/sitemap.xml`]
+  const roots = sitemaps === true || sitemaps.length === 0
+    ? [`${site}/sitemap.xml`]
+    : sitemaps
   const seenSitemaps = new Set<string>()
   const seenPages = new Set<string>()
-  const fetchedSitemaps: string[] = []
-  const paths: string[] = []
-  let ignored = 0
-
+  const stats = state ?? { ignored: 0, fetchedSitemaps: [] }
   const isExpectedOrigin = (url: string) => new URL(url).origin === deps.siteUrl.origin
 
-  async function visit(rawUrl: string, depth: number, parentUrl = site): Promise<void> {
-    if (depth > 3)
+  for (const rootUrl of new Set(roots)) {
+    if (signal?.aborted)
       return
-    const sitemapUrl = resolveSitemapLocation(rawUrl, parentUrl)
-    if (!sitemapUrl || !isExpectedOrigin(sitemapUrl))
-      return
-    if (seenSitemaps.has(sitemapUrl))
-      return
-    seenSitemaps.add(sitemapUrl)
-    fetchedSitemaps.push(sitemapUrl)
 
-    logger?.debug(`Attempting to fetch sitemap at ${sitemapUrl}`)
-    const fetched = await fetchSitemapText(deps, client, sitemapUrl)
-    if (fetched == null) {
-      logger?.debug(`Failed to fetch ${sitemapUrl}.`)
-      return
-    }
-    const effectiveUrl = resolveSitemapLocation(fetched.url, sitemapUrl)
-    if (!effectiveUrl || !isExpectedOrigin(effectiveUrl)) {
-      logger?.debug(`Rejected cross-origin sitemap redirect from ${sitemapUrl}.`)
-      return
-    }
-    if (effectiveUrl !== sitemapUrl && seenSitemaps.has(effectiveUrl))
-      return
-    seenSitemaps.add(effectiveUrl)
-
-    const document = parseSitemapDocument(fetched.text, {
-      contentType: fetched.contentType,
-      url: effectiveUrl,
-    })
-    if (document.kind === 'unknown') {
-      const redirect = extractSitemapMetaRefreshUrl(fetched.text, effectiveUrl)
-      if (redirect && isExpectedOrigin(redirect))
-        await visit(redirect, depth + 1, effectiveUrl)
-      else
-        logger?.debug(`Fetched ${sitemapUrl}, but it was not a supported sitemap document.`)
-      return
+    const queue: Array<{ sitemapUrl: string, depth: number }> = []
+    const readyUrls: string[] = []
+    const inFlight = new Set<Promise<void>>()
+    const waiters = new Set<() => void>()
+    let fatalError: { error: unknown } | undefined
+    const checkFatalError = () => {
+      if (fatalError)
+        throw fatalError.error
     }
 
-    if (document.kind === 'index') {
-      for (const loc of document.locations)
-        await visit(loc, depth + 1, effectiveUrl)
+    const wake = () => {
+      for (const resolve of waiters)
+        resolve()
+      waiters.clear()
     }
-    else {
-      for (const loc of document.locations) {
-        const url = resolveSitemapLocation(loc, effectiveUrl)
-        if (!url || !isScanOrigin({ siteUrl: deps.siteUrl }, url)) {
-          ignored++
-          continue
-        }
-        if (seenPages.has(url))
-          continue
-        seenPages.add(url)
-        paths.push(url)
+
+    const enqueue = (rawUrl: string, depth: number, parentUrl: string) => {
+      if (signal?.aborted || depth > 3)
+        return
+      const sitemapUrl = resolveSitemapLocation(rawUrl, parentUrl)
+      if (!sitemapUrl || !isExpectedOrigin(sitemapUrl))
+        return
+      if (seenSitemaps.has(sitemapUrl))
+        return
+      seenSitemaps.add(sitemapUrl)
+      queue.push({ sitemapUrl, depth })
+    }
+
+    const visit = async (sitemapUrl: string, depth: number): Promise<void> => {
+      if (signal?.aborted)
+        return
+      stats.fetchedSitemaps.push(sitemapUrl)
+      logger?.debug(`Attempting to fetch sitemap at ${sitemapUrl}`)
+      const fetched = await fetchSitemapText(deps, client, sitemapUrl)
+      if (signal?.aborted)
+        return
+      if (fetched == null) {
+        logger?.debug(`Failed to fetch ${sitemapUrl}.`)
+        return
       }
-      logger?.debug(`Fetched ${sitemapUrl} with ${document.locations.length} URLs.`)
+      const effectiveUrl = resolveSitemapLocation(fetched.url, sitemapUrl)
+      if (!effectiveUrl || !isExpectedOrigin(effectiveUrl)) {
+        logger?.debug(`Rejected cross-origin sitemap redirect from ${sitemapUrl}.`)
+        return
+      }
+      if (effectiveUrl !== sitemapUrl && seenSitemaps.has(effectiveUrl))
+        return
+      seenSitemaps.add(effectiveUrl)
+
+      const document = parseSitemapDocument(fetched.text, {
+        contentType: fetched.contentType,
+        url: effectiveUrl,
+      })
+      if (document.kind === 'unknown') {
+        const redirect = extractSitemapMetaRefreshUrl(fetched.text, effectiveUrl)
+        if (redirect && isExpectedOrigin(redirect))
+          enqueue(redirect, depth + 1, effectiveUrl)
+        else
+          logger?.debug(`Fetched ${sitemapUrl}, but it was not a supported sitemap document.`)
+        return
+      }
+
+      if (document.kind === 'index') {
+        for (const loc of document.locations)
+          enqueue(loc, depth + 1, effectiveUrl)
+      }
+      else {
+        for (const loc of document.locations) {
+          const url = resolveSitemapLocation(loc, effectiveUrl)
+          if (!url || !isScanOrigin({ siteUrl: deps.siteUrl }, url)) {
+            stats.ignored++
+            continue
+          }
+          if (seenPages.has(url))
+            continue
+          seenPages.add(url)
+          readyUrls.push(url)
+        }
+        logger?.debug(`Fetched ${sitemapUrl} with ${document.locations.length} URLs.`)
+      }
+    }
+
+    enqueue(rootUrl, 0, site)
+    signal?.addEventListener('abort', wake, { once: true })
+    try {
+      while (true) {
+        while (readyUrls.length && !signal?.aborted)
+          yield readyUrls.shift()!
+        if (signal?.aborted)
+          return
+        checkFatalError()
+        while (queue.length && inFlight.size < SITEMAP_CHILD_CONCURRENCY && !signal?.aborted) {
+          const item = queue.shift()!
+          const task = visit(item.sitemapUrl, item.depth)
+            .catch((error: unknown) => {
+              fatalError ??= { error }
+            })
+            .finally(() => {
+              inFlight.delete(task)
+              wake()
+            })
+          inFlight.add(task)
+        }
+        if (readyUrls.length)
+          continue
+        if (!queue.length && !inFlight.size)
+          break
+        await new Promise<void>(resolve => waiters.add(resolve))
+      }
+      checkFatalError()
+    }
+    finally {
+      signal?.removeEventListener('abort', wake)
     }
   }
+}
 
-  for (const sitemapUrl of new Set(sitemaps))
-    await visit(sitemapUrl, 0)
+/**
+ * Fetches routes from a sitemap file.
+ */
+export async function extractSitemapRoutes(deps: ExtractSitemapDeps, site: string, sitemaps: true | (string[])) {
+  const origin = new URL(site).origin
+  const resolvedSitemaps = sitemaps === true || sitemaps.length === 0
+    ? [`${origin}/sitemap.xml`]
+    : sitemaps
+  const state: SitemapStreamState = { ignored: 0, fetchedSitemaps: [] }
+  const paths: string[] = []
+  for await (const url of streamSitemapRoutes(deps, origin, resolvedSitemaps, state))
+    paths.push(url)
 
-  return { paths, ignored, sitemaps: fetchedSitemaps.length ? fetchedSitemaps : sitemaps }
+  return {
+    paths,
+    ignored: state.ignored,
+    sitemaps: state.fetchedSitemaps.length ? state.fetchedSitemaps : resolvedSitemaps,
+  }
 }
 
 export interface SitemapSeedsOptions {
@@ -159,9 +255,12 @@ export interface SitemapSeedsOptions {
   /** Discover sitemap URLs from robots.txt when no explicit URLs are configured. */
   robotsTxt?: boolean
   logger?: Logger
+  signal?: AbortSignal
 }
 
-async function discoverRobotsSitemaps(opts: SitemapSeedsOptions): Promise<string[]> {
+async function discoverRobotsSitemaps(opts: SitemapSeedsOptions, signal?: AbortSignal): Promise<string[]> {
+  if (signal?.aborted)
+    return []
   const { origin } = opts.siteUrl
   const robotsUrl = new URL('/robots.txt', origin)
   const { valid, response } = await fetchUrlRaw(robotsUrl.href, opts.resolvedConfig, {
@@ -169,6 +268,7 @@ async function discoverRobotsSitemaps(opts: SitemapSeedsOptions): Promise<string
     logger: opts.logger,
     timeoutMs: 8_000,
     maxRetries: 1,
+    signal,
   })
   if (!valid || !response || new URL(response.url || robotsUrl).origin !== origin)
     return []
@@ -185,25 +285,72 @@ export async function discoverSitemapPaths(deps: ExtractSitemapDeps, declaration
 }
 
 /**
- * SeedSource that fetches one or more sitemaps and yields each URL.
+ * SeedSource that streams URLs from one or more sitemaps as each sitemap loads.
  *
  * Sitemap fetch failures are logged at debug level; the source yields nothing rather than
  * throwing so the scan can fall back to other seed sources (manual, link-discovery).
  */
 export function sitemapSeeds(opts: SitemapSeedsOptions): SeedSource {
   return {
-    async* seeds() {
-      const logger = opts.logger
-      try {
-        const deps = { resolvedConfig: opts.resolvedConfig, siteUrl: opts.siteUrl, logger }
-        const paths = Array.isArray(opts.sitemaps) && opts.sitemaps.length > 0
-          ? (await extractSitemapRoutes(deps, opts.siteUrl.origin, opts.sitemaps)).paths
-          : await discoverSitemapPaths(deps, opts.robotsTxt ? await discoverRobotsSitemaps(opts) : [])
-        for (const url of paths)
-          yield { url, source: 'sitemap' }
-      }
-      catch (err) {
-        logOperationalWarn('seeds.sitemap_fetch_failed', err, { site: opts.siteUrl.toString() }, logger)
+    seeds() {
+      const controller = new AbortController()
+      const signal = opts.signal
+        ? AbortSignal.any([opts.signal, controller.signal])
+        : controller.signal
+
+      const gen = (async function* () {
+        const logger = opts.logger
+        try {
+          const deps: ExtractSitemapDeps = {
+            resolvedConfig: opts.resolvedConfig,
+            siteUrl: opts.siteUrl,
+            logger,
+            signal,
+          }
+          if (Array.isArray(opts.sitemaps) && opts.sitemaps.length > 0) {
+            for await (const url of streamSitemapRoutes(deps, opts.siteUrl.origin, opts.sitemaps))
+              yield { url, source: 'sitemap' as const }
+            return
+          }
+          const declarations = opts.robotsTxt
+            ? await discoverRobotsSitemaps(opts, signal)
+            : []
+          if (signal.aborted)
+            return
+          const state: SitemapStreamState = { ignored: 0, fetchedSitemaps: [] }
+          let yielded = 0
+          for await (const url of streamSitemapRoutes(deps, opts.siteUrl.origin, declarations, state)) {
+            yielded++
+            yield { url, source: 'sitemap' as const }
+          }
+          if (!signal.aborted && yielded === 0 && !state.fetchedSitemaps.includes(`${opts.siteUrl.origin}/sitemap.xml`)) {
+            for await (const url of streamSitemapRoutes(deps, opts.siteUrl.origin, true))
+              yield { url, source: 'sitemap' as const }
+          }
+        }
+        catch (err) {
+          if (!signal.aborted) {
+            logOperationalWarn('seeds.sitemap_fetch_failed', err, {
+              site: opts.siteUrl.toString(),
+            }, logger)
+          }
+        }
+      })()
+
+      return {
+        [Symbol.asyncIterator]() {
+          return {
+            next: () => gen.next(),
+            return(value?: unknown) {
+              controller.abort()
+              return gen.return(value as never)
+            },
+            throw(err?: unknown) {
+              controller.abort()
+              return gen.throw(err)
+            },
+          }
+        },
       }
     },
   }

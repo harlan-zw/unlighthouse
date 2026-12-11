@@ -2,6 +2,7 @@ import type { BrowserLayerAdapter, CachedHttpResponse, CdpSessionTransport, Site
 import { describe, expect, it, vi } from 'vitest'
 import {
   createAuthenticatedCdpTransport,
+  createLazyBrowserLayer,
   createRiplhAuditor,
   createScopedRiplhFetch,
   isCacheableHttpResponse,
@@ -324,6 +325,24 @@ describe('createScopedRiplhFetch', () => {
     expect(seen[1]!.headers['x-api-key']).toBeUndefined()
     expect(seen[1]!.headers['user-agent']).toBe('CustomAgent/1.0')
   })
+
+  it('honors redirect=manual so riplh can observe real redirect chains', async () => {
+    const baseFetch = vi.fn(async () => new Response(null, {
+      status: 302,
+      headers: { location: 'https://app.test/next' },
+    })) as unknown as typeof globalThis.fetch
+
+    const scoped = createScopedRiplhFetch({
+      baseFetch,
+      siteOrigin: 'https://app.test',
+      extraHeaders: { 'X-Api-Key': 'k-secret' },
+    })
+
+    const res = await scoped('https://app.test/start', { redirect: 'manual' })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('https://app.test/next')
+    expect(baseFetch).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('createAuthenticatedCdpTransport', () => {
@@ -591,6 +610,189 @@ describe('createAuthenticatedCdpTransport', () => {
     await expect(first).rejects.toMatchObject({ code: 'SCAN_CANCELLED' })
     await expect(second).rejects.toMatchObject({ code: 'SCAN_CANCELLED' })
     expect(executedUrls).toEqual(['https://example.test/first'])
+    await auditor.close?.()
+  })
+
+  it('rejects queued perfLane tasks immediately on abort without waiting for the active run', async () => {
+    const controller = new AbortController()
+    const startedFirst = Promise.withResolvers<void>()
+    const releaseFirst = Promise.withResolvers<void>()
+    const executedUrls: string[] = []
+
+    const stubBrowser: BrowserLayerAdapter = {
+      fingerprint: url => `fp-${url}`,
+      async run(ctx) {
+        executedUrls.push(ctx.url)
+        if (ctx.url.endsWith('/first')) {
+          startedFirst.resolve()
+          await releaseFirst.promise
+        }
+        return {
+          ...ctx.audit({
+            url: ctx.url,
+            html: SAMPLE_HTML,
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            options: ctx.options,
+          }),
+          layer: 'browser',
+        }
+      },
+      applyVerdict: output => output,
+      close: vi.fn(async () => {}),
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'browser',
+      site: 'https://example.test',
+      fetch: mockHtmlFetch(),
+      browser: stubBrowser,
+    })
+
+    const first = auditor.audit('https://example.test/first', undefined, { signal: controller.signal })
+    await startedFirst.promise
+    const second = auditor.audit('https://example.test/second', undefined, { signal: controller.signal })
+    await new Promise(r => setTimeout(r, 10))
+    // Abort BEFORE releasing the active Chrome task: queued task must reject immediately.
+    controller.abort('site-timeout')
+
+    const secondOutcome = await Promise.race([
+      second.then(() => 'resolved', err => ({ rejected: err })),
+      new Promise<string>(resolve => setTimeout(resolve, 300, 'blocked')),
+    ])
+    expect(secondOutcome).toMatchObject({
+      rejected: { code: 'SCAN_CANCELLED' },
+    })
+
+    releaseFirst.resolve()
+    await expect(first).rejects.toMatchObject({ code: 'SCAN_CANCELLED' })
+    expect(executedUrls).toEqual(['https://example.test/first'])
+    await auditor.close?.()
+  })
+
+  it('forwards domRatioThreshold 4.0 on createLazyBrowserLayer so sibling pages up to 4x DOM ratio reuse verdicts', async () => {
+    const lazy = createLazyBrowserLayer({ siteOrigin: 'https://example.test' })
+    expect(lazy.adapter.domRatioThreshold).toBe(4.0)
+    await lazy.ensureHelpers()
+
+    const smallHtml = `<!doctype html><html lang="en"><head><title>Small</title><script src="/app.js"></script></head><body><main><h1>Small</h1><p>One</p><p>Two</p><p>Three</p></main></body></html>`
+    const biggerHtml = `<!doctype html><html lang="en"><head><title>Bigger</title><script src="/app.js"></script></head><body><main><h1>Bigger</h1>${'<p>Item</p>'.repeat(30)}</main></body></html>`
+
+    let browserRuns = 0
+    const browser: BrowserLayerAdapter = {
+      ...lazy.adapter,
+      async run(ctx) {
+        browserRuns++
+        const html = ctx.url.endsWith('/small')
+          ? smallHtml
+          : biggerHtml
+        const out = ctx.audit({
+          url: ctx.url,
+          html,
+          statusCode: 200,
+          headers: { 'content-type': 'text/html' },
+          options: ctx.options,
+        })
+        if (ctx.staticJsFingerprint) {
+          await ctx.cache.setBundleVerdict?.(`mobile:${ctx.staticJsFingerprint}`, {
+            fingerprint: ctx.staticJsFingerprint,
+            elementCount: out.stats.elementCount,
+            consoleErrors: [],
+            deprecations: [],
+            thirdPartyCookies: [],
+            inspectorIssues: [],
+            geoOnStart: false,
+            notifOnStart: false,
+            cls: 0,
+            tbtMs: 120,
+            longTaskCount: 1,
+            sourceUrl: ctx.url,
+          })
+        }
+        return { ...out, layer: 'browser' }
+      },
+      close: vi.fn(async () => {}),
+    }
+
+    const fetchMock: typeof globalThis.fetch = async (input) => {
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
+      if (url.endsWith('/robots.txt') || url.endsWith('/llms.txt'))
+        return new Response('', { status: 404 })
+      const html = url.endsWith('/small')
+        ? smallHtml
+        : biggerHtml
+      return new Response(html, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'auto',
+      site: 'https://example.test',
+      fetch: fetchMock,
+      browser,
+    })
+
+    await auditor.audit('https://example.test/small')
+    await auditor.audit('https://example.test/bigger')
+    expect(browserRuns).toBe(1)
+    await auditor.close?.()
+  })
+
+  it('does not serialize browser runs in perfLane when onlyCategories excludes performance', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+
+    const stubBrowser: BrowserLayerAdapter = {
+      fingerprint: url => `fp-${url}`,
+      async run(ctx) {
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        try {
+          await new Promise(r => setTimeout(r, 25))
+          return {
+            ...ctx.audit({
+              url: ctx.url,
+              html: SAMPLE_HTML,
+              statusCode: 200,
+              headers: { 'content-type': 'text/html' },
+              options: ctx.options,
+            }),
+            layer: 'browser',
+          }
+        }
+        finally {
+          inFlight--
+        }
+      },
+      applyVerdict: output => output,
+      close: vi.fn(async () => {}),
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'browser',
+      site: 'https://example.test',
+      fetch: mockHtmlFetch(),
+      browser: stubBrowser,
+    })
+
+    const nonPerfOpts = {
+      lighthouseFlags: {
+        onlyCategories: ['accessibility', 'seo'],
+      },
+    }
+    const reports = await Promise.all([
+      auditor.audit('https://example.test/a', undefined, nonPerfOpts),
+      auditor.audit('https://example.test/b', undefined, nonPerfOpts),
+    ])
+
+    expect(maxInFlight).toBe(2)
+    expect(reports.every(r => r.concurrency === undefined)).toBe(true)
     await auditor.close?.()
   })
 })

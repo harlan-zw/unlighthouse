@@ -17,6 +17,7 @@ import type { LighthouseRuntime } from './lighthouse-runtime'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createAuditPool, createSerialLane, resolveMaxThreads, runTask } from './audit-pool'
 import { LIGHTHOUSE_DEFAULT_CATEGORIES } from './categories'
 import { attachExtractedRouteData } from './lighthouse-report'
@@ -164,7 +165,20 @@ export function createLocalAuditor(opts: LocalAuditorOptions = {}): Auditor {
         _opts?.signal?.throwIfAborted()
         return runLighthouse({ url, options, ...(runtime ? { runtime } : {}) })
       }
-      const report = serialize ? await perfLane.run(dispatch) : await dispatch()
+      const report = serialize
+        ? await perfLane.run(dispatch, {
+            signal: _opts?.signal,
+            onAbort: signal => new UnlighthouseError({
+              code: 'SCAN_CANCELLED',
+              message: signal.reason instanceof Error
+                ? signal.reason.message
+                : typeof signal.reason === 'string' && signal.reason.length > 0
+                  ? signal.reason
+                  : 'Scan cancelled.',
+              cause: signal.reason,
+            }),
+          })
+        : await dispatch()
 
       const out = attachExtractedRouteData(report.raw, url, 'local')
       out.concurrency = effectiveConcurrency

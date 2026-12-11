@@ -142,4 +142,67 @@ describe('d-042 serial perf lane', () => {
     const nonPerfReport = await serial.audit('https://x.com/b', undefined, NON_PERF)
     expect(nonPerfReport.concurrency).toBe(4)
   })
+
+  it('rejects queued local perf audits immediately on abort without waiting for the active run', async () => {
+    const startedFirst = Promise.withResolvers<void>()
+    const releaseFirst = Promise.withResolvers<void>()
+    const dispatched: string[] = []
+
+    const auditor = createLocalAuditor({
+      maxThreads: 4,
+      async runLighthouseTask(payload) {
+        dispatched.push(payload.url)
+        if (payload.url.endsWith('/first')) {
+          startedFirst.resolve()
+          await releaseFirst.promise
+        }
+        const raw = {
+          requestedUrl: payload.url,
+          finalUrl: payload.url,
+          lighthouseVersion: '13.4.0',
+          categories: {
+            performance: { score: 0.9 },
+          },
+          audits: {},
+        } satisfies AuditorReport
+        return {
+          url: payload.url,
+          fetchTime: new Date().toISOString(),
+          insights: {
+            score: 0.9,
+            categories: {
+              performance: { id: 'performance', title: 'Performance', score: 0.9 },
+            },
+            coreWebVitals: {
+              lcp: 0,
+              cls: 0,
+              fcp: 0,
+              tbt: 0,
+              si: 0,
+            },
+          },
+          raw,
+        }
+      },
+    })
+
+    const controller = new AbortController()
+    const first = auditor.audit('https://x.com/first', undefined, { ...PERF, signal: controller.signal })
+    await startedFirst.promise
+    const second = auditor.audit('https://x.com/second', undefined, { ...PERF, signal: controller.signal })
+    await sleep(10)
+
+    controller.abort('cancelled-by-test')
+    const outcome = await Promise.race([
+      second.then(() => 'resolved', err => ({ rejected: err })),
+      sleep(300).then(() => 'blocked'),
+    ])
+    expect(outcome).toMatchObject({
+      rejected: { code: 'SCAN_CANCELLED' },
+    })
+
+    releaseFirst.resolve()
+    await first
+    expect(dispatched).toEqual(['https://x.com/first'])
+  })
 })

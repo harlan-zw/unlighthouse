@@ -300,3 +300,70 @@ it('decodes links using the response charset', async () => {
   for await (const _event of crawler.run({ seeds: seedsFor(['http://localhost/']), audit: async (url) => { audited.push(url) } })) { /* Drain. */ }
   expect(audited).toEqual(['http://localhost/', 'http://localhost/caf%C3%A9'])
 })
+
+it('exits immediately after maxRoutes are audited while a slow seed source is still pending', async () => {
+  const releaseSeed = Promise.withResolvers<void>()
+  let seedReturned = false
+  const seeds: SeedSource = {
+    seeds() {
+      let step = 0
+      return {
+        [Symbol.asyncIterator]() {
+          return {
+            async next() {
+              if (step === 0) {
+                step++
+                return {
+                  value: { url: 'http://localhost/', source: 'manual' },
+                  done: false,
+                }
+              }
+              await releaseSeed.promise
+              return { value: undefined, done: true }
+            },
+            async return() {
+              seedReturned = true
+              releaseSeed.resolve()
+              return { value: undefined, done: true }
+            },
+          }
+        },
+      }
+    },
+  }
+  const crawler = htmlCrawler({
+    fetch: async (input) => {
+      const url = String(input)
+      if (url === 'http://localhost/') {
+        return new Response('<a href="/one">One</a><a href="/two">Two</a>', {
+          headers: { 'content-type': 'text/html' },
+        })
+      }
+      return new Response('<p>Page</p>', {
+        headers: { 'content-type': 'text/html' },
+      })
+    },
+  })
+  const audited: string[] = []
+  const consume = (async () => {
+    for await (const _event of crawler.run({
+      seeds,
+      maxRoutes: 2,
+      audit: async (url) => { audited.push(url) },
+    })) { /* Drain. */ }
+    return 'done'
+  })()
+  try {
+    const outcome = await Promise.race([
+      consume,
+      new Promise<string>(resolve => setTimeout(resolve, 300, 'hung')),
+    ])
+    expect(outcome).toBe('done')
+    expect(audited).toEqual(['http://localhost/', 'http://localhost/one'])
+    expect(seedReturned).toBe(true)
+  }
+  finally {
+    releaseSeed.resolve()
+    await consume
+  }
+})

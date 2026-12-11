@@ -2,7 +2,7 @@ import type { SeedSource } from '@unlighthouse/contracts/ports'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { defaultConfig } from '@unlighthouse/contracts/config'
-import { extractSitemapRoutes, fuseSeeds, manualSeeds } from '@unlighthouse/core/seeds'
+import { extractSitemapRoutes, fuseSeeds, manualSeeds, sitemapSeeds } from '@unlighthouse/core/seeds'
 import { routeDefinitionSeeds } from '@unlighthouse/core/seeds/route-definitions'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -237,6 +237,78 @@ describe('extractSitemapRoutes', () => {
       true,
     )
     expect(paths).toEqual([])
+  })
+
+  it('streams child sitemaps with bounded concurrency (4) and aborts in-flight fetches on early return', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const requested: string[] = []
+    let abortedSlowFetches = 0
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      requested.push(url)
+      if (url === 'https://example.com/sitemap.xml') {
+        return new Response(`
+          <sitemapindex>
+            <sitemap><loc>https://example.com/c1.xml</loc></sitemap>
+            <sitemap><loc>https://example.com/c2.xml</loc></sitemap>
+            <sitemap><loc>https://example.com/c3.xml</loc></sitemap>
+            <sitemap><loc>https://example.com/c4.xml</loc></sitemap>
+            <sitemap><loc>https://example.com/c5.xml</loc></sitemap>
+            <sitemap><loc>https://example.com/c6.xml</loc></sitemap>
+          </sitemapindex>
+        `, {
+          status: 200,
+          headers: { 'content-type': 'application/xml' },
+        })
+      }
+      if (url === 'https://example.com/c1.xml') {
+        return new Response('<urlset><url><loc>https://example.com/fast-page</loc></url></urlset>', {
+          status: 200,
+          headers: { 'content-type': 'application/xml' },
+        })
+      }
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      try {
+        await setTimeout(5_000, undefined, { signal: init?.signal })
+        return new Response('<urlset><url><loc>https://example.com/slow</loc></url></urlset>', {
+          status: 200,
+          headers: { 'content-type': 'application/xml' },
+        })
+      }
+      catch (err) {
+        if (init?.signal?.aborted)
+          abortedSlowFetches++
+        throw err
+      }
+      finally {
+        inFlight--
+      }
+    }))
+
+    const source = sitemapSeeds({
+      resolvedConfig: config(),
+      siteUrl: new URL('https://example.com'),
+      sitemaps: true,
+    })
+    const iterator = source.seeds()[Symbol.asyncIterator]()
+    const first = await Promise.race([
+      iterator.next(),
+      setTimeout(300, 'blocked' as const),
+    ])
+    expect(first).not.toBe('blocked')
+    expect(first).toEqual({
+      done: false,
+      value: { url: 'https://example.com/fast-page', source: 'sitemap' },
+    })
+    expect(maxInFlight).toBeLessThanOrEqual(4)
+    expect(requested).not.toContain('https://example.com/c6.xml')
+
+    await iterator.return?.()
+    await setTimeout(20)
+    expect(abortedSlowFetches).toBeGreaterThan(0)
   })
 })
 
