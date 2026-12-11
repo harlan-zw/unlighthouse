@@ -1,14 +1,16 @@
 import type { Result } from 'lighthouse'
-import type { SiteAssetCache } from 'riplh'
+import type { CdpSessionTransport, SiteAssetCache } from 'riplh'
 import type { ResolvedUserConfig, UnlighthouseContext, UnlighthouseRouteReport } from '../../types'
 import type { Page } from '../../types/puppeteer'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { useUnlighthouse } from '../../unlighthouse'
 import { ReportArtifacts } from '../../util'
-import { resolveRequestHeaders } from '../../util/requestHeaders'
+import { resolvePageHeaders, resolveRequestHeaders, toBrowserCookies } from '../../util/requestHeaders'
 
 const scanCaches = new WeakMap<UnlighthouseContext, SiteAssetCache>()
+const MAX_REDIRECT_HOPS = 10
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
 async function getScanCache(ctx: UnlighthouseContext): Promise<SiteAssetCache> {
   const existing = scanCaches.get(ctx)
@@ -20,59 +22,213 @@ async function getScanCache(ctx: UnlighthouseContext): Promise<SiteAssetCache> {
   return cache
 }
 
+function getOrigin(url: string): string {
+  try {
+    return new URL(url).origin
+  }
+  catch {
+    return ''
+  }
+}
+
 /**
  * Wrap `globalThis.fetch` so first-party requests carry Unlighthouse's configured
- * headers, auth, user-agent, and scoped cookies without leaking credentials to third-party origins.
+ * headers, auth, user-agent, and scoped cookies. Redirects are followed manually
+ * so cross-origin redirect hops never inherit first-party auth, cookies, or custom headers.
  */
 export function createScopedRiplhFetch(
   resolvedConfig: ResolvedUserConfig,
   baseFetch: typeof fetch = globalThis.fetch,
 ): typeof fetch {
-  let siteOrigin = ''
-  try {
-    siteOrigin = new URL(resolvedConfig.site).origin
-  }
-  catch {}
+  const siteOrigin = getOrigin(resolvedConfig.site)
 
   return async (input, init) => {
-    const reqUrl = typeof input === 'string'
+    const initialUrl = typeof input === 'string'
       ? input
       : input instanceof URL
         ? input.href
         : input.url
+    const callerHeaders = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined))
+    const callerRedirect = init?.redirect ?? (input instanceof Request ? input.redirect : 'follow')
+    let method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase()
+    let body = init?.body
+    let currentUrl = initialUrl
 
-    let isSameOrigin = false
-    try {
-      isSameOrigin = !!siteOrigin && new URL(reqUrl).origin === siteOrigin
-    }
-    catch {}
-
-    const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined))
-    if (isSameOrigin) {
-      const scoped = resolveRequestHeaders(resolvedConfig, { url: reqUrl, site: resolvedConfig.site })
-      for (const [k, v] of Object.entries(scoped)) {
-        if (!headers.has(k))
-          headers.set(k, v)
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+      const headers = new Headers(callerHeaders)
+      const isSameOrigin = !!siteOrigin && getOrigin(currentUrl) === siteOrigin
+      if (isSameOrigin) {
+        const scoped = resolveRequestHeaders(resolvedConfig, { url: currentUrl, site: resolvedConfig.site })
+        for (const [k, v] of Object.entries(scoped)) {
+          if (!headers.has(k))
+            headers.set(k, v)
+        }
       }
-    }
-    if (resolvedConfig.userAgent && !headers.has('user-agent'))
-      headers.set('user-agent', resolvedConfig.userAgent)
+      if (resolvedConfig.userAgent && !headers.has('user-agent'))
+        headers.set('user-agent', resolvedConfig.userAgent)
 
-    return baseFetch(input, { ...init, headers })
+      const res = await baseFetch(currentUrl, {
+        ...init,
+        method,
+        body,
+        headers,
+        redirect: callerRedirect === 'error' ? 'error' : 'manual',
+      })
+
+      if (callerRedirect === 'manual' || !REDIRECT_STATUSES.has(res.status))
+        return res
+
+      const location = res.headers.get('location')
+      if (!location)
+        return res
+
+      const nextUrl = new URL(location, currentUrl).href
+      // Per Fetch spec, 303 (and 301/302 for POST) switch to GET without a body.
+      if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
+        method = 'GET'
+        body = undefined
+      }
+      // Strip caller-provided authorization/cookie headers across origin boundaries as well.
+      if (getOrigin(nextUrl) !== getOrigin(currentUrl)) {
+        callerHeaders.delete('authorization')
+        callerHeaders.delete('cookie')
+      }
+      currentUrl = nextUrl
+    }
+
+    throw new TypeError(`Too many redirects while fetching ${initialUrl}`)
   }
 }
 
 /**
- * Convert a `riplh` LHR payload into a complete Lighthouse `Result` object so
- * `ReportGenerator.generateReport(..., 'html')` and `normaliseLighthouseResult` render cleanly.
+ * Wrap a CDP transport so every incognito browser context created by `riplh` receives
+ * Unlighthouse's configured cookies, extra headers, origin-scoped HTTP Basic Auth, and storage
+ * before `Page.navigate` executes.
+ */
+export function createAuthenticatedCdpTransport(
+  transport: CdpSessionTransport,
+  resolvedConfig: ResolvedUserConfig,
+): CdpSessionTransport {
+  const siteOrigin = getOrigin(resolvedConfig.site)
+  const cookies = toBrowserCookies(resolvedConfig.cookies, resolvedConfig.site)
+  const extraHeaders = resolvePageHeaders(resolvedConfig)
+  const hasExtraHeaders = Object.keys(extraHeaders).length > 0
+  const localStorageEntries = resolvedConfig.localStorage && Object.keys(resolvedConfig.localStorage).length > 0
+    ? resolvedConfig.localStorage
+    : null
+  const sessionStorageEntries = resolvedConfig.sessionStorage && Object.keys(resolvedConfig.sessionStorage).length > 0
+    ? resolvedConfig.sessionStorage
+    : null
+  const auth = resolvedConfig.auth || null
+  const authWiredSessions = new Set<string>()
+  const preppedSessions = new Set<string>()
+
+  const buildStorageInitScript = (): string | null => {
+    if (!siteOrigin || (!localStorageEntries && !sessionStorageEntries))
+      return null
+    const parts = [`if (location.origin === ${JSON.stringify(siteOrigin)}) {`]
+    if (localStorageEntries) {
+      parts.push(`try { const d = ${JSON.stringify(localStorageEntries)}; for (const [k, v] of Object.entries(d)) localStorage.setItem(k, String(v)); } catch {}`)
+    }
+    if (sessionStorageEntries) {
+      parts.push(`try { const d = ${JSON.stringify(sessionStorageEntries)}; for (const [k, v] of Object.entries(d)) sessionStorage.setItem(k, String(v)); } catch {}`)
+    }
+    parts.push('}')
+    return `(() => { ${parts.join(' ')} })();`
+  }
+
+  const storageScript = buildStorageInitScript()
+
+  const wireAuthHandler = (sessionId: string) => {
+    if (!auth || authWiredSessions.has(sessionId))
+      return
+    authWiredSessions.add(sessionId)
+    transport.on('Fetch.authRequired', (ev) => {
+      const challengeOrigin = getOrigin(String(ev?.authChallenge?.origin ?? ev?.request?.url ?? ''))
+      const authChallengeResponse = !!siteOrigin && challengeOrigin === siteOrigin
+        ? { response: 'ProvideCredentials', username: auth.username, password: auth.password }
+        : { response: 'Default' }
+      void transport.send('Fetch.continueWithAuth', {
+        requestId: ev.requestId,
+        authChallengeResponse,
+      }, sessionId).catch(() => {})
+    }, sessionId)
+  }
+
+  return {
+    async send(method, params = {}, sessionId) {
+      if (sessionId && method === 'Fetch.enable' && auth) {
+        wireAuthHandler(sessionId)
+        return transport.send(method, { ...params, handleAuthRequests: true }, sessionId)
+      }
+      if (sessionId && method === 'Page.navigate' && !preppedSessions.has(sessionId)) {
+        preppedSessions.add(sessionId)
+        const prep: Array<Promise<unknown>> = []
+        if (cookies.length)
+          prep.push(transport.send('Network.setCookies', { cookies }, sessionId).catch(() => {}))
+        if (hasExtraHeaders)
+          prep.push(transport.send('Network.setExtraHTTPHeaders', { headers: extraHeaders }, sessionId).catch(() => {}))
+        if (storageScript)
+          prep.push(transport.send('Page.addScriptToEvaluateOnNewDocument', { source: storageScript }, sessionId).catch(() => {}))
+        if (prep.length)
+          await Promise.all(prep)
+      }
+      return transport.send(method, params, sessionId)
+    },
+    on(method, handler, sessionId) {
+      transport.on(method, handler, sessionId)
+    },
+    clearSession(sessionId) {
+      authWiredSessions.delete(sessionId)
+      preppedSessions.delete(sessionId)
+      transport.clearSession(sessionId)
+    },
+    async close() {
+      await transport.close?.()
+    },
+  }
+}
+
+/**
+ * Convert a `riplh` LHR payload into a complete Lighthouse `Result` object whose
+ * `configSettings.throttling` and `environment` match Lighthouse 13's HTML report renderer.
  */
 export function toLighthouseResult(
   lhr: Record<string, any>,
   requestedUrl: string,
   resolvedConfig: ResolvedUserConfig,
 ): Result {
-  const formFactor = resolvedConfig.lighthouseOptions.formFactor === 'desktop' ? 'desktop' : 'mobile'
+  const isDesktop = resolvedConfig.lighthouseOptions.formFactor === 'desktop'
+  const formFactor = isDesktop ? 'desktop' : 'mobile'
   const finalUrl = lhr.finalDisplayedUrl || lhr.finalUrl || requestedUrl
+  const userAgent = lhr.userAgent || resolvedConfig.lighthouseOptions.emulatedUserAgent || ''
+
+  // Match the exact simulated network/CPU profile riplh applies so Lighthouse HTML viewer renders without throwing.
+  const defaultThrottling = isDesktop
+    ? {
+        rttMs: 40,
+        throughputKbps: 10_240,
+        cpuSlowdownMultiplier: 1,
+        requestLatencyMs: 0,
+        downloadThroughputKbps: 10_240,
+        uploadThroughputKbps: 10_240,
+      }
+    : {
+        rttMs: 150,
+        throughputKbps: 1638.4,
+        cpuSlowdownMultiplier: 4,
+        requestLatencyMs: 562.5,
+        downloadThroughputKbps: 1474.56,
+        uploadThroughputKbps: 675,
+      }
+
+  const defaultScreenEmulation = isDesktop
+    ? { mobile: false, width: 1350, height: 940, deviceScaleFactor: 1, disabled: false }
+    : { mobile: true, width: 412, height: 823, deviceScaleFactor: 1.75, disabled: false }
+
+  const rawSettings = (lhr.configSettings && typeof lhr.configSettings === 'object') ? lhr.configSettings : {}
+  const rawEnv = (lhr.environment && typeof lhr.environment === 'object') ? lhr.environment : {}
+
   return {
     lighthouseVersion: lhr.lighthouseVersion || '13.7.0',
     requestedUrl: lhr.requestedUrl || requestedUrl,
@@ -82,16 +238,27 @@ export function toLighthouseResult(
     fetchTime: lhr.fetchTime || new Date().toISOString(),
     gatherMode: lhr.gatherMode || 'navigation',
     runWarnings: Array.isArray(lhr.runWarnings) ? lhr.runWarnings : [],
-    userAgent: lhr.userAgent || resolvedConfig.lighthouseOptions.emulatedUserAgent || '',
-    environment: lhr.environment || {
-      networkUserAgent: resolvedConfig.lighthouseOptions.emulatedUserAgent || '',
-      hostUserAgent: resolvedConfig.lighthouseOptions.emulatedUserAgent || '',
+    userAgent,
+    environment: {
+      networkUserAgent: userAgent,
+      hostUserAgent: userAgent,
       benchmarkIndex: 1000,
+      credits: {},
+      ...rawEnv,
     },
-    configSettings: lhr.configSettings || {
+    configSettings: {
+      ...rawSettings,
       formFactor,
-      screenEmulation: resolvedConfig.lighthouseOptions.screenEmulation,
-      throttlingMethod: resolvedConfig.lighthouseOptions.throttlingMethod || 'simulate',
+      throttlingMethod: rawSettings.throttlingMethod || 'simulate',
+      throttling: {
+        ...defaultThrottling,
+        ...(rawSettings.throttling && typeof rawSettings.throttling === 'object' ? rawSettings.throttling : {}),
+      },
+      screenEmulation: {
+        ...defaultScreenEmulation,
+        ...(rawSettings.screenEmulation && typeof rawSettings.screenEmulation === 'object' ? rawSettings.screenEmulation : {}),
+      },
+      emulatedUserAgent: rawSettings.emulatedUserAgent || userAgent,
       channel: 'riplh',
     },
     audits: lhr.audits || {},
@@ -104,9 +271,28 @@ export function toLighthouseResult(
   } as unknown as Result
 }
 
+/**
+ * Pick the median `riplh` sample by performance score (falling back to LCP, then average score)
+ * because Lighthouse's `computeMedianRun` expects `interactive` and `speed-index` audits that `riplh` omits.
+ */
+export function pickMedianRiplhRun(samples: Result[]): Result {
+  if (samples.length <= 1)
+    return samples[0]
+  const sorted = [...samples].sort((a, b) => {
+    const perfA = a.categories?.performance?.score ?? -1
+    const perfB = b.categories?.performance?.score ?? -1
+    if (perfA !== perfB)
+      return perfA - perfB
+    const lcpA = a.audits?.['largest-contentful-paint']?.numericValue ?? 0
+    const lcpB = b.audits?.['largest-contentful-paint']?.numericValue ?? 0
+    return lcpA - lcpB
+  })
+  return sorted[Math.floor(sorted.length / 2)]
+}
+
 export async function runRiplhAudit(
   routeReport: UnlighthouseRouteReport,
-  page: Page,
+  page: Page | undefined,
   targetUrl: string,
   generateReportArtifacts: (report: Result) => { html: string, json: string },
 ): Promise<Result> {
@@ -123,11 +309,16 @@ export async function runRiplhAudit(
   const scopedFetch = createScopedRiplhFetch(resolvedConfig)
 
   let browserAdapter: any
-  if (layer !== 'static') {
-    const { createBrowserLayer } = await import('riplh/browser')
-    // Reuse Puppeteer's already-running Chrome via CDP; leave browser lifecycle to puppeteer-cluster.
+  if (layer !== 'static' && page) {
+    const { createBrowserLayer, createWebSocketCdpTransport } = await import('riplh/browser')
+    const wsUrl = page.browser().wsEndpoint()
+    // Reuse Puppeteer's already-running Chrome via CDP; leave browser lifecycle to puppeteer-cluster,
+    // and inject origin-scoped auth, cookies, extraHeaders, and storage into each incognito context.
     browserAdapter = createBrowserLayer({
-      wsUrl: page.browser().wsEndpoint(),
+      connect: async () => createAuthenticatedCdpTransport(
+        createWebSocketCdpTransport(new WebSocket(wsUrl)),
+        resolvedConfig,
+      ),
       close: async () => {},
     })
   }

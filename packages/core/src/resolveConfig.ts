@@ -61,6 +61,18 @@ function isLocalSite(site: string | undefined): boolean {
 }
 
 /**
+ * Pure static `riplh` scans with HTTP HTML discovery and no authentication hook need no Chrome binary.
+ */
+export function requiresChrome(config: Pick<UserConfig, 'scanner' | 'hooks'>): boolean {
+  return !(
+    config.scanner?.engine === 'riplh'
+    && config.scanner?.riplhLayer === 'static'
+    && config.scanner?.skipJavascript !== false
+    && !config.hooks?.authenticate
+  )
+}
+
+/**
  * A provided configuration from the user may require runtime transformations to avoid breaking app functionality.
  *
  * Mostly normalisation of data and provided sane runtime defaults when configuration hasn't been fully provided, also
@@ -205,98 +217,103 @@ export const resolveUserConfig: (userConfig: UserConfig) => Promise<ResolvedUser
       config.puppeteerOptions.args.push('--disable-setuid-sandbox')
   }
 
-  let foundChrome = !!config.puppeteerOptions?.executablePath
-  // if user is using the default chrome binary options
-  if (config.chrome.useSystem && !foundChrome) {
-    // we'll try and resolve their local chrome
-    let chromePath: string | false = false
-    try {
-      chromePath = Launcher.getFirstInstallation() || false
+  if (requiresChrome(config)) {
+    let foundChrome = !!config.puppeteerOptions?.executablePath
+    // if user is using the default chrome binary options
+    if (config.chrome.useSystem && !foundChrome) {
+      // we'll try and resolve their local chrome
+      let chromePath: string | false = false
+      try {
+        chromePath = Launcher.getFirstInstallation() || false
+      }
+      catch (e) {
+        logger.debug('Chrome launcher failed to get a path.', e)
+      }
+      if (chromePath) {
+        logger.info(`Using system Chrome located at: \`${chromePath}\`.`)
+        // set default to puppeteer core
+        config.puppeteerClusterOptions.puppeteer = puppeteer
+        // point to our pre-installed chrome version
+        config.puppeteerOptions.executablePath = chromePath
+        foundChrome = true
+      }
     }
-    catch (e) {
-      logger.debug('Chrome launcher failed to get a path.', e)
+    if (foundChrome) {
+      logger.debug('Testing system Chrome installation.')
+      // mock the behavior of the custer so we can handle errors better
+      const instance = await launch(config.puppeteerOptions).catch((e) => {
+        logger.warn(`Failed to launch puppeteer instance using \`${config.puppeteerOptions?.executablePath}\`.`, e)
+        foundChrome = false
+      })
+      // let the cluster do the work
+      if (instance) {
+        await instance.close()
+      }
     }
-    if (chromePath) {
-      logger.info(`Using system Chrome located at: \`${chromePath}\`.`)
-      // set default to puppeteer core
-      config.puppeteerClusterOptions.puppeteer = puppeteer
-      // point to our pre-installed chrome version
+    if (config.chrome.useDownloadFallback && !foundChrome) {
+      const browserOptions = {
+        installDeps: process.getuid?.() === 0,
+        cacheDir: config.chrome.downloadFallbackCacheDir,
+        buildId: config.chrome.downloadFallbackVersion || PUPPETEER_REVISIONS.chrome,
+        browser: 'chrome',
+      } as InstallOptions
+
+      const chromePath = computeExecutablePath(browserOptions)
+      if (!existsSync(chromePath)) {
+        logger.info(`Missing ${browserOptions.browser} binary, downloading v${browserOptions.buildId}...`)
+        let lastPercent = 0
+        // @ts-expect-error untyped
+        await install({
+          ...browserOptions,
+          downloadProgressCallback: (downloadedBytes, toDownloadBytes) => {
+            const percent = Math.round(downloadedBytes / toDownloadBytes * 100)
+            if (percent % 5 === 0 && lastPercent !== percent) {
+              logger.info(`Downloading ${browserOptions.browser}: ${percent}%`)
+              lastPercent = percent
+            }
+          },
+        })
+      }
+      logger.info(`Using downloaded ${browserOptions.browser} v${browserOptions.buildId} located at: ${chromePath}`)
       config.puppeteerOptions.executablePath = chromePath
       foundChrome = true
     }
-  }
-  if (foundChrome) {
-    logger.debug('Testing system Chrome installation.')
+    if (!foundChrome)
+      throw new Error('Failed to find chrome. Please ensure you have a valid chrome installed.')
+
     // mock the behavior of the custer so we can handle errors better
     const instance = await launch(config.puppeteerOptions).catch((e) => {
-      logger.warn(`Failed to launch puppeteer instance using \`${config.puppeteerOptions?.executablePath}\`.`, e)
-      foundChrome = false
+      if (detectBrowserPlatform() === 'linux' && e.toString().includes('error while loading shared libraries')) {
+        const depsPath = path.join(
+          path.dirname(config.puppeteerOptions!.executablePath!),
+          'deb.deps',
+        )
+        if (existsSync(depsPath)) {
+          const data = readFileSync(depsPath, 'utf-8').trim().split('\n').map(d => `"${d}"`).join(',')
+          logger.warn('Failed to start puppeteer, you may be missing dependencies.')
+          logger.log('')
+          const command = [
+            'sudo',
+            'apt-get',
+            'satisfy',
+            '-y',
+            data,
+            '--no-install-recommends',
+          ].join(' ')
+          // eslint-disable-next-line no-console
+          console.log(`\x1B[96m%s\x1B[0m`, `Run the following command:\n${command}`)
+          logger.log('')
+        }
+      }
+      throw e
     })
     // let the cluster do the work
     if (instance) {
       await instance.close()
     }
   }
-  if (config.chrome.useDownloadFallback && !foundChrome) {
-    const browserOptions = {
-      installDeps: process.getuid?.() === 0,
-      cacheDir: config.chrome.downloadFallbackCacheDir,
-      buildId: config.chrome.downloadFallbackVersion || PUPPETEER_REVISIONS.chrome,
-      browser: 'chrome',
-    } as InstallOptions
-
-    const chromePath = computeExecutablePath(browserOptions)
-    if (!existsSync(chromePath)) {
-      logger.info(`Missing ${browserOptions.browser} binary, downloading v${browserOptions.buildId}...`)
-      let lastPercent = 0
-      // @ts-expect-error untyped
-      await install({
-        ...browserOptions,
-        downloadProgressCallback: (downloadedBytes, toDownloadBytes) => {
-          const percent = Math.round(downloadedBytes / toDownloadBytes * 100)
-          if (percent % 5 === 0 && lastPercent !== percent) {
-            logger.info(`Downloading ${browserOptions.browser}: ${percent}%`)
-            lastPercent = percent
-          }
-        },
-      })
-    }
-    logger.info(`Using downloaded ${browserOptions.browser} v${browserOptions.buildId} located at: ${chromePath}`)
-    config.puppeteerOptions.executablePath = chromePath
-    foundChrome = true
-  }
-  if (!foundChrome)
-    throw new Error('Failed to find chrome. Please ensure you have a valid chrome installed.')
-
-  // mock the behavior of the custer so we can handle errors better
-  const instance = await launch(config.puppeteerOptions).catch((e) => {
-    if (detectBrowserPlatform() === 'linux' && e.toString().includes('error while loading shared libraries')) {
-      const depsPath = path.join(
-        path.dirname(config.puppeteerOptions!.executablePath!),
-        'deb.deps',
-      )
-      if (existsSync(depsPath)) {
-        const data = readFileSync(depsPath, 'utf-8').trim().split('\n').map(d => `"${d}"`).join(',')
-        logger.warn('Failed to start puppeteer, you may be missing dependencies.')
-        logger.log('')
-        const command = [
-          'sudo',
-          'apt-get',
-          'satisfy',
-          '-y',
-          data,
-          '--no-install-recommends',
-        ].join(' ')
-        // eslint-disable-next-line no-console
-        console.log(`\x1B[96m%s\x1B[0m`, `Run the following command:\n${command}`)
-        logger.log('')
-      }
-    }
-    throw e
-  })
-  // let the cluster do the work
-  if (instance) {
-    await instance.close()
+  else {
+    logger.info('Using static riplh mode (no Chrome required).')
   }
 
   // resolve the output path

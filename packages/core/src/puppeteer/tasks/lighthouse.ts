@@ -13,7 +13,7 @@ import { useUnlighthouse } from '../../unlighthouse'
 import { base64ToBuffer, ReportArtifacts } from '../../util'
 import { resolveRequestHeaders } from '../../util/requestHeaders'
 import { setupPage } from '../util'
-import { runRiplhAudit } from './riplh'
+import { pickMedianRiplhRun, runRiplhAudit } from './riplh'
 
 export function normaliseLighthouseResult(route: UnlighthouseRouteReport, result: Result): LighthouseReport {
   const { resolvedConfig, runtimeSettings } = useUnlighthouse()
@@ -153,12 +153,7 @@ export const runLighthouseTask: PuppeteerTask = async (props) => {
       return routeReport
     }
     if (samples.length > 1) {
-      try {
-        report = computeMedianRun(samples)
-      }
-      catch (e) {
-        logger.warn('Error when computing median score, possibly audit failed.', e)
-      }
+      report = pickMedianRiplhRun(samples)
       const { html, json } = generateReportArtifacts(report)
       await writeFile(join(routeReport.artifactPath, ReportArtifacts.reportHtml), html)
       await writeFile(reportJsonPath, json)
