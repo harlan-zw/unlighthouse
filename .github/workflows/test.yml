@@ -41,14 +41,13 @@ jobs:
             docs/**
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           base=
           head=$GITHUB_SHA
           if [ -n "$PR_BASE" ]; then
-            # Pull request: the files the pull request changes.
-            base=$PR_BASE
-            head=$PR_HEAD
+            # Pull request: what the checked-out merge commit changes against the base
+            # branch. The other jobs test this merge commit, not the pull request head.
+            base=$GITHUB_SHA^1
           elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then
             if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
               # Default branch: every job runs, docs-only pushes too. A skipped run on a
@@ -86,8 +85,8 @@ jobs:
             echo "Only ignored paths changed in $base...$head. The other jobs skip."
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "$(wc -l <<< "$changed") paths changed in $base...$head outside PATHS_IGNORE, for example:"
-            sed -n '1,20p' <<< "$changed"
+            # Print the count only: a crafted file name could inject a workflow command.
+            echo "$(wc -l <<< "$changed") paths changed in $base...$head outside PATHS_IGNORE."
           fi
 
   lint:
