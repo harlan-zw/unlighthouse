@@ -1,17 +1,13 @@
 name: CI
 
 on:
+  # No paths-ignore: the `changes` job skips the other jobs on docs-only changes,
+  # so their checks still report.
   push:
     branches:
       - main
-    paths-ignore:
-      - '**/README.md'
-      - 'docs/**'
   # Every base, so stacked pull requests are tested too.
   pull_request:
-    paths-ignore:
-      - '**/README.md'
-      - 'docs/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.sha }}
@@ -21,7 +17,82 @@ permissions:
   contents: read
 
 jobs:
+  # Decides whether the other jobs run. A job skipped by `if:` still reports its
+  # check as passed, so a docs-only pull request can merge when checks are
+  # required. An event-level `paths-ignore` skips the whole workflow instead, and
+  # required checks never report.
+  changes:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # All commits and trees, for the merge base. The diff reads names only,
+          # so it needs no blobs.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: diff
+        env:
+          # Globs, one per line. A change to these paths alone skips the other jobs.
+          PATHS_IGNORE: |
+            **/README.md
+            docs/**
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=
+          head=$GITHUB_SHA
+          if [ -n "$PR_BASE" ]; then
+            # Pull request: what the checked-out merge commit changes against the base
+            # branch. The other jobs test this merge commit, not the pull request head.
+            base=$GITHUB_SHA^1
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then
+            if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+              # Default branch: every job runs, docs-only pushes too. A skipped run on a
+              # docs commit would report main green while the code commit before it failed.
+              echo "Push to $DEFAULT_BRANCH. Every job runs."
+              echo "code=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            else
+              # Other branch: everything it changes against the default branch.
+              # A diff of this push alone would let a docs commit turn a red branch green.
+              base=origin/$DEFAULT_BRANCH
+            fi
+          fi
+
+          # A tag, a manual run, a new default branch: no base, so every job runs.
+          if [ -z "$base" ] || [ -z "${base//0/}" ]; then
+            echo "No diff base for this $GITHUB_EVENT_NAME event. Every job runs."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          pathspec=(.)
+          while read -r pattern; do
+            [ -n "$pattern" ] && pathspec+=(":(exclude,glob)$pattern")
+          done <<< "$PATHS_IGNORE"
+
+          if ! changed=$(git diff --no-renames --name-only "$base...$head" -- "${pathspec[@]}"); then
+            echo "::warning::Cannot diff $base...$head. Every job runs."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$changed" ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Only ignored paths changed in $base...$head. The other jobs skip."
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            # Print the count only: a crafted file name could inject a workflow command.
+            echo "$(wc -l <<< "$changed") paths changed in $base...$head outside PATHS_IGNORE."
+          fi
+
   lint:
+    needs: changes
+    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
@@ -34,6 +105,9 @@ jobs:
       - run: pnpm lint
 
   typecheck:
+    needs: changes
+    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
@@ -46,6 +120,9 @@ jobs:
       - run: pnpm typecheck
 
   build:
+    needs: changes
+    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
@@ -59,6 +136,9 @@ jobs:
       - run: pnpm run --if-present test:attw
 
   test:
+    needs: changes
+    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
@@ -72,6 +152,9 @@ jobs:
       - run: pnpm test
 
   test-e2e:
+    needs: changes
+    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
