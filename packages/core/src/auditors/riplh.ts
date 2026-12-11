@@ -1275,7 +1275,16 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
   }
 
   // Allocate one shared cache synchronously so concurrent first audits never race.
-  const hasCredentials = Boolean(opts.auth || (Array.isArray(opts.cookies) && opts.cookies.length > 0))
+  const hasExtraHeaderCredentials = Boolean(
+    opts.extraHeaders
+    && typeof opts.extraHeaders === 'object'
+    && (hasHeaderCaseInsensitive(opts.extraHeaders, 'authorization') || hasHeaderCaseInsensitive(opts.extraHeaders, 'cookie')),
+  )
+  const hasCredentials = Boolean(
+    opts.auth
+    || (Array.isArray(opts.cookies) && opts.cookies.length > 0)
+    || hasExtraHeaderCredentials,
+  )
   const sharedCache = wrapCacheableSiteCache(createMemoryCache(), { hasCredentials })
   const scopedFetch = createScopedRiplhFetch({
     baseFetch: opts.fetch,

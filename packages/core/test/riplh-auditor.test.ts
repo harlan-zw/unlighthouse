@@ -314,6 +314,52 @@ describe('wrapCacheableSiteCache', () => {
     expect(isCacheableHttpResponse(varyOrigin)).toBe(true)
   })
 
+  it('refuses caching max-age=0 subresources when credentials arrive via extraHeaders', async () => {
+    let cssFetches = 0
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.endsWith('/app.css')) {
+        cssFetches++
+        return new Response('body { color: #111; }', {
+          status: 200,
+          headers: { 'content-type': 'text/css', 'cache-control': 'public, max-age=0' },
+        })
+      }
+      if (url.endsWith('/robots.txt'))
+        return new Response('User-agent: *\nAllow: /\n', { status: 200, headers: { 'content-type': 'text/plain' } })
+      if (url.endsWith('/llms.txt'))
+        return new Response('# Sample\n', { status: 200, headers: { 'content-type': 'text/plain' } })
+      return new Response('<!doctype html><html lang="en"><head><title>T</title><link rel="stylesheet" href="/app.css"></head><body><h1>Hi</h1></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
+    }) as unknown as typeof globalThis.fetch
+
+    let capturedCache: SiteAssetCache | undefined
+    const auditor = createRiplhAuditor({
+      layer: 'browser',
+      site: 'https://example.test',
+      extraHeaders: { Authorization: 'Bearer secret-token' },
+      fetch: fetchMock,
+      browser: {
+        fingerprint: () => 'fp',
+        async run(ctx) {
+          capturedCache = ctx.cache
+          await ctx.cache.setHttpResponse?.('https://example.test/app.css', makeCachedHttpResponse({ 'cache-control': 'public, max-age=0' }, 200))
+          return {
+            ...ctx.audit({ url: ctx.url, html: SAMPLE_HTML, statusCode: 200, headers: { 'content-type': 'text/html' }, options: ctx.options }),
+            layer: 'browser',
+          }
+        },
+        close: async () => {},
+      },
+    })
+    await auditor.audit('https://example.test/', undefined, { device: 'mobile' })
+    expect(await capturedCache?.getHttpResponse?.('https://example.test/app.css')).toBeUndefined()
+    expect(cssFetches).toBe(0)
+    await auditor.close?.()
+  })
+
   it('reuses seeded robots.txt via seedSiteFile without refetching', async () => {
     const requested: string[] = []
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
