@@ -16,6 +16,7 @@ import type {
   DeviceMatrix,
   ExtractedMetrics,
   Logger,
+  ReconciledReport,
   ScanId,
   ScanSummary,
   Storage,
@@ -31,7 +32,7 @@ import { ErrorCodes, toUnlighthouseError, UnlighthouseError } from '@unlighthous
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { ExtractedMetricsSchema, parseUrl } from '@unlighthouse/contracts/types/atoms'
 import { createPackReconcileCtx } from '../packs/reconcile-context'
-import { assertLighthouseResult, reconcileRoute, reconcileToContract } from '../report/extract'
+import { assertLighthouseResult, extractRouteMetrics, reconcileRoute, reconcileToContract } from '../report/extract'
 import { routeArtifactKeys } from '../storage/artifact-keys'
 import { base64ToBytes } from '../util/base64'
 import { computeMedianRun } from '../util/median'
@@ -179,7 +180,7 @@ export interface RouteAuditArgs {
  * cleanly rather than duplicating.
  */
 export type RouteAuditResult
-  = | { ok: true, metrics: ExtractedMetrics }
+  = | { ok: true, metrics: ExtractedMetrics, contract?: ReconciledReport, lhr?: LighthouseResult }
     | { ok: false, error: StructuredError }
 
 export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Promise<RouteAuditResult> {
@@ -198,25 +199,27 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       logger,
     )
     const lhrGzip = report.lhrGzip
-    const metrics = ExtractedMetricsSchema.parse(report.extracted ?? {
-      url,
-      path: new URL(url).pathname,
-      routeName: null,
-      scorePerformance: null,
-      scoreAccessibility: null,
-      scoreSeo: null,
-      scoreBestPractices: null,
-      scoreAgenticBrowsing: null,
-      lcp: null,
-      cls: null,
-      inp: null,
-      fcp: null,
-      ttfb: null,
-      tbt: null,
-      si: null,
-      lighthouseVersion: report.lighthouseVersion,
-      capturedAt: nowIso(),
-    })
+    const metrics: ExtractedMetrics = report.extracted
+      ? { ...report.extracted }
+      : ExtractedMetricsSchema.parse({
+          url,
+          path: new URL(url).pathname,
+          routeName: null,
+          scorePerformance: null,
+          scoreAccessibility: null,
+          scoreSeo: null,
+          scoreBestPractices: null,
+          scoreAgenticBrowsing: null,
+          lcp: null,
+          cls: null,
+          inp: null,
+          fcp: null,
+          ttfb: null,
+          tbt: null,
+          si: null,
+          lighthouseVersion: report.lighthouseVersion,
+          capturedAt: nowIso(),
+        })
 
     // D-040: stamp the backend that actually ran onto the row. The concrete
     // adapter sets `report.auditor`; a router/fallback passes it through, so this
@@ -239,10 +242,14 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
     if (deps.routeMatcher && metrics.routeName == null)
       metrics.routeName = deps.routeMatcher(url)
 
+    let contract: ReconciledReport | undefined
+    let parsedLhr: LighthouseResult | undefined
     if (lhrGzip) {
       const artifactKeys = routeArtifactKeys(scanId, url, device)
       const { lhr: lhrKey, report: reportKey, contract: contractKey } = artifactKeys
       const lhr: LighthouseResult = assertLighthouseResult(report)
+      parsedLhr = lhr
+      const ext = extractRouteMetrics(lhr)
 
       // Reconciled per-route report — UI-shaped, decoupled from LHR shape.
       let reportBytes: Uint8Array | null = null
@@ -253,6 +260,7 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
           routeName: metrics.routeName,
           reportBlobKey: reportKey,
           lhr,
+          extracted: ext,
         })
         reportBytes = textEncoder.encode(JSON.stringify(payload))
       }
@@ -266,11 +274,12 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       }
 
       // D-030 contract reconciled report. Packs that opt into `getReconciled` read this.
-      const contract = reconcileToContract({
+      contract = reconcileToContract({
         scanId,
         url,
         device,
         lhr,
+        extracted: ext,
         auditor: reportAuditor,
         auditors: reportAuditors,
         concurrency: reportConcurrency,
@@ -357,7 +366,7 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       durationMs: Date.now() - auditStart,
       ok: true,
     })
-    return { ok: true, metrics }
+    return { ok: true, metrics, contract, lhr: parsedLhr }
   }
   catch (err) {
     const structured = toStructuredError(err)
@@ -393,6 +402,10 @@ export interface FinalizeArgs {
   startedAtMs: number
   /** Progress counters. `scanned`/`failed` are advisory; `routes` (unique URLs discovered) drives the summary's route count. */
   stats: { discovered: number, scanned: number, failed: number }
+  /** Optional in-memory contracts captured during the scan so packs skip blob reads + Zod parses. */
+  prefetchedContracts?: ReadonlyMap<string, ReconciledReport>
+  /** Optional in-memory LHRs captured during the scan so packs skip blob reads + gunzip. */
+  prefetchedLhrs?: ReadonlyMap<string, LighthouseResult>
 }
 
 /**
@@ -438,7 +451,8 @@ export async function finalizeScan(deps: FinalizeDeps, args: FinalizeArgs): Prom
     scoresByDevice,
   }
 
-  // Run all registered packs automatically so reports are ready immediately.
+  // Run all registered packs concurrently so reports are ready immediately,
+  // then persist results in deterministic registry order.
   if (scoredRoutes.length > 0) {
     try {
       const packs = deps.packs?.all() ?? (await import('../packs/index')).builtInPacks
@@ -447,24 +461,38 @@ export async function finalizeScan(deps: FinalizeDeps, args: FinalizeArgs): Prom
         routes: scoredRoutes,
         blobs: storage.blobs,
         logger,
+        prefetchedContracts: args.prefetchedContracts,
+        prefetchedLhrs: args.prefetchedLhrs,
       })
-      for (const [name, pack] of Object.entries(packs)) {
+      const entries = Object.entries(packs)
+      const computed = await Promise.all(entries.map(async ([name, pack]) => {
+        const packStart = nowIso()
         try {
-          const packStart = nowIso()
           const report = await pack.reconciler(packCtx)
-          await storage.packRuns.put({
-            scanId,
-            packName: name,
-            packVersion: pack.version,
-            startedAt: packStart,
-            completedAt: nowIso(),
-            report,
-            reportBlobKey: null,
-          })
-          logger?.debug?.(`Pack "${name}" completed for scan ${scanId}`)
+          return { ok: true as const, name, pack, packStart, completedAt: nowIso(), report }
         }
         catch (packErr) {
           logOperationalWarn('scan.pack_failed', packErr, { scanId, packName: name }, logger)
+          return { ok: false as const, name }
+        }
+      }))
+      for (const item of computed) {
+        if (!item.ok)
+          continue
+        try {
+          await storage.packRuns.put({
+            scanId,
+            packName: item.name,
+            packVersion: item.pack.version,
+            startedAt: item.packStart,
+            completedAt: item.completedAt,
+            report: item.report,
+            reportBlobKey: null,
+          })
+          logger?.debug?.(`Pack "${item.name}" completed for scan ${scanId}`)
+        }
+        catch (packErr) {
+          logOperationalWarn('scan.pack_failed', packErr, { scanId, packName: item.name }, logger)
         }
       }
     }

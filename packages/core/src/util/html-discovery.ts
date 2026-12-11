@@ -3,7 +3,7 @@ import { ELEMENT_NODE, NodeEventEnter } from '@mdream/js'
 import { parseHtml } from '@mdream/js/parse'
 import { normaliseUrl } from './i18n'
 
-const ASSET_EXT_RE = /\.(?:css|js|mjs|json|xml|txt|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm|mp3|wav|pdf|zip|gz|map)(?:$|\?)/i
+const ASSET_EXT_RE = /\.(?:css|js|mjs|json|xml|rss|atom|txt|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm|mp3|wav|pdf|zip|gz|tar|tgz|bz2|xz|7z|rar|dmg|exe|csv|docx|xlsx|pptx|epub|ps|wasm|ics|arc|lisp|map)(?:$|\?)/i
 const CLOUDFLARE_INFRA_PATH_RE = /^\/cdn-cgi(?:\/|$)/i
 
 export interface PageDiscoveryInput {

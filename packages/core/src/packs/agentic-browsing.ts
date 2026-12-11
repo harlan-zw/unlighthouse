@@ -93,21 +93,36 @@ function classifyLlmsTxt(raw: RawAudit | null, audit: AuditFinding | null): 'pre
   return 'invalid'
 }
 
+function needsRawLhrForAgentic(reconciled: ReconciledReport): boolean {
+  const registered = reconciled.audits?.['webmcp-registered-tools']
+  if (registered && !isNotApplicable(registered, null))
+    return true
+  const form = reconciled.audits?.['webmcp-form-coverage']
+  if (form && !isNotApplicable(form, null))
+    return true
+  const schema = reconciled.audits?.['webmcp-schema-validity']
+  if (schema && !isNotApplicable(schema, null))
+    return true
+  const llms = reconciled.audits?.['llms-txt']
+  if (llms && !isNotApplicable(llms, null) && llms.score !== 1)
+    return true
+  return false
+}
+
 async function loadRoute(ctx: PackReconcileCtx, route: ScanRoute): Promise<{ reconciled: ReconciledReport | null, lhr: LighthouseResult | null }> {
-  const [reconciled, lhr] = await Promise.all([
-    ctx.getReconciled
-      ? ctx.getReconciled(route.url, route.device).catch((err) => {
-          ctx.logger?.debug?.(`agentic-browsing pack: failed to load reconciled report for ${route.url} [${route.device}]`, err)
-          return null
-        })
-      : Promise.resolve(null),
-    ctx.getLhr
-      ? ctx.getLhr(route.url, route.device).catch((err) => {
-          ctx.logger?.debug?.(`agentic-browsing pack: failed to load raw LHR for ${route.url} [${route.device}]`, err)
-          return null
-        })
-      : Promise.resolve(null),
-  ])
+  const reconciled = ctx.getReconciled
+    ? await ctx.getReconciled(route.url, route.device).catch((err) => {
+        ctx.logger?.debug?.(`agentic-browsing pack: failed to load reconciled report for ${route.url} [${route.device}]`, err)
+        return null
+      })
+    : null
+  const shouldLoadLhr = Boolean(ctx.getLhr && (!reconciled || needsRawLhrForAgentic(reconciled)))
+  const lhr = shouldLoadLhr && ctx.getLhr
+    ? await ctx.getLhr(route.url, route.device).catch((err) => {
+        ctx.logger?.debug?.(`agentic-browsing pack: failed to load raw LHR for ${route.url} [${route.device}]`, err)
+        return null
+      })
+    : null
   return { reconciled, lhr }
 }
 
@@ -267,7 +282,11 @@ export const agenticBrowsingPack: Pack<AgenticBrowsingReport> = {
         stabilityRouteCount++
         if (isPass(clsAudit, rawCls))
           stabilityPassingCount++
-        const cls = typeof rawCls?.numericValue === 'number' ? rawCls.numericValue : route.cls
+        const cls = typeof rawCls?.numericValue === 'number'
+          ? rawCls.numericValue
+          : typeof clsAudit?.numericValue === 'number'
+            ? clsAudit.numericValue
+            : route.cls
         if (typeof cls === 'number')
           maxCls = maxCls === null ? cls : Math.max(maxCls, cls)
       }

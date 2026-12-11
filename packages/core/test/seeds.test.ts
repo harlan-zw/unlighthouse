@@ -310,6 +310,34 @@ describe('extractSitemapRoutes', () => {
     await setTimeout(20)
     expect(abortedSlowFetches).toBeGreaterThan(0)
   })
+
+  it('invokes onRobotsTxt with fetched robots.txt status and content', async () => {
+    const robotsBody = 'User-agent: *\nAllow: /\nSitemap: https://example.com/pages.xml\n'
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === 'https://example.com/robots.txt')
+        return new Response(robotsBody, { status: 200, headers: { 'content-type': 'text/plain' } })
+      if (url === 'https://example.com/pages.xml')
+        return new Response('<urlset><url><loc>https://example.com/hello</loc></url></urlset>', { status: 200, headers: { 'content-type': 'application/xml' } })
+      return new Response('missing', { status: 404 })
+    }))
+
+    const seenRobots: Array<{ origin: string, res: { status?: number, content?: string, errorMessage?: string } }> = []
+    const urls = await collect(sitemapSeeds({
+      resolvedConfig: config(),
+      siteUrl: new URL('https://example.com'),
+      robotsTxt: true,
+      onRobotsTxt: (origin, res) => seenRobots.push({ origin, res }),
+    }))
+
+    expect(urls).toEqual(['https://example.com/hello'])
+    expect(seenRobots).toEqual([
+      {
+        origin: 'https://example.com',
+        res: { status: 200, content: robotsBody },
+      },
+    ])
+  })
 })
 
 describe('routeDefinitionSeeds (D-039)', () => {

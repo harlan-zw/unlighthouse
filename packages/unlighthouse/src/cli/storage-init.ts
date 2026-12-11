@@ -222,7 +222,7 @@ async function initLibsqlStorage(
 
   const storage = createStorage({
     rows: { ...drizzleAdapter, db: drizzleAdapter.db },
-    blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env) }),
+    blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env), ttlEnabled: false }),
   })
 
   // `sqliteDb` is the libsql Client for libsql-backed setups. Shape is
@@ -259,7 +259,13 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
     })
   }
 
-  let sqliteDb = new DatabaseSync(parsed.path, { timeout: 5000, enableForeignKeyConstraints: false })
+  const openSqliteDb = (): DatabaseSync => {
+    const db = new DatabaseSync(parsed.path, { timeout: 5000, enableForeignKeyConstraints: false })
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;')
+    return db
+  }
+
+  let sqliteDb = openSqliteDb()
   runInit(sqliteDb)
 
   // Schema-drift guard. Heal any missing additive columns (a stale build or a
@@ -283,7 +289,7 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
         logOperationalWarn('storage.local_cache_delete_failed', err, { path: `${parsed.path}${suffix}` }, logger)
       }
     }
-    sqliteDb = new DatabaseSync(parsed.path, { timeout: 5000, enableForeignKeyConstraints: false })
+    sqliteDb = openSqliteDb()
     runInit(sqliteDb)
   }
 
@@ -295,7 +301,7 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
 
   const storage = createStorage({
     rows: { ...drizzleAdapter, db: drizzleAdapter.db },
-    blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env) }),
+    blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env), ttlEnabled: false }),
   })
 
   return { sqliteDb, drizzleDb, drizzleAdapter, storage }

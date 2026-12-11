@@ -4,11 +4,13 @@ import type { HookMap } from '@unlighthouse/contracts/hooks'
 import type { Pack } from '@unlighthouse/contracts/packs'
 import type { Storage, UnlighthouseCore } from '@unlighthouse/contracts/ports'
 import type { HandlerCtx } from '@unlighthouse/core/api/handlers'
+import type { RobotsTxtFetchResult } from '@unlighthouse/core/seeds'
 import type { Hookable } from 'hookable'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { createUnlighthouseCore } from '@unlighthouse/core'
+import { createHtmlPrefetchCache } from '@unlighthouse/core/auditors/riplh'
 import { htmlCrawler } from '@unlighthouse/core/crawlers'
 import { createCruxPack, createPackRegistry } from '@unlighthouse/core/packs'
 import { reapStaleScans } from '@unlighthouse/core/runtime'
@@ -69,7 +71,12 @@ export function configuredUrls(config: UnlighthouseConfig): string[] | (() => Pr
   return normaliseConfiguredUrls(configured, site)
 }
 
-function resolveSeeds(config: UnlighthouseConfig, logger: Logger, credentialOrigin: string | undefined) {
+function resolveSeeds(
+  config: UnlighthouseConfig,
+  logger: Logger,
+  credentialOrigin: string | undefined,
+  onRobotsTxt?: (origin: string, res: RobotsTxtFetchResult) => void,
+) {
   const site = config.site || ''
   const isDashboardPlaceholder = site === 'http://localhost'
   const sources = [manualSeeds({
@@ -109,6 +116,7 @@ function resolveSeeds(config: UnlighthouseConfig, logger: Logger, credentialOrig
         siteUrl,
         sitemaps: Array.isArray(config.scanner?.sitemap) ? config.scanner.sitemap : true,
         robotsTxt: config.scanner?.robotsTxt !== false,
+        onRobotsTxt,
         logger: logger.withTag('seeds/sitemap'),
       }))
     }
@@ -145,7 +153,19 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
   })
 
   const chromeFlags = (opts.env.CHROME_FLAGS ?? '').split(/\s+/).filter(Boolean)
-  const auditor = resolveAuditor({ config: opts.config, logger: opts.logger, chromeFlags, env: opts.env })
+  const isRiplh = !opts.config.auditor || ('name' in opts.config.auditor && opts.config.auditor.name === 'riplh')
+  const prefetchCache = isRiplh ? createHtmlPrefetchCache() : undefined
+  const auditor = resolveAuditor({
+    config: opts.config,
+    logger: opts.logger,
+    chromeFlags,
+    env: opts.env,
+    prefetchCache,
+  })
+  const onRobotsTxt = (origin: string, res: RobotsTxtFetchResult) => {
+    if ('seedSiteFile' in auditor && typeof auditor.seedSiteFile === 'function')
+      void auditor.seedSiteFile(origin, '/robots.txt', res)
+  }
   const environmentPacks = opts.env.CRUX_API_KEY ? [createCruxPack({ apiKey: opts.env.CRUX_API_KEY })] : []
   const packs = [...environmentPacks, ...(opts.packs ?? [])]
   // The matcher only reads paths, so the boot config's is valid for every run.
@@ -154,6 +174,9 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
   const credentialOrigin = URL.parse(opts.config.site ?? '')?.origin
   const { routeMatcher } = resolveSeeds(opts.config, opts.logger, credentialOrigin)
   const crawler = htmlCrawler({
+    concurrency: isRiplh ? 10 : 5,
+    primeFirstSeed: isRiplh,
+    onHtmlFetched: prefetchCache ? doc => prefetchCache.set(doc) : undefined,
     logger: opts.logger.withTag('crawler/html'),
     fetchConfig: opts.config,
     site: opts.config.site,
@@ -161,7 +184,7 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
   const core = createUnlighthouseCore({
     config: opts.config,
     auditor,
-    seeds: config => resolveSeeds(config, opts.logger, credentialOrigin).seeds,
+    seeds: config => resolveSeeds(config, opts.logger, credentialOrigin, onRobotsTxt).seeds,
     routeMatcher,
     crawler,
     storage,
@@ -176,6 +199,7 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
       logger: opts.logger,
       chromeFlags,
       env: opts.env,
+      prefetchCache,
     }),
     storage,
     config: opts.config,

@@ -2,6 +2,7 @@ import type {
   CrawlStats,
   DeviceMatrix,
   Logger,
+  ReconciledReport,
   Scan,
   ScanId,
   ScanMode,
@@ -11,6 +12,7 @@ import type {
 } from '@unlighthouse/contracts'
 import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { PackRegistry } from '../packs/index'
+import type { LighthouseResult } from '../report/types'
 import type { EmitFn } from './route-audit'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { normaliseDeviceMatrix, parseUrl } from '@unlighthouse/contracts/types/atoms'
@@ -40,6 +42,11 @@ export interface CreateScanLifecycleOptions {
   packs?: PackRegistry
 }
 
+export interface ScanCompleteCache {
+  prefetchedContracts?: ReadonlyMap<string, ReconciledReport>
+  prefetchedLhrs?: ReadonlyMap<string, LighthouseResult>
+}
+
 export interface ScanLifecycle {
   /** Create the site/scan rows and emit the initial lifecycle events. Idempotent by scanId. */
   create: () => Promise<void>
@@ -50,7 +57,7 @@ export interface ScanLifecycle {
   resume: () => Promise<void>
   cancel: (reason?: string) => Promise<void>
   routeFailed: (url: string, error: unknown) => Promise<void>
-  complete: (stats: Pick<CrawlStats, 'discovered' | 'scanned' | 'failed'>) => Promise<ScanSummary>
+  complete: (stats: Pick<CrawlStats, 'discovered' | 'scanned' | 'failed'>, cache?: ScanCompleteCache) => Promise<ScanSummary>
   fail: (error: unknown) => Promise<void>
 }
 
@@ -211,6 +218,7 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
 
   async function complete(
     stats: Pick<CrawlStats, 'discovered' | 'scanned' | 'failed'>,
+    cache?: ScanCompleteCache,
   ): Promise<ScanSummary> {
     return finalizeScan(
       {
@@ -220,7 +228,14 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
         emit,
         packs: options.packs,
       },
-      { scanId, devices, startedAtMs, stats },
+      {
+        scanId,
+        devices,
+        startedAtMs,
+        stats,
+        prefetchedContracts: cache?.prefetchedContracts,
+        prefetchedLhrs: cache?.prefetchedLhrs,
+      },
     )
   }
 

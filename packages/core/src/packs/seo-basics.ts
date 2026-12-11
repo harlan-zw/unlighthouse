@@ -73,14 +73,20 @@ interface RawFinding {
   }>
 }
 
+interface RouteViewItem {
+  selector: string | null
+  snippet: string | null
+  nodeLabel: string | null
+}
+
 // Per-route view of just the SEO bits seo-basics needs. Sourced from the
-// reconciled blob first (LH-version stable), with raw LHR as fallback for
-// older scans + as the only source of `details.items` (the reconciled blob
-// deliberately doesn't carry element-level data — too big).
+// reconciled blob first (LH-version stable; v2 blobs project detail items for
+// SEO audits), falling back to raw LHR only when reconciled is missing or
+// predates v2 item projection and a failing audit needs sample elements.
 interface RouteView {
-  audits: Record<string, { score: number | null, scoreDisplayMode: string, title: string | null, description: string | null }>
+  audits: Record<string, { score: number | null, scoreDisplayMode: string, title: string | null, description: string | null, items: RouteViewItem[] | null }>
   auditWeights: Map<string, number>
-  // Only populated when the raw LHR is available, used for sampleElements.
+  schemaVersion: number | undefined
   rawLhr: LhrLike | null
 }
 
@@ -91,6 +97,28 @@ async function loadRouteView(url: string, device: Device, ctx: PackReconcileCtx)
         return null
       })
     : null
+
+  if (reconciled?.audits && reconciled.categories?.seo) {
+    const audits: RouteView['audits'] = {}
+    const auditWeights = new Map<string, number>()
+    for (const ref of reconciled.categories.seo?.auditRefs ?? [])
+      auditWeights.set(ref.id, ref.weight ?? 0)
+    for (const [id, a] of Object.entries(reconciled.audits)) {
+      audits[id] = {
+        score: a.score,
+        scoreDisplayMode: a.scoreDisplayMode,
+        title: a.title,
+        description: a.description,
+        items: a.items?.map(it => ({
+          selector: it.node?.selector ?? null,
+          snippet: it.node?.snippet ?? null,
+          nodeLabel: it.node?.nodeLabel ?? null,
+        })) ?? null,
+      }
+    }
+    return { audits, auditWeights, schemaVersion: reconciled.schemaVersion, rawLhr: null }
+  }
+
   const lhr = ctx.getLhr
     ? await ctx.getLhr(url, device).catch((err) => {
         ctx.logger?.debug?.(`seo-basics pack: failed to load LHR for ${url} [${device}]`, err)
@@ -98,33 +126,24 @@ async function loadRouteView(url: string, device: Device, ctx: PackReconcileCtx)
       })
     : null
 
-  if (!reconciled && !lhr)
+  if (!lhr)
     return null
 
   const audits: RouteView['audits'] = {}
   const auditWeights = new Map<string, number>()
-
-  if (reconciled) {
-    for (const ref of reconciled.categories.seo?.auditRefs ?? [])
-      auditWeights.set(ref.id, ref.weight ?? 0)
-    for (const [id, a] of Object.entries(reconciled.audits)) {
-      audits[id] = { score: a.score, scoreDisplayMode: a.scoreDisplayMode, title: a.title, description: a.description }
-    }
-  }
-  else if (lhr) {
-    for (const ref of lhr.categories?.seo?.auditRefs ?? [])
-      auditWeights.set(ref.id, ref.weight ?? 0)
-    for (const [id, a] of Object.entries(lhr.audits ?? {})) {
-      audits[id] = {
-        score: a.score ?? null,
-        scoreDisplayMode: a.scoreDisplayMode ?? 'unknown',
-        title: a.title ?? null,
-        description: a.description ?? null,
-      }
+  for (const ref of lhr.categories?.seo?.auditRefs ?? [])
+    auditWeights.set(ref.id, ref.weight ?? 0)
+  for (const [id, a] of Object.entries(lhr.audits ?? {})) {
+    audits[id] = {
+      score: a.score ?? null,
+      scoreDisplayMode: a.scoreDisplayMode ?? 'unknown',
+      title: a.title ?? null,
+      description: a.description ?? null,
+      items: null,
     }
   }
 
-  return { audits, auditWeights, rawLhr: lhr }
+  return { audits, auditWeights, schemaVersion: undefined, rawLhr: lhr }
 }
 
 // ── Reconciler ──────────────────────────────────────────────────────────────
@@ -156,6 +175,8 @@ async function reconcile(ctx: PackReconcileCtx): Promise<SeoReport> {
     const missingChecks = checks.filter(score => score == null).length
     const crawlability = checks.some(score => score != null && score < 0.9) ? 'fail' : missingChecks ? 'unknown' : 'pass'
 
+    let routeRawLhr = view.rawLhr
+    let routeRawLhrAttempted = routeRawLhr !== null
     for (const [auditId, weight] of view.auditWeights) {
       const audit = view.audits[auditId]
       if (!audit)
@@ -184,23 +205,36 @@ async function reconcile(ctx: PackReconcileCtx): Promise<SeoReport> {
       }
       finding.routes.add(url)
 
-      // Element samples can only come from the raw LHR (reconciled blob
-      // intentionally drops details.items to stay lean). When the LHR is
-      // unavailable, sampleElements just stays empty for that finding —
-      // the cross-route counts still rank correctly.
-      const rawAudit = view.rawLhr?.audits?.[auditId]
-      for (const it of rawAudit?.details?.items ?? []) {
-        const node = it.node
-        if (!node || finding.sampleElements.length >= 3)
-          break
-        const sel = node.selector ?? null
-        if (finding.sampleElements.some(e => e.selector === sel))
-          continue
-        finding.sampleElements.push({
-          selector: sel,
-          snippet: node.snippet ?? null,
-          nodeLabel: node.nodeLabel ?? null,
-        })
+      // Prefer projected items from v2 reconciled blobs; only fall back to raw
+      // LHR for legacy blobs (missing schemaVersion 2) or LHR-only loads.
+      if (finding.sampleElements.length < 3) {
+        let sourceItems = audit.items
+        if (sourceItems == null && view.schemaVersion !== 2 && !routeRawLhrAttempted && ctx.getLhr) {
+          routeRawLhrAttempted = true
+          routeRawLhr = await ctx.getLhr(url, device).catch((err) => {
+            ctx.logger?.debug?.(`seo-basics pack: failed to load LHR for ${url} [${device}]`, err)
+            return null
+          })
+        }
+        if (sourceItems == null && routeRawLhr) {
+          const rawAudit = routeRawLhr.audits?.[auditId]
+          sourceItems = (rawAudit?.details?.items ?? []).flatMap(it => it.node
+            ? [{
+                selector: it.node.selector ?? null,
+                snippet: it.node.snippet ?? null,
+                nodeLabel: it.node.nodeLabel ?? null,
+              }]
+            : [])
+        }
+        for (const item of sourceItems ?? []) {
+          if (finding.sampleElements.length >= 3)
+            break
+          if (item.selector == null && item.snippet == null && item.nodeLabel == null)
+            continue
+          if (finding.sampleElements.some(e => e.selector === item.selector))
+            continue
+          finding.sampleElements.push(item)
+        }
       }
     }
 

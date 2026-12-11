@@ -1,6 +1,6 @@
 import type { PerformanceSource, ReconciledReport } from '@unlighthouse/contracts/types/atoms'
 import type { ExtractedRoute, ExtractedRouteMetrics, LighthouseResult } from './types'
-import { PerformanceSourceSchema, ReconciledReportSchema } from '@unlighthouse/contracts/types/atoms'
+import { parseScanId, parseUrl, PerformanceSourceSchema } from '@unlighthouse/contracts/types/atoms'
 import { gunzipToString, gzipSync } from '../util/gzip'
 
 // Per-LH-major-version audit id remap. Lookup is `AUDIT_MAP[version][canonical]`
@@ -149,9 +149,10 @@ export function reconcileRoute(args: {
   routeName: string | null
   reportBlobKey: string
   lhr: LighthouseResult
+  extracted?: ExtractedRouteMetrics
 }): ReconciledRouteReport {
   const { url, path, routeName, reportBlobKey, lhr } = args
-  const ext = extractRouteMetrics(lhr)
+  const ext = args.extracted ?? extractRouteMetrics(lhr)
 
   const categories = Object.entries(lhr.categories ?? {}).map(([key, c]) => {
     const categoryScoreDisplayMode: 'gauge' | 'fraction' = c?.categoryScoreDisplayMode === 'fraction' ? 'fraction' : 'gauge'
@@ -432,6 +433,7 @@ export function reconcileToContract(args: {
   url: string
   device: 'mobile' | 'desktop'
   lhr: LighthouseResult
+  extracted?: ExtractedRouteMetrics
   /** D-040: backend that produced the report (`local` / `psi` / `split` / …). */
   auditor?: string | null
   /** D-041: per-category backend map when a split composer fanned categories. */
@@ -441,7 +443,7 @@ export function reconcileToContract(args: {
   capturedAt?: string
 }): ReconciledReport {
   const { scanId, url, device, lhr } = args
-  const ext = extractRouteMetrics(lhr)
+  const ext = args.extracted ?? extractRouteMetrics(lhr)
 
   const categories: Record<string, { score: number | null, categoryScoreDisplayMode: 'gauge' | 'fraction' | null, auditRefs: Array<{ id: string, weight: number, group?: string }> }> = {}
   for (const [key, c] of Object.entries(lhr.categories ?? {})) {
@@ -454,7 +456,7 @@ export function reconcileToContract(args: {
         // LHR usually carries a weight on every auditRef. Defensive default of
         // 0 — a non-existent weight shouldn't crash pack severity rules; they
         // already cap at "minor" when weight rounds down to 0.
-        weight: typeof r.weight === 'number' ? r.weight : 0,
+        weight: typeof r.weight === 'number' && r.weight >= 0 ? r.weight : 0,
       })),
     }
   }
@@ -524,10 +526,10 @@ export function reconcileToContract(args: {
   const runtimeError = lhr.runtimeError
   const runWarnings = lhr.runWarnings
 
-  return ReconciledReportSchema.parse({
+  return {
     schemaVersion: 2,
-    scanId,
-    url,
+    scanId: parseScanId(scanId),
+    url: parseUrl(url),
     device,
     metrics: {
       scorePerformance: ext.scores.performance,
@@ -551,7 +553,7 @@ export function reconcileToContract(args: {
       capturedAt: lhr.fetchTime ?? args.capturedAt ?? new Date().toISOString(),
       benchmarkIndex: lhr.environment?.benchmarkIndex ?? null,
       timingTotal: timing?.total ?? null,
-      warnings: Array.isArray(runWarnings) ? runWarnings : [],
+      warnings: Array.isArray(runWarnings) ? runWarnings.filter((w): w is string => typeof w === 'string') : [],
       runtimeError: runtimeError?.code ? { code: runtimeError.code, message: runtimeError.message ?? '' } : null,
       auditor: args.auditor ?? null,
       auditors: args.auditors ?? null,
@@ -560,7 +562,7 @@ export function reconcileToContract(args: {
     },
     stackPacks,
     entities,
-  })
+  }
 }
 
 function deriveSeverity(

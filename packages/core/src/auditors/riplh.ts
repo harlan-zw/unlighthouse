@@ -14,22 +14,117 @@ import type { AuditOpts, Auditor, AuditorCapabilities, AuditorReport, Page } fro
 import type {
   AuditLayer,
   BrowserLayerAdapter,
+  BrowserProvenance,
   CachedHttpResponse,
   CdpSendOptions,
   CdpSessionTransport,
+  FetchedResource,
   AuditOptions as RiplhAuditOptions,
+  AuditUrlOptions as RiplhAuditUrlOptions,
   LighthouseResult as RiplhLighthouseResult,
   SiteAssetCache,
 } from 'riplh'
+import type { PrefetchedHtmlDocument } from '../crawlers/html'
 import { Buffer } from 'node:buffer'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createMemoryCache, createAuditor as createRiplhCoreAuditor } from 'riplh'
+import { normaliseUrl } from '../util/i18n'
 import { createSerialLane } from './audit-pool'
 import { LIGHTHOUSE_DEFAULT_CATEGORIES } from './categories'
 import { attachExtractedRouteData } from './lighthouse-report'
 import { buildIndexedDbInjectionScript, buildStorageInjectionScript } from './storage-injection'
 
+export type { PrefetchedHtmlDocument }
 export type RiplhLayer = AuditLayer
+
+export interface HtmlPrefetchCacheOptions {
+  maxEntries?: number
+  ttlMs?: number
+}
+
+export interface HtmlPrefetchCache {
+  set: (doc: PrefetchedHtmlDocument) => void
+  consume: (url: string) => PrefetchedHtmlDocument | undefined
+  size: () => number
+  clear: () => void
+}
+
+interface PrefetchEntry {
+  doc: PrefetchedHtmlDocument
+  expiresAt: number
+  keys: string[]
+}
+
+/**
+ * Single-use in-memory HTML prefetch store keyed by normalized URL.
+ * Entries expire after `ttlMs` and are deleted on first `consume()` read.
+ */
+export function createHtmlPrefetchCache(opts: HtmlPrefetchCacheOptions = {}): HtmlPrefetchCache {
+  const maxEntries = Math.max(1, Math.floor(opts.maxEntries ?? 64))
+  const ttlMs = Math.max(1, Math.floor(opts.ttlMs ?? 30_000))
+  const entries = new Map<string, PrefetchEntry>()
+  const uniqueEntries = new Set<PrefetchEntry>()
+
+  const removeEntry = (entry: PrefetchEntry) => {
+    uniqueEntries.delete(entry)
+    for (const k of entry.keys) {
+      if (entries.get(k) === entry)
+        entries.delete(k)
+    }
+  }
+
+  const pruneExpired = (now: number) => {
+    for (const entry of uniqueEntries) {
+      if (entry.expiresAt <= now)
+        removeEntry(entry)
+    }
+  }
+
+  return {
+    set(doc: PrefetchedHtmlDocument) {
+      const now = Date.now()
+      pruneExpired(now)
+      const finalKey = normaliseUrl(doc.finalUrl) ?? doc.finalUrl
+      const urlKey = normaliseUrl(doc.url) ?? doc.url
+      const keys = finalKey === urlKey ? [finalKey] : [finalKey, urlKey]
+      for (const k of keys) {
+        const existing = entries.get(k)
+        if (existing)
+          removeEntry(existing)
+      }
+      while (uniqueEntries.size >= maxEntries) {
+        const oldest = uniqueEntries.values().next().value
+        if (!oldest)
+          break
+        removeEntry(oldest)
+      }
+      const entry: PrefetchEntry = { doc, expiresAt: now + ttlMs, keys }
+      uniqueEntries.add(entry)
+      for (const k of keys)
+        entries.set(k, entry)
+    },
+    consume(url: string) {
+      const key = normaliseUrl(url) ?? url
+      const entry = entries.get(key)
+      if (!entry)
+        return undefined
+      removeEntry(entry)
+      if (entry.expiresAt <= Date.now())
+        return undefined
+      return entry.doc
+    },
+    size: () => uniqueEntries.size,
+    clear() {
+      entries.clear()
+      uniqueEntries.clear()
+    },
+  }
+}
+
+export interface RiplhAuditor extends Auditor {
+  /** Pre-seed a site-level file (e.g. `/robots.txt`) in the shared cache so riplh skips refetching it. */
+  seedSiteFile: (origin: string, path: string, resource: FetchedResource) => Promise<void> | void
+}
 
 export interface RiplhCookieInput {
   name: string
@@ -81,6 +176,8 @@ export interface RiplhAuditorOptions {
   perfConcurrency?: 'serial' | 'parallel'
   /** Optional request timeout in ms (default: 15000). */
   timeoutMs?: number
+  /** Optional single-use HTML prefetch cache populated by the crawler to avoid duplicate document fetches. */
+  prefetchCache?: HtmlPrefetchCache
   /** Tagged logger; absent = silent. */
   logger?: Logger
   /** Custom fetch override (primarily for tests). */
@@ -91,7 +188,9 @@ export interface RiplhAuditorOptions {
 
 const MAX_REDIRECTS = 10
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
-const UNCACHEABLE_CC_RE = /\b(?:no-store|no-cache|private|max-age=0)\b/i
+const UNCACHEABLE_CC_RE = /\b(?:no-store|no-cache|private)\b/i
+const ZERO_MAX_AGE_RE = /\bmax-age=0\b/i
+const ALLOWED_VARY_TOKENS = new Set(['accept-encoding', 'origin'])
 const RIPLH_FETCH_SUBRESOURCES = new Set([
   'Stylesheet',
   'Script',
@@ -150,12 +249,18 @@ function hasHeaderCaseInsensitive(headers: Record<string, string>, name: string)
   return getHeaderCaseInsensitive(headers, name) !== undefined
 }
 
+export interface CacheableHttpResponseOptions {
+  /** When true, refuse `max-age=0` responses because auth/cookies are configured on this scan. */
+  hasCredentials?: boolean
+}
+
 /**
  * Shared-cache safety guard for HTTP responses reused between Layer 1 and Layer 2.
- * Rejects non-2xx responses and any response carrying private/no-store/no-cache/max-age=0,
- * Pragma: no-cache, Vary, or Set-Cookie headers.
+ * Rejects non-2xx responses and any response carrying private/no-store/no-cache,
+ * `max-age=0` with auth credentials, Pragma: no-cache, unsupported Vary headers, or Set-Cookie.
+ * Allows `max-age=0` on unauthenticated single-scan caches and `Vary: Accept-Encoding, Origin`.
  */
-export function isCacheableHttpResponse(response: CachedHttpResponse): boolean {
+export function isCacheableHttpResponse(response: CachedHttpResponse, opts?: CacheableHttpResponseOptions): boolean {
   if (response.status < 200 || response.status >= 300)
     return false
 
@@ -167,15 +272,19 @@ export function isCacheableHttpResponse(response: CachedHttpResponse): boolean {
   for (const [rawName, rawValue] of entries) {
     const name = rawName.toLowerCase()
     const value = String(rawValue ?? '')
-    if (name === 'cache-control' && UNCACHEABLE_CC_RE.test(value))
-      return false
+    if (name === 'cache-control') {
+      if (UNCACHEABLE_CC_RE.test(value))
+        return false
+      if (opts?.hasCredentials && ZERO_MAX_AGE_RE.test(value))
+        return false
+    }
     if (name === 'pragma' && /\bno-cache\b/i.test(value))
       return false
     if (name === 'vary' && value.trim().length > 0) {
-      // Allow standard compression negotiation (`Vary: Accept-Encoding`), but
-      // reject `*` and any request-dependent header (Cookie, Authorization, Origin, etc.).
+      // Allow standard compression and CORS origin negotiation on single-scan
+      // in-memory caches, but reject `*` and request-dependent headers (Cookie, Authorization, etc.).
       const varyTokens = value.split(',').map(v => v.trim().toLowerCase()).filter(Boolean)
-      if (varyTokens.some(token => token !== 'accept-encoding'))
+      if (varyTokens.some(token => !ALLOWED_VARY_TOKENS.has(token)))
         return false
     }
     if (name === 'set-cookie')
@@ -185,7 +294,7 @@ export function isCacheableHttpResponse(response: CachedHttpResponse): boolean {
 }
 
 /** Wraps a `SiteAssetCache` so uncacheable or personalized HTTP responses are never cached. */
-export function wrapCacheableSiteCache(inner: SiteAssetCache): SiteAssetCache {
+export function wrapCacheableSiteCache(inner: SiteAssetCache, opts?: CacheableHttpResponseOptions): SiteAssetCache {
   return {
     getAsset: url => inner.getAsset(url),
     setAsset: (url, summary) => inner.setAsset(url, summary),
@@ -209,7 +318,7 @@ export function wrapCacheableSiteCache(inner: SiteAssetCache): SiteAssetCache {
       : undefined,
     setHttpResponse: inner.setHttpResponse
       ? (url, response) => {
-          if (!isCacheableHttpResponse(response))
+          if (!isCacheableHttpResponse(response, opts))
             return
           return inner.setHttpResponse!(url, response)
         }
@@ -674,6 +783,7 @@ function normalizeRiplhLhr(
     url: string
     device: 'mobile' | 'desktop'
     layer?: string
+    browserProvenance?: BrowserProvenance
     lighthouseFlags?: Record<string, unknown>
     userAgent?: string
   },
@@ -721,6 +831,14 @@ function normalizeRiplhLhr(
           performanceSource: {
             _tag: 'unavailable',
             reason: 'Static riplh audit estimates performance without executing a browser.',
+          },
+        }
+      : {}),
+    ...(args.layer || args.browserProvenance
+      ? {
+          riplh: {
+            ...(args.layer ? { layer: args.layer } : {}),
+            ...(args.browserProvenance ? { browserProvenance: args.browserProvenance } : {}),
           },
         }
       : {}),
@@ -944,7 +1062,201 @@ function throwIfScanAborted(signal?: AbortSignal): void {
   throw createScanCancelledError(signal)
 }
 
-export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
+export interface LaunchedRiplhBrowserHandle {
+  wsUrl: string
+  port?: number
+  close: () => Promise<void>
+}
+
+export interface SharedRiplhBrowserPoolOptions {
+  /** Number of warm Chrome processes to keep in the pool (default: 1). */
+  size?: number
+  /** Explicit Chrome / chrome-headless-shell binary path. */
+  executablePath?: string
+  /** Lazy host Chrome resolver used when `executablePath` is omitted. */
+  resolveExecutablePath?: () => Promise<string | undefined>
+  /** Extra CLI flags passed to `launchBrowser`. */
+  chromeFlags?: string[]
+  /** Tagged logger; absent = silent. */
+  logger?: Logger
+  /** Custom launcher override (primarily for tests). */
+  launch?: (opts?: { executablePath?: string, args?: string[] }) => Promise<LaunchedRiplhBrowserHandle>
+  /** Custom health probe override (primarily for tests). */
+  checkHealth?: (handle: LaunchedRiplhBrowserHandle) => Promise<boolean>
+}
+
+export interface SharedRiplhBrowserSlot {
+  readonly index: number
+  readonly wsUrl: string
+  /** Flag this slot for automatic restart on the next acquire after a CDP disconnect or crash. */
+  markUnhealthy: () => void
+}
+
+export interface SharedRiplhBrowserPool {
+  /** Acquire a warm browser WebSocket endpoint (round-robin), restarting crashed processes automatically. */
+  acquire: () => Promise<SharedRiplhBrowserSlot>
+  /** Pre-warm all configured browser slots concurrently. */
+  warm: () => Promise<void>
+  readonly size: number
+  /** Shut down every browser process owned by the pool. */
+  close: () => Promise<void>
+}
+
+interface PoolSlotState {
+  handle: LaunchedRiplhBrowserHandle | null
+  launching: Promise<LaunchedRiplhBrowserHandle> | null
+  unhealthy: boolean
+}
+
+async function defaultCheckBrowserHealth(handle: LaunchedRiplhBrowserHandle): Promise<boolean> {
+  if (!handle.port)
+    return true
+  try {
+    const res = await fetch(`http://127.0.0.1:${handle.port}/json/version`, {
+      signal: AbortSignal.timeout(1_000),
+    })
+    return res.ok
+  }
+  catch {
+    return false
+  }
+}
+
+/**
+ * Maintain `size` warm, persistent Chrome processes shared across independent
+ * `createRiplhAuditor({ browserWSEndpoint })` instances, with round-robin
+ * assignment, automatic crash restart, and clean shutdown.
+ */
+export function createSharedRiplhBrowserPool(opts: SharedRiplhBrowserPoolOptions = {}): SharedRiplhBrowserPool {
+  const size = Math.max(1, Math.floor(opts.size ?? 1))
+  const checkHealth = opts.checkHealth ?? defaultCheckBrowserHealth
+  const slots: PoolSlotState[] = Array.from({ length: size }, () => ({
+    handle: null,
+    launching: null,
+    unhealthy: false,
+  }))
+  let nextIndex = 0
+  let closed = false
+  let resolvedPathPromise: Promise<string | undefined> | null = null
+
+  async function resolveExecutablePath(): Promise<string | undefined> {
+    if (opts.executablePath)
+      return opts.executablePath
+    if (!opts.resolveExecutablePath)
+      return undefined
+    resolvedPathPromise ??= opts.resolveExecutablePath().catch((err) => {
+      resolvedPathPromise = null
+      throw err
+    })
+    return resolvedPathPromise
+  }
+
+  async function launchSlot(index: number): Promise<LaunchedRiplhBrowserHandle> {
+    const slot = slots[index]!
+    if (closed)
+      throw new Error('Shared riplh browser pool has been closed')
+    if (slot.launching)
+      return slot.launching
+
+    const previous = slot.handle
+    slot.handle = null
+    slot.unhealthy = false
+    if (previous) {
+      await previous.close().catch(() => {
+        // Ignore errors while tearing down an unhealthy browser process.
+      })
+    }
+
+    const launchPromise = (async () => {
+      const executablePath = await resolveExecutablePath()
+      const launchFn = opts.launch ?? (await import('riplh/browser/node')).launchBrowser
+      opts.logger?.debug?.(`Launching shared riplh browser pool slot ${index + 1}/${size}`)
+      const launched = await launchFn({
+        executablePath,
+        args: opts.chromeFlags,
+      })
+      if (closed) {
+        await launched.close().catch(() => {
+          // Pool is already closed; best-effort cleanup of late-launched browser.
+        })
+        throw new Error('Shared riplh browser pool has been closed')
+      }
+      slot.handle = launched
+      slot.unhealthy = false
+      return launched
+    })().finally(() => {
+      if (slot.launching === launchPromise)
+        slot.launching = null
+    })
+
+    slot.launching = launchPromise
+    return launchPromise
+  }
+
+  async function ensureSlot(index: number): Promise<SharedRiplhBrowserSlot> {
+    if (closed)
+      throw new Error('Shared riplh browser pool has been closed')
+    const slot = slots[index]!
+    let handle = slot.handle
+    if (handle && !slot.unhealthy) {
+      const healthy = await checkHealth(handle).catch(() => false)
+      if (!healthy) {
+        opts.logger?.warn?.(`Shared riplh browser pool slot ${index + 1}/${size} became unhealthy; restarting`)
+        slot.unhealthy = true
+        handle = null
+      }
+    }
+    if (!handle || slot.unhealthy)
+      handle = await launchSlot(index)
+
+    const currentHandle = handle
+    return {
+      index,
+      wsUrl: currentHandle.wsUrl,
+      markUnhealthy() {
+        if (slot.handle === currentHandle)
+          slot.unhealthy = true
+      },
+    }
+  }
+
+  return {
+    size,
+    async acquire() {
+      const index = nextIndex
+      nextIndex = (nextIndex + 1) % size
+      return ensureSlot(index)
+    },
+    async warm() {
+      await Promise.all(slots.map((_, index) => ensureSlot(index)))
+    },
+    async close() {
+      closed = true
+      await Promise.allSettled(slots.map(async (slot) => {
+        const inFlight = slot.launching
+        const existing = slot.handle
+        slot.handle = null
+        slot.unhealthy = false
+        if (inFlight) {
+          const launched = await inFlight.catch(() => {
+            // Ignore launch failures during pool shutdown.
+            return null
+          })
+          await launched?.close().catch(() => {
+            // Best-effort browser cleanup during pool shutdown.
+          })
+        }
+        if (existing) {
+          await existing.close().catch(() => {
+            // Best-effort browser cleanup during pool shutdown.
+          })
+        }
+      }))
+    },
+  }
+}
+
+export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor {
   const layer: RiplhLayer = opts.layer ?? 'auto'
   const parallelPerf = opts.perfConcurrency === 'parallel'
   const siteOrigin = safeOrigin(opts.site)
@@ -963,7 +1275,8 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
   }
 
   // Allocate one shared cache synchronously so concurrent first audits never race.
-  const sharedCache = wrapCacheableSiteCache(createMemoryCache())
+  const hasCredentials = Boolean(opts.auth || (Array.isArray(opts.cookies) && opts.cookies.length > 0))
+  const sharedCache = wrapCacheableSiteCache(createMemoryCache(), { hasCredentials })
   const scopedFetch = createScopedRiplhFetch({
     baseFetch: opts.fetch,
     siteOrigin,
@@ -1090,6 +1403,9 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
 
   return {
     capabilities,
+    seedSiteFile(origin: string, path: string, resource: FetchedResource) {
+      return sharedCache.setSiteFile?.(origin, path, resource)
+    },
     async audit(url: string, _page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
       throwIfScanAborted(auditOpts?.signal)
       const device = auditOpts?.device ?? 'mobile'
@@ -1130,13 +1446,18 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
         }
         set.add(signal)
       }
+      const prefetched = !isMultiSample && effectiveLayer !== 'browser'
+        ? opts.prefetchCache?.consume(url)
+        : undefined
       let output: Awaited<ReturnType<typeof riplhAuditor.auditUrl>>
       try {
-        output = await riplhAuditor.auditUrl(url, {
+        const auditUrlOverrides: RiplhAuditUrlOptions & { prefetchedDocument?: PrefetchedHtmlDocument } = {
           layer: effectiveLayer,
           options: riplhOptions,
           signal,
-        })
+          ...(prefetched ? { prefetchedDocument: prefetched } : {}),
+        }
+        output = await riplhAuditor.auditUrl(url, auditUrlOverrides)
       }
       catch (err) {
         throwIfScanAborted(signal)
@@ -1155,6 +1476,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
         url,
         device,
         layer: output.layer ?? effectiveLayer,
+        browserProvenance: output.browserProvenance,
         lighthouseFlags: mergedFlags,
         userAgent: defaultUa,
       })

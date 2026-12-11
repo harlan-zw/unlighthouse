@@ -5,6 +5,11 @@ import { createStorage as createUnstorage } from 'unstorage'
 export interface UnstorageBlobsOptions {
   /** An unstorage driver instance (fsDriver, s3Driver, r2BindingDriver, etc.). */
   driver: Driver
+  /**
+   * Check and enforce per-blob TTL metadata sidecars on `get`/`has`/`list` (default: `true`).
+   * Set `false` when callers never store expiring blobs to skip a second metadata read per blob.
+   */
+  ttlEnabled?: boolean
 }
 
 /**
@@ -14,13 +19,21 @@ export interface UnstorageBlobsOptions {
  */
 export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
   const store: UnstorageInstance = createUnstorage({ driver: opts.driver })
+  const ttlEnabled = opts.ttlEnabled !== false
+  const keysWithMeta = new Set<string>()
 
   async function isExpired(key: string): Promise<boolean> {
+    if (!ttlEnabled)
+      return false
     const meta = await store.getMeta(key)
     const expiresAt = typeof meta.expiresAt === 'number' ? meta.expiresAt : null
-    if (expiresAt == null || expiresAt > Date.now())
+    if (expiresAt == null)
+      return false
+    keysWithMeta.add(key)
+    if (expiresAt > Date.now())
       return false
     await store.removeItem(key, { removeMeta: true })
+    keysWithMeta.delete(key)
     return true
   }
 
@@ -37,14 +50,17 @@ export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
           // was silently dropped.
           let cleanupError: unknown
           await store.removeItem(key, { removeMeta: true }).catch((cause) => { cleanupError = cause })
+          keysWithMeta.delete(key)
           if (cleanupError !== undefined)
             throw new AggregateError([error, cleanupError], `Blob metadata write and rollback both failed for ${key}`)
           throw error
         })
+        keysWithMeta.add(key)
       }
-      else {
-        // An overwrite without options clears any previous TTL/content type.
-        await store.setMeta(key, {})
+      else if (ttlEnabled && keysWithMeta.has(key)) {
+        // Clear any prior TTL/contentType sidecar without writing an empty `{}` sidecar for fresh keys.
+        await store.removeMeta(key)
+        keysWithMeta.delete(key)
       }
     },
     async get(key: string): Promise<Uint8Array | null> {
@@ -71,7 +87,8 @@ export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
       return store.hasItem(key)
     },
     async delete(key: string): Promise<void> {
-      await store.removeItem(key)
+      const hadMeta = keysWithMeta.delete(key)
+      await store.removeItem(key, hadMeta ? { removeMeta: true } : undefined)
     },
     async list(prefix: string): Promise<string[]> {
       // getKeys returns keys under the base; pass the prefix so drivers that

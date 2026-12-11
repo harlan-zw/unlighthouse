@@ -93,20 +93,10 @@ async function loadRouteView(url: string, device: Device, ctx: PackReconcileCtx)
         return null
       })
     : null
-  const lhr = ctx.getLhr
-    ? await ctx.getLhr(url, device).catch((err) => {
-        ctx.logger?.debug?.(`best-practices pack: failed to load LHR for ${url} [${device}]`, err)
-        return null
-      })
-    : null
 
-  if (!reconciled && !lhr)
-    return null
-
-  const audits: RouteView['audits'] = {}
-  const auditWeights = new Map<string, number>()
-
-  if (reconciled) {
+  if (reconciled?.audits && reconciled.categories?.[CATEGORY]) {
+    const audits: RouteView['audits'] = {}
+    const auditWeights = new Map<string, number>()
     for (const ref of reconciled.categories[CATEGORY]?.auditRefs ?? [])
       auditWeights.set(ref.id, ref.weight ?? 0)
     for (const [id, a] of Object.entries(reconciled.audits)) {
@@ -122,18 +112,30 @@ async function loadRouteView(url: string, device: Device, ctx: PackReconcileCtx)
         })) ?? null,
       }
     }
+    return { audits, auditWeights, rawLhr: null }
   }
-  else if (lhr) {
-    for (const ref of lhr.categories?.[CATEGORY]?.auditRefs ?? [])
-      auditWeights.set(ref.id, ref.weight ?? 0)
-    for (const [id, a] of Object.entries(lhr.audits ?? {})) {
-      audits[id] = {
-        score: a.score ?? null,
-        scoreDisplayMode: a.scoreDisplayMode ?? 'unknown',
-        title: a.title ?? null,
-        description: a.description ?? null,
-        items: null,
-      }
+
+  const lhr = ctx.getLhr
+    ? await ctx.getLhr(url, device).catch((err) => {
+        ctx.logger?.debug?.(`best-practices pack: failed to load LHR for ${url} [${device}]`, err)
+        return null
+      })
+    : null
+
+  if (!lhr)
+    return null
+
+  const audits: RouteView['audits'] = {}
+  const auditWeights = new Map<string, number>()
+  for (const ref of lhr.categories?.[CATEGORY]?.auditRefs ?? [])
+    auditWeights.set(ref.id, ref.weight ?? 0)
+  for (const [id, a] of Object.entries(lhr.audits ?? {})) {
+    audits[id] = {
+      score: a.score ?? null,
+      scoreDisplayMode: a.scoreDisplayMode ?? 'unknown',
+      title: a.title ?? null,
+      description: a.description ?? null,
+      items: null,
     }
   }
 
