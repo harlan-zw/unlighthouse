@@ -284,6 +284,7 @@ export function createEdgeRiplhAuditor(opts: EdgeRiplhAuditorOptions = {}): Audi
       const output = await auditor.auditUrl(url, {
         layer: effectiveLayer,
         options: riplhOptions,
+        signal: auditOpts?.signal,
       })
 
       const normalized = normalizeEdgeLhr(output.lhr, {

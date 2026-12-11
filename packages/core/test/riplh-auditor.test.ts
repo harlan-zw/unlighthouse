@@ -274,6 +274,38 @@ describe('wrapCacheableSiteCache', () => {
     cache.setHttpResponse?.('https://example.test/ok.css', ok)
     expect(innerSet).toHaveBeenCalledTimes(1)
   })
+
+  it('forwards listHttpResponseUrls, getOriginVerdicts, and addOriginVerdict to inner cache', async () => {
+    const innerList = vi.fn(() => ['https://example.test/app.js'])
+    const innerGetOrigin = vi.fn(() => [])
+    const innerAddOrigin = vi.fn()
+    const cache = wrapCacheableSiteCache({
+      getAsset: () => undefined,
+      setAsset: () => {},
+      listHttpResponseUrls: innerList,
+      getOriginVerdicts: innerGetOrigin,
+      addOriginVerdict: innerAddOrigin,
+    } satisfies SiteAssetCache)
+
+    expect(cache.listHttpResponseUrls?.()).toEqual(['https://example.test/app.js'])
+    expect(await cache.getOriginVerdicts?.('mobile:https://example.test')).toEqual([])
+    const verdict = {
+      jsFingerprint: 'fp-1',
+      sourceUrl: 'https://example.test/',
+      elementCount: 20,
+      formFactor: 'mobile' as const,
+      deprecations: [],
+      thirdPartyCookies: [],
+      consoleErrors: [],
+      inspectorIssues: [],
+      geoOnStart: false,
+      notifOnStart: false,
+      tbtMs: 50,
+      cls: 0,
+    }
+    await cache.addOriginVerdict?.('mobile:https://example.test', verdict)
+    expect(innerAddOrigin).toHaveBeenCalledWith('mobile:https://example.test', verdict)
+  })
 })
 
 describe('createScopedRiplhFetch', () => {
@@ -347,12 +379,12 @@ describe('createScopedRiplhFetch', () => {
 
 describe('createAuthenticatedCdpTransport', () => {
   function createMockTransport() {
-    const sent: Array<{ method: string, params?: Record<string, unknown>, sessionId?: string }> = []
+    const sent: Array<{ method: string, params?: Record<string, unknown>, sessionId?: string, options?: { timeoutMs?: number, signal?: AbortSignal } }> = []
     const listeners = new Map<string, Array<(params: any) => void>>()
 
     const transport: CdpSessionTransport = {
-      async send(method, params, sessionId) {
-        sent.push({ method, params, sessionId })
+      async send(method, params, sessionId, options) {
+        sent.push({ method, params, sessionId, options })
         return {}
       },
       on(method, handler, sessionId) {
@@ -471,6 +503,24 @@ describe('createAuthenticatedCdpTransport', () => {
 
     // 7. NEVER calls page-wide Network.setExtraHTTPHeaders
     expect(sent.some(c => c.method === 'Network.setExtraHTTPHeaders')).toBe(false)
+  })
+
+  it('forwards CdpSendOptions (timeoutMs and signal) through send()', async () => {
+    const { transport, sent } = createMockTransport()
+    const wrapped = createAuthenticatedCdpTransport(transport, {
+      siteOrigin: 'https://app.test',
+      extraHeaders: { 'X-Token': 'abc' },
+    })
+    const controller = new AbortController()
+    const sendOptions = { timeoutMs: 6000, signal: controller.signal }
+
+    await wrapped.send('Page.navigate', { url: 'https://app.test/' }, 's1', sendOptions)
+    await wrapped.send('Runtime.evaluate', { expression: '1+1' }, 's1', sendOptions)
+
+    const nav = sent.find(c => c.method === 'Page.navigate')
+    const evalCall = sent.find(c => c.method === 'Runtime.evaluate')
+    expect(nav?.options).toEqual(sendOptions)
+    expect(evalCall?.options).toEqual(sendOptions)
   })
 
   it('runs Layer 1 fetches concurrently while keeping Layer 2 browser execution serialized', async () => {
@@ -793,6 +843,72 @@ describe('createAuthenticatedCdpTransport', () => {
 
     expect(maxInFlight).toBe(2)
     expect(reports.every(r => r.concurrency === undefined)).toBe(true)
+    await auditor.close?.()
+  })
+
+  it('forwards signal into BrowserLayerAdapter.run(ctx) and extracts bundle profiles via createLazyBrowserLayer', async () => {
+    const lazy = createLazyBrowserLayer({ siteOrigin: 'https://example.test' })
+    await lazy.ensureHelpers()
+
+    const html = `<!doctype html><html lang="en"><head><title>App</title><script src="/chunks/main.js"></script></head><body><main><h1>Hello</h1></main></body></html>`
+    const profile = lazy.adapter.extractProfile?.('https://example.test/', html, {
+      stylesheetUrls: [],
+      scriptUrls: ['https://example.test/chunks/main.js'],
+      imageUrls: [],
+      preloadUrls: [],
+    })
+    expect(profile?.firstPartyScripts).toContain('https://example.test/chunks/main.js')
+    const matched = profile
+      ? lazy.adapter.matchVerdict?.(profile, [
+          {
+            jsFingerprint: 'fp-prev',
+            sourceUrl: 'https://example.test/other',
+            elementCount: 20,
+            formFactor: 'mobile',
+            deprecations: [],
+            thirdPartyCookies: [],
+            consoleErrors: [],
+            inspectorIssues: [],
+            geoOnStart: false,
+            notifOnStart: false,
+            tbtMs: 50,
+            cls: 0,
+            profile,
+          },
+        ], { elementCount: 40 })
+      : undefined
+    expect(matched?.sourceUrl).toBe('https://example.test/other')
+
+    let observedSignal: AbortSignal | undefined
+    const controller = new AbortController()
+    const stubBrowser: BrowserLayerAdapter = {
+      fingerprint: () => 'fp-signal',
+      async run(ctx) {
+        observedSignal = ctx.signal
+        return {
+          ...ctx.audit({
+            url: ctx.url,
+            html: SAMPLE_HTML,
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            options: ctx.options,
+          }),
+          layer: 'browser',
+        }
+      },
+      applyVerdict: output => output,
+      close: vi.fn(async () => {}),
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'browser',
+      site: 'https://example.test',
+      fetch: mockHtmlFetch(),
+      browser: stubBrowser,
+    })
+
+    await auditor.audit('https://example.test/', undefined, { signal: controller.signal })
+    expect(observedSignal).toBe(controller.signal)
     await auditor.close?.()
   })
 })
