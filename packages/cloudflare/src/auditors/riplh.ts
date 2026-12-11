@@ -249,6 +249,7 @@ export function createEdgeRiplhAuditor(opts: EdgeRiplhAuditorOptions = {}): Audi
             includeCss: true,
             includeLayout: true,
             includeAgentic: true,
+            includeAxe: false,
           },
         }),
       )
@@ -276,6 +277,7 @@ export function createEdgeRiplhAuditor(opts: EdgeRiplhAuditorOptions = {}): Audi
         includeCss: true,
         includeLayout: true,
         includeAgentic,
+        includeAxe: false,
         formFactor: device,
         onlyCategories: onlyCategories ?? null,
       }
