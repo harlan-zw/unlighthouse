@@ -263,6 +263,9 @@ export function createScopedRiplhFetch(opts: ScopedRiplhFetchOptions): typeof gl
     let body = init?.body ?? (input instanceof Request
       ? input.body
       : undefined)
+    const manualRedirect = (init?.redirect ?? (input instanceof Request
+      ? input.redirect
+      : undefined)) === 'manual'
     const baseHeaders = new Headers(input instanceof Request
       ? input.headers
       : undefined)
@@ -297,7 +300,7 @@ export function createScopedRiplhFetch(opts: ScopedRiplhFetchOptions): typeof gl
         redirect: 'manual',
       })
 
-      if (REDIRECT_STATUSES.has(response.status)) {
+      if (!manualRedirect && REDIRECT_STATUSES.has(response.status)) {
         const location = response.headers.get('location')
         if (location) {
           if (hop === MAX_REDIRECTS)
@@ -752,12 +755,9 @@ interface LazyBrowserState {
   close: () => Promise<void>
 }
 
-/**
- * Create a lazy Layer 2 `BrowserLayerAdapter` that only launches Chrome (or connects
- * to `browserWSEndpoint`) when Layer 2 `run()` is actually invoked. Pure static hits
- * and `layer: 'static'` never spawn a browser process.
- */
-function createLazyBrowserLayer(opts: {
+const DEFAULT_DOM_RATIO_THRESHOLD = 4.0
+
+export interface LazyBrowserLayerOptions {
   siteOrigin?: string
   auth?: { username: string, password: string } | false
   cookies?: RiplhCookieInput[] | false
@@ -771,7 +771,14 @@ function createLazyBrowserLayer(opts: {
   browserWSEndpoint?: string
   chromeFlags?: string[]
   logger?: Logger
-}): { adapter: BrowserLayerAdapter, ensureHelpers: () => Promise<void>, close: () => Promise<void> } {
+}
+
+/**
+ * Create a lazy Layer 2 `BrowserLayerAdapter` that only launches Chrome (or connects
+ * to `browserWSEndpoint`) when Layer 2 `run()` is actually invoked. Pure static hits
+ * and `layer: 'static'` never spawn a browser process.
+ */
+export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter: BrowserLayerAdapter, ensureHelpers: () => Promise<void>, close: () => Promise<void> } {
   let statePromise: Promise<LazyBrowserState> | null = null
   let browserLayerHelpersPromise: Promise<typeof import('riplh/browser')> | null = null
   let closed = false
@@ -809,7 +816,7 @@ function createLazyBrowserLayer(opts: {
             const raw = createWebSocketCdpTransport(ws)
             return createAuthenticatedCdpTransport(raw, authOpts)
           },
-        })
+        }, { domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD })
         return {
           adapter,
           close: () => adapter.close(),
@@ -831,7 +838,7 @@ function createLazyBrowserLayer(opts: {
           return createAuthenticatedCdpTransport(raw, authOpts)
         },
         close: () => launched.close(),
-      })
+      }, { domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD })
       return {
         adapter,
         close: async () => {
@@ -858,6 +865,7 @@ function createLazyBrowserLayer(opts: {
   }
 
   const adapter: BrowserLayerAdapter = {
+    domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD,
     fingerprint(url, html, manifest) {
       if (!cachedHelpers)
         throw new Error('riplh/browser helpers not initialized before fingerprint()')
@@ -871,7 +879,7 @@ function createLazyBrowserLayer(opts: {
     applyVerdict(output, verdict) {
       if (!cachedHelpers)
         return output
-      return cachedHelpers.applyBundleVerdict(output, verdict)
+      return cachedHelpers.applyBundleVerdict(output, verdict, { domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD })
     },
     async close() {
       closed = true
@@ -894,19 +902,23 @@ function createLazyBrowserLayer(opts: {
   }
 }
 
-function throwIfScanAborted(signal?: AbortSignal): void {
-  if (!signal?.aborted)
-    return
+function createScanCancelledError(signal: AbortSignal): UnlighthouseError {
   const reason = signal.reason instanceof Error
     ? signal.reason.message
     : typeof signal.reason === 'string' && signal.reason.length > 0
       ? signal.reason
       : 'Scan cancelled.'
-  throw new UnlighthouseError({
+  return new UnlighthouseError({
     code: 'SCAN_CANCELLED',
     message: reason,
     cause: signal.reason,
   })
+}
+
+function throwIfScanAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted)
+    return
+  throw createScanCancelledError(signal)
 }
 
 export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
@@ -982,15 +994,56 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): Auditor {
     throwIfScanAborted(abortedSignal)
   }
 
+  const resolveLaneSignal = (url: string): { signal?: AbortSignal, cleanup: () => void } => {
+    const signals = activeSignals.get(url)
+    const noop = () => {}
+    if (!signals || signals.size === 0)
+      return { cleanup: noop }
+    const list = [...signals]
+    if (list.length === 1)
+      return { signal: list[0], cleanup: noop }
+    const controller = new AbortController()
+    const check = () => {
+      const live = activeSignals.get(url)
+      const current = live && live.size > 0
+        ? [...live]
+        : list
+      if (current.length > 0 && current.every(s => s.aborted))
+        controller.abort(current[current.length - 1]?.reason)
+    }
+    check()
+    if (controller.signal.aborted)
+      return { signal: controller.signal, cleanup: noop }
+    for (const s of list)
+      s.addEventListener('abort', check, { once: true })
+    return {
+      signal: controller.signal,
+      cleanup: () => {
+        for (const s of list)
+          s.removeEventListener('abort', check)
+      },
+    }
+  }
+
   const serializeBrowserAdapter = (adapter: BrowserLayerAdapter): BrowserLayerAdapter => {
     if (parallelPerf)
       return adapter
     return {
       ...adapter,
-      run: ctx => perfLane.run(() => {
-        checkQueuedAbort(ctx.url)
-        return adapter.run(ctx)
-      }),
+      run(ctx) {
+        if (!includesPerformanceCategory(ctx.options.onlyCategories ?? undefined)) {
+          checkQueuedAbort(ctx.url)
+          return adapter.run(ctx)
+        }
+        const { signal, cleanup } = resolveLaneSignal(ctx.url)
+        return perfLane.run(
+          () => {
+            checkQueuedAbort(ctx.url)
+            return adapter.run(ctx)
+          },
+          { signal, onAbort: createScanCancelledError },
+        ).finally(cleanup)
+      },
     }
   }
 

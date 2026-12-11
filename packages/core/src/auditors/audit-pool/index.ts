@@ -21,7 +21,7 @@ export { defineTask } from './define'
 export { clearQueue, destroy, drain, getStats, resetStats, runTask } from './operations'
 export { createAuditPool } from './pool'
 export { createSerialLane } from './serial-lane'
-export type { SerialLane } from './serial-lane'
+export type { SerialLane, SerialLaneRunOptions } from './serial-lane'
 export type {
   AuditPool,
   AuditPoolHooks,

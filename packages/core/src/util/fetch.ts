@@ -131,6 +131,7 @@ export async function fetchUrlRaw(
     client?: FetchUrlClient
     timeoutMs?: number
     maxRetries?: number
+    signal?: AbortSignal
   } = {},
 ): Promise<{ error?: unknown, redirected?: boolean, redirectUrl?: string, valid: boolean, response?: FetchUrlResponse }> {
   const logger = opts.logger
@@ -139,8 +140,10 @@ export async function fetchUrlRaw(
   let attempt = 0
 
   while (attempt < maxRetries) {
+    if (opts.signal?.aborted)
+      return { error: opts.signal.reason, valid: false }
     try {
-      const response = await client.get(url, { timeout: opts.timeoutMs ?? 30_000 })
+      const response = await client.get(url, { timeout: opts.timeoutMs ?? 30_000, signal: opts.signal })
       let responseUrl = response.request.res.responseUrl
       if (responseUrl && resolvedConfig.auth) {
         responseUrl = responseUrl.replace(/(?<=https?:\/\/)(.+?@)/g, '')
@@ -154,6 +157,8 @@ export async function fetchUrlRaw(
       return { valid: true, redirected, response, redirectUrl }
     }
     catch (e: unknown) {
+      if (opts.signal?.aborted)
+        return { error: e, valid: false }
       if (isRecord(e) && e.errors)
         logger?.error('Fetch error:', e.errors)
       const code = errorCode(e)

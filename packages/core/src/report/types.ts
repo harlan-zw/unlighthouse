@@ -11,10 +11,10 @@ export type LighthouseAudit = LighthouseAuditResult
 export type LighthouseCategory = LighthouseCategoryResult
 export type LighthouseResult = ContractLighthouseResult
 
-// Extracted route data after LHR processing
-export interface ExtractedRoute {
+// Extracted route metrics without raw LHR compression
+export interface ExtractedRouteMetrics {
   lcp: number | null
-  cls: number | null // stored as x1000 int
+  cls: number | null
   tbt: number | null
   fcp: number | null
   si: number | null
@@ -28,8 +28,12 @@ export interface ExtractedRoute {
     agenticBrowsing: number | null
   }
   audits: Record<string, LighthouseAudit>
-  lhrGzip: Uint8Array
   screenshotNodes?: Record<string, { left: number, top: number, width: number, height: number }>
+}
+
+// Extracted route data after LHR processing
+export interface ExtractedRoute extends ExtractedRouteMetrics {
+  lhrGzip: Uint8Array
 }
 
 // HTML data from page inspection (uses HTMLExtractPayload from types.ts)

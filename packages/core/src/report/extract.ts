@@ -1,5 +1,5 @@
 import type { PerformanceSource, ReconciledReport } from '@unlighthouse/contracts/types/atoms'
-import type { ExtractedRoute, LighthouseResult } from './types'
+import type { ExtractedRoute, ExtractedRouteMetrics, LighthouseResult } from './types'
 import { PerformanceSourceSchema, ReconciledReportSchema } from '@unlighthouse/contracts/types/atoms'
 import { gunzipToString, gzipSync } from '../util/gzip'
 
@@ -62,7 +62,7 @@ export function assertLighthouseResult(value: unknown): LighthouseResult {
   return value
 }
 
-export function extractRouteData(lhr: LighthouseResult): ExtractedRoute {
+export function extractRouteMetrics(lhr: LighthouseResult): ExtractedRouteMetrics {
   const version = lhr.lighthouseVersion.split('.')[0] ?? ''
   const mapAudit = (id: string) => AUDIT_MAP[version]?.[id] ?? id
 
@@ -108,8 +108,14 @@ export function extractRouteData(lhr: LighthouseResult): ExtractedRoute {
       agenticBrowsing: lhr.categories['agentic-browsing']?.score ?? null,
     },
     audits: lhr.audits,
-    lhrGzip: gzipSync(JSON.stringify(lhr)),
     screenshotNodes,
+  }
+}
+
+export function extractRouteData(lhr: LighthouseResult): ExtractedRoute {
+  return {
+    ...extractRouteMetrics(lhr),
+    lhrGzip: gzipSync(JSON.stringify(lhr)),
   }
 }
 
@@ -145,7 +151,7 @@ export function reconcileRoute(args: {
   lhr: LighthouseResult
 }): ReconciledRouteReport {
   const { url, path, routeName, reportBlobKey, lhr } = args
-  const ext = extractRouteData(lhr)
+  const ext = extractRouteMetrics(lhr)
 
   const categories = Object.entries(lhr.categories ?? {}).map(([key, c]) => {
     const categoryScoreDisplayMode: 'gauge' | 'fraction' = c?.categoryScoreDisplayMode === 'fraction' ? 'fraction' : 'gauge'
@@ -435,7 +441,7 @@ export function reconcileToContract(args: {
   capturedAt?: string
 }): ReconciledReport {
   const { scanId, url, device, lhr } = args
-  const ext = extractRouteData(lhr)
+  const ext = extractRouteMetrics(lhr)
 
   const categories: Record<string, { score: number | null, categoryScoreDisplayMode: 'gauge' | 'fraction' | null, auditRefs: Array<{ id: string, weight: number, group?: string }> }> = {}
   for (const [key, c] of Object.entries(lhr.categories ?? {})) {

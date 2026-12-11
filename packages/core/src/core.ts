@@ -374,8 +374,67 @@ function createSession(deps: SessionDeps): CrawlSession {
   })
   let cancellation: Promise<void> | null = null
 
+  // Coalesce bursts of `url-discovered` events so link discovery does not flush
+  // SQLite per link or stall the crawler event loop.
+  const PROGRESS_COALESCE_MS = 100
+  let progressDirty = false
+  let progressTimer: ReturnType<typeof setTimeout> | null = null
+  let progressInFlight: Promise<void> | null = null
+
+  function flushProgress(): Promise<void> {
+    if (progressTimer) {
+      clearTimeout(progressTimer)
+      progressTimer = null
+    }
+    if (!progressDirty || signal.aborted || status !== 'scanning') {
+      progressDirty = false
+      return progressInFlight ?? Promise.resolve()
+    }
+    if (progressInFlight)
+      return progressInFlight
+    progressDirty = false
+    const snapshot: CrawlStats = { ...stats }
+    const p = lifecycle.progress(snapshot)
+      .then(() => undefined)
+      .catch((err) => {
+        log?.warn?.(`Scan ${scanId} progress update failed: ${toStructuredError(err).message}`)
+      })
+      .finally(() => {
+        if (progressInFlight === p)
+          progressInFlight = null
+        if (progressDirty && !signal.aborted && status === 'scanning' && !progressTimer) {
+          progressTimer = setTimeout(() => {
+            progressTimer = null
+            void flushProgress()
+          }, PROGRESS_COALESCE_MS)
+        }
+      })
+    progressInFlight = p
+    return p
+  }
+
+  function scheduleProgress(): void {
+    progressDirty = true
+    if (progressTimer || progressInFlight)
+      return
+    progressTimer = setTimeout(() => {
+      progressTimer = null
+      void flushProgress()
+    }, PROGRESS_COALESCE_MS)
+  }
+
+  async function drainProgress(): Promise<void> {
+    if (progressTimer) {
+      clearTimeout(progressTimer)
+      progressTimer = null
+    }
+    progressDirty = false
+    if (progressInFlight)
+      await progressInFlight
+  }
+
   function persistCancellation(reason?: string): Promise<void> {
-    cancellation ??= lifecycle.cancel(reason)
+    cancellation ??= drainProgress().then(() => lifecycle.cancel(reason))
     return cancellation
   }
 
@@ -471,33 +530,38 @@ function createSession(deps: SessionDeps): CrawlSession {
       signal,
     })
 
-    for await (const e of crawlEvents) {
-      if (signal.aborted)
-        break
-      switch (e.type) {
-        case 'url-discovered': {
-          if (!discoveredUrls.has(e.url)) {
-            discoveredUrls.add(e.url)
-            stats.discovered++
-            stats.total = stats.discovered * devices.length
-            if (!firstUrlSeen) {
-              firstUrlSeen = true
-              setStatus('scanning')
-              await lifecycle.scanning(stats.discovered)
+    try {
+      for await (const e of crawlEvents) {
+        if (signal.aborted)
+          break
+        switch (e.type) {
+          case 'url-discovered': {
+            if (!discoveredUrls.has(e.url)) {
+              discoveredUrls.add(e.url)
+              stats.discovered++
+              stats.total = stats.discovered * devices.length
+              if (!firstUrlSeen) {
+                firstUrlSeen = true
+                setStatus('scanning')
+                await lifecycle.scanning(stats.discovered)
+              }
+              else {
+                scheduleProgress()
+              }
             }
-            else {
-              await lifecycle.progress(stats)
-            }
+            break
           }
-          break
+          case 'url-started':
+          case 'url-completed':
+          case 'url-failed':
+          case 'idle':
+            // url-completed/failed: handled by auditWrapper. url-started/idle: no stable bridge.
+            break
         }
-        case 'url-started':
-        case 'url-completed':
-        case 'url-failed':
-        case 'idle':
-          // url-completed/failed: handled by auditWrapper. url-started/idle: no stable bridge.
-          break
       }
+    }
+    finally {
+      await drainProgress()
     }
 
     if (signal.aborted) {
@@ -556,6 +620,7 @@ function createSession(deps: SessionDeps): CrawlSession {
     }
     await crawler.pause()
     setStatus('paused')
+    await drainProgress()
     await lifecycle.pause()
   }
 

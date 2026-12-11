@@ -157,6 +157,17 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       events.push(event)
       wake()
     }
+    const seedIterator = runOpts.seeds.seeds()[Symbol.asyncIterator]()
+    let seedIteratorClosed = false
+    const closeIterator = () => {
+      if (seedIteratorClosed)
+        return
+      seedIteratorClosed = true
+      // A seed provider may still await network I/O when the route limit is hit or the scan is cancelled.
+      void seedIterator.return?.().catch((error: unknown) => {
+        opts.logger?.warn?.('Seed source cleanup failed', error)
+      })
+    }
     const enqueue = (raw: string, from?: string, seed = false) => {
       if (signal.aborted || discovered.size >= limit || (runOpts.allows && !runOpts.allows(raw)))
         return
@@ -182,6 +193,8 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       pending.push(key)
       if (!seed)
         emit({ type: 'url-discovered', url: key, from })
+      if (discovered.size >= limit)
+        closeIterator()
       wake()
     }
     const visit = async (input: string) => {
@@ -256,20 +269,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     signal.addEventListener('abort', wake)
     // Seed discovery proceeds independently, so slow sitemaps cannot block ready URLs.
     const producer = (async () => {
-      const iterator = runOpts.seeds.seeds()[Symbol.asyncIterator]()
       try {
         while (!signal.aborted && discovered.size < limit) {
-          const next = await iterator.next()
+          const next = await seedIterator.next()
           if (next.done)
             break
           enqueue(next.value.url, next.value.source, true)
         }
       }
       finally {
-        // A seed provider may still await network I/O when a scan is cancelled.
-        void iterator.return?.().catch((error: unknown) => {
-          opts.logger?.warn?.('Seed source cleanup failed', error)
-        })
+        closeIterator()
       }
     })().catch((error: unknown) => {
       seedFailure = { error }
@@ -294,7 +303,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         while (events.length)
           yield events.shift()!
         checkSeedFailure()
-        if (seedsDone && !pending.length && !tasks.size)
+        if ((seedsDone || discovered.size >= limit) && !pending.length && !tasks.size)
           break
         if (events.length || (pending.length && tasks.size < concurrency))
           continue
@@ -306,6 +315,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     }
     finally {
       controller.abort()
+      closeIterator()
       signal.removeEventListener('abort', wake)
       await Promise.all(tasks)
       state = 'idle'

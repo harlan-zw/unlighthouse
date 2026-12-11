@@ -107,6 +107,7 @@ function stubLhrReport(url: string, opts: { screenshot?: boolean } = {}): Audito
   }
   return {
     ...stubReport(url),
+    ...lhr,
     lhrGzip: gzipSync(JSON.stringify(lhr)),
   }
 }
@@ -509,20 +510,22 @@ describe('createUnlighthouseCore orchestration', () => {
   })
 
   it('ring buffer + replay: caps at 10k and returns most recent', async () => {
-    // Build a crawler that emits >10k discoveries with a no-op audit so we
-    // don't pay 10k route-complete events. Each discovery is one stable event.
-    const COUNT = 10_050
+    // Each audited route emits audit:before, scan:route-complete, and audit:after
+    // (3 stable events), so 3,400 routes push > 10,000 events through the ring buffer.
+    const ROUTES = 3_400
     const auditor: Auditor = {
       capabilities: passingAuditor().capabilities,
-      audit: async () => stubReport('https://example.com/x'),
+      audit: async (url: string) => stubReport(url),
     }
     const crawler: Crawler = {
       run(runOpts: CrawlerRunOptions): AsyncIterable<CrawlEvent> {
         return (async function* () {
-          for (let i = 0; i < COUNT; i++) {
+          for (let i = 0; i < ROUTES; i++) {
             if (runOpts.signal?.aborted)
               return
-            yield { type: 'url-discovered', url: `https://example.com/p${i}` }
+            const url = `https://example.com/p${i}`
+            yield { type: 'url-discovered', url }
+            await runOpts.audit(url, { scanId: 'x', signal: runOpts.signal })
           }
         })()
       },
@@ -547,7 +550,44 @@ describe('createUnlighthouseCore orchestration', () => {
     expect(last5).toEqual(all.slice(all.length - 5))
     // And ends with scan:complete.
     expect(last5.at(-1)!.event).toBe('scan:complete')
-  }, 10_000)
+  }, 15_000)
+
+  it('coalesces progress writes during a burst of url-discovered events', async () => {
+    const storage = memoryStorage()
+    let scanUpdateCalls = 0
+    const origUpdate = storage.scans.update.bind(storage.scans)
+    storage.scans.update = async (id, patch) => {
+      scanUpdateCalls++
+      return origUpdate(id, patch)
+    }
+    const crawler: Crawler = {
+      run(runOpts: CrawlerRunOptions): AsyncIterable<CrawlEvent> {
+        return (async function* () {
+          for (let i = 0; i < 100; i++) {
+            if (runOpts.signal?.aborted)
+              return
+            yield { type: 'url-discovered', url: `https://example.com/link-${i}` }
+          }
+          // Wait past the coalesce window so one coalesced progress write flushes.
+          await new Promise(r => setTimeout(r, 140))
+          yield { type: 'idle' }
+        })()
+      },
+    }
+    const core = createUnlighthouseCore({
+      config: baseConfig,
+      auditor: passingAuditor(),
+      seeds: emptySeeds,
+      crawler,
+      storage,
+    })
+    const session = core.run()
+    await session.done
+
+    // discovering + scanning + 1 coalesced progress + complete = 4 (never 100+ per link).
+    expect(scanUpdateCalls).toBeLessThanOrEqual(6)
+    expect(session.stats().discovered).toBe(100)
+  })
 
   it('throws ACTIVE_SCAN_CONFLICT on concurrent run()', async () => {
     const storage = memoryStorage()
