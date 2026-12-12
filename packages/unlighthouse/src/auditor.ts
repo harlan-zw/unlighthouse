@@ -68,6 +68,8 @@ function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Aud
       const indexedDb = resolveIndexedDbSeed(opts.config.indexedDb)
       return createRiplhAuditor({
         layer: p.layer,
+        scriptDiffThreshold: p.scriptDiffThreshold,
+        maxBrowserRunsPerOrigin: p.maxBrowserRunsPerOrigin,
         executablePath: p.executablePath,
         resolveExecutablePath: () => resolveChromeExecutablePath({
           executablePath: p.executablePath,
