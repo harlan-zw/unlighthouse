@@ -178,6 +178,10 @@ export interface RiplhAuditorOptions {
   perfConcurrency?: 'serial' | 'parallel'
   /** Optional request timeout in ms (default: 15000). */
   timeoutMs?: number
+  /** Maximum bundle diff score (0..1) allowed to reuse a cached Layer 2 verdict (default: 0.35). */
+  scriptDiffThreshold?: number
+  /** Maximum Layer 2 Chrome runs per origin before nearest-verdict fallback in `auto` mode (default: 4). */
+  maxBrowserRunsPerOrigin?: number
   /** Optional single-use HTML prefetch cache populated by the crawler to avoid duplicate document fetches. */
   prefetchCache?: HtmlPrefetchCache
   /** Tagged logger; absent = silent. */
@@ -904,6 +908,7 @@ export interface LazyBrowserLayerOptions {
   resolveExecutablePath?: () => Promise<string | undefined>
   browserWSEndpoint?: string
   chromeFlags?: string[]
+  scriptDiffThreshold?: number
   logger?: Logger
 }
 
@@ -950,7 +955,10 @@ export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter
             const raw = createWebSocketCdpTransport(ws)
             return createAuthenticatedCdpTransport(raw, authOpts)
           },
-        }, { domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD })
+        }, {
+          domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD,
+          scriptDiffThreshold: opts.scriptDiffThreshold,
+        })
         return {
           adapter,
           close: () => adapter.close(),
@@ -1000,6 +1008,7 @@ export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter
 
   const adapter: BrowserLayerAdapter = {
     domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD,
+    scriptDiffThreshold: opts.scriptDiffThreshold,
     fingerprint(url, html, manifest) {
       if (!cachedHelpers)
         throw new Error('riplh/browser helpers not initialized before fingerprint()')
@@ -1010,11 +1019,20 @@ export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter
         throw new Error('riplh/browser helpers not initialized before extractProfile()')
       return cachedHelpers.extractBundleProfile(url, html, manifest)
     },
+    scoreVerdict(profile, candidate, scoreOpts) {
+      if (!cachedHelpers)
+        return 1
+      return cachedHelpers.computeBundleDiffScore(profile, candidate, {
+        domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD,
+        ...scoreOpts,
+      })
+    },
     matchVerdict(profile, candidates, matchOpts) {
       if (!cachedHelpers)
         return undefined
       return cachedHelpers.matchBundleVerdict(profile, candidates, {
         domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD,
+        scriptDiffThreshold: opts.scriptDiffThreshold,
         ...matchOpts,
       })
     },
@@ -1023,10 +1041,13 @@ export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter
       const state = await ensureBrowser()
       return state.adapter.run(ctx)
     },
-    applyVerdict(output, verdict) {
+    applyVerdict(output, verdict, applyOpts) {
       if (!cachedHelpers)
         return output
-      return cachedHelpers.applyBundleVerdict(output, verdict, { domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD })
+      return cachedHelpers.applyBundleVerdict(output, verdict, {
+        domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD,
+        ...applyOpts,
+      })
     },
     async close() {
       closed = true
@@ -1322,6 +1343,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
           resolveExecutablePath: opts.resolveExecutablePath,
           browserWSEndpoint: opts.browserWSEndpoint,
           chromeFlags: opts.chromeFlags,
+          scriptDiffThreshold: opts.scriptDiffThreshold,
           logger: opts.logger,
         })
 
@@ -1409,6 +1431,8 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
       : undefined,
     layer,
     timeoutMs: opts.timeoutMs ?? 15_000,
+    scriptDiffThreshold: opts.scriptDiffThreshold,
+    maxBrowserRunsPerOrigin: opts.maxBrowserRunsPerOrigin,
     options: {
       includeCss: true,
       includeLayout: true,

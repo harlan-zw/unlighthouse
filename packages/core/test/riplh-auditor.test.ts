@@ -1076,6 +1076,11 @@ describe('createAuthenticatedCdpTransport', () => {
         ], { elementCount: 40 })
       : undefined
     expect(matched?.sourceUrl).toBe('https://example.test/other')
+    const score = profile && matched
+      ? lazy.adapter.scoreVerdict?.(profile, matched, { elementCount: 40 })
+      : undefined
+    expect(score).toBeTypeOf('number')
+    expect(score).toBeLessThan(0.35)
 
     let observedSignal: AbortSignal | undefined
     const controller = new AbortController()
