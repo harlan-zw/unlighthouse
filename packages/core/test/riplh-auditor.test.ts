@@ -1,4 +1,5 @@
 import type { BrowserLayerAdapter, CachedHttpResponse, CdpSessionTransport, SiteAssetCache } from 'riplh'
+import { availableParallelism } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createAuthenticatedCdpTransport,
@@ -7,6 +8,7 @@ import {
   createRiplhAuditor,
   createScopedRiplhFetch,
   createSharedRiplhBrowserPool,
+  defaultRiplhPoolSize,
   isCacheableHttpResponse,
   wrapCacheableSiteCache,
 } from '../src/auditors/riplh'
@@ -500,6 +502,47 @@ describe('createSharedRiplhBrowserPool', () => {
     expect(closedUrls).toContain(s4.wsUrl)
     expect(closedUrls).toContain(s5.wsUrl)
     await expect(pool.acquire()).rejects.toThrow(/closed/i)
+  })
+
+  it('computes CPU-scaled pool sizes via defaultRiplhPoolSize() and supports size: auto', async () => {
+    const expected = Math.min(16, Math.max(1, Math.floor(availableParallelism() / 2)))
+    expect(defaultRiplhPoolSize()).toBe(expected)
+    expect(defaultRiplhPoolSize(2)).toBe(Math.min(2, expected))
+    expect(defaultRiplhPoolSize(0)).toBe(1)
+
+    const defaultPool = createSharedRiplhBrowserPool()
+    expect(defaultPool.size).toBe(1)
+    await defaultPool.close()
+
+    let launchCount = 0
+    const autoPool = createSharedRiplhBrowserPool({
+      size: 'auto',
+      launch: async () => {
+        const id = ++launchCount
+        return {
+          wsUrl: `ws://127.0.0.1:${9300 + id}/devtools/browser/${id}`,
+          close: async () => {},
+        }
+      },
+      checkHealth: async () => true,
+    })
+    expect(autoPool.size).toBe(expected)
+    const slots = await Promise.all(Array.from({ length: expected }, () => autoPool.acquire()))
+    expect(slots.map(s => s.index)).toEqual(Array.from({ length: expected }, (_, i) => i))
+    expect(launchCount).toBe(expected)
+    await autoPool.close()
+  })
+
+  it('falls back to 1 when process.getBuiltinModule is unavailable', () => {
+    const proc = globalThis.process as { getBuiltinModule?: (id: string) => unknown }
+    const original = proc.getBuiltinModule
+    proc.getBuiltinModule = undefined
+    try {
+      expect(defaultRiplhPoolSize()).toBe(1)
+    }
+    finally {
+      proc.getBuiltinModule = original
+    }
   })
 })
 

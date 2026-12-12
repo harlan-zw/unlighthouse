@@ -1089,6 +1089,36 @@ function throwIfScanAborted(signal?: AbortSignal): void {
   throw createScanCancelledError(signal)
 }
 
+interface NodeOsBuiltin {
+  availableParallelism?: () => number
+  cpus?: () => unknown[]
+}
+
+interface ProcessWithBuiltinModule {
+  getBuiltinModule?: (id: string) => unknown
+}
+
+/**
+ * Compute a CPU-aware default browser pool size using half of available logical
+ * cores, clamped to `[1, max]`. Uses `process.getBuiltinModule('node:os')`
+ * without importing `node:os` so edge and browser bundles remain portable.
+ */
+export function defaultRiplhPoolSize(max = 16): number {
+  const cap = Number.isFinite(max)
+    ? Math.max(1, Math.floor(max))
+    : 16
+  const proc = (globalThis as { process?: ProcessWithBuiltinModule }).process
+  const os = proc?.getBuiltinModule?.('node:os') as NodeOsBuiltin | undefined
+  const parallelism = typeof os?.availableParallelism === 'function'
+    ? os.availableParallelism()
+    : typeof os?.cpus === 'function'
+      ? os.cpus().length
+      : 1
+  if (!Number.isFinite(parallelism) || parallelism <= 0)
+    return 1
+  return Math.min(cap, Math.max(1, Math.floor(parallelism / 2)))
+}
+
 export interface LaunchedRiplhBrowserHandle {
   wsUrl: string
   port?: number
@@ -1096,8 +1126,8 @@ export interface LaunchedRiplhBrowserHandle {
 }
 
 export interface SharedRiplhBrowserPoolOptions {
-  /** Number of warm Chrome processes to keep in the pool (default: 1). */
-  size?: number
+  /** Number of warm Chrome processes to keep in the pool, or `'auto'` for CPU-scaled sizing (default: 1). */
+  size?: number | 'auto'
   /** Explicit Chrome / chrome-headless-shell binary path. */
   executablePath?: string
   /** Lazy host Chrome resolver used when `executablePath` is omitted. */
@@ -1155,7 +1185,9 @@ async function defaultCheckBrowserHealth(handle: LaunchedRiplhBrowserHandle): Pr
  * assignment, automatic crash restart, and clean shutdown.
  */
 export function createSharedRiplhBrowserPool(opts: SharedRiplhBrowserPoolOptions = {}): SharedRiplhBrowserPool {
-  const size = Math.max(1, Math.floor(opts.size ?? 1))
+  const size = opts.size === 'auto'
+    ? defaultRiplhPoolSize()
+    : Math.max(1, Math.floor(opts.size ?? 1))
   const checkHealth = opts.checkHealth ?? defaultCheckBrowserHealth
   const slots: PoolSlotState[] = Array.from({ length: size }, () => ({
     handle: null,
