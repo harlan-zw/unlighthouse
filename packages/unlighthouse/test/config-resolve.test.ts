@@ -27,6 +27,30 @@ const CI_ENVS = [
 ]
 
 describe('resolveConfig', () => {
+  it('preserves the riplh browser budget and a strict script match', async () => {
+    const auditor = { name: 'riplh', maxBrowserRunsPerOrigin: 1, scriptDiffThreshold: 0 } as const
+    const { config } = await resolveConfig({
+      cwd: freshCwd(),
+      overrides: { auditor },
+    })
+    expect(config.auditor).toMatchObject(auditor)
+  })
+
+  it.each([
+    { maxBrowserRunsPerOrigin: 0 },
+    { maxBrowserRunsPerOrigin: 1.5 },
+    { scriptDiffThreshold: -0.1 },
+    { scriptDiffThreshold: 1.1 },
+  ])('rejects invalid riplh reuse settings %j', async (settings) => {
+    const auditor = { name: 'riplh', ...settings } as const
+    await expect(resolveConfig({
+      cwd: freshCwd(),
+      overrides: { auditor },
+    }))
+      .rejects
+      .toMatchObject({ code: 'CONFIG_INVALID' })
+  })
+
   it('preserves explicit expanded CSV columns through config parsing', async () => {
     const columns = { performance: [{ key: 'report.audits.first-contentful-paint', label: 'Custom FCP' }] }
     const { config } = await resolveConfig({ cwd: freshCwd(), overrides: { ci: { reporterConfig: { columns } } } })
