@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -238,6 +238,30 @@ it('replaces a previously published bad npm cache before retrying the audit', as
       install: directory => install(directory, input.zip),
     })
     expect((await import(resolve('fixture'))).audit('recovered').url).toBe('recovered')
+  }
+  finally { await rm(input.root, { recursive: true, force: true }) }
+})
+
+it.skipIf(process.platform === 'win32')('loads Lighthouse offline after upgrading a shared default cache', async () => {
+  const input = await fixture()
+  const cacheDir = join(input.root, 'unlighthouse', 'runtime')
+  const options = {
+    env: { XDG_CACHE_HOME: input.root, UNLIGHTHOUSE_RUNTIME_CACHE: undefined },
+    artifact: input.artifact,
+    url: 'https://example.com/runtime.tgz',
+  }
+  try {
+    await mkdir(cacheDir, { recursive: true })
+    await chmod(cacheDir, 0o755)
+    await downloadAuditRuntime({
+      ...options,
+      fetch: async () => new Response(input.tarball),
+    })
+    const offline = await downloadAuditRuntime({
+      ...options,
+      fetch: async () => { throw new Error('Offline') },
+    })
+    expect((await import(offline('fixture'))).audit('upgrade').url).toBe('upgrade')
   }
   finally { await rm(input.root, { recursive: true, force: true }) }
 })

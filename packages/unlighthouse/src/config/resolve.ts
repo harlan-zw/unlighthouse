@@ -8,8 +8,7 @@ import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { Pack } from '@unlighthouse/contracts/packs'
 import type { ResolvableConfig } from 'c12'
 import { Buffer } from 'node:buffer'
-import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { UnlighthouseConfigSchema } from '@unlighthouse/contracts/config'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { loadConfig } from 'c12'
@@ -218,11 +217,10 @@ function applyHostRules(input: UnlighthouseConfig, cwd: string, env: NodeJS.Proc
   if (!scanner.exclude.includes('/cdn-cgi/*'))
     scanner.exclude.push('/cdn-cgi/*')
 
-  // Rule: chrome defaults.
+  // Apply the cache default at download time so explicit paths remain distinguishable.
   config.chrome = defu(config.chrome || {}, {
     useSystem: true,
     useDownloadFallback: true,
-    downloadFallbackCacheDir: join(homedir(), '.unlighthouse'),
   }) as ChromeConfig
 
   // Rule: basic-auth → Authorization extraHeader.

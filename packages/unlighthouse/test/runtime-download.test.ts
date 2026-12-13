@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -303,3 +303,89 @@ it('recovers a cancelled private-registry install without retaining project cred
   }
   finally { server.closeAllConnections(); server.close(); await rm(root, { recursive: true, force: true }) }
 }, 30_000)
+
+it.skipIf(process.platform === 'win32').each([
+  [0o755, 0o755],
+  [0o775, 0o775],
+  [0o775, 0o700],
+])('upgrades a default cache with parent mode %i and runtime mode %i', async (parentMode, runtimeMode) => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-upgrade-'))
+  const parent = join(root, 'unlighthouse')
+  const cacheDir = join(parent, 'runtime')
+  const env = { XDG_CACHE_HOME: root, UNLIGHTHOUSE_RUNTIME_CACHE: undefined }
+  const packages = { 'fixture-engine': '1.0.0' }
+  try {
+    const old = await downloadRuntimePackages(packages, { cacheDir, install: installFixture })
+    const previous = fileURLToPath(old('fixture-engine'))
+    await writeFile(previous, 'export const legacy = true')
+    await chmod(parent, parentMode)
+    await chmod(cacheDir, runtimeMode)
+
+    let installs = 0
+    const install = async (directory: string) => {
+      installs++
+      expect((await stat(dirname(directory))).mode & 0o777).toBe(0o700)
+      await installFixture(directory)
+    }
+    const [first, second] = await Promise.all([
+      downloadRuntimePackages(packages, { env, install }),
+      downloadRuntimePackages(packages, { env, install }),
+    ])
+    const offline = await downloadRuntimePackages(packages, {
+      env,
+      install: async () => { throw new Error('Offline') },
+    })
+    for (const resolve of [first, second, offline])
+      expect((await import(resolve('fixture-engine'))).audit('upgrade').score).toBe(1)
+    expect(installs).toBe(1)
+    expect(await readFile(previous, 'utf8')).toBe('export const legacy = true')
+    expect((await stat(parent)).mode & 0o777).toBe(parentMode)
+    expect((await stat(cacheDir)).mode & 0o777).toBe(runtimeMode)
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})
+
+it.skipIf(process.platform === 'win32')('honors an explicit cache even when it matches the old default', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-pinned-'))
+  const cache = join(root, 'unlighthouse', 'runtime')
+  try {
+    await mkdir(cache, { recursive: true, mode: 0o700 })
+    await chmod(cache, 0o775)
+    const env = { XDG_CACHE_HOME: root, UNLIGHTHOUSE_RUNTIME_CACHE: cache }
+    await expect(downloadRuntimePackages({ 'fixture-engine': '1.0.0' }, { env, install: installFixture })).rejects.toThrow(cache)
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})
+
+it.skipIf(process.platform === 'win32')('reuses a private default cache without a download on upgrade', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-private-'))
+  const cacheDir = join(root, 'unlighthouse', 'runtime')
+  const env = { XDG_CACHE_HOME: root, UNLIGHTHOUSE_RUNTIME_CACHE: undefined }
+  const packages = { 'fixture-engine': '1.0.0' }
+  try {
+    const old = await downloadRuntimePackages(packages, { cacheDir, install: installFixture })
+    const offline = await downloadRuntimePackages(packages, {
+      env,
+      install: async () => { throw new Error('Offline') },
+    })
+    expect(offline('fixture-engine')).toBe(old('fixture-engine'))
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})
+
+it.skipIf(process.platform === 'win32')('rejects a shared replacement cache before installing packages', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-shared-'))
+  const fallback = join(root, 'unlighthouse-runtime')
+  const env = { XDG_CACHE_HOME: root, UNLIGHTHOUSE_RUNTIME_CACHE: undefined }
+  try {
+    for (const dir of [
+      join(root, 'unlighthouse', 'runtime'),
+      fallback,
+    ]) {
+      await mkdir(dir, { recursive: true })
+      await chmod(dir, 0o775)
+    }
+    await expect(downloadRuntimePackages({ 'fixture-engine': '1.0.0' }, { env, install: installFixture })).rejects.toThrow(fallback)
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})

@@ -4,10 +4,11 @@ import type { LocalAuditorOptions } from '@unlighthouse/core/auditors/local'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, rename, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Launcher } from 'chrome-launcher'
 import { downloadAuditRuntime } from './compact-runtime'
-import { prepareRuntimeCache, runtimeCacheDirectory, withRuntimeDownloadLock } from './runtime-download'
+import { prepareRuntimeCache, withRuntimeDownloadLock } from './runtime-download'
 
 export interface ResolveChromeExecutableOptions {
   executablePath?: string
@@ -43,8 +44,7 @@ export async function resolveChromeExecutablePath(options: ResolveChromeExecutab
   if (options.chrome?.useDownloadFallback === false)
     throw new Error('Chrome was not found. Enable chrome.useDownloadFallback or set CHROME_PATH.')
 
-  const browserCache = options.chrome?.downloadFallbackCacheDir ?? runtimeCacheDirectory(env)
-  await prepareRuntimeCache(browserCache)
+  const browserCache = await prepareRuntimeCache(options.chrome?.downloadFallbackCacheDir, env, join(homedir(), '.unlighthouse'))
 
   const resolvePkg = options.resolveRuntimePackage
     ?? await downloadAuditRuntime({ logger: options.logger, env: options.env, signal: options.signal })
