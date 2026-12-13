@@ -19,6 +19,17 @@ export interface ActionOutputs {
   compareMarkdownPath: string
 }
 
+export function comparisonHasRegressions(markdown: string): boolean {
+  // Only read the opening summary. Route data can contain Markdown too.
+  const [heading, blank, status, summaryBlank, improved, regressed] = markdown.split(/\r?\n/, 6)
+  return heading === '## Unlighthouse comparison'
+    && blank === ''
+    && status === '**Regressions detected**'
+    && summaryBlank === ''
+    && /^- \*\*Improved\*\*: \d+$/.test(improved ?? '')
+    && /^- \*\*Regressed\*\*: [1-9]\d*$/.test(regressed ?? '')
+}
+
 /**
  * Parse the boolean-ish strings GitHub Actions sends via `env:` (always
  * strings, even when `default: false`). Treats the empty string and the

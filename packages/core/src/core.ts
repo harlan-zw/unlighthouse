@@ -608,11 +608,19 @@ function createSession(deps: SessionDeps): CrawlSession {
             }
             break
           }
+          case 'url-failed': {
+            // One failed fetch prevents the audit on every requested device.
+            if (!allows(e.url))
+              break
+            stats.failed += devices.length
+            log?.error?.(`Could not crawl ${e.url}. ${e.error.message}`)
+            await lifecycle.routeFailed(e.url, e.error)
+            scheduleProgress()
+            break
+          }
           case 'url-started':
           case 'url-completed':
-          case 'url-failed':
           case 'idle':
-            // url-completed/failed: handled by auditWrapper. url-started/idle: no stable bridge.
             break
         }
       }

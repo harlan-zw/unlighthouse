@@ -230,6 +230,84 @@ describe('hTML crawler', () => {
     finally { await site.close() }
   })
 
+  it.each([undefined, 4])('checks downloads and excluded redirects with a route limit of %s', async (maxRoutes) => {
+    const site = await fixture({
+      '/': '<a href="/download">PDF</a><a href="/old">Old</a>',
+      '/download': { status: 200, headers: { 'content-type': 'application/pdf' } },
+      '/old': { status: 302, headers: { location: '/excluded' } },
+      '/specified': { status: 200, headers: { 'content-type': 'application/json' } },
+    })
+    try {
+      const failed: string[] = []
+      const audits: string[] = []
+      for await (const event of htmlCrawler().run({
+        seeds: seedsFor([site.origin, `${site.origin}/specified`]),
+        maxRoutes,
+        ignoreI18nPages: false,
+        allows: url => !url.endsWith('/excluded'),
+        audit: async (url) => { audits.push(new URL(url).pathname) },
+      })) {
+        if (event.type === 'url-failed')
+          failed.push(new URL(event.url).pathname)
+      }
+      expect(failed.sort()).toEqual(['/specified'])
+      expect(audits).toEqual(['/'])
+      expect(site.requests).not.toContain('/excluded')
+    }
+    finally { await site.close() }
+  })
+
+  it.each(['before', 'after'])('reports a non-HTML seed once when it arrives %s link discovery', async (order) => {
+    const site = await fixture({
+      '/': '<a href="/data">Data</a><a href="/end">End</a>',
+      '/data': { status: 200, headers: { 'content-type': 'application/json' } },
+      '/end': '<p>Done</p>',
+    })
+    const end = Promise.withResolvers<void>()
+    const data = `${site.origin}/data`
+    const seeds: SeedSource = {
+      async* seeds() {
+        yield { url: site.origin, source: 'test' }
+        if (order === 'after')
+          await end.promise
+        yield { url: data, source: 'sitemap' }
+        yield { url: data, source: 'sitemap' }
+      },
+    }
+    try {
+      const failed: string[] = []
+      for await (const event of htmlCrawler({ concurrency: 1 }).run({
+        seeds,
+        audit: async (url) => {
+          if (url.endsWith('/end'))
+            end.resolve()
+        },
+      })) {
+        if (event.type === 'url-failed')
+          failed.push(event.url)
+      }
+      expect(failed).toEqual([data])
+      expect(site.requests.filter(path => path === '/data')).toHaveLength(1)
+    }
+    finally { await site.close() }
+  })
+
+  it.each([204, 205])('rejects HTTP %i even with HTML headers', async (status) => {
+    const site = await fixture({
+      '/': '<a href="/empty">Empty</a>',
+      '/empty': { status, headers: { 'content-type': 'text/html' } },
+    })
+    try {
+      const events: CrawlEvent[] = []
+      for await (const event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        audit: async () => {},
+      })) events.push(event)
+      expect(events).toContainEqual(expect.objectContaining({ type: 'url-failed', url: `${site.origin}/empty` }))
+    }
+    finally { await site.close() }
+  })
+
   it('reports HTTP and audit failures without losing successful routes', async () => {
     const site = await fixture({ '/': '<a href="/missing">Missing</a><a href="/bad-audit">Bad</a>', '/bad-audit': '<p>Bad</p>' })
     const events: CrawlEvent[] = []
@@ -462,7 +540,7 @@ it('exits immediately after maxRoutes are audited while a slow seed source is st
   }
 })
 
-it('skips HTML fetches once maxRoutes is reached when ignoreI18nPages is false', async () => {
+it('validates the last route without discovering more links at maxRoutes', async () => {
   const fetched: string[] = []
   const audited: string[] = []
   const crawler = htmlCrawler({
@@ -481,8 +559,7 @@ it('skips HTML fetches once maxRoutes is reached when ignoreI18nPages is false',
     audit: async (url) => { audited.push(url) },
   })) { /* Drain. */ }
   expect(audited).toEqual(['http://localhost/', 'http://localhost/one'])
-  // Only the homepage needed HTML link discovery; once maxRoutes (2) was reached, /one skipped fetchHtml.
-  expect(fetched).toEqual(['http://localhost/'])
+  expect(fetched).toEqual(['http://localhost/', 'http://localhost/one'])
 })
 
 it('captures prefetched HTML documents with redirectChain, headers, and ttfbMs and sends a Chrome-like default UA', async () => {

@@ -4,9 +4,11 @@ Composite GitHub Action wrapper around [`unlighthouse-ci`](https://unlighthouse.
 
 - Runs single-device or multi-device scans using `--device`.
 - Posts a Markdown comparison summary on `pull_request` events against a prior scan or branch.
-- Exits non-zero when regressions or budget assertions fail, matching local CI.
+- Preserves the CLI exit code. Failed scans, budgets, assertions, and comparison regressions can fail CI.
 
 ## Usage
+
+Comparisons require the v1 CLI. Set `unlighthouse-version` to `beta` or a specific v1 release.
 
 ```yaml
 # .github/workflows/perf.yml
@@ -22,7 +24,7 @@ jobs:
         with:
           site: https://example.com
           device: mobile,desktop
-          unlighthouse-version: latest
+          unlighthouse-version: beta
           compare-with: latest
 ```
 
@@ -42,7 +44,7 @@ jobs:
 
 ## Outputs
 
-| Output                  | Description                                                                             |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| `has-regressions`       | Set to `true` when comparison detects regressions (CLI exited non-zero).                |
-| `compare-markdown-path` | Path to the generated comparison Markdown file, or empty if comparison did not run.     |
+| Output                  | Description                                                                |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `has-regressions`       | `true` when the comparison reports at least one regression.                |
+| `compare-markdown-path` | Path of the rendered Markdown summary (empty when no comparison ran).      |
