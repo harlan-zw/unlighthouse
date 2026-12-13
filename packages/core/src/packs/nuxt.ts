@@ -74,17 +74,17 @@ interface FixRule {
 }
 
 const NUXT_FIX_MAP: Record<string, FixRule> = {
-  'modern-image-formats': { fix: 'Serve AVIF/WebP via <NuxtImg>/<NuxtPicture> from @nuxt/image — it negotiates formats automatically.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com' },
+  'modern-image-formats': { fix: 'Serve AVIF or WebP with <NuxtImg> or <NuxtPicture> from @nuxt/image for automatic format negotiation.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com' },
   'uses-optimized-images': { fix: 'Let @nuxt/image compress and size images at request time with <NuxtImg>.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com' },
   'uses-responsive-images': { fix: 'Use <NuxtImg sizes> to emit a responsive srcset instead of shipping one large asset.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com/usage/nuxt-img#sizes' },
   'offscreen-images': { fix: 'Add loading="lazy" via <NuxtImg loading="lazy"> for below-the-fold images.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com' },
   'image-delivery-insight': { fix: 'Route hero and content images through @nuxt/image (<NuxtImg>) for automatic compression, format, and sizing.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com' },
   'prioritize-lcp-image': { fix: 'Mark the LCP image <NuxtImg preload fetchpriority="high"> so it is discovered early.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com/usage/nuxt-img#preload' },
   'lcp-discovery-insight': { fix: 'Preload the LCP image (<NuxtImg preload>) and avoid rendering it inside a lazily-hydrated component.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com/usage/nuxt-img#preload' },
-  'render-blocking-resources': { fix: 'Move critical tags into useHead()/app.head and defer non-critical CSS/JS; Nuxt inlines critical styles by default — check features.inlineStyles.', module: null, docsUrl: 'https://nuxt.com/docs/api/composables/use-head' },
+  'render-blocking-resources': { fix: 'Move critical tags to useHead() or app.head and defer non-critical CSS/JS. Check features.inlineStyles so Nuxt inlines critical styles.', module: null, docsUrl: 'https://nuxt.com/docs/api/composables/use-head' },
   'render-blocking-insight': { fix: 'Defer non-critical resources via useHead() and confirm inlineStyles is on so above-the-fold CSS ships inline.', module: null, docsUrl: 'https://nuxt.com/docs/api/composables/use-head' },
   'unused-javascript': { fix: 'Lazy-load heavy components (<LazyMyComp> / defineAsyncComponent) and enable payload extraction so unused JS is not shipped up front.', module: null, docsUrl: 'https://nuxt.com/docs/guide/directory-structure/components#dynamic-imports' },
-  'legacy-javascript': { fix: 'Drop legacy transpilation targets in your build (nitro/vite build.target) — modern browsers do not need the polyfills.', module: null, docsUrl: 'https://nuxt.com/docs/api/nuxt-config#vite' },
+  'legacy-javascript': { fix: 'Raise build targets in nitro/vite build.target to drop polyfills for modern browsers.', module: null, docsUrl: 'https://nuxt.com/docs/api/nuxt-config#vite' },
   'duplicated-javascript': { fix: 'Deduplicate dependencies (single Vue/library version) and split shared chunks; check for duplicated deps across layers/modules.', module: null, docsUrl: 'https://nuxt.com/docs/api/nuxt-config#vite' },
   'uses-text-compression': { fix: 'Enable compression on the Nitro server (routeRules or compressPublicAssets) or at the edge.', module: null, docsUrl: 'https://nuxt.com/docs/guide/concepts/rendering#route-rules' },
   'server-response-time': { fix: 'Cache with Nitro routeRules (swr/isr) or prerender static routes so TTFB is served from cache, not rendered per request.', module: null, docsUrl: 'https://nuxt.com/docs/guide/concepts/rendering#hybrid-rendering' },
@@ -114,14 +114,16 @@ function detectNuxt(report: ReconciledReport): boolean {
 }
 
 function worstSeverity(a: 'warn' | 'fail', b: AuditFinding['severity']): 'warn' | 'fail' {
-  return a === 'fail' || b === 'fail' ? 'fail' : 'warn'
+  return a === 'fail' || b === 'fail'
+    ? 'fail'
+    : 'warn'
 }
 
 // ── The pack ─────────────────────────────────────────────────────────────────
 
 export const nuxtPack: Pack<NuxtReport> = {
   name: 'nuxt',
-  description: 'Nuxt-idiomatic fixes derived from Lighthouse findings across the scan.',
+  description: 'Nuxt-specific fixes derived from Lighthouse findings across the scan.',
   version: '0.1.0',
   reportSchema: NuxtReportSchema,
   ui: { tab: 'Nuxt', icon: 'i-logos-nuxt-icon' },
@@ -157,7 +159,15 @@ export const nuxtPack: Pack<NuxtReport> = {
 
         let agg = byAudit.get(auditId)
         if (!agg) {
-          agg = { auditId, title: audit.title, rule, severity: 'warn', routes: new Set(), savings: {}, hasSavings: false }
+          agg = {
+            auditId,
+            title: audit.title,
+            rule,
+            severity: 'warn',
+            routes: new Set(),
+            savings: {},
+            hasSavings: false,
+          }
           byAudit.set(auditId, agg)
         }
         agg.severity = worstSeverity(agg.severity, audit.severity)
@@ -175,7 +185,9 @@ export const nuxtPack: Pack<NuxtReport> = {
       }
     }
 
-    const findings: NuxtFinding[] = [...byAudit.values()]
+    const findings: NuxtFinding[] = [
+      ...byAudit.values(),
+    ]
       .map(agg => ({
         auditId: agg.auditId,
         title: agg.title,
@@ -189,8 +201,12 @@ export const nuxtPack: Pack<NuxtReport> = {
       }))
       // Fails before warns, then by breadth of impact.
       .sort((a, b) =>
-        (a.severity === b.severity ? 0 : a.severity === 'fail' ? -1 : 1)
-        || b.routeCount - a.routeCount,
+        (a.severity === b.severity
+          ? 0
+          : a.severity === 'fail'
+            ? -1
+            : 1)
+          || b.routeCount - a.routeCount,
       )
 
     return {

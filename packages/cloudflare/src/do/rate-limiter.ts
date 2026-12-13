@@ -42,12 +42,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function resolveConfig(env: unknown): RateLimiterConfig {
-  const e = isRecord(env) ? env : {}
+  const e = isRecord(env)
+    ? env
+    : {}
   const capRaw = Number(e?.RATE_LIMITER_CAPACITY ?? DEFAULT_CONFIG.capacity)
   const refillRaw = Number(e?.RATE_LIMITER_REFILL_PER_SEC ?? DEFAULT_CONFIG.refillPerSec)
   return {
-    capacity: Number.isFinite(capRaw) && capRaw > 0 ? capRaw : DEFAULT_CONFIG.capacity,
-    refillPerSec: Number.isFinite(refillRaw) && refillRaw > 0 ? refillRaw : DEFAULT_CONFIG.refillPerSec,
+    capacity: Number.isFinite(capRaw) && capRaw > 0
+      ? capRaw
+      : DEFAULT_CONFIG.capacity,
+    refillPerSec: Number.isFinite(refillRaw) && refillRaw > 0
+      ? refillRaw
+      : DEFAULT_CONFIG.refillPerSec,
   }
 }
 
@@ -132,7 +138,12 @@ export class RateLimiterDO extends DurableObject<RateLimiterEnv> {
     const now = Date.now()
     const tokens = await this.refilled(key, now)
     await this.state.storage.put(`b:${key}`, { tokens, updatedAt: now })
-    return { ok: tokens >= cost, remaining: Math.floor(tokens), limit: this.config.capacity, resetAt: this.resetAt(tokens, now, cost) }
+    return {
+      ok: tokens >= cost,
+      remaining: Math.floor(tokens),
+      limit: this.config.capacity,
+      resetAt: this.resetAt(tokens, now, cost),
+    }
   }
 
   /** Consume `cost` tokens when available and report the outcome. */
@@ -143,16 +154,28 @@ export class RateLimiterDO extends DurableObject<RateLimiterEnv> {
     const ok = tokens >= cost
     // A denied request must not erase a partial refill. Otherwise a caller
     // polling faster than the refill rate can keep the bucket empty forever.
-    const next = ok ? tokens - cost : tokens
+    const next = ok
+      ? tokens - cost
+      : tokens
     await this.state.storage.put(`b:${key}`, { tokens: next, updatedAt: now })
-    return { ok, remaining: Math.floor(next), limit: this.config.capacity, resetAt: this.resetAt(next, now, cost) }
+    return {
+      ok,
+      remaining: Math.floor(next),
+      limit: this.config.capacity,
+      resetAt: this.resetAt(next, now, cost),
+    }
   }
 
   /** Read the current bucket state without consuming or persisting. */
   async readRemaining(key: string): Promise<RateLimiterCheckResult> {
     const now = Date.now()
     const tokens = await this.refilled(key, now)
-    return { ok: tokens >= 1, remaining: Math.floor(tokens), limit: this.config.capacity, resetAt: this.resetAt(tokens, now, this.config.capacity) }
+    return {
+      ok: tokens >= 1,
+      remaining: Math.floor(tokens),
+      limit: this.config.capacity,
+      resetAt: this.resetAt(tokens, now, this.config.capacity),
+    }
   }
 }
 

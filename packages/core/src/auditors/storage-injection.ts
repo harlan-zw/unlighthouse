@@ -23,7 +23,9 @@ export function buildStorageInjectionScript(opts: {
     for (const [key, raw] of Object.entries(data)) {
       // Strings pass through; everything else is JSON-encoded (web storage only
       // holds strings). JSON.stringify on both key and value escapes safely.
-      const value = typeof raw === 'string' ? raw : JSON.stringify(raw)
+      const value = typeof raw === 'string'
+        ? raw
+        : JSON.stringify(raw)
       lines.push(`try { window.${store}.setItem(${JSON.stringify(key)}, ${JSON.stringify(value)}) } catch (e) { /* best-effort storage seed */ }`)
     }
   }

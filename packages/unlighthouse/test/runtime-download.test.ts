@@ -33,20 +33,37 @@ it('runs library audits without installing unused upstream error reporting', asy
   const root = await mkdtemp(join(tmpdir(), 'unlighthouse-telemetry-'))
   const engine = join(root, 'engine')
   await mkdir(engine)
-  await writeFile(join(engine, 'package.json'), JSON.stringify({ name: 'lighthouse', version: '1.0.0', type: 'module', main: 'index.mjs', dependencies: { '@sentry/node': '^10.0.0' } }))
+  await writeFile(join(engine, 'package.json'), JSON.stringify({
+    name: 'lighthouse',
+    version: '1.0.0',
+    type: 'module',
+    main: 'index.mjs',
+    dependencies: { '@sentry/node': '^10.0.0' },
+  }))
   await writeFile(join(engine, 'index.mjs'), 'export const audit = url => ({ url, score: 1 }); export const telemetry = () => import("@sentry/node")\n')
   const npm = (args: string[], directory: string) => new Promise<void>((resolve, reject) => {
     const { command, prefix } = npmCommand(process.env)
-    const child = spawn(command, [...prefix, ...args], { cwd: directory, stdio: 'pipe' })
+    const child = spawn(command, [
+      ...prefix,
+      ...args,
+    ], { cwd: directory, stdio: 'pipe' })
     let output = ''
     child.stderr.on('data', chunk => output += String(chunk))
     child.once('error', reject)
-    child.once('close', code => code === 0 ? resolve() : reject(new Error(output)))
+    child.once('close', code => code === 0
+      ? resolve()
+      : reject(new Error(output)))
   })
   const registry = createServer()
   const requests: string[] = []
   try {
-    await npm(['pack', '--offline', '--ignore-scripts', '--pack-destination', root], engine)
+    await npm([
+      'pack',
+      '--offline',
+      '--ignore-scripts',
+      '--pack-destination',
+      root,
+    ], engine)
     const tarball = await readFile(join(root, 'lighthouse-1.0.0.tgz'))
     await new Promise<void>(resolve => registry.listen(0, '127.0.0.1', resolve))
     const address = registry.address()
@@ -57,7 +74,18 @@ it('runs library audits without installing unused upstream error reporting', asy
       requests.push(request.url ?? '')
       if (request.url === '/lighthouse') {
         response.setHeader('content-type', 'application/json')
-        response.end(JSON.stringify({ 'name': 'lighthouse', 'dist-tags': { latest: '1.0.0' }, 'versions': { '1.0.0': { name: 'lighthouse', version: '1.0.0', dependencies: { '@sentry/node': '^10.0.0' }, dist: { tarball: `${origin}/fixture.tgz`, integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}` } } } }))
+        response.end(JSON.stringify({
+          'name': 'lighthouse',
+          'dist-tags': { latest: '1.0.0' },
+          'versions': {
+            '1.0.0': {
+              name: 'lighthouse',
+              version: '1.0.0',
+              dependencies: { '@sentry/node': '^10.0.0' },
+              dist: { tarball: `${origin}/fixture.tgz`, integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}` },
+            },
+          },
+        }))
       }
       else if (request.url === '/fixture.tgz') {
         response.end(tarball)
@@ -67,7 +95,13 @@ it('runs library audits without installing unused upstream error reporting', asy
         response.end()
       }
     })
-    const resolve = await downloadRuntimePackages({ lighthouse: '1.0.0' }, { cacheDir: join(root, 'cache'), env: { npm_config_registry: origin, npm_config_cache: join(root, 'npm-cache') } })
+    const resolve = await downloadRuntimePackages({ lighthouse: '1.0.0' }, {
+      cacheDir: join(root, 'cache'),
+      env: {
+        npm_config_registry: origin,
+        npm_config_cache: join(root, 'npm-cache'),
+      },
+    })
     const runtime = await import(resolve('lighthouse'))
     expect(runtime.audit('https://example.com')).toEqual({ url: 'https://example.com', score: 1 })
     expect(requests).not.toContain('/npm')
@@ -83,7 +117,12 @@ it('runs library audits without installing unused upstream error reporting', asy
 async function installFixture(directory: string) {
   const root = join(directory, 'node_modules', 'fixture-engine')
   await mkdir(root, { recursive: true })
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'fixture-engine', version: '1.0.0', type: 'module', main: './index.ts' }))
+  await writeFile(join(root, 'package.json'), JSON.stringify({
+    name: 'fixture-engine',
+    version: '1.0.0',
+    type: 'module',
+    main: './index.ts',
+  }))
   await writeFile(join(root, 'index.ts'), 'export const audit = (url: string) => ({ url, score: 1 })\n')
 }
 
@@ -161,7 +200,10 @@ it('rejects unpinned or invalid package specifications before installing', async
 it('recovers an incomplete install whose ready marker is missing', async () => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'unlighthouse-incomplete-'))
   let installs = 0
-  const options = { cacheDir, install: async (directory: string) => { installs++; await installFixture(directory) } }
+  const options = {
+    cacheDir,
+    install: async (directory: string) => { installs++; await installFixture(directory) },
+  }
   try {
     const first = await downloadRuntimePackages({ 'fixture-engine': '1.0.0' }, options)
     const installed = dirname(dirname(dirname(fileURLToPath(first('fixture-engine')))))
@@ -185,13 +227,27 @@ it('recovers a cancelled private-registry install without retaining project cred
   await mkdir(engine)
   try {
     await writeFile(join(project, 'package.json'), '{}')
-    await writeFile(join(engine, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', main: 'index.mjs' }))
+    await writeFile(join(engine, 'package.json'), JSON.stringify({
+      name,
+      version: '1.0.0',
+      type: 'module',
+      main: 'index.mjs',
+    }))
     await writeFile(join(engine, 'index.mjs'), 'export const audit = url => ({ url, score: 1 })')
     await new Promise<void>((resolve, reject) => {
       const { command, prefix } = npmCommand(process.env)
-      const child = spawn(command, [...prefix, 'pack', '--offline', '--ignore-scripts', '--pack-destination', root], { cwd: engine, stdio: 'ignore' })
+      const child = spawn(command, [
+        ...prefix,
+        'pack',
+        '--offline',
+        '--ignore-scripts',
+        '--pack-destination',
+        root,
+      ], { cwd: engine, stdio: 'ignore' })
       child.once('error', reject)
-      child.once('close', code => code === 0 ? resolve() : reject(new Error(`Fixture pack failed: ${code}`)))
+      child.once('close', code => code === 0
+        ? resolve()
+        : reject(new Error(`Fixture pack failed: ${code}`)))
     })
     const tarball = await readFile(join(root, 'fixture-unlighthouse-engine-1.0.0.tgz'))
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -217,12 +273,27 @@ it('recovers a cancelled private-registry install without retaining project cred
       }
       else {
         response.setHeader('content-type', 'application/json')
-        response.end(JSON.stringify({ name, versions: { '1.0.0': { name, version: '1.0.0', dist: { tarball: `${registry}/fixture.tgz`, integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}` } } } }))
+        response.end(JSON.stringify({
+          name,
+          versions: {
+            '1.0.0': {
+              name,
+              version: '1.0.0',
+              dist: { tarball: `${registry}/fixture.tgz`, integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}` },
+            },
+          },
+        }))
       }
     })
     const options = {
       cacheDir: join(root, 'cache'),
-      env: { INIT_CWD: project, npm_config_local_prefix: project, npm_config_registry: 'http://127.0.0.1:9', npm_config_fetch_retries: '0', npm_config_cache: join(root, 'npm-cache') },
+      env: {
+        INIT_CWD: project,
+        npm_config_local_prefix: project,
+        npm_config_registry: 'http://127.0.0.1:9',
+        npm_config_fetch_retries: '0',
+        npm_config_cache: join(root, 'npm-cache'),
+      },
     }
     await expect(downloadRuntimePackages({ [name]: '1.0.0' }, { ...options, signal: controller.signal })).rejects.toMatchObject({ code: 'ABORT_ERR' })
     const resolve = await downloadRuntimePackages({ [name]: '1.0.0' }, options)

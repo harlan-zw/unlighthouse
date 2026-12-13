@@ -13,5 +13,7 @@ export function deriveSiteId(url: string): string {
 
 export function deriveSiteName(url: string): string {
   const u = new URL(url)
-  return u.port ? `${u.hostname}:${u.port}` : u.hostname
+  return u.port
+    ? `${u.hostname}:${u.port}`
+    : u.hostname
 }

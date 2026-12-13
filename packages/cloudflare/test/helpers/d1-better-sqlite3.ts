@@ -46,7 +46,11 @@ function execAll(stmt: BetterStmt, params: unknown[]): { rows: unknown[], change
     return { rows, changes: 0, lastRowId: 0 }
   }
   const info = stmt.run(...(params as never[]))
-  return { rows: [], changes: info.changes, lastRowId: Number(info.lastInsertRowid) }
+  return {
+    rows: [],
+    changes: info.changes,
+    lastRowId: Number(info.lastInsertRowid),
+  }
 }
 
 function makeStatement(db: BetterDb, sql: string, params: unknown[]): D1PreparedStatement {
@@ -128,7 +132,9 @@ export function createTestR2(): R2Bucket {
   const store = new Map<string, Uint8Array>()
   const bucket = {
     async put(key: string, data: Uint8Array) {
-      store.set(key, data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer))
+      store.set(key, data instanceof Uint8Array
+        ? data
+        : new Uint8Array(data as ArrayBuffer))
       return { key }
     },
     async get(key: string) {
@@ -149,13 +155,17 @@ export function createTestR2(): R2Bucket {
       }
     },
     async head(key: string) {
-      return store.has(key) ? { key } : null
+      return store.has(key)
+        ? { key }
+        : null
     },
     async delete(key: string) {
       store.delete(key)
     },
     async list(options?: { prefix?: string }) {
-      const objects = [...store.keys()]
+      const objects = [
+        ...store.keys(),
+      ]
         .filter(key => key.startsWith(options?.prefix ?? ''))
         .map(key => ({ key }))
       return { objects, truncated: false }

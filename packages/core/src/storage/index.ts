@@ -20,7 +20,9 @@ export interface CreateStorageOptions {
  */
 
 const emptyReports: Storage['reports'] = (() => {
-  const emptyList = { list: async () => [] }
+  const emptyList = {
+    list: async () => [],
+  }
   return {
     accessibility: emptyList,
     accessibilityElements: emptyList,
@@ -39,7 +41,9 @@ const emptyReports: Storage['reports'] = (() => {
     bestPracticesDeprecated: emptyList,
     bestPracticesConsoleErrors: emptyList,
     crux: emptyList,
-    dashboardSummary: { get: async () => null },
+    dashboardSummary: {
+      get: async () => null,
+    },
   }
 })()
 
@@ -61,6 +65,8 @@ export function createStorage(opts: CreateStorageOptions): Storage {
     packRuns: opts.rows.packRuns,
     // Internal escape hatch for assertions and comparison queries.
     // Exposed as `unknown` on the Storage contract; callers must narrow.
-    ...(opts.rows.db !== undefined ? { db: opts.rows.db } : {}),
+    ...(opts.rows.db !== undefined
+      ? { db: opts.rows.db }
+      : {}),
   } as Storage
 }

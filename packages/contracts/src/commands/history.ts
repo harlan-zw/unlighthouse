@@ -13,7 +13,7 @@ import { defineCommand } from './define'
 // ── history.list ────────────────────────────────────────────────────────────
 export const HistoryList = defineCommand({
   name: 'history.list',
-  description: 'List past scans, optionally filtered by site / device / branch.',
+  description: 'List past scans, optionally filtered by site, device, or branch.',
   input: z.object({
     site: UrlSchema.optional(),
     device: DeviceSchema.optional(),
@@ -27,7 +27,7 @@ export const HistoryList = defineCommand({
 // ── history.rescan ──────────────────────────────────────────────────────────
 export const HistoryRescan = defineCommand({
   name: 'history.rescan',
-  description: 'Start a new scan that mirrors the configuration of a past scan.',
+  description: 'Start a new scan using a previous scan\'s configuration.',
   input: z.object({
     scanId: ScanIdSchema,
     overrideSite: UrlSchema.optional(),
@@ -69,7 +69,7 @@ const PruneSiteResultSchema = z.object({
 
 export const HistoryPrune = defineCommand({
   name: 'history.prune',
-  description: 'Prune old scans per the retention policy (oldest-first, per site). Supports dry-run.',
+  description: 'Delete old scans per retention policy (oldest first, per site). Supports dryRun.',
   input: z.object({
     /** Report what would be deleted without mutating storage. */
     dryRun: z.boolean().optional(),

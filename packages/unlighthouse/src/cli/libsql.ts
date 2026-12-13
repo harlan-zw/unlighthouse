@@ -6,7 +6,13 @@ import { drizzle } from 'drizzle-orm/sqlite-proxy'
 export function createLibsqlDriver(client: Client) {
   const rowsFor = (result: ResultSet, method: Parameters<AsyncRemoteCallback>[2]) => {
     const rows = result.rows.map(row => Array.from(row))
-    return { rows: (method === 'run' ? [] : method === 'get' ? rows[0] : rows) as unknown as unknown[] }
+    return {
+      rows: (method === 'run'
+        ? []
+        : method === 'get'
+          ? rows[0]
+          : rows) as unknown as unknown[],
+    }
   }
   return drizzle(
     async (sql, args, method) => rowsFor(await client.execute({ sql, args }), method),

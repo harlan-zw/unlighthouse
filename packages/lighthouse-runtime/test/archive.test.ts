@@ -10,7 +10,13 @@ it('preserves conflicting transitive versions and adjacent runtime assets', asyn
   const source = join(root, 'source')
   async function pkg(path: string, name: string, dependencies: Record<string, string>, code: string) {
     await mkdir(path, { recursive: true })
-    await writeFile(join(path, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', main: 'index.mjs', dependencies }))
+    await writeFile(join(path, 'package.json'), JSON.stringify({
+      name,
+      version: '1.0.0',
+      type: 'module',
+      main: 'index.mjs',
+      dependencies,
+    }))
     await writeFile(join(path, 'index.mjs'), code)
   }
   try {

@@ -24,11 +24,17 @@ async function runMatrixScan(storage: Storage): Promise<ScanId> {
   const core = createUnlighthouseCore({
     config: testConfig({ site: 'http://example.com' }),
     auditor: createMockAuditor(),
-    seeds: manualSeeds({ urls: ['http://example.com/'] }),
+    seeds: manualSeeds({
+      urls: ['http://example.com/'],
+    }),
     crawler: parallelMapCrawler({ concurrency: 1 }),
     storage,
   })
-  const session = core.run({ overrides: { device: ['mobile', 'desktop'] } })
+  const session = core.run({
+    overrides: {
+      device: ['mobile', 'desktop'],
+    },
+  })
   await session.done
   return session.scanId
 }
@@ -53,7 +59,12 @@ describe('query.routes honours input.device', () => {
 
   it('scanId-scoped: device filter narrows to one row', async () => {
     const out = await queryRoutes.run(
-      { scanId, device: 'desktop', page: 1, pageSize: 50 },
+      {
+        scanId,
+        device: 'desktop',
+        page: 1,
+        pageSize: 50,
+      },
       testHandlerCtx(storage),
     )
     expect(out.total).toBe(1)

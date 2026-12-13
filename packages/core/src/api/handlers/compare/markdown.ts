@@ -37,9 +37,13 @@ export function renderCompareMarkdown(opts: RenderCompareMarkdownOptions): strin
   const lines: string[] = []
   lines.push(`## ${opts.title}`)
   lines.push('')
-  lines.push(`**${verdictWord}** — overall score ${scoreCell(opts.overallBase)} → ${scoreCell(opts.overallCurrent)} ${overallArrow} (${signed(overallDelta)})`)
+  lines.push(`**${verdictWord}**: overall score ${scoreCell(opts.overallBase)} → ${scoreCell(opts.overallCurrent)} ${overallArrow} (${signed(overallDelta)})`)
   lines.push('')
-  lines.push(`Comparing base \`${opts.baseScanId.slice(0, 8)}\` → current \`${opts.currentScanId.slice(0, 8)}\` · ${opts.regressions.length} regression${opts.regressions.length === 1 ? '' : 's'}, ${opts.improvements.length} improvement${opts.improvements.length === 1 ? '' : 's'}.`)
+  lines.push(`Comparing base \`${opts.baseScanId.slice(0, 8)}\` → current \`${opts.currentScanId.slice(0, 8)}\` · ${opts.regressions.length} regression${opts.regressions.length === 1
+    ? ''
+    : 's'}, ${opts.improvements.length} improvement${opts.improvements.length === 1
+    ? ''
+    : 's'}.`)
 
   lines.push('')
   lines.push('### Category scores')
@@ -85,7 +89,7 @@ export function renderCompareMarkdown(opts: RenderCompareMarkdownOptions): strin
     lines.push(`### Added routes (${opts.added.length})`)
     lines.push('')
     for (const diff of opts.added.slice(0, TOP_N))
-      lines.push(`- \`${diff.url}\` (${diff.device}) — Performance ${scoreCell(diff.current)}`)
+      lines.push(`- \`${diff.url}\` (${diff.device}): Performance ${scoreCell(diff.current)}`)
     if (opts.added.length > TOP_N)
       lines.push(`- … and ${opts.added.length - TOP_N} more`)
   }
@@ -95,7 +99,7 @@ export function renderCompareMarkdown(opts: RenderCompareMarkdownOptions): strin
     lines.push(`### Removed routes (${opts.removed.length})`)
     lines.push('')
     for (const diff of opts.removed.slice(0, TOP_N))
-      lines.push(`- \`${diff.url}\` (${diff.device}) — was Performance ${scoreCell(diff.base)}`)
+      lines.push(`- \`${diff.url}\` (${diff.device}): was Performance ${scoreCell(diff.base)}`)
     if (opts.removed.length > TOP_N)
       lines.push(`- … and ${opts.removed.length - TOP_N} more`)
   }
@@ -108,7 +112,7 @@ export function renderCompareMarkdown(opts: RenderCompareMarkdownOptions): strin
 
 function scoreCell(value: number | null | undefined): string {
   if (value == null)
-    return '—'
+    return '-'
   return String(Math.round(value * 100))
 }
 
@@ -124,7 +128,9 @@ function signed(delta: number): string {
   if (delta === 0)
     return '0'
   const value = Math.round(delta * 100)
-  return value > 0 ? `+${value}` : `${value}`
+  return value > 0
+    ? `+${value}`
+    : `${value}`
 }
 
 function pickTopRouteDiffs(diffs: RouteDiff[], mode: 'regression' | 'improvement'): RouteDiff[] {
@@ -146,8 +152,12 @@ function pickTopRouteDiffs(diffs: RouteDiff[], mode: 'regression' | 'improvement
       byRoute.set(key, diff)
   }
 
-  const sorted = [...byRoute.values()].sort((a, b) =>
-    mode === 'regression' ? a.delta - b.delta : b.delta - a.delta,
+  const sorted = [
+    ...byRoute.values(),
+  ].sort((a, b) =>
+    mode === 'regression'
+      ? a.delta - b.delta
+      : b.delta - a.delta,
   )
   return sorted.slice(0, TOP_N)
 }

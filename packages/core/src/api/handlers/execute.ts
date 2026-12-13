@@ -51,7 +51,9 @@ export function createCommandExecutor(opts: CreateCommandExecutorOptions): Comma
     async execute<K extends CommandName>(name: K, rawInput: unknown, ctxSource: HandlerCtxSource): Promise<CommandExecution<K>> {
       const handler: Handler<CommandRegistry[K]> = opts.handlers[name]
       const input = parseHandlerInput(handler, rawInput)
-      const ctx = typeof ctxSource === 'function' ? await ctxSource() : ctxSource
+      const ctx = typeof ctxSource === 'function'
+        ? await ctxSource()
+        : ctxSource
       return handler.run(input, ctx)
     },
   }

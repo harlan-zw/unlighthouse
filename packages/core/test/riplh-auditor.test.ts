@@ -140,7 +140,9 @@ describe('createRiplhAuditor', () => {
         async run(ctx) {
           measured.push(ctx.url)
           const out = ctx.audit({ url: ctx.url, html: SAMPLE_HTML, options: ctx.options })
-          out.lhr.categories.performance!.score = measured.length % 2 ? 1 : 0.5
+          out.lhr.categories.performance!.score = measured.length % 2
+            ? 1
+            : 0.5
           return { ...out, layer: 'browser' }
         },
         applyVerdict: output => output,

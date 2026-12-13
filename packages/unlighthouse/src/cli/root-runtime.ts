@@ -104,17 +104,17 @@ function setupGracefulShutdown(
     if (shuttingDown) {
       // Bypass the logger — twice-pressed Ctrl+C means the user wants
       // out NOW, not after another buffered log flush.
-      process.stderr.write(`[unlighthouse] ${signal} received again — forcing exit.\n`)
+      process.stderr.write(`[unlighthouse] ${signal} received again; forcing exit.\n`)
       process.exit(1)
     }
     shuttingDown = true
     // process.stderr.write goes straight to the FD without consola/pino
     // buffering — under tsx the child can be reaped before consola
     // gets to flush a buffered line.
-    process.stderr.write(`[unlighthouse] ${signal} received — draining within ${timeoutMs / 1000}s...\n`)
+    process.stderr.write(`[unlighthouse] ${signal} received; draining within ${timeoutMs / 1000}s...\n`)
 
     const forceTimer = setTimeout(() => {
-      process.stderr.write(`[unlighthouse] drain budget exhausted — exit(1).\n`)
+      process.stderr.write(`[unlighthouse] drain budget exhausted; exit(1).\n`)
       process.exit(1)
     }, timeoutMs)
     forceTimer.unref()
@@ -202,7 +202,7 @@ async function runDashboardMode(unlighthouse: Awaited<ReturnType<typeof createUn
   await unlighthouse.setServerContext({ url: server.url, server: server.server, app })
   setupGracefulShutdown(server, unlighthouse, runtime)
 
-  log.success(`Unlighthouse UI available at: ${unlighthouse.runtimeSettings.clientUrl}`)
+  log.success(`Dashboard available at: ${unlighthouse.runtimeSettings.clientUrl}`)
   log.debug(`API: ${server.url} | Output: ${unlighthouse.resolvedConfig.outputPath}`)
 
   if (unlighthouse.resolvedConfig.server.open)
@@ -218,7 +218,7 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
 
   const unlighthouse = await createUnlighthouseHost({
     userConfig: pickOptions(options, env),
-    behavior: { generateClient: true, showBanner: true, label: 'cli' },
+    behavior: { generateClient: true, label: 'cli' },
     logger: rootLogger,
     env,
     onResolvedConfig: config => options.history
@@ -238,7 +238,7 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
 
   setMaxListeners(0)
 
-  log.debug(`Scan mode — site: ${options.site}`)
+  log.debug(`Scan mode: site=${options.site}`)
   log.debug(`Options: ${JSON.stringify({
     site: options.site,
     urls: options.urls,
@@ -246,7 +246,7 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
     samples: options.samples,
   })}`)
 
-  log.debug(`Config resolved — site: ${unlighthouse.resolvedConfig.site}`)
+  log.debug(`Config resolved: site=${unlighthouse.resolvedConfig.site}`)
   validateOptions(unlighthouse.resolvedConfig)
 
   const { server, app } = await createServer(unlighthouse.resolvedConfig, runtime)
@@ -261,7 +261,7 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
     const end = new Date()
     const seconds = Math.round((end.getTime() - start.getTime()) / 1000)
 
-    log.success(`Scan finished: ${payload.summary.completed} routes in ${seconds}s — ${unlighthouse.resolvedConfig.site}`)
+    log.success(`Scan finished: ${payload.summary.completed} routes in ${seconds}s (${unlighthouse.resolvedConfig.site})`)
 
     const assertionConfigs = unlighthouse.resolvedConfig.ci?.assertions
     if (options.assert && assertionConfigs?.length) {
@@ -279,7 +279,7 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
       ? { device: deviceOverride }
       : undefined,
   )
-  log.info(`Scan started — scanId: ${scanId}`)
+  log.info(`Scan started: scanId=${scanId}`)
 
   const siteUrl = unlighthouse.resolvedConfig.site
   let scanLandingUrl = unlighthouse.runtimeSettings.clientUrl

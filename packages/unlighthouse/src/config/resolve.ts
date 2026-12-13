@@ -103,17 +103,26 @@ function withSlashes(s: string): string {
 }
 
 function normaliseSite(host: string): URL {
-  if (!host.startsWith('http'))
-    host = `http${host.startsWith('localhost') ? '' : 's'}://${host}`
-  host = host.includes('.') ? host : withTrailingSlash(host)
+  if (!host.startsWith('http')) {
+    host = `http${host.startsWith('localhost')
+      ? ''
+      : 's'}://${host}`
+  }
+  host = host.includes('.')
+    ? host
+    : withTrailingSlash(host)
   return new URL(host)
 }
 
 function createMutableConfig(input: UnlighthouseConfig): MutableHostConfig {
   return {
     ...input,
-    lighthouseOptions: { ...(input.lighthouseOptions ?? {}) },
-    puppeteerOptions: { ...(input.puppeteerOptions ?? {}) },
+    lighthouseOptions: {
+      ...(input.lighthouseOptions ?? {}),
+    },
+    puppeteerOptions: {
+      ...(input.puppeteerOptions ?? {}),
+    },
   }
 }
 
@@ -165,7 +174,9 @@ function applyHostRules(input: UnlighthouseConfig, cwd: string, env: NodeJS.Proc
   }
 
   // Rule: localhost → throttle off as well.
-  const hostname = typeof config.site === 'string' && config.site ? new URL(config.site).hostname : undefined
+  const hostname = typeof config.site === 'string' && config.site
+    ? new URL(config.site).hostname
+    : undefined
   const localSite = !hostname || hostname === 'localhost' || hostname.endsWith('.localhost')
     || hostname === '127.0.0.1' || hostname === '[::1]'
 
@@ -250,11 +261,17 @@ function applyHostRules(input: UnlighthouseConfig, cwd: string, env: NodeJS.Proc
   }
 
   // Rule: top-level extraHeaders → lighthouseOptions.extraHeaders.
-  if (config.extraHeaders && typeof config.extraHeaders === 'object')
-    lh.extraHeaders = { ...(lh.extraHeaders || {}), ...config.extraHeaders }
+  if (config.extraHeaders && typeof config.extraHeaders === 'object') {
+    lh.extraHeaders = {
+      ...(lh.extraHeaders || {}),
+      ...config.extraHeaders,
+    }
+  }
 
   // Rule: routerPrefix slash normalisation; default to '/'.
-  config.routerPrefix = config.routerPrefix ? withSlashes(config.routerPrefix) : '/'
+  config.routerPrefix = config.routerPrefix
+    ? withSlashes(config.routerPrefix)
+    : '/'
 
   // Rule: puppeteer defaults.
   config.puppeteerOptions = defu(config.puppeteerOptions || {}, {
@@ -306,7 +323,10 @@ export async function resolveConfig(opts: ResolveConfigOptions = {}): Promise<Re
     name: 'unlighthouse',
     cwd,
     configFile: opts.configFile,
-    defaults: { ...HOST_DEFAULTS, scanner: { ...HOST_DEFAULTS.scanner, throttle: undefined } } as UnlighthouseConfig,
+    defaults: {
+      ...HOST_DEFAULTS,
+      scanner: { ...HOST_DEFAULTS.scanner, throttle: undefined },
+    } as UnlighthouseConfig,
     overrides: toC12Overrides(opts.overrides),
     dotenv: true,
   })
@@ -330,7 +350,9 @@ export async function resolveConfig(opts: ResolveConfigOptions = {}): Promise<Re
   // config key and of `createPackRegistry`.
   const packs = mergedPacks == null
     ? undefined
-    : [...new Map(mergedPacks.map(p => [p.name, p])).values()]
+    : [
+        ...new Map(mergedPacks.map(p => [p.name, p])).values(),
+      ]
 
   const parsed = UnlighthouseConfigSchema.safeParse(configForValidation)
   if (!parsed.success) {
@@ -341,5 +363,10 @@ export async function resolveConfig(opts: ResolveConfigOptions = {}): Promise<Re
     })
   }
 
-  return { config: parsed.data, configFile, layers, packs }
+  return {
+    config: parsed.data,
+    configFile,
+    layers,
+    packs,
+  }
 }

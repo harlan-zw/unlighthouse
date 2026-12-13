@@ -80,7 +80,9 @@ function makeRoute(scanId: ScanId, spec: RouteSpec): ScanRoute {
 function makeCtx(): HandlerCtx {
   return testHandlerCtx(memoryStorage(), {
     auditors: {
-      list: () => [{ name: 'mock', ok: true }],
+      list: () => [
+        { name: 'mock', ok: true },
+      ],
       test: async (name: string) => ({ name, ok: true }),
     },
   })
@@ -93,26 +95,72 @@ describe('compare.markdown PR-comment renderer', () => {
     // Base scan: solid scores across the board.
     await ctx.storage.scans.create(makeScan(
       BASE_ID,
-      { 'performance': 0.95, 'accessibility': 0.90, 'best-practices': 0.92, 'seo': 1.0 },
+      {
+        'performance': 0.95,
+        'accessibility': 0.90,
+        'best-practices': 0.92,
+        'seo': 1.0,
+      },
       0.94,
     ))
     await ctx.storage.routes.putBatch(BASE_ID, 'mobile', [
-      makeRoute(BASE_ID, { url: 'https://example.com/', perf: 0.95, a11y: 0.90, bp: 0.92, seo: 1.0 }),
-      makeRoute(BASE_ID, { url: 'https://example.com/about', perf: 0.80, a11y: 0.85, bp: 0.95, seo: 1.0 }),
-      makeRoute(BASE_ID, { url: 'https://example.com/contact', perf: 0.70, a11y: 0.80, bp: 0.90, seo: 0.95 }),
+      makeRoute(BASE_ID, {
+        url: 'https://example.com/',
+        perf: 0.95,
+        a11y: 0.90,
+        bp: 0.92,
+        seo: 1.0,
+      }),
+      makeRoute(BASE_ID, {
+        url: 'https://example.com/about',
+        perf: 0.80,
+        a11y: 0.85,
+        bp: 0.95,
+        seo: 1.0,
+      }),
+      makeRoute(BASE_ID, {
+        url: 'https://example.com/contact',
+        perf: 0.70,
+        a11y: 0.80,
+        bp: 0.90,
+        seo: 0.95,
+      }),
     ])
 
     // Current scan: perf regressed on `/` and `/about`, a11y improved on
     // `/contact`. Best-practices and SEO stable.
     await ctx.storage.scans.create(makeScan(
       CURRENT_ID,
-      { 'performance': 0.70, 'accessibility': 0.93, 'best-practices': 0.92, 'seo': 1.0 },
+      {
+        'performance': 0.70,
+        'accessibility': 0.93,
+        'best-practices': 0.92,
+        'seo': 1.0,
+      },
       0.89,
     ))
     await ctx.storage.routes.putBatch(CURRENT_ID, 'mobile', [
-      makeRoute(CURRENT_ID, { url: 'https://example.com/', perf: 0.60, a11y: 0.90, bp: 0.92, seo: 1.0 }),
-      makeRoute(CURRENT_ID, { url: 'https://example.com/about', perf: 0.65, a11y: 0.85, bp: 0.95, seo: 1.0 }),
-      makeRoute(CURRENT_ID, { url: 'https://example.com/contact', perf: 0.70, a11y: 0.95, bp: 0.90, seo: 0.95 }),
+      makeRoute(CURRENT_ID, {
+        url: 'https://example.com/',
+        perf: 0.60,
+        a11y: 0.90,
+        bp: 0.92,
+        seo: 1.0,
+      }),
+      makeRoute(CURRENT_ID, {
+        url: 'https://example.com/about',
+        perf: 0.65,
+        a11y: 0.85,
+        bp: 0.95,
+        seo: 1.0,
+      }),
+      makeRoute(CURRENT_ID, {
+        url: 'https://example.com/contact',
+        perf: 0.70,
+        a11y: 0.95,
+        bp: 0.90,
+        seo: 0.95,
+      }),
     ])
 
     const out = await compareMarkdown.run(
@@ -126,14 +174,31 @@ describe('compare.markdown PR-comment renderer', () => {
 
   it('renders a clean comparison with no regressions or improvements', async () => {
     const ctx = makeCtx()
-    const stable = { 'performance': 0.90, 'accessibility': 0.90, 'best-practices': 0.90, 'seo': 0.90 }
+    const stable = {
+      'performance': 0.90,
+      'accessibility': 0.90,
+      'best-practices': 0.90,
+      'seo': 0.90,
+    }
     await ctx.storage.scans.create(makeScan(BASE_ID, stable, 0.90))
     await ctx.storage.scans.create(makeScan(CURRENT_ID, stable, 0.90))
     await ctx.storage.routes.putBatch(BASE_ID, 'mobile', [
-      makeRoute(BASE_ID, { url: 'https://example.com/', perf: 0.9, a11y: 0.9, bp: 0.9, seo: 0.9 }),
+      makeRoute(BASE_ID, {
+        url: 'https://example.com/',
+        perf: 0.9,
+        a11y: 0.9,
+        bp: 0.9,
+        seo: 0.9,
+      }),
     ])
     await ctx.storage.routes.putBatch(CURRENT_ID, 'mobile', [
-      makeRoute(CURRENT_ID, { url: 'https://example.com/', perf: 0.9, a11y: 0.9, bp: 0.9, seo: 0.9 }),
+      makeRoute(CURRENT_ID, {
+        url: 'https://example.com/',
+        perf: 0.9,
+        a11y: 0.9,
+        bp: 0.9,
+        seo: 0.9,
+      }),
     ])
     const out = await compareMarkdown.run(
       { baseScanId: BASE_ID, currentScanId: CURRENT_ID, title: 'PR #123' },

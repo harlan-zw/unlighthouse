@@ -43,11 +43,9 @@ export interface UnlighthouseBehavior {
   ws?: WS | null
   /** When true, generateClient() is run after server context is set (CLI). */
   generateClient?: boolean
-  /** When true, scanning waits for the user to visit the client before starting (integrations). */
+  /** When true, scanning waits for the user to visit the dashboard before starting (integrations). */
   autoStartOnVisit?: boolean
-  /** When true, the fancy CLI start banner is printed (CLI). */
-  showBanner?: boolean
-  /** Label shown in logs / banner (e.g. 'cli', 'ci', 'nuxt'). */
+  /** Label shown in logs (e.g. 'cli', 'ci', 'nuxt'). */
   label?: string
 }
 
@@ -96,13 +94,13 @@ function requireCoreHooks(core: UnlighthouseCore): Hookable<HookMap> {
 
 function wireWsBroadcast(core: UnlighthouseCore, ws: WS | null, logger: Logger) {
   if (!ws) {
-    logger.debug?.('[host] WS disabled — no broadcast hooks wired')
+    logger.debug?.('[host] WS disabled: no broadcast hooks wired')
     return
   }
   logger.debug?.('[host] Wiring WS broadcast hooks')
   const hookable = requireCoreHooks(core)
   hookable.hook('scan:created', (payload) => {
-    logger.debug?.(`[ws] scan:created — scanId: ${payload.scanId}, site: ${payload.site}`)
+    logger.debug?.(`[ws] scan:created: scanId=${payload.scanId}, site=${payload.site}`)
     ws.broadcast(createHookEvent('scan:created', payload))
   })
   hookable.hook('scan:started', (payload) => {
@@ -115,26 +113,26 @@ function wireWsBroadcast(core: UnlighthouseCore, ws: WS | null, logger: Logger) 
     ws.broadcast(createHookEvent('scan:scanning', payload))
   })
   hookable.hook('scan:progress', (payload) => {
-    logger.debug?.(`[ws] scan:progress — discovered: ${payload.discovered}, scanned: ${payload.scanned}/${payload.total}, failed: ${payload.failed}`)
+    logger.debug?.(`[ws] scan:progress: discovered=${payload.discovered}, scanned=${payload.scanned}/${payload.total}, failed=${payload.failed}`)
     ws.broadcast(createHookEvent('scan:progress', payload))
   })
   hookable.hook('scan:route-complete', (payload) => {
-    logger.debug?.(`[ws] scan:route-complete — ${payload.url} (perf: ${payload.metrics?.scorePerformance ?? '?'})`)
+    logger.debug?.(`[ws] scan:route-complete: ${payload.url} (perf=${payload.metrics?.scorePerformance ?? '?'})`)
     ws.broadcast(createHookEvent('scan:route-complete', payload))
   })
   hookable.hook('scan:complete', (payload) => {
-    logger.info?.(`[ws] scan:complete — scanId: ${payload.scanId}, routes: ${payload.summary?.completed}`)
+    logger.info?.(`[ws] scan:complete: scanId=${payload.scanId}, routes=${payload.summary?.completed}`)
     ws.broadcast(createHookEvent('scan:complete', payload))
   })
   hookable.hook('scan:cancelled', (payload) => {
-    logger.info?.(`[ws] scan:cancelled — reason: ${payload.reason}`)
+    logger.info?.(`[ws] scan:cancelled: reason=${payload.reason}`)
     ws.broadcast(createHookEvent('scan:cancelled', payload))
   })
   hookable.hook('scan:route-failed', (payload) => {
     ws.broadcast(createHookEvent('scan:route-failed', payload))
   })
   hookable.hook('scan:error', (payload) => {
-    logger.error?.(`[ws] scan:error — ${payload.error}`)
+    logger.error?.(`[ws] scan:error: ${payload.error}`)
     ws.broadcast(createHookEvent('scan:error', payload))
   })
 }
@@ -197,7 +195,9 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
   // [[Construct]] from re-exported classes in stub mode (unjs/jiti#437), so
   // callers go through the factory; a plain function call doesn't trip the
   // missing-construct slot.
-  const ws = behavior.ws !== undefined ? behavior.ws : createWS(logger)
+  const ws = behavior.ws !== undefined
+    ? behavior.ws
+    : createWS(logger)
   const hooks = createHooks<HookMap>()
 
   // ── Ports (lazy: Storage + Core built after outputPath is known) ──────────
@@ -224,7 +224,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
 
     portsInitPromise = (async () => {
       const outputPath = rs.outputPath || resolvedConfig.outputPath
-      logger.debug?.(`initPortsAsync — outputPath: ${outputPath}`)
+      logger.debug?.(`initPortsAsync: outputPath=${outputPath}`)
       const runtime = await createLocalRuntime({
         config,
         output: {
@@ -234,7 +234,10 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
         logger,
         env,
         hooks,
-        packs: [...(configPacks ?? []), ...(opts.packs ?? [])],
+        packs: [
+          ...(configPacks ?? []),
+          ...(opts.packs ?? []),
+        ],
       })
       const { core, storage } = runtime
 
@@ -275,7 +278,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
   // ── setServerContext ──────────────────────────────────────────────────────
 
   const setServerContext = async ({ url, server, app }: { url: string, server: http.Server | https.Server, app: H3 }) => {
-    logger.debug?.(`setServerContext — url: ${url}`)
+    logger.debug?.(`setServerContext: url=${url}`)
     const $server = new URL(url)
 
     const resolvedClientPath = behavior.generateClient
@@ -326,7 +329,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
       logger,
       env,
     }
-    logger.debug?.(`Mounting server — apiPath: ${rs.apiPath}, clientUrl: ${rs.clientUrl}`)
+    logger.debug?.(`Mounting server: apiPath=${rs.apiPath}, clientUrl=${rs.clientUrl}`)
     await mountServer(mountDeps, app, { handlerCtx })
 
     if (ws) {
@@ -337,8 +340,12 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
       // stream and a rebinding Host cannot reach it. Same posture inputs as the
       // HTTP gate (server.ts).
       const wsPath = joinURL(apiPath, 'ws')
-      const wsSiteOrigin = normaliseOrigin(typeof resolvedConfig.site === 'string' ? resolvedConfig.site : null)
-      const serverHostname = typeof resolvedConfig.server?.hostname === 'string' ? resolvedConfig.server.hostname : undefined
+      const wsSiteOrigin = normaliseOrigin(typeof resolvedConfig.site === 'string'
+        ? resolvedConfig.site
+        : null)
+      const serverHostname = typeof resolvedConfig.server?.hostname === 'string'
+        ? resolvedConfig.server.hostname
+        : undefined
       const wsExposed = isExposedHost(serverHostname)
       const wsTrustLoopbackOrigin = !env.UNLIGHTHOUSE_CORS_ORIGINS && !env.UNLIGHTHOUSE_API_TOKEN
       server.on('upgrade', (request: IncomingMessage, socket: Socket) => {
@@ -353,7 +360,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
           trustLoopbackOrigin: wsTrustLoopbackOrigin,
         })
         if (decision._tag === 'reject') {
-          logger.warn?.(`ws: upgrade rejected — ${decision.reason}`)
+          logger.warn?.(`ws: upgrade rejected: ${decision.reason}`)
           socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
           socket.destroy()
           return
@@ -370,9 +377,11 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
 
   const start = async (overrides?: UnlighthouseCoreRunOverrides) => {
     const { core } = await initPortsAsync()
-    logger.info?.(`Starting scan — site: ${resolvedConfig.site}, overrides: ${JSON.stringify(overrides ?? {})}`)
-    const session = core.run(overrides ? { overrides } : undefined)
-    logger.info?.(`Scan session created — scanId: ${session.scanId}`)
+    logger.info?.(`Starting scan: site=${resolvedConfig.site}, overrides=${JSON.stringify(overrides ?? {})}`)
+    const session = core.run(overrides
+      ? { overrides }
+      : undefined)
+    logger.info?.(`Scan created: scanId=${session.scanId}`)
     return session
   }
 

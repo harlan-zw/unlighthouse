@@ -36,8 +36,15 @@ function createSitemapClient(config: FetchConfig, origin: string): FetchUrlClien
   return {
     async get(url, options) {
       const deadline = AbortSignal.timeout(options?.timeout ?? 30_000)
-      const signal = options?.signal ? AbortSignal.any([options.signal, deadline]) : deadline
-      const requestOptions = { ...options, signal, timeout: 0, redirect: 'manual' as const }
+      const signal = options?.signal
+        ? AbortSignal.any([options.signal, deadline])
+        : deadline
+      const requestOptions = {
+        ...options,
+        signal,
+        timeout: 0,
+        redirect: 'manual' as const,
+      }
       let response = await client.get(url, requestOptions)
       for (let redirects = 0; redirects < 5; redirects++) {
         if (![301, 302, 303, 307, 308].includes(response.status))
@@ -286,7 +293,9 @@ async function discoverRobotsSitemaps(opts: SitemapSeedsOptions, signal?: AbortS
   })
   if (signal?.aborted)
     return []
-  const sameOrigin = response ? new URL(response.url || robotsUrl).origin === origin : false
+  const sameOrigin = response
+    ? new URL(response.url || robotsUrl).origin === origin
+    : false
   if (response && sameOrigin) {
     opts.onRobotsTxt?.(origin, {
       status: response.status,
@@ -296,7 +305,9 @@ async function discoverRobotsSitemaps(opts: SitemapSeedsOptions, signal?: AbortS
   else if (!response) {
     opts.onRobotsTxt?.(origin, {
       status: 0,
-      errorMessage: error instanceof Error ? error.message : String(error ?? 'Failed to fetch robots.txt'),
+      errorMessage: error instanceof Error
+        ? error.message
+        : String(error ?? 'Failed to fetch robots.txt'),
     })
   }
   if (!valid || !response || !sameOrigin)

@@ -29,24 +29,50 @@ function mockCruxResponse() {
         key: { formFactor: 'PHONE', origin: 'https://example.com' },
         metrics: {
           largest_contentful_paint: {
-            histogramTimeseries: [{ start: 0, end: 2500, densities: [0.8] }],
-            percentilesTimeseries: { p75s: [2200] },
+            histogramTimeseries: [
+              {
+                start: 0,
+                end: 2500,
+                densities: [0.8],
+              },
+            ],
+            percentilesTimeseries: {
+              p75s: [2200],
+            },
           },
           interaction_to_next_paint: {
-            histogramTimeseries: [{ start: 0, end: 200, densities: [0.9] }],
-            percentilesTimeseries: { p75s: [180] },
+            histogramTimeseries: [
+              {
+                start: 0,
+                end: 200,
+                densities: [0.9],
+              },
+            ],
+            percentilesTimeseries: {
+              p75s: [180],
+            },
           },
           cumulative_layout_shift: {
-            histogramTimeseries: [{ start: 0, end: 0.1, densities: [0.95] }],
+            histogramTimeseries: [
+              {
+                start: 0,
+                end: 0.1,
+                densities: [0.95],
+              },
+            ],
             // CrUX serialises CLS as a stringified small float ("0.05"). The
             // adapter's `normaliseP75` multiplies by 1000 → 50 (CLS-units * 1000).
-            percentilesTimeseries: { p75s: ['0.05'] },
+            percentilesTimeseries: {
+              p75s: ['0.05'],
+            },
           },
         },
-        collectionPeriods: [{
-          firstDate: { year: 2025, month: 4, day: 1 },
-          lastDate: { year: 2025, month: 4, day: 28 },
-        }],
+        collectionPeriods: [
+          {
+            firstDate: { year: 2025, month: 4, day: 1 },
+            lastDate: { year: 2025, month: 4, day: 28 },
+          },
+        ],
       },
     }),
   } as Response
@@ -120,11 +146,31 @@ describe('crUX audit pipeline', () => {
         record: {
           key: { formFactor: 'PHONE', origin: 'https://example.com' },
           metrics: {
-            largest_contentful_paint: { histogramTimeseries: [], percentilesTimeseries: { p75s: [3500] } },
-            interaction_to_next_paint: { histogramTimeseries: [], percentilesTimeseries: { p75s: [1100] } },
-            cumulative_layout_shift: { histogramTimeseries: [], percentilesTimeseries: { p75s: ['0.6'] } },
+            largest_contentful_paint: {
+              histogramTimeseries: [],
+              percentilesTimeseries: {
+                p75s: [3500],
+              },
+            },
+            interaction_to_next_paint: {
+              histogramTimeseries: [],
+              percentilesTimeseries: {
+                p75s: [1100],
+              },
+            },
+            cumulative_layout_shift: {
+              histogramTimeseries: [],
+              percentilesTimeseries: {
+                p75s: ['0.6'],
+              },
+            },
           },
-          collectionPeriods: [{ firstDate: { year: 2025, month: 4, day: 1 }, lastDate: { year: 2025, month: 4, day: 28 } }],
+          collectionPeriods: [
+            {
+              firstDate: { year: 2025, month: 4, day: 1 },
+              lastDate: { year: 2025, month: 4, day: 28 },
+            },
+          ],
         },
       }),
     }) as Response) as never

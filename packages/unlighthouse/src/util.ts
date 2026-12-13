@@ -31,8 +31,13 @@ export function hasScanScopedArtifacts(reportPath: string | null | undefined, sc
 
 /** Ensures a provided host is consistent, ensuring a protocol is provided. */
 export function normaliseHost(host: string) {
-  if (!host.startsWith('http'))
-    host = `http${host.startsWith('localhost') ? '' : 's'}://${host}`
-  host = host.includes('.') ? host : withTrailingSlash(host)
+  if (!host.startsWith('http')) {
+    host = `http${host.startsWith('localhost')
+      ? ''
+      : 's'}://${host}`
+  }
+  host = host.includes('.')
+    ? host
+    : withTrailingSlash(host)
   return new URL(host)
 }

@@ -30,7 +30,9 @@ interface DashboardRouteMatch {
 
 async function findDashboardRoute(storage: Storage, scanId: string, path: string, device?: string): Promise<DashboardRouteMatch | null> {
   const decodedPath = decodeURIComponent(path)
-  const normalisedPath = decodedPath.startsWith('/') ? decodedPath : `/${decodedPath}`
+  const normalisedPath = decodedPath.startsWith('/')
+    ? decodedPath
+    : `/${decodedPath}`
   const parsedScanId = parseScanId(scanId)
   let matches = await storage.routes.findByPath(parsedScanId, normalisedPath)
   if (matches.length === 0 && decodedPath !== normalisedPath)
@@ -68,7 +70,9 @@ async function* routePages(storage: Storage, scanId: ScanId): AsyncGenerator<Sca
 async function mapConcurrent<T, R>(items: readonly T[], concurrency: number, map: (item: T) => Promise<R>): Promise<R[]> {
   const output = Array.from<R>({ length: items.length })
   let cursor = 0
-  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+  const workers = Array.from({
+    length: Math.min(concurrency, items.length),
+  }, async () => {
     while (cursor < items.length) {
       const index = cursor++
       const item = items[index]
@@ -168,8 +172,13 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
     const { route, availableDevices } = match
 
     const contract = await loadRouteContract(storage.blobs, route)
-    if (contract)
-      return { ...route, ...contract, availableDevices }
+    if (contract) {
+      return {
+        ...route,
+        ...contract,
+        availableDevices,
+      }
+    }
     return { ...route, availableDevices }
   }))
 
@@ -229,12 +238,35 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
     // Skips the expensive contract/LHR hydration the JSON export does.
     const format = String((getQuery(event) as { format?: string }).format ?? 'json').toLowerCase()
     if (format === 'csv') {
-      const cols = ['path', 'url', 'device', 'performance', 'accessibility', 'seo', 'bestPractices', 'agenticBrowsing', 'lcp', 'cls', 'inp', 'fcp', 'ttfb', 'tbt', 'si', 'capturedAt']
-      const pct = (v: number | null | undefined): string => v == null ? '' : String(Math.round(v * 100))
-      const num = (v: number | null | undefined): string => v == null ? '' : String(v)
+      const cols = [
+        'path',
+        'url',
+        'device',
+        'performance',
+        'accessibility',
+        'seo',
+        'bestPractices',
+        'agenticBrowsing',
+        'lcp',
+        'cls',
+        'inp',
+        'fcp',
+        'ttfb',
+        'tbt',
+        'si',
+        'capturedAt',
+      ]
+      const pct = (v: number | null | undefined): string => v == null
+        ? ''
+        : String(Math.round(v * 100))
+      const num = (v: number | null | undefined): string => v == null
+        ? ''
+        : String(v)
       const esc = (v: unknown): string => {
         const s = String(v ?? '')
-        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+        return /[",\n]/.test(s)
+          ? `"${s.replace(/"/g, '""')}"`
+          : s
       }
       setResponseHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
       setResponseHeader(event, 'Content-Disposition', `attachment; filename="${scanId}-export.csv"`)

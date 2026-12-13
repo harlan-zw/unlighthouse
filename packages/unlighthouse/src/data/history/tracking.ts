@@ -93,7 +93,9 @@ export function historySubscriber(deps: HistorySubscriberDeps): void {
     if (resolvedConfig.googleApiKey && resolvedConfig.site) {
       const origin = getSiteOrigin(resolvedConfig.site)
       const hostname = new URL(origin).host
-      const db = storage.db ? asDrizzleDatabase(storage.db) : null
+      const db = storage.db
+        ? asDrizzleDatabase(storage.db)
+        : null
       for (const formFactor of ['PHONE', 'DESKTOP'] as const) {
         fetchCruxHistory({ apiKey: resolvedConfig.googleApiKey, origin, formFactor })
           .then(async (series) => {
@@ -112,7 +114,9 @@ export function historySubscriber(deps: HistorySubscriberDeps): void {
             })
           })
           .catch((err: unknown) => {
-            logger?.warn?.(`CrUX fetch failed (${formFactor}): ${err instanceof Error ? err.message : String(err)}`)
+            logger?.warn?.(`CrUX fetch failed (${formFactor}): ${err instanceof Error
+              ? err.message
+              : String(err)}`)
           })
       }
     }

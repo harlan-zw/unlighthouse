@@ -9,7 +9,9 @@ describe('createUnstorageRateLimiter', () => {
   it('check does not consume; consume decrements', async () => {
     const t = 0
     const rl = createUnstorageRateLimiter({
-      rules: { psi: { capacity: 2, refillPerSec: 0 } },
+      rules: {
+        psi: { capacity: 2, refillPerSec: 0 },
+      },
       now: () => t,
     })
 
@@ -28,7 +30,9 @@ describe('createUnstorageRateLimiter', () => {
   it('refills continuously by elapsed wall time', async () => {
     let t = 0
     const rl = createUnstorageRateLimiter({
-      rules: { psi: { capacity: 2, refillPerSec: 2 } },
+      rules: {
+        psi: { capacity: 2, refillPerSec: 2 },
+      },
       now: () => t,
     })
     await rl.consume('psi', 2)
@@ -41,7 +45,11 @@ describe('createUnstorageRateLimiter', () => {
   })
 
   it('is permissive for unconfigured buckets', async () => {
-    const rl = createUnstorageRateLimiter({ rules: { psi: { capacity: 1, refillPerSec: 0 } } })
+    const rl = createUnstorageRateLimiter({
+      rules: {
+        psi: { capacity: 1, refillPerSec: 0 },
+      },
+    })
     // No rule for `local` → always allowed, consume is a no-op, remaining is null.
     for (let i = 0; i < 50; i++) {
       expect((await rl.check('local')).allowed).toBe(true)
@@ -54,7 +62,11 @@ describe('createUnstorageRateLimiter', () => {
   })
 
   it('remaining reports limit and floored remaining', async () => {
-    const rl = createUnstorageRateLimiter({ rules: { psi: { capacity: 25000, refillPerSec: 0 } } })
+    const rl = createUnstorageRateLimiter({
+      rules: {
+        psi: { capacity: 25000, refillPerSec: 0 },
+      },
+    })
     await rl.consume('psi', 12569)
     const state = await rl.remaining('psi')
     expect(state).toMatchObject({ remaining: 12431, limit: 25000 })

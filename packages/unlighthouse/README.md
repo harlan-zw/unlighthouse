@@ -1,29 +1,40 @@
 # unlighthouse
 
-The main package for [Unlighthouse](https://github.com/harlan-zw/unlighthouse) - scan your entire website with Google Lighthouse. This is a convenience package that includes the core functionality and CLI tools.
+Scan your entire website with Google Lighthouse 13. This package bundles the Node.js host, CLI, CI runner, MCP server, and web dashboard.
+
+Requires Node.js `>= 24.13.1`.
+
+## Binaries
+
+The `unlighthouse` package ships three executables:
+
+- `unlighthouse`: interactive CLI and local dashboard server
+- `unlighthouse-ci`: CI runner for score budgets, assertions, scan diffs, and static or file exports
+- `unlighthouse-mcp`: stdio MCP server for AI agents
 
 ## Quick Start
 
 ```bash
-# Scan your website instantly
-npx unlighthouse --site https://example.com
+# Interactive CLI and dashboard
+npx unlighthouse@beta --site https://example.com
 
-# CI mode with performance budgets
-npx unlighthouse-ci --site https://example.com --budget 80
+# CI run with a score budget
+npx -p unlighthouse@beta unlighthouse-ci --site https://example.com --budget 80
+
+# Local MCP server for AI agents
+npx -y -p unlighthouse@beta unlighthouse-mcp --site https://example.com
 ```
-
-## What's Included
-
-This package bundles the core scanning engine, the command-line interface, and the web interface for results, and exposes two binaries: `unlighthouse` and `unlighthouse-ci`.
 
 ## Installation
 
 ```bash
-# Global installation
-npm install -g unlighthouse
+# Project dev dependency
+pnpm add -D unlighthouse@beta
+# or npm
+npm install --save-dev unlighthouse@beta
 
-# Project dependency
-npm install unlighthouse --save-dev
+# Global install
+npm install -g unlighthouse@beta
 ```
 
 ## Usage
@@ -34,31 +45,45 @@ npm install unlighthouse --save-dev
 # Basic scan
 unlighthouse --site https://example.com
 
-# With debugging and custom device
-unlighthouse --site https://example.com --debug --desktop
+# Desktop mode with debug logs
+unlighthouse --site https://example.com --desktop --debug
 
-# Custom configuration
+# Explicit config file
 unlighthouse --config-file unlighthouse.config.ts
-```
-
-### Programmatic Usage
-
-```ts
-import { createUnlighthouse } from 'unlighthouse'
-
-const unlighthouse = await createUnlighthouse({
-  site: 'https://example.com',
-  debug: true
-})
-
-await unlighthouse.start()
 ```
 
 ### CI Integration
 
 ```bash
-# Enforce performance budgets in CI
-unlighthouse-ci --site https://example.com --budget 85
+# Enforce a minimum score across all categories
+unlighthouse-ci --site https://example.com --budget 85 --reporter json
+```
+
+### MCP Server
+
+```bash
+# Add to Claude Code
+claude mcp add unlighthouse -- unlighthouse-mcp --site https://example.com
+```
+
+### Programmatic Usage
+
+```ts
+import { createUnlighthouseHost } from 'unlighthouse'
+
+const host = await createUnlighthouseHost({
+  userConfig: {
+    site: 'https://example.com',
+    debug: true,
+  },
+  behavior: { ws: null },
+})
+
+const crawl = await host.start()
+const { scanId, summary } = await crawl.done
+console.log(scanId, summary.completed, summary.failed)
+
+await host.close?.()
 ```
 
 ## Configuration
@@ -76,18 +101,19 @@ export default defineUnlighthouseConfig({
   },
   lighthouseOptions: {
     onlyCategories: ['performance', 'accessibility'],
-  }
+  },
 })
 ```
 
 ## Documentation
 
-- [Getting Started Guide](https://unlighthouse.dev/guide/)
-- [CLI Integration](https://unlighthouse.dev/integrations/cli.html)
-- [CI Integration](https://unlighthouse.dev/integrations/ci.html)
-- [API Reference](https://unlighthouse.dev/api/)
-- [Configuration Reference](https://unlighthouse.dev/guide/config.html)
+- [Installation Guide](https://unlighthouse.dev/guide/getting-started/installation)
+- [CLI Integration](https://unlighthouse.dev/integrations/cli)
+- [CI Integration](https://unlighthouse.dev/integrations/ci)
+- [MCP Integration](https://unlighthouse.dev/integrations/mcp)
+- [API Reference](https://unlighthouse.dev/api-doc)
+- [Configuration Reference](https://unlighthouse.dev/api-doc/config)
 
 ## License
 
-MIT License © 2021-PRESENT [Harlan Wilton](https://github.com/harlan-zw)
+MIT License

@@ -19,13 +19,17 @@ const PSI_CAPABILITIES: AuditorCapabilities = {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unknown error'
+  return error instanceof Error
+    ? error.message
+    : 'Unknown error'
 }
 
 export function createPsiProvider(providerOptions: PsiOptions = {}): UnlighthouseProvider {
   return async (url: string, options: UnlighthouseOptions = {}): Promise<UnlighthouseReport> => {
     const apiKey = providerOptions.apiKey
-    const strategy = options.emulatedFormFactor === 'desktop' ? 'desktop' : 'mobile'
+    const strategy = options.emulatedFormFactor === 'desktop'
+      ? 'desktop'
+      : 'mobile'
     const requestedCategories = options.lighthouseFlags?.onlyCategories
       ?? options.lighthouseConfig?.settings?.onlyCategories
       ?? PSI_SUPPORTED_CATEGORIES

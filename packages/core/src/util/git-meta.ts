@@ -41,7 +41,9 @@ function gitOutput(args: string[], cwd: string): string | null {
 export function readGitMeta(cwd: string = process.cwd()): GitMeta {
   const branchRaw = gitOutput(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
   // 'HEAD' means detached — treat as no branch.
-  const branch = branchRaw && branchRaw !== 'HEAD' ? branchRaw : null
+  const branch = branchRaw && branchRaw !== 'HEAD'
+    ? branchRaw
+    : null
   const commit = gitOutput(['rev-parse', 'HEAD'], cwd)
   const message = gitOutput(['log', '-1', '--pretty=%s'], cwd)
   return { branch, commit, message }

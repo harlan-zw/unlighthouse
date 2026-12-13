@@ -22,8 +22,15 @@ export interface CruxMetricSeries {
   cls: CruxHistoryEntry[]
 }
 
-const NumberLikeSchema = z.union([z.number(), z.string()])
-const DateSchema = z.object({ year: z.number(), month: z.number(), day: z.number() })
+const NumberLikeSchema = z.union([
+  z.number(),
+  z.string(),
+])
+const DateSchema = z.object({
+  year: z.number(),
+  month: z.number(),
+  day: z.number(),
+})
 const MetricTimeseriesSchema = z.object({
   histogramTimeseries: z.array(z.object({
     start: NumberLikeSchema,
@@ -31,7 +38,10 @@ const MetricTimeseriesSchema = z.object({
     densities: z.array(NumberLikeSchema),
   })),
   percentilesTimeseries: z.object({
-    p75s: z.array(z.union([NumberLikeSchema, z.null()])),
+    p75s: z.array(z.union([
+      NumberLikeSchema,
+      z.null(),
+    ])),
   }),
 })
 const CrUXHistoryResultSchema = z.object({
@@ -52,7 +62,9 @@ const CrUXHistoryResultSchema = z.object({
     lastDate: DateSchema,
   })),
 })
-const CrUXHistoryResponseSchema = z.object({ record: CrUXHistoryResultSchema.optional() })
+const CrUXHistoryResponseSchema = z.object({
+  record: CrUXHistoryResultSchema.optional(),
+})
 
 type MetricTimeseries = z.infer<typeof MetricTimeseriesSchema>
 type CrUXHistoryResult = z.infer<typeof CrUXHistoryResultSchema>
@@ -75,14 +87,20 @@ interface NormalizedEntry {
 }
 
 function normaliseP75(segment: number | string | null): number | undefined {
-  const value = typeof segment === 'string' ? Number.parseFloat(segment) : segment
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  const value = typeof segment === 'string'
+    ? Number.parseFloat(segment)
+    : segment
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 function extractHistogram(ts: MetricTimeseries['histogramTimeseries'] | undefined) {
   if (!ts?.length)
     return { good: [], ni: [], poor: [] }
-  const clean = (v: number | string) => v === 'NaN' || (typeof v === 'number' && Number.isNaN(v)) ? undefined : Number(v)
+  const clean = (v: number | string) => v === 'NaN' || (typeof v === 'number' && Number.isNaN(v))
+    ? undefined
+    : Number(v)
   return {
     good: (ts[0]?.densities || []).map(clean),
     ni: (ts[1]?.densities || []).map(clean),
@@ -112,7 +130,10 @@ function normaliseCruxHistory(data: CrUXHistoryResult): NormalizedEntry[] {
 
   return dates.map((date, i) => ({
     date,
-    collectionPeriod: { firstDate: date, lastDate: formatCruxDate(data.collectionPeriods[i]!.lastDate) },
+    collectionPeriod: {
+      firstDate: date,
+      lastDate: formatCruxDate(data.collectionPeriods[i]!.lastDate),
+    },
     lcp75: lcp[i],
     inp75: inp[i],
     cls75: cls[i],
@@ -143,14 +164,22 @@ function toSeries(
     const good = h[goodKey]
     const ni = h[niKey]
     const poor = h[poorKey]
-    return [{
-      value,
-      time: new Date(h.date).getTime(),
-      collectionPeriod: h.collectionPeriod,
-      good: typeof good === 'number' ? Math.round(good * 100) : undefined,
-      ni: typeof ni === 'number' ? Math.round(ni * 100) : undefined,
-      poor: typeof poor === 'number' ? Math.round(poor * 100) : undefined,
-    }]
+    return [
+      {
+        value,
+        time: new Date(h.date).getTime(),
+        collectionPeriod: h.collectionPeriod,
+        good: typeof good === 'number'
+          ? Math.round(good * 100)
+          : undefined,
+        ni: typeof ni === 'number'
+          ? Math.round(ni * 100)
+          : undefined,
+        poor: typeof poor === 'number'
+          ? Math.round(poor * 100)
+          : undefined,
+      },
+    ]
   })
 }
 
@@ -164,7 +193,9 @@ function cruxErrorMessage(body: unknown): string | undefined {
   if (!isRecord(body) || !isRecord(body.error))
     return undefined
   const message = body.error.message
-  return typeof message === 'string' ? message : undefined
+  return typeof message === 'string'
+    ? message
+    : undefined
 }
 
 export async function fetchCruxHistory(opts: {
@@ -214,7 +245,9 @@ export async function fetchCruxHistory(opts: {
 }
 
 export function getSiteOrigin(site: string): string {
-  const parsed = new URL(site.startsWith('http') ? site : `https://${site}`)
+  const parsed = new URL(site.startsWith('http')
+    ? site
+    : `https://${site}`)
   return `${parsed.protocol}//${parsed.host}`
 }
 
@@ -345,10 +378,21 @@ function buildSyntheticLhr(args: {
     lighthouseVersion: '12.0.0',
     userAgent: `crux/${formFactor ?? 'PHONE'}`,
     categories: {
-      performance: { id: 'performance', title: 'Performance', score: perfScore, auditRefs },
+      performance: {
+        id: 'performance',
+        title: 'Performance',
+        score: perfScore,
+        auditRefs,
+      },
     },
     audits,
-    performanceSource: { _tag: 'field', auditor: 'crux', scope: 'origin', scopeUrl: getSiteOrigin(url), collectionPeriod: latest?.collectionPeriod ?? null },
+    performanceSource: {
+      _tag: 'field',
+      auditor: 'crux',
+      scope: 'origin',
+      scopeUrl: getSiteOrigin(url),
+      collectionPeriod: latest?.collectionPeriod ?? null,
+    },
   }
 }
 
@@ -356,7 +400,9 @@ export function createCruxAuditor(opts: CruxAuditorOptions): Auditor {
   return {
     capabilities: CRUX_CAPABILITIES,
     async audit(url: string, _page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
-      const formFactor = opts.formFactor ?? (auditOpts?.device === 'desktop' ? 'DESKTOP' : 'PHONE')
+      const formFactor = opts.formFactor ?? (auditOpts?.device === 'desktop'
+        ? 'DESKTOP'
+        : 'PHONE')
       const series = await fetchCruxHistory({
         apiKey: opts.apiKey,
         origin: getSiteOrigin(url),
@@ -368,12 +414,16 @@ export function createCruxAuditor(opts: CruxAuditorOptions): Auditor {
       const lcpLast = series.lcp.at(-1)
       const clsLast = series.cls.at(-1)
       const inpLast = series.inp.at(-1)
-      const periods = [lcpLast, clsLast, inpLast].flatMap(entry => entry?.collectionPeriod ? [entry.collectionPeriod] : [])
+      const periods = [lcpLast, clsLast, inpLast].flatMap(entry => entry?.collectionPeriod
+        ? [entry.collectionPeriod]
+        : [])
       const periodKeys = new Set(periods.map(period => `${period.firstDate}|${period.lastDate}`))
       const latest: NormalizedEntry | undefined = (lcpLast || clsLast || inpLast)
         ? {
             date: new Date().toISOString(),
-            collectionPeriod: periodKeys.size === 1 ? periods[0] : undefined,
+            collectionPeriod: periodKeys.size === 1
+              ? periods[0]
+              : undefined,
             lcp75: lcpLast?.value,
             cls75: clsLast?.value, // Dimensionless CrUX p75, for example 0.05.
             inp75: inpLast?.value,

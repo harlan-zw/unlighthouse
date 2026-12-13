@@ -38,7 +38,9 @@ function metricsToRow(scanId: string, device: Device, m: ScanRouteWrite) {
     auditor: m.auditor ?? null,
     capturedAt: m.capturedAt,
     lhrBlobKey: m.lhrBlobKey ?? keys.lhr,
-    reportBlobKey: m.reportBlobKey === undefined ? keys.report : m.reportBlobKey,
+    reportBlobKey: m.reportBlobKey === undefined
+      ? keys.report
+      : m.reportBlobKey,
     screenshotBlobKey: m.screenshotBlobKey ?? null,
   }
 }
@@ -102,7 +104,9 @@ export function createScanRouteRepository(
       // are nullable-safe: drizzle emits `column >= ?` which SQL evaluates
       // to NULL (not true, not false) for null columns, so missing values
       // never match the filter — same semantics as the JS fallback.
-      const conditions = [eq(scanRoutes.scanId, scanId)]
+      const conditions = [
+        eq(scanRoutes.scanId, scanId),
+      ]
       if (q?.device)
         conditions.push(eq(scanRoutes.device, q.device))
       if (q?.filter?.minScore) {
@@ -145,7 +149,9 @@ export function createScanRouteRepository(
         // page for callers that pass a real regex.
         conditions.push(like(scanRoutes.url, `%${q.filter.urlPattern}%`))
       }
-      const where = conditions.length > 1 ? and(...conditions) : conditions[0]
+      const where = conditions.length > 1
+        ? and(...conditions)
+        : conditions[0]
 
       // ORDER BY push-down. The fallback in api/handlers/scan.ts uses the
       // same column choices so behaviour matches.
@@ -167,12 +173,16 @@ export function createScanRouteRepository(
       }
 
       const baseSelect = db.select<ScanRouteRow>().from(scanRoutes).where(where)
-      const rows = await (orderBy ? baseSelect.orderBy(orderBy) : baseSelect)
+      const rows = await (orderBy
+        ? baseSelect.orderBy(orderBy)
+        : baseSelect)
         .limit(pageSize)
         .offset(offset)
 
       const [countRow] = await db
-        .select<{ count: number }>({ count: sql<number>`count(*)`.mapWith(Number) })
+        .select<{ count: number }>({
+          count: sql<number>`count(*)`.mapWith(Number),
+        })
         .from(scanRoutes)
         .where(where)
 
@@ -203,7 +213,9 @@ export function createScanRouteRepository(
           eq(scanRoutes.device, device),
         ))
         .limit(1)
-      return row ? rowToRoute(row) : null
+      return row
+        ? rowToRoute(row)
+        : null
     },
 
     async delete(scanId: ScanId, url?: string, device?: Device): Promise<void> {

@@ -20,7 +20,9 @@ export const sitesCreate: Handler<typeof SitesCreate> = {
       const updated = await ctx.storage.sites.update(id, {
         name: input.name ?? existing.name,
         url: input.url,
-        group: input.group === undefined ? existing.group : input.group,
+        group: input.group === undefined
+          ? existing.group
+          : input.group,
       })
       if (!updated) {
         throw new UnlighthouseError({

@@ -50,7 +50,9 @@ describe('createCdpConnectAuditor', () => {
       disconnect: vi.fn(),
     }
     const connect = vi.fn(async () => browser)
-    const runLighthouse = vi.fn(async () => ({ lhr: lhr() }))
+    const runLighthouse = vi.fn(async () => ({
+      lhr: lhr(),
+    }))
     const auditor = createCdpConnectAuditor({
       browserWSEndpoint: 'ws://chrome',
       connect: connect as never,
@@ -59,7 +61,9 @@ describe('createCdpConnectAuditor', () => {
 
     const report = await auditor.audit('https://example.com', undefined, {
       device: 'desktop',
-      lighthouseFlags: { onlyCategories: ['agentic-browsing'] },
+      lighthouseFlags: {
+        onlyCategories: ['agentic-browsing'],
+      },
     })
 
     expect(report.extracted?.scoreAgenticBrowsing).toBe(0.5)

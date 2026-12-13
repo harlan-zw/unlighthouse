@@ -93,7 +93,11 @@ export function parseRobotsTxt(s: string) {
 }
 
 function asArray<T>(v: T | T[] | undefined): T[] {
-  return typeof v === 'undefined' ? [] : (Array.isArray(v) ? v : [v])
+  return typeof v === 'undefined'
+    ? []
+    : (Array.isArray(v)
+        ? v
+        : [v])
 }
 
 function normalizeGroup(group: RobotsGroupResolved): RobotsGroupResolved {
@@ -101,7 +105,9 @@ function normalizeGroup(group: RobotsGroupResolved): RobotsGroupResolved {
   const allow = asArray(group.allow).filter(rule => Boolean(rule))
   return {
     ...group,
-    userAgent: group.userAgent ? asArray(group.userAgent) : ['*'],
+    userAgent: group.userAgent
+      ? asArray(group.userAgent)
+      : ['*'],
     disallow,
     allow,
     _indexable: !disallow.includes('/'),

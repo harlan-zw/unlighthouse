@@ -267,7 +267,9 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
         await lifecycle.fail(error)
         return null
       })
-      throw error instanceof Error ? error : new Error(String(error))
+      throw error instanceof Error
+        ? error
+        : new Error(String(error))
     }
   }
 }

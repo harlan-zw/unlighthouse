@@ -75,7 +75,9 @@ async function listAllScans(storage: Storage, pageSize: number): Promise<Scan[]>
 
 function startedAtMs(scan: Scan): number {
   const t = Date.parse(scan.startedAt)
-  return Number.isNaN(t) ? 0 : t
+  return Number.isNaN(t)
+    ? 0
+    : t
 }
 
 /**
@@ -111,7 +113,9 @@ export async function pruneScans(
   if (!retention || (retention.maxScansPerSite == null && retention.maxAgeDays == null))
     return result
 
-  const ageCutoff = retention.maxAgeDays != null ? now - retention.maxAgeDays * MS_PER_DAY : null
+  const ageCutoff = retention.maxAgeDays != null
+    ? now - retention.maxAgeDays * MS_PER_DAY
+    : null
 
   const all = await listAllScans(storage, pageSize)
 

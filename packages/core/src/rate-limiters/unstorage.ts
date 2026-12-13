@@ -36,7 +36,10 @@ function refill(rule: RateRule, state: PersistedBucket, nowMs: number): Persiste
   const added = elapsed * (rule.refillPerSec / 1000)
   if (added <= 0)
     return state
-  return { tokens: Math.min(rule.capacity, state.tokens + added), lastRefillMs: nowMs }
+  return {
+    tokens: Math.min(rule.capacity, state.tokens + added),
+    lastRefillMs: nowMs,
+  }
 }
 
 /**
@@ -50,13 +53,18 @@ export function createUnstorageRateLimiter(opts: UnstorageRateLimiterOptions = {
 
   async function loadRefilled(bucket: string, rule: RateRule): Promise<PersistedBucket> {
     const stored = await storage.getItem(bucket)
-    const state = stored ?? { tokens: rule.capacity, lastRefillMs: now() }
+    const state = stored ?? {
+      tokens: rule.capacity,
+      lastRefillMs: now(),
+    }
     return refill(rule, state, now())
   }
 
   function resetAtFor(rule: RateRule, tokens: number): number {
     const deficit = rule.capacity - tokens
-    const ms = rule.refillPerSec > 0 ? Math.ceil((deficit / rule.refillPerSec) * 1000) : 0
+    const ms = rule.refillPerSec > 0
+      ? Math.ceil((deficit / rule.refillPerSec) * 1000)
+      : 0
     return now() + ms
   }
 
@@ -68,21 +76,31 @@ export function createUnstorageRateLimiter(opts: UnstorageRateLimiterOptions = {
       const state = await loadRefilled(bucket, rule)
       // Persist the refill so `lastRefillMs` advances; no consumption here.
       await storage.setItem(bucket, state)
-      return { allowed: state.tokens >= 1, resetAt: resetAtFor(rule, state.tokens) }
+      return {
+        allowed: state.tokens >= 1,
+        resetAt: resetAtFor(rule, state.tokens),
+      }
     },
     async consume(bucket, n = 1) {
       const rule = rules[bucket]
       if (!rule)
         return // permissive: nothing to consume
       const state = await loadRefilled(bucket, rule)
-      await storage.setItem(bucket, { tokens: Math.max(0, state.tokens - n), lastRefillMs: state.lastRefillMs })
+      await storage.setItem(bucket, {
+        tokens: Math.max(0, state.tokens - n),
+        lastRefillMs: state.lastRefillMs,
+      })
     },
     async remaining(bucket) {
       const rule = rules[bucket]
       if (!rule)
         return null // unconfigured bucket has no limit to report
       const state = await loadRefilled(bucket, rule)
-      return { remaining: Math.floor(state.tokens), limit: rule.capacity, resetAt: resetAtFor(rule, state.tokens) }
+      return {
+        remaining: Math.floor(state.tokens),
+        limit: rule.capacity,
+        resetAt: resetAtFor(rule, state.tokens),
+      }
     },
   }
 }

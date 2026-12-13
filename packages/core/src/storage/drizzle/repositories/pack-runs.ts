@@ -34,7 +34,9 @@ export function createPackRunRepository(db: DrizzleDatabase, retryIdempotentWrit
           eq(packRuns.packVersion, packVersion),
         ))
         .limit(1)
-      return row ? rowToPackRun(row) : null
+      return row
+        ? rowToPackRun(row)
+        : null
     },
 
     // Plain upsert keyed on the composite PK. Pack reports for an immutable

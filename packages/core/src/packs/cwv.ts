@@ -21,7 +21,15 @@ const THRESHOLDS = {
 } as const
 
 type MetricKey = keyof typeof THRESHOLDS
-const METRIC_KEYS: readonly MetricKey[] = ['lcp', 'cls', 'inp', 'fcp', 'ttfb', 'tbt', 'si']
+const METRIC_KEYS: readonly MetricKey[] = [
+  'lcp',
+  'cls',
+  'inp',
+  'fcp',
+  'ttfb',
+  'tbt',
+  'si',
+]
 
 function verdictFor(metric: MetricKey, value: number | null | undefined): 'good' | 'needsImprovement' | 'poor' | null {
   if (value == null)
@@ -57,11 +65,18 @@ function p75(values: number[]): number | null {
 
 function metricFromRow(row: ScanRoute, metric: MetricKey): number | null {
   const v = row[metric]
-  return typeof v === 'number' ? v : null
+  return typeof v === 'number'
+    ? v
+    : null
 }
 
 function metricSnapshot(metric: MetricKey, routes: ScanRoute[], sourceByUrl: Map<string, PerformanceSource>): MetricSnapshot {
-  const distribution = { good: 0, needsImprovement: 0, poor: 0, unknown: 0 }
+  const distribution = {
+    good: 0,
+    needsImprovement: 0,
+    poor: 0,
+    unknown: 0,
+  }
   const values: Array<{ url: string, value: number }> = []
   for (const r of routes) {
     const v = metricFromRow(r, metric)
@@ -82,8 +97,19 @@ function metricSnapshot(metric: MetricKey, routes: ScanRoute[], sourceByUrl: Map
     .slice(0, 3)
   const sources = values.map(({ url }) => sourceByUrl.get(url) ?? { _tag: 'unavailable' as const, reason: 'Measurement source unavailable.' })
   const kinds = new Set(sources.map(source => source._tag))
-  const source = kinds.size > 1 ? 'mixed' : sources[0]?._tag ?? 'unavailable'
-  return { metric, p75: p, verdict, distribution, worstRoutes, source, sources, coverage: { eligible: routes.length, analysed: values.length, missing: routes.length - values.length } }
+  const source = kinds.size > 1
+    ? 'mixed'
+    : sources[0]?._tag ?? 'unavailable'
+  return {
+    metric,
+    p75: p,
+    verdict,
+    distribution,
+    worstRoutes,
+    source,
+    sources,
+    coverage: { eligible: routes.length, analysed: values.length, missing: routes.length - values.length },
+  }
 }
 
 interface InsightAccum {
@@ -158,11 +184,18 @@ async function reconcile(ctx: PackReconcileCtx): Promise<CwvReport> {
   const sourceByUrl = new Map<string, PerformanceSource>()
   const reports = new Map<string, ReconciledReport | null>()
   for (const row of routes) {
-    const report = ctx.getReconciled ? await ctx.getReconciled(row.url, row.device) : null
+    const report = ctx.getReconciled
+      ? await ctx.getReconciled(row.url, row.device)
+      : null
     reports.set(`${row.device}|${row.url}`, report)
     sourceByUrl.set(row.url, report?.provenance?.performanceSource ?? { _tag: 'unavailable', reason: 'Measurement source unavailable.' })
   }
-  const readCtx = ctx.getReconciled ? { ...ctx, getReconciled: async (url: string, device: Device) => reports.get(`${device}|${url}`) ?? null } : ctx
+  const readCtx = ctx.getReconciled
+    ? {
+        ...ctx,
+        getReconciled: async (url: string, device: Device) => reports.get(`${device}|${url}`) ?? null,
+      }
+    : ctx
   const metrics = METRIC_KEYS.map(k => metricSnapshot(k, routes, sourceByUrl))
 
   // Collect insight savings across routes. Prefer the reconciled report blob

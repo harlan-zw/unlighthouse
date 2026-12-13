@@ -17,20 +17,28 @@ async function collect(src: SeedSource): Promise<string[]> {
 
 describe('manualSeeds', () => {
   it('yields exactly provided urls', async () => {
-    const src = manualSeeds({ urls: ['/a', '/b'] })
+    const src = manualSeeds({
+      urls: ['/a', '/b'],
+    })
     expect(await collect(src)).toEqual(['/a', '/b'])
   })
 
   it('accepts a thunk that returns urls', async () => {
-    const src = manualSeeds({ urls: () => ['/x', '/y', '/z'] })
+    const src = manualSeeds({
+      urls: () => ['/x', '/y', '/z'],
+    })
     expect(await collect(src)).toEqual(['/x', '/y', '/z'])
   })
 })
 
 describe('fuseSeeds', () => {
   it('yields seeds from each source in order (no dedupe — caller responsibility)', async () => {
-    const a = manualSeeds({ urls: ['/x', '/y'] })
-    const b = manualSeeds({ urls: ['/y', '/z'] })
+    const a = manualSeeds({
+      urls: ['/x', '/y'],
+    })
+    const b = manualSeeds({
+      urls: ['/y', '/z'],
+    })
     const fused = fuseSeeds([a, b])
     const got = await collect(fused)
     expect(got).toEqual(['/x', '/y', '/y', '/z'])
@@ -46,11 +54,16 @@ describe('extractSitemapRoutes', () => {
 
   function mockFetch(responses: Record<string, string | null>) {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = input instanceof Request ? input.url : String(input)
+      const url = input instanceof Request
+        ? input.url
+        : String(input)
       const body = responses[url]
       if (body == null)
         return new Response('missing', { status: 404 })
-      return new Response(body, { status: 200, headers: { 'content-type': 'application/xml' } })
+      return new Response(body, {
+        status: 200,
+        headers: { 'content-type': 'application/xml' },
+      })
     }))
   }
 
@@ -80,7 +93,10 @@ describe('extractSitemapRoutes', () => {
     })
 
     const out = await extractSitemapRoutes(
-      { resolvedConfig: config(), siteUrl: new URL('https://example.com') },
+      {
+        resolvedConfig: config(),
+        siteUrl: new URL('https://example.com'),
+      },
       'https://example.com',
       true,
     )
@@ -106,7 +122,10 @@ describe('extractSitemapRoutes', () => {
     })
 
     const out = await extractSitemapRoutes(
-      { resolvedConfig: config(), siteUrl: new URL('https://example.com') },
+      {
+        resolvedConfig: config(),
+        siteUrl: new URL('https://example.com'),
+      },
       'https://example.com',
       ['/plain.txt'],
     )
@@ -153,7 +172,10 @@ describe('extractSitemapRoutes', () => {
     })
 
     const out = await extractSitemapRoutes(
-      { resolvedConfig: config(), siteUrl: new URL('https://example.com') },
+      {
+        resolvedConfig: config(),
+        siteUrl: new URL('https://example.com'),
+      },
       'https://example.com',
       true,
     )
@@ -178,11 +200,16 @@ describe('extractSitemapRoutes', () => {
         return Response.redirect('https://example.com/pages.xml')
       if (url.endsWith('/other.xml'))
         return Response.redirect('https://elsewhere.test/sitemap.xml')
-      return new Response('/from-sitemap', { headers: { 'content-type': 'text/plain' } })
+      return new Response('/from-sitemap', {
+        headers: { 'content-type': 'text/plain' },
+      })
     }))
 
     const out = await extractSitemapRoutes(
-      { resolvedConfig: config(), siteUrl: new URL('https://example.com') },
+      {
+        resolvedConfig: config(),
+        siteUrl: new URL('https://example.com'),
+      },
       'https://example.com',
       ['/sitemap.xml', '/other.xml'],
     )
@@ -208,7 +235,9 @@ describe('extractSitemapRoutes', () => {
 
     const { paths } = await extractSitemapRoutes(
       {
-        resolvedConfig: { defaultQueryParams: { token: 'fixture' } },
+        resolvedConfig: {
+          defaultQueryParams: { token: 'fixture' },
+        },
         siteUrl: new URL('https://example.com'),
       },
       'https://example.com',
@@ -228,11 +257,18 @@ describe('extractSitemapRoutes', () => {
       await setTimeout(1_000, undefined, { signal: initialSignal }).catch(() => {
         init?.signal?.throwIfAborted()
       })
-      return new Response('/late', { headers: { 'content-type': 'text/plain' } })
+      return new Response('/late', {
+        headers: { 'content-type': 'text/plain' },
+      })
     }))
 
     const { paths } = await extractSitemapRoutes(
-      { resolvedConfig: {}, siteUrl: new URL('https://example.com'), fetchTimeoutMs: 250, fetchMaxRetries: 1 },
+      {
+        resolvedConfig: {},
+        siteUrl: new URL('https://example.com'),
+        fetchTimeoutMs: 250,
+        fetchMaxRetries: 1,
+      },
       'https://example.com',
       true,
     )
@@ -315,10 +351,18 @@ describe('extractSitemapRoutes', () => {
     const robotsBody = 'User-agent: *\nAllow: /\nSitemap: https://example.com/pages.xml\n'
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url === 'https://example.com/robots.txt')
-        return new Response(robotsBody, { status: 200, headers: { 'content-type': 'text/plain' } })
-      if (url === 'https://example.com/pages.xml')
-        return new Response('<urlset><url><loc>https://example.com/hello</loc></url></urlset>', { status: 200, headers: { 'content-type': 'application/xml' } })
+      if (url === 'https://example.com/robots.txt') {
+        return new Response(robotsBody, {
+          status: 200,
+          headers: { 'content-type': 'text/plain' },
+        })
+      }
+      if (url === 'https://example.com/pages.xml') {
+        return new Response('<urlset><url><loc>https://example.com/hello</loc></url></urlset>', {
+          status: 200,
+          headers: { 'content-type': 'application/xml' },
+        })
+      }
       return new Response('missing', { status: 404 })
     }))
 
@@ -349,13 +393,26 @@ describe('routeDefinitionSeeds (D-039)', () => {
   }
 
   it('parses a Nuxt pages tree into route templates + names', async () => {
-    const src = routeDefinitionSeeds({ pagesDir: fixture('nuxt/pages'), framework: 'nuxt' })
+    const src = routeDefinitionSeeds({
+      pagesDir: fixture('nuxt/pages'),
+      framework: 'nuxt',
+    })
     const names = src.definitions.map(d => d.routeName).sort()
-    expect(names).toEqual(['about', 'blog-slug', 'index', 'users', 'users-id', 'users-id-edit'])
+    expect(names).toEqual([
+      'about',
+      'blog-slug',
+      'index',
+      'users',
+      'users-id',
+      'users-id-edit',
+    ])
   })
 
   it('matcher resolves URLs to the right routeName (static, dynamic, nested, catch-all)', async () => {
-    const src = routeDefinitionSeeds({ pagesDir: fixture('nuxt/pages'), framework: 'nuxt' })
+    const src = routeDefinitionSeeds({
+      pagesDir: fixture('nuxt/pages'),
+      framework: 'nuxt',
+    })
     expect(src.matcher('/')).toBe('index')
     expect(src.matcher('/about')).toBe('about')
     expect(src.matcher('/users')).toBe('users')
@@ -373,13 +430,20 @@ describe('routeDefinitionSeeds (D-039)', () => {
   })
 
   it('prefers a static route over a dynamic one of equal depth', async () => {
-    const src = routeDefinitionSeeds({ pagesDir: fixture('nuxt/pages'), framework: 'nuxt' })
+    const src = routeDefinitionSeeds({
+      pagesDir: fixture('nuxt/pages'),
+      framework: 'nuxt',
+    })
     // `/users` is static and must win over any dynamic sibling.
     expect(src.matcher('/users')).toBe('users')
   })
 
   it('emits seeds only for static routes, carrying the routeName hint + site origin', async () => {
-    const src = routeDefinitionSeeds({ pagesDir: fixture('nuxt/pages'), framework: 'nuxt', site: 'https://example.com' })
+    const src = routeDefinitionSeeds({
+      pagesDir: fixture('nuxt/pages'),
+      framework: 'nuxt',
+      site: 'https://example.com',
+    })
     const seeds = await collectSeeds(src)
     // dynamic + catch-all routes are template-only (no enumerable URL)
     expect(seeds.map(s => s.url).sort()).toEqual([
@@ -392,10 +456,18 @@ describe('routeDefinitionSeeds (D-039)', () => {
   })
 
   it('parses a Next app-router tree, stripping route groups and layout files', async () => {
-    const src = routeDefinitionSeeds({ pagesDir: fixture('next/app'), framework: 'next' })
+    const src = routeDefinitionSeeds({
+      pagesDir: fixture('next/app'),
+      framework: 'next',
+    })
     const names = src.definitions.map(d => d.routeName).sort()
     // layout.tsx is not a page; `(marketing)` group contributes no segment.
-    expect(names).toEqual(['dashboard', 'index', 'posts-slug', 'pricing'])
+    expect(names).toEqual([
+      'dashboard',
+      'index',
+      'posts-slug',
+      'pricing',
+    ])
     expect(src.matcher('/')).toBe('index')
     expect(src.matcher('/dashboard')).toBe('dashboard')
     expect(src.matcher('/posts/my-first-post')).toBe('posts-slug')
@@ -403,7 +475,10 @@ describe('routeDefinitionSeeds (D-039)', () => {
   })
 
   it('is graceful when the pages dir is missing (yields nothing, matcher returns null)', async () => {
-    const src = routeDefinitionSeeds({ pagesDir: fixture('does-not-exist'), framework: 'nuxt' })
+    const src = routeDefinitionSeeds({
+      pagesDir: fixture('does-not-exist'),
+      framework: 'nuxt',
+    })
     expect(src.definitions).toEqual([])
     expect(await collectSeeds(src)).toEqual([])
     expect(src.matcher('/anything')).toBeNull()

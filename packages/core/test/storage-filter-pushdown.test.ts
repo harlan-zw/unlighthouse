@@ -75,7 +75,9 @@ describe('storage filter push-down', () => {
     const out = await scanResults.run(
       {
         scanId: SCAN,
-        filter: { minScore: { performance: 0.9 } },
+        filter: {
+          minScore: { performance: 0.9 },
+        },
         page: 1,
         pageSize: 50,
       },
@@ -93,7 +95,9 @@ describe('storage filter push-down', () => {
     const out = await scanResults.run(
       {
         scanId: SCAN,
-        filter: { maxMetric: { lcp: 1500 } },
+        filter: {
+          maxMetric: { lcp: 1500 },
+        },
         page: 1,
         pageSize: 50,
       },
@@ -177,7 +181,9 @@ describe('storage filter push-down', () => {
     const out = await queryRoutes.run(
       {
         scanId: SCAN,
-        filter: { minScore: { performance: 0.8 } },
+        filter: {
+          minScore: { performance: 0.8 },
+        },
         sort: 'score-desc',
         page: 1,
         pageSize: 50,

@@ -29,7 +29,10 @@ const Cookie = z
 
 const AuthOptions = z.union([
   z.literal(false),
-  z.object({ username: z.string(), password: z.string() }),
+  z.object({
+    username: z.string(),
+    password: z.string(),
+  }),
 ])
 
 const CiBuild = z.object({
@@ -65,7 +68,17 @@ const CiConfig = z.object({
   buildStatic: z.boolean().optional(),
   reporter: z
     .union([
-      z.enum(['jsonSimple', 'json', 'jsonExpanded', 'csvSimple', 'csv', 'csvExpanded', 'ndjson', 'agentSummary', 'lighthouseServer']),
+      z.enum([
+        'jsonSimple',
+        'json',
+        'jsonExpanded',
+        'csvSimple',
+        'csv',
+        'csvExpanded',
+        'ndjson',
+        'agentSummary',
+        'lighthouseServer',
+      ]),
       z.literal(false),
     ])
     .optional(),
@@ -114,9 +127,18 @@ const ScannerConfig = z.object({
   mode: z.enum(['site', 'page']).optional(),
   customSampling: z.record(z.string(), z.unknown()).optional(),
   ignoreI18nPages: z.boolean().optional(),
-  maxRoutes: z.union([z.number().int().positive(), z.literal(false)]).optional(),
-  include: z.array(z.union([z.string(), z.instanceof(RegExp)])).optional(),
-  exclude: z.array(z.union([z.string(), z.instanceof(RegExp)])).optional(),
+  maxRoutes: z.union([
+    z.number().int().positive(),
+    z.literal(false),
+  ]).optional(),
+  include: z.array(z.union([
+    z.string(),
+    z.instanceof(RegExp),
+  ])).optional(),
+  exclude: z.array(z.union([
+    z.string(),
+    z.instanceof(RegExp),
+  ])).optional(),
   skipJavascript: z.boolean().optional(),
   samples: z.number().int().min(1).max(10).optional(),
   throttle: z.boolean().optional(),
@@ -132,10 +154,19 @@ const ScannerConfig = z.object({
    */
   perfConcurrency: z.enum(['serial', 'parallel']).optional(),
   crawler: z.boolean().optional(),
-  dynamicSampling: z.union([z.number().int().positive(), z.literal(false)]).optional(),
-  sitemap: z.union([z.boolean(), z.array(z.string())]).optional(),
+  dynamicSampling: z.union([
+    z.number().int().positive(),
+    z.literal(false),
+  ]).optional(),
+  sitemap: z.union([
+    z.boolean(),
+    z.array(z.string()),
+  ]).optional(),
   robotsTxt: z.boolean().optional(),
-  device: z.union([DeviceSchema, z.literal(false)]).optional(),
+  device: z.union([
+    DeviceSchema,
+    z.literal(false),
+  ]).optional(),
 })
 
 const ClientConfig = z.object({
@@ -147,7 +178,10 @@ const ClientConfig = z.object({
 const ChromeConfig = z.object({
   useSystem: z.boolean().optional(),
   useDownloadFallback: z.boolean().optional(),
-  downloadFallbackVersion: z.union([z.string(), z.number()]).optional(),
+  downloadFallbackVersion: z.union([
+    z.string(),
+    z.number(),
+  ]).optional(),
   downloadFallbackCacheDir: z.string().optional(),
 })
 
@@ -161,7 +195,12 @@ const ServerConfig = z
 const AuditorProvider = z.discriminatedUnion('name', [
   z.object({
     name: z.literal('riplh'),
-    layer: z.enum(['auto', 'static', 'escalate', 'browser']).optional(),
+    layer: z.enum([
+      'auto',
+      'static',
+      'escalate',
+      'browser',
+    ]).optional(),
     /** Maximum script difference for browser result reuse. Lower values require a closer match. Defaults to 0.35. */
     scriptDiffThreshold: z.number().min(0).max(1).optional(),
     /**
@@ -174,11 +213,26 @@ const AuditorProvider = z.discriminatedUnion('name', [
     browserWSEndpoint: z.string().optional(),
     lighthouseOptions: z.unknown().optional(),
   }),
-  z.object({ name: z.literal('local'), lighthouseOptions: z.unknown().optional() }),
-  z.object({ name: z.literal('psi'), apiKey: z.string() }),
-  z.object({ name: z.literal('crux'), apiKey: z.string().optional() }),
-  z.object({ name: z.literal('dataforseo'), login: z.string(), password: z.string() }),
-  z.object({ name: z.literal('mock') }),
+  z.object({
+    name: z.literal('local'),
+    lighthouseOptions: z.unknown().optional(),
+  }),
+  z.object({
+    name: z.literal('psi'),
+    apiKey: z.string(),
+  }),
+  z.object({
+    name: z.literal('crux'),
+    apiKey: z.string().optional(),
+  }),
+  z.object({
+    name: z.literal('dataforseo'),
+    login: z.string(),
+    password: z.string(),
+  }),
+  z.object({
+    name: z.literal('mock'),
+  }),
   z.object({
     name: z.literal('cdp-connect'),
     browserWSEndpoint: z.string(),
@@ -186,7 +240,12 @@ const AuditorProvider = z.discriminatedUnion('name', [
   }),
 ])
 
-const AuditorRouterStrategy = z.enum(['round-robin', 'weighted', 'fallback', 'rate-limited'])
+const AuditorRouterStrategy = z.enum([
+  'round-robin',
+  'weighted',
+  'fallback',
+  'rate-limited',
+])
 
 // Per-provider routing knobs. `weights` only applies under `weighted`,
 // `rates` only under `rate-limited`; the other strategies ignore both.
@@ -213,7 +272,13 @@ const AuditorRouterConfig = z.object({
 const AuditorSplitConfig = z.object({
   strategy: z.literal('split'),
   assignments: z.record(
-    z.enum(['performance', 'accessibility', 'seo', 'best-practices', 'agentic-browsing']),
+    z.enum([
+      'performance',
+      'accessibility',
+      'seo',
+      'best-practices',
+      'agentic-browsing',
+    ]),
     AuditorProvider,
   ),
 })
@@ -238,21 +303,33 @@ const AuditorConfig = z.union([
  * Throws `UnlighthouseError({ code: 'CONFIG_INVALID' })` on validation failure.
  */
 const UnlighthouseConfigSchema = z.object({
-  site: z.union([UrlSchema, z.string()]).optional(),
+  site: z.union([
+    UrlSchema,
+    z.string(),
+  ]).optional(),
   googleApiKey: z.string().optional(),
   root: z.string().optional(),
   cache: z.boolean().optional(),
   auth: AuthOptions.optional(),
-  cookies: z.union([z.literal(false), z.array(Cookie)]).optional(),
+  cookies: z.union([
+    z.literal(false),
+    z.array(Cookie),
+  ]).optional(),
   localStorage: z.record(z.string(), z.unknown()).optional(),
   sessionStorage: z.record(z.string(), z.unknown()).optional(),
   // IndexedDB seed: { [dbName]: { version?, stores: { [store]: { keyPath?, autoIncrement?, records } } } }.
   // Best-effort pre-auth for IndexedDB-gated apps (#216); the store schema must match the page's.
   indexedDb: z.record(z.string(), z.unknown()).optional(),
-  extraHeaders: z.union([z.literal(false), z.record(z.string(), z.string())]).optional(),
+  extraHeaders: z.union([
+    z.literal(false),
+    z.record(z.string(), z.string()),
+  ]).optional(),
   userAgent: z.string().optional(),
   defaultQueryParams: z
-    .union([z.literal(false), z.record(z.string(), z.unknown())])
+    .union([
+      z.literal(false),
+      z.record(z.string(), z.unknown()),
+    ])
     .optional(),
   configFile: z.string().optional(),
   outputPath: z.string().optional(),
@@ -262,7 +339,10 @@ const UnlighthouseConfigSchema = z.object({
   server: ServerConfig.optional(),
   // `urls` may be an array OR a zero-arg function — function bodies are
   // opaque to validation, so we accept any callable here.
-  urls: z.union([z.array(z.string()), z.custom<() => unknown>(v => typeof v === 'function')]).optional(),
+  urls: z.union([
+    z.array(z.string()),
+    z.custom<() => unknown>(v => typeof v === 'function'),
+  ]).optional(),
   ci: CiConfig.optional(),
   client: ClientConfig.optional(),
   discovery: DiscoveryOptions.optional(),

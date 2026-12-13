@@ -24,14 +24,18 @@ export function readAuditArtifact(tarball: Uint8Array, sha256: string): Uint8Arr
         throw new Error('Invalid audit tarball.')
       return Number.parseInt(value, 8)
     }
-    const checksum = header.reduce((sum, byte, index) => sum + (index >= 148 && index < 156 ? 32 : byte), 0)
+    const checksum = header.reduce((sum, byte, index) => sum + (index >= 148 && index < 156
+      ? 32
+      : byte), 0)
     const size = octal(124, 136)
     const end = offset + 512 + size
     if (checksum !== octal(148, 156) || !Number.isSafeInteger(size) || end > tar.length)
       throw new Error('Invalid audit tarball.')
     const name = header.subarray(0, 100).toString('utf8').replace(/\0.*$/, '')
     const prefix = header.subarray(345, 500).toString('utf8').replace(/\0.*$/, '')
-    const path = prefix ? `${prefix}/${name}` : name
+    const path = prefix
+      ? `${prefix}/${name}`
+      : name
     if (path === 'package/dist/runtime.zip') {
       if (archive || (header[156] !== 0 && header[156] !== 48))
         throw new Error('Invalid audit tarball.')
@@ -54,7 +58,12 @@ export async function fetchAuditArtifact(url: string, sha256: string, options: {
     throw new Error('Audit download URL must use HTTP or HTTPS.')
   if (target.username || target.password)
     throw new Error('Audit download URL must not include credentials. Use npm configuration for authentication.')
-  const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000)
+  const signal = options.signal
+    ? AbortSignal.any([
+        options.signal,
+        AbortSignal.timeout(120_000),
+      ])
+    : AbortSignal.timeout(120_000)
   signal.throwIfAborted()
   const response = await (options.fetch ?? fetch)(target, { signal })
   signal.throwIfAborted()

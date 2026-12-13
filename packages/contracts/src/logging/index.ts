@@ -24,7 +24,9 @@ export function parseOperationalError(error: unknown): ParsedOperationalError | 
   if (error == null)
     return null
   if (error instanceof Error) {
-    const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
+    const code = 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : undefined
     return {
       name: error.name,
       message: error.message,
@@ -33,18 +35,36 @@ export function parseOperationalError(error: unknown): ParsedOperationalError | 
     }
   }
   if (typeof error === 'object') {
-    const name = 'name' in error ? error.name : undefined
-    const message = 'message' in error ? error.message : undefined
-    const stack = 'stack' in error ? error.stack : undefined
-    const code = 'code' in error ? error.code : undefined
+    const name = 'name' in error
+      ? error.name
+      : undefined
+    const message = 'message' in error
+      ? error.message
+      : undefined
+    const stack = 'stack' in error
+      ? error.stack
+      : undefined
+    const code = 'code' in error
+      ? error.code
+      : undefined
     return {
-      name: typeof name === 'string' ? name : undefined,
-      message: typeof message === 'string' ? message : String(error),
-      stack: typeof stack === 'string' ? stack : undefined,
-      code: typeof code === 'string' ? code : undefined,
+      name: typeof name === 'string'
+        ? name
+        : undefined,
+      message: typeof message === 'string'
+        ? message
+        : String(error),
+      stack: typeof stack === 'string'
+        ? stack
+        : undefined,
+      code: typeof code === 'string'
+        ? code
+        : undefined,
     }
   }
-  return { message: String(error) }
+  return {
+    message: String(error),
+  }
 }
 
 function writeLogger(

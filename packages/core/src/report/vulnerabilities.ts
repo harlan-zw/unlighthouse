@@ -127,7 +127,9 @@ function parseVersion(v: string): number[] {
     .slice(0, 4)
     .map((seg) => {
       const match = seg.match(/^(\d+)/)
-      return match?.[1] ? Number.parseInt(match[1], 10) : 0
+      return match?.[1]
+        ? Number.parseInt(match[1], 10)
+        : 0
     })
 }
 
@@ -185,7 +187,12 @@ export interface VulnerabilityMatch {
  * multiple rules if both cover the same version — we keep the worst).
  */
 export function findVulnerabilities(libs: DetectedLibrary[]): VulnerabilityMatch[] {
-  const severityRank = { critical: 4, high: 3, medium: 2, low: 1 } as const
+  const severityRank = {
+    critical: 4,
+    high: 3,
+    medium: 2,
+    low: 1,
+  } as const
   const worst = new Map<string, VulnerabilityMatch>()
 
   for (const lib of libs) {
@@ -213,10 +220,17 @@ export function findVulnerabilities(libs: DetectedLibrary[]): VulnerabilityMatch
       }
       else if (existing && severityRank[rule.severity] === severityRank[existing.severity]) {
         // Merge CVEs at same severity
-        existing.cves = [...new Set([...existing.cves, ...rule.cves])]
+        existing.cves = [
+          ...new Set([
+            ...existing.cves,
+            ...rule.cves,
+          ]),
+        ]
       }
     }
   }
 
-  return [...worst.values()]
+  return [
+    ...worst.values(),
+  ]
 }

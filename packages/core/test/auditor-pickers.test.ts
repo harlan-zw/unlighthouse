@@ -33,7 +33,10 @@ function stubAuditor(label: string, categories: AuditorCapabilities['categories'
 }
 
 function named(name: string, categories?: AuditorCapabilities['categories']): NamedAuditor {
-  return { name, auditor: stubAuditor(name, categories) }
+  return {
+    name,
+    auditor: stubAuditor(name, categories),
+  }
 }
 
 // Minimal RateLimiter stub whose verdict is fixed for every bucket.
@@ -48,7 +51,11 @@ function limiterAlways(allowed: boolean): RateLimiter {
 describe('roundRobinPick', () => {
   it('returns auditors in rotation', async () => {
     const pick = roundRobinPick()
-    const list = [named('a'), named('b'), named('c')]
+    const list = [
+      named('a'),
+      named('b'),
+      named('c'),
+    ]
     const seen: string[] = []
     for (let i = 0; i < 6; i++) {
       const got = await pick(list, { url: 'https://x' })
@@ -61,7 +68,10 @@ describe('roundRobinPick', () => {
 
 describe('fallbackAuditor', () => {
   it('returns first auditor result when it succeeds', async () => {
-    const composed = fallbackAuditor([named('a'), named('b')])
+    const composed = fallbackAuditor([
+      named('a'),
+      named('b'),
+    ])
     const r = await composed.audit('https://x')
     expect(r.auditor).toBe('a')
   })
@@ -85,8 +95,14 @@ describe('fallbackAuditor', () => {
       async audit() { throw new Error(msg) },
     })
     const composed = fallbackAuditor([
-      { name: 'a', auditor: fail('one') },
-      { name: 'b', auditor: fail('two') },
+      {
+        name: 'a',
+        auditor: fail('one'),
+      },
+      {
+        name: 'b',
+        auditor: fail('two'),
+      },
     ])
     await expect(composed.audit('https://x')).rejects.toBeInstanceOf(AggregateError)
   })
@@ -97,7 +113,9 @@ describe('fallbackAuditor', () => {
       named('local', ['performance', 'agentic-browsing']),
     ])
     const r = await composed.audit('https://x', undefined, {
-      lighthouseFlags: { onlyCategories: ['agentic-browsing'] },
+      lighthouseFlags: {
+        onlyCategories: ['agentic-browsing'],
+      },
     })
     expect(r.auditor).toBe('local')
   })
@@ -114,7 +132,9 @@ describe('routeAuditors', () => {
     })
 
     const r = await composed.audit('https://x', undefined, {
-      lighthouseFlags: { onlyCategories: ['agentic-browsing'] },
+      lighthouseFlags: {
+        onlyCategories: ['agentic-browsing'],
+      },
     })
 
     expect(r.auditor).toBe('local')
@@ -122,19 +142,26 @@ describe('routeAuditors', () => {
 
   it('throws before picking when no auditor supports the requested category', async () => {
     const composed = routeAuditors({
-      auditors: [named('psi', ['performance'])],
+      auditors: [
+        named('psi', ['performance']),
+      ],
       pick: roundRobinPick(),
     })
 
     await expect(composed.audit('https://x', undefined, {
-      lighthouseFlags: { onlyCategories: ['agentic-browsing'] },
+      lighthouseFlags: {
+        onlyCategories: ['agentic-browsing'],
+      },
     })).rejects.toThrow(/no auditor supports Lighthouse categories: agentic-browsing/)
   })
 })
 
 describe('weightedPick', () => {
   it('over 1000 picks, ratio is roughly 9:1 (±5%)', async () => {
-    const list = [named('a'), named('b')]
+    const list = [
+      named('a'),
+      named('b'),
+    ]
     const pick = weightedPick({ a: 9, b: 1 })
     let aCount = 0
     let bCount = 0
@@ -157,7 +184,10 @@ describe('weightedPick', () => {
 describe('rateLimitedPick', () => {
   it('doesn\'t throw under permissive limiter', async () => {
     const pick = rateLimitedPick(limiterAlways(true))
-    const list = [named('a'), named('b')]
+    const list = [
+      named('a'),
+      named('b'),
+    ]
     const got = await pick(list, { url: 'https://x' })
     const r = await got.audit('https://x')
     expect(r.auditor).toBe('a')
@@ -165,15 +195,22 @@ describe('rateLimitedPick', () => {
 
   it('throws when no auditor passes check', async () => {
     const pick = rateLimitedPick(limiterAlways(false))
-    await expect(pick([named('a')], { url: 'https://x' })).rejects.toThrow(/no auditor passed/)
+    await expect(pick([
+      named('a'),
+    ], { url: 'https://x' })).rejects.toThrow(/no auditor passed/)
   })
 })
 
 describe('predicatePick', () => {
   it('routes to auditor whose name matches predicate(url)', async () => {
-    const list = [named('crux'), named('local')]
+    const list = [
+      named('crux'),
+      named('local'),
+    ]
     const pick = predicatePick((url) => {
-      return url.includes('localhost') ? 'local' : 'crux'
+      return url.includes('localhost')
+        ? 'local'
+        : 'crux'
     })
     const remote = await pick(list, { url: 'https://example.com' })
     const r1 = await remote.audit('https://example.com')

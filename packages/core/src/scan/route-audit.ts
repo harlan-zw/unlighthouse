@@ -76,7 +76,10 @@ async function auditSampled(
       break
     // D-040: tag each run with its sample-group position so a router pins the
     // picked backend across the group (single-backend median).
-    runs.push(await auditor.audit(url, undefined, { ...opts, sample: { index: i, total: samples } }))
+    runs.push(await auditor.audit(url, undefined, {
+      ...opts,
+      sample: { index: i, total: samples },
+    }))
   }
   if (runs.length === 0) {
     throw new UnlighthouseError({
@@ -85,7 +88,7 @@ async function auditSampled(
     })
   }
   const median = computeMedianRun(runs, perfScoreOf)
-  logger?.debug?.(`Sampled ${url} [${opts.device}] ${runs.length}x — median perf ${perfScoreOf(median) ?? 'n/a'}`)
+  logger?.debug?.(`Sampled ${url} [${opts.device}] ${runs.length}x: median perf ${perfScoreOf(median) ?? 'n/a'}`)
   return median
 }
 
@@ -135,12 +138,16 @@ export function aggregateScores(routes: Array<{
       continue
     const avg = values.reduce((a, b) => a + b, 0) / values.length
     byCategory[category] = avg
-    displayModes[category] = category === 'agentic-browsing' ? 'fraction' : 'gauge'
+    displayModes[category] = category === 'agentic-browsing'
+      ? 'fraction'
+      : 'gauge'
     if (category !== 'agentic-browsing')
       overall.push(avg)
   }
   return {
-    scoreAverage: overall.length === 0 ? null : overall.reduce((a, b) => a + b, 0) / overall.length,
+    scoreAverage: overall.length === 0
+      ? null
+      : overall.reduce((a, b) => a + b, 0) / overall.length,
     scoresByCategory: byCategory,
     categoryScoreDisplayModes: displayModes,
   }
@@ -346,15 +353,19 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       // Publish the row only after required artifacts have committed, carrying
       // the exact keys that were written. Optional screenshot failures remain
       // null instead of leaving a dangling row pointer.
-      await storage.routes.putBatch(scanId, device, [{
-        ...metrics,
-        lhrBlobKey: lhrKey,
-        reportBlobKey: reportKey,
-        screenshotBlobKey,
-      }])
+      await storage.routes.putBatch(scanId, device, [
+        {
+          ...metrics,
+          lhrBlobKey: lhrKey,
+          reportBlobKey: reportKey,
+          screenshotBlobKey,
+        },
+      ])
     }
     else {
-      await storage.routes.putBatch(scanId, device, [{ ...metrics, reportBlobKey: null }])
+      await storage.routes.putBatch(scanId, device, [
+        { ...metrics, reportBlobKey: null },
+      ])
     }
 
     logger?.debug?.(`Audited ${url} [${device}] in ${Date.now() - auditStart}ms`)
@@ -366,11 +377,16 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       durationMs: Date.now() - auditStart,
       ok: true,
     })
-    return { ok: true, metrics, contract, lhr: parsedLhr }
+    return {
+      ok: true,
+      metrics,
+      contract,
+      lhr: parsedLhr,
+    }
   }
   catch (err) {
     const structured = toStructuredError(err)
-    logger?.error?.(`Audit failed: ${url} [${device}] — ${structured.message || err}`)
+    logger?.error?.(`Audit failed: ${url} [${device}]: ${structured.message || err}`)
     await emit('scan:route-failed', { scanId, url: parsedUrl, error: structured })
     await emit('audit:after', {
       scanId,
@@ -469,7 +485,14 @@ export async function finalizeScan(deps: FinalizeDeps, args: FinalizeArgs): Prom
         const packStart = nowIso()
         try {
           const report = await pack.reconciler(packCtx)
-          return { ok: true as const, name, pack, packStart, completedAt: nowIso(), report }
+          return {
+            ok: true as const,
+            name,
+            pack,
+            packStart,
+            completedAt: nowIso(),
+            report,
+          }
         }
         catch (packErr) {
           logOperationalWarn('scan.pack_failed', packErr, { scanId, packName: name }, logger)

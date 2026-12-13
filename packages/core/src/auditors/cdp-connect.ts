@@ -41,7 +41,9 @@ function resolveCapabilities(overrides?: Partial<AuditorCapabilities>): AuditorC
   return {
     ...CDP_CONNECT_CAPABILITIES,
     ...overrides,
-    categories: overrides?.categories ? [...overrides.categories] : [...CDP_CONNECT_CAPABILITIES.categories],
+    categories: overrides?.categories
+      ? [...overrides.categories]
+      : [...CDP_CONNECT_CAPABILITIES.categories],
   }
 }
 

@@ -47,7 +47,9 @@ async function digest(value: string): Promise<ArrayBuffer> {
 }
 
 function digestPrefix(value: ArrayBuffer): string {
-  return [...new Uint8Array(value).slice(0, 8)]
+  return [
+    ...new Uint8Array(value).slice(0, 8),
+  ]
     .map(byte => byte.toString(16).padStart(2, '0'))
     .join('')
 }

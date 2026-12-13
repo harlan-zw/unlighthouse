@@ -3,7 +3,9 @@ import { defineConfig } from 'tsdown'
 import { writeBundledLicenses } from '../../scripts/bundled-licenses.ts'
 
 export default defineConfig({
-  hooks: { 'build:done': ({ chunks }) => writeBundledLicenses(chunks, join(import.meta.dirname, 'dist')) },
+  hooks: {
+    'build:done': ({ chunks }) => writeBundledLicenses(chunks, join(import.meta.dirname, 'dist')),
+  },
   entry: [
     './src/index.ts',
     './src/commands/index.ts',

@@ -142,8 +142,18 @@ export const DefaultColumns: Record<UnlighthouseTabs, UnlighthouseColumn[]> = {
       tooltip: 'Page isn’t blocked from indexing',
       key: 'report.audits.is-crawlable',
     },
-    { cols: 1, label: 'Internal link', sortable: true, key: 'seo.internalLinks' },
-    { cols: 1, label: 'External link', sortable: true, key: 'seo.externalLinks' },
+    {
+      cols: 1,
+      label: 'Internal link',
+      sortable: true,
+      key: 'seo.internalLinks',
+    },
+    {
+      cols: 1,
+      label: 'External link',
+      sortable: true,
+      key: 'seo.externalLinks',
+    },
     // TODO replace
     {
       cols: 2,

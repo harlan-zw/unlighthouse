@@ -72,16 +72,27 @@ function makePackRun(): PackRun {
     report: {
       scanId: SCAN_ID,
       routesAnalysed: 2,
-      metrics: [{
-        metric: 'lcp',
-        source: 'unavailable',
-        sources: [{ _tag: 'unavailable', reason: 'Historical source unavailable.' }],
-        coverage: { eligible: 2, analysed: 2, missing: 0 },
-        p75: 1200,
-        verdict: 'good',
-        distribution: { good: 2, needsImprovement: 0, poor: 0, unknown: 0 },
-        worstRoutes: [{ url: 'https://example.com/about', value: 1200 }],
-      }],
+      metrics: [
+        {
+          metric: 'lcp',
+          source: 'unavailable',
+          sources: [
+            { _tag: 'unavailable', reason: 'Historical source unavailable.' },
+          ],
+          coverage: { eligible: 2, analysed: 2, missing: 0 },
+          p75: 1200,
+          verdict: 'good',
+          distribution: {
+            good: 2,
+            needsImprovement: 0,
+            poor: 0,
+            unknown: 0,
+          },
+          worstRoutes: [
+            { url: 'https://example.com/about', value: 1200 },
+          ],
+        },
+      ],
       topFixes: [],
     },
     reportBlobKey: null,
@@ -92,11 +103,26 @@ const config = testConfig()
 
 function makeClient() {
   return createStaticClient({
-    scans: [makeScan()],
-    routes: [makeRoute('/', 1), makeRoute('/about', 0.4)],
+    scans: [
+      makeScan(),
+    ],
+    routes: [
+      makeRoute('/', 1),
+      makeRoute('/about', 0.4),
+    ],
     blobs: {},
-    packRuns: [makePackRun()],
-    sites: [{ id: 'https://example.com', name: 'example.com', url: 'https://example.com', group: null, createdAt: '2025-01-01T00:00:00.000Z' }],
+    packRuns: [
+      makePackRun(),
+    ],
+    sites: [
+      {
+        id: 'https://example.com',
+        name: 'example.com',
+        url: 'https://example.com',
+        group: null,
+        createdAt: '2025-01-01T00:00:00.000Z',
+      },
+    ],
     config,
   })
 }
@@ -109,9 +135,19 @@ describe('createStaticClient — offline read commands', () => {
     expect(all.items.map(r => r.path).sort()).toEqual(['/', '/about'])
 
     // Sort + filter run through the same handler/storage logic as the live API.
-    const sorted = await api['scan.results']({ scanId: SCAN_ID, page: 1, pageSize: 50, sort: 'score-asc' })
+    const sorted = await api['scan.results']({
+      scanId: SCAN_ID,
+      page: 1,
+      pageSize: 50,
+      sort: 'score-asc',
+    })
     expect(sorted.items[0].path).toBe('/about') // perf 0.4 first
-    const filtered = await api['scan.results']({ scanId: SCAN_ID, page: 1, pageSize: 50, filter: { urlPattern: '/about' } })
+    const filtered = await api['scan.results']({
+      scanId: SCAN_ID,
+      page: 1,
+      pageSize: 50,
+      filter: { urlPattern: '/about' },
+    })
     expect(filtered.items.map(r => r.path)).toEqual(['/about'])
   })
 
@@ -141,7 +177,10 @@ describe('createStaticClient — offline read commands', () => {
   it('write commands reject — a static report is frozen', async () => {
     const api = makeClient()
     await expect(api['scan.rescanAll']({ scanId: SCAN_ID })).rejects.toThrow(/static report/i)
-    await expect(api['route.rescan']({ scanId: SCAN_ID, url: testUrl('https://example.com/') })).rejects.toThrow(/static report/i)
+    await expect(api['route.rescan']({
+      scanId: SCAN_ID,
+      url: testUrl('https://example.com/'),
+    })).rejects.toThrow(/static report/i)
   })
 })
 
@@ -150,12 +189,26 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
     // Seed a live-shaped storage the way a real scan leaves it.
     const storage = memoryStorage()
     await storage.scans.create(makeScan())
-    await storage.routes.putBatch(SCAN_ID, 'mobile', [makeRoute('/', 1), makeRoute('/about', 0.4)])
+    await storage.routes.putBatch(SCAN_ID, 'mobile', [
+      makeRoute('/', 1),
+      makeRoute('/about', 0.4),
+    ])
     await storage.packRuns.put(makePackRun())
-    await storage.sites.create({ id: 'https://example.com', name: 'example.com', url: 'https://example.com', group: null, createdAt: '2025-01-01T00:00:00.000Z' })
+    await storage.sites.create({
+      id: 'https://example.com',
+      name: 'example.com',
+      url: 'https://example.com',
+      group: null,
+      createdAt: '2025-01-01T00:00:00.000Z',
+    })
 
     // Collect only already-cached packs (skip re-running, which needs LHR blobs).
-    const snapshot = await buildStaticSnapshot({ storage, scanId: SCAN_ID, config, packs: [] })
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packs: [],
+    })
     expect(snapshot.scans).toHaveLength(1)
     expect(snapshot.routes).toHaveLength(2)
     expect(snapshot.packRuns.map(p => p.packName)).toContain('cwv')
@@ -181,7 +234,12 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
     })
     await storage.blobs.put(reportBlobKey, new TextEncoder().encode(JSON.stringify(inlineRun.report)))
 
-    const snapshot = await buildStaticSnapshot({ storage, scanId: SCAN_ID, config, packs: [] })
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packs: [],
+    })
 
     expect(snapshot.blobs[reportBlobKey]).toBe(JSON.stringify(inlineRun.report))
   })

@@ -35,7 +35,9 @@ describe('typed client', () => {
       startedAt: '2025-01-01T00:00:00.000Z',
     }))
     const client = createClient({ fetch: fetchMock })
-    const out = await client['scan.start']({ site: testUrl('https://example.com') })
+    const out = await client['scan.start']({
+      site: testUrl('https://example.com'),
+    })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/scan/start')
@@ -58,7 +60,9 @@ describe('typed client', () => {
       completedAt: null,
     }))
     const client = createClient({ fetch: fetchMock })
-    await client['scan.status']({ scanId: testScanId('abc') })
+    await client['scan.status']({
+      scanId: testScanId('abc'),
+    })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/scan/status?scanId=abc')
     expect(init.method).toBe('GET')
@@ -67,9 +71,27 @@ describe('typed client', () => {
 
   it('gET events.subscribe streams NDJSON chunks as AsyncIterable', async () => {
     const events = [
-      { event: 'scan:started', payload: { scanId: 'abc' }, timestamp: '2025-01-01T00:00:00.000Z' },
-      { event: 'scan:progress', payload: { scanId: 'abc', discovered: 1, scanned: 0, failed: 0, total: 1 }, timestamp: '2025-01-01T00:00:01.000Z' },
-      { event: 'log', payload: { level: 'info', message: 'scan queued' }, timestamp: '2025-01-01T00:00:02.000Z' },
+      {
+        event: 'scan:started',
+        payload: { scanId: 'abc' },
+        timestamp: '2025-01-01T00:00:00.000Z',
+      },
+      {
+        event: 'scan:progress',
+        payload: {
+          scanId: 'abc',
+          discovered: 1,
+          scanned: 0,
+          failed: 0,
+          total: 1,
+        },
+        timestamp: '2025-01-01T00:00:01.000Z',
+      },
+      {
+        event: 'log',
+        payload: { level: 'info', message: 'scan queued' },
+        timestamp: '2025-01-01T00:00:02.000Z',
+      },
     ]
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(ndjsonResponse(events))
     const client = createClient({ fetch: fetchMock })
@@ -100,7 +122,9 @@ describe('typed client', () => {
       404,
     ))
     const client = createClient({ fetch: fetchMock })
-    await expect(client['scan.status']({ scanId: testScanId('missing') })).rejects.toMatchObject({
+    await expect(client['scan.status']({
+      scanId: testScanId('missing'),
+    })).rejects.toMatchObject({
       name: 'SCAN_NOT_FOUND',
       code: 'SCAN_NOT_FOUND',
       message: 'gone',
@@ -131,7 +155,12 @@ describe('typed client', () => {
       routesAnalysed: 1,
       totalBytesSavable: 0,
       totalRenderBlockingMs: 0,
-      severityCounts: { critical: 0, serious: 0, moderate: 0, minor: 0 },
+      severityCounts: {
+        critical: 0,
+        serious: 0,
+        moderate: 0,
+        minor: 0,
+      },
       findings: [],
     }
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
@@ -145,7 +174,10 @@ describe('typed client', () => {
     }))
     const client = createClient({ fetch: fetchMock })
 
-    const out = await client['pack.run']({ scanId: testScanId('abc'), pack: 'js-bundle' })
+    const out = await client['pack.run']({
+      scanId: testScanId('abc'),
+      pack: 'js-bundle',
+    })
 
     expect(out.report).toEqual(report)
   })

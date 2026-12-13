@@ -31,7 +31,9 @@ const nodeZlib: NodeZlibSync | null = (() => {
 export function gzipSync(data: string | Uint8Array): Uint8Array {
   if (nodeZlib)
     return nodeZlib.gzipSync(data, { level: 1 })
-  return fflateGzip(typeof data === 'string' ? strToU8(data) : data, { level: 1 })
+  return fflateGzip(typeof data === 'string'
+    ? strToU8(data)
+    : data, { level: 1 })
 }
 
 /** Gunzip to raw bytes. */

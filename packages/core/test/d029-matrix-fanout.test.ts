@@ -17,12 +17,16 @@ describe('d-029 matrix fan-out', () => {
     const core = createUnlighthouseCore({
       config: { site: 'http://example.com' } as never,
       auditor: createMockAuditor(),
-      seeds: manualSeeds({ urls: ['http://example.com/'] }),
+      seeds: manualSeeds({
+        urls: ['http://example.com/'],
+      }),
       crawler: parallelMapCrawler({ concurrency: 1 }),
       storage,
     })
     const session = core.run({
-      overrides: { device: ['mobile', 'desktop'] },
+      overrides: {
+        device: ['mobile', 'desktop'],
+      },
     })
     await session.done
 
@@ -54,12 +58,16 @@ describe('d-029 matrix fan-out', () => {
     const core = createUnlighthouseCore({
       config: { site: 'http://example.com' } as never,
       auditor: createMockAuditor(),
-      seeds: manualSeeds({ urls: ['http://example.com/a', 'http://example.com/b'] }),
+      seeds: manualSeeds({
+        urls: ['http://example.com/a', 'http://example.com/b'],
+      }),
       crawler: parallelMapCrawler({ concurrency: 1 }),
       storage,
     })
     const session = core.run({
-      overrides: { device: ['mobile', 'desktop'] },
+      overrides: {
+        device: ['mobile', 'desktop'],
+      },
     })
     await session.done
 
@@ -76,13 +84,17 @@ describe('d-029 matrix fan-out', () => {
     const core = createUnlighthouseCore({
       config: { site: 'http://example.com' } as never,
       auditor: createMockAuditor(),
-      seeds: manualSeeds({ urls: ['http://example.com/'] }),
+      seeds: manualSeeds({
+        urls: ['http://example.com/'],
+      }),
       crawler: parallelMapCrawler({ concurrency: 1 }),
       storage,
     })
     const session = core.run({
       // desktop-first matrix → scan.device = 'desktop'.
-      overrides: { device: ['desktop', 'mobile'] },
+      overrides: {
+        device: ['desktop', 'mobile'],
+      },
     })
     await session.done
 
@@ -95,7 +107,9 @@ describe('d-029 matrix fan-out', () => {
     const core = createUnlighthouseCore({
       config: { site: 'http://example.com' } as never,
       auditor: createMockAuditor(),
-      seeds: manualSeeds({ urls: ['http://example.com/'] }),
+      seeds: manualSeeds({
+        urls: ['http://example.com/'],
+      }),
       crawler: parallelMapCrawler({ concurrency: 1 }),
       storage,
     })

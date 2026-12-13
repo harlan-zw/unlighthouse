@@ -36,7 +36,9 @@ function packRunBlobKey(scanId: string, packName: string, packVersion: string): 
 // specific device. Single-device callers (no input.device) keep the bare
 // pack name and hit the existing cache row exactly as before.
 function packKeyFor(packName: string, device?: string): string {
-  return device ? `${packName}@${device}` : packName
+  return device
+    ? `${packName}@${device}`
+    : packName
 }
 
 export const packRun: Handler<typeof PackRunCmd> = {

@@ -13,36 +13,48 @@ describe('createFilter', () => {
     // own docs showed) used to match only `/products` and its direct children,
     // silently dropping deep URLs like product-detail pages.
     it('plain folder matches the folder and every descendant', () => {
-      const f = createFilter({ include: ['/products'] })
+      const f = createFilter({
+        include: ['/products'],
+      })
       expect(f('/products')).toBe(true)
       expect(f('/products/item-123')).toBe(true)
       expect(f('/products/cat/item-123')).toBe(true)
     })
 
     it('single-level glob also reaches deeper paths', () => {
-      const f = createFilter({ include: ['/products/*'] })
+      const f = createFilter({
+        include: ['/products/*'],
+      })
       expect(f('/products/item-123')).toBe(true)
       expect(f('/products/cat/item-123')).toBe(true)
     })
 
     it('explicit recursive glob is respected as-is', () => {
-      const f = createFilter({ include: ['/products/**'] })
+      const f = createFilter({
+        include: ['/products/**'],
+      })
       expect(f('/products/cat/item-123')).toBe(true)
     })
 
     it('does not match a different folder', () => {
-      const f = createFilter({ include: ['/products'] })
+      const f = createFilter({
+        include: ['/products'],
+      })
       expect(f('/blog/post')).toBe(false)
     })
 
     it('does not over-match a sibling with the same prefix', () => {
       // `/products` must NOT swallow `/products-other`.
-      const f = createFilter({ include: ['/products'] })
+      const f = createFilter({
+        include: ['/products'],
+      })
       expect(f('/products-other')).toBe(false)
     })
 
     it('honours multiple include folders', () => {
-      const f = createFilter({ include: ['/articles', '/authors'] })
+      const f = createFilter({
+        include: ['/articles', '/authors'],
+      })
       expect(f('/articles/2024/my-post')).toBe(true)
       expect(f('/authors/jane')).toBe(true)
       expect(f('/shop/item')).toBe(false)
@@ -51,7 +63,9 @@ describe('createFilter', () => {
 
   describe('exclude — folder patterns drop the whole subtree symmetrically', () => {
     it('excludes the folder and every descendant', () => {
-      const f = createFilter({ exclude: ['/admin'] })
+      const f = createFilter({
+        exclude: ['/admin'],
+      })
       expect(f('/admin')).toBe(false)
       expect(f('/admin/users/42')).toBe(false)
       expect(f('/public/page')).toBe(true)
@@ -59,7 +73,9 @@ describe('createFilter', () => {
   })
 
   it('supports RegExp rules', () => {
-    const f = createFilter({ include: [/^\/products\//] })
+    const f = createFilter({
+      include: [/^\/products\//],
+    })
     expect(f('/products/deep/page')).toBe(true)
     expect(f('/blog/post')).toBe(false)
   })

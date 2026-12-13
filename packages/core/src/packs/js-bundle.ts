@@ -40,13 +40,17 @@ function readNum(v: unknown): number | null {
     return v
   if (typeof v === 'string') {
     const n = Number(v)
-    return Number.isFinite(n) ? n : null
+    return Number.isFinite(n)
+      ? n
+      : null
   }
   return null
 }
 
 function readStr(v: unknown): string | null {
-  return typeof v === 'string' ? v : null
+  return typeof v === 'string'
+    ? v
+    : null
 }
 
 function readEntity(v: unknown): string | null {
@@ -72,12 +76,12 @@ function normaliseUrl(u: string): string {
 }
 
 const FIX_HINTS: Record<BundleFinding['kind'], string> = {
-  'unused-js': 'Code-split this bundle and load it on demand, or remove the unused dead-code path.',
-  'unused-css': 'Inline the critical-path CSS and defer the rest, or purge unused selectors at build time.',
-  'render-blocking': 'Add `defer` (scripts) or `media`-conditional + `preload` swap (CSS). Or inline what\'s under 5KB.',
-  'third-party': 'Audit whether the script is essential. Self-host where licensing permits, or load it after `idle`.',
-  'legacy-js': 'Target modern browsers in your build config (Vite/webpack `target: "esnext"` or `babel.targets`).',
-  'duplicated-js': 'Dedupe the module: tighten package.json `resolutions`, or use a single shared dependency version.',
+  'unused-js': 'Code-split this bundle and load it on demand, or remove dead code.',
+  'unused-css': 'Inline critical CSS and defer the rest, or purge unused selectors at build time.',
+  'render-blocking': 'Add `defer` to scripts or use `preload` for stylesheets, or inline styles under 5 KB.',
+  'third-party': 'Check if this third-party script is needed. Self-host it or defer loading until idle.',
+  'legacy-js': 'Target modern browsers in your bundler config (for example `target: "esnext"` in Vite).',
+  'duplicated-js': 'Deduplicate the module with package manager resolutions or align dependency versions.',
 }
 
 // ── Extractors ──────────────────────────────────────────────────────────────
@@ -319,7 +323,9 @@ async function reconcile(ctx: PackReconcileCtx): Promise<BundleReport> {
   }
 
   // Materialise + prioritise.
-  const findings: BundleFinding[] = [...sink.values()].map((f) => {
+  const findings: BundleFinding[] = [
+    ...sink.values(),
+  ].map((f) => {
     const severity = severityFor(f)
     const routesArr = [...f.routes]
     return {
@@ -355,13 +361,23 @@ async function reconcile(ctx: PackReconcileCtx): Promise<BundleReport> {
 
   // Totals: count once per finding (already deduped by URL/entity).
   const totalBytesSavable = findings
-    .filter(f => ['unused-js', 'unused-css', 'legacy-js', 'duplicated-js'].includes(f.kind))
+    .filter(f => [
+      'unused-js',
+      'unused-css',
+      'legacy-js',
+      'duplicated-js',
+    ].includes(f.kind))
     .reduce((sum, f) => sum + (f.wastedBytes ?? 0), 0)
   const totalRenderBlockingMs = findings
     .filter(f => f.kind === 'render-blocking')
     .reduce((sum, f) => sum + (f.wastedMs ?? 0), 0)
 
-  const severityCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
+  const severityCounts = {
+    critical: 0,
+    serious: 0,
+    moderate: 0,
+    minor: 0,
+  }
   for (const f of findings)
     severityCounts[f.severity]++
 
@@ -379,7 +395,7 @@ async function reconcile(ctx: PackReconcileCtx): Promise<BundleReport> {
 
 export const jsBundlePack: Pack<BundleReport> = {
   name: 'js-bundle',
-  description: 'Bundle ergonomics: unused JS/CSS, render-blocking resources, third-party cost, legacy / duplicated JS. Defer / split / remove recipe per resource.',
+  description: 'JavaScript and CSS bundle findings: unused code, render-blocking resources, third-party scripts, legacy polyfills, and duplicate modules.',
   version: '1.0.0',
   auditors: [
     { kind: 'lh-audit', id: 'unused-javascript', required: false },

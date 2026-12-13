@@ -61,14 +61,24 @@ function mergeOverrides(
   // primary device (first element of the matrix) for back-compat with
   // adapters/UI reading config.scanner.device directly. The full matrix is
   // surfaced separately to orchestrate() via `normaliseDeviceMatrix`.
-  const primaryDevice = overrides.device ? normaliseDeviceMatrix(overrides.device)[0] : undefined
+  const primaryDevice = overrides.device
+    ? normaliseDeviceMatrix(overrides.device)[0]
+    : undefined
   if (primaryDevice || overrides.sampleSize != null || overrides.maxRoutes != null || overrides.mode) {
     next.scanner = {
       ...(base.scanner ?? {}),
-      ...(primaryDevice ? { device: primaryDevice } : {}),
-      ...(overrides.sampleSize != null ? { samples: overrides.sampleSize } : {}),
-      ...(overrides.maxRoutes != null ? { maxRoutes: overrides.maxRoutes } : {}),
-      ...(overrides.mode ? { mode: overrides.mode } : {}),
+      ...(primaryDevice
+        ? { device: primaryDevice }
+        : {}),
+      ...(overrides.sampleSize != null
+        ? { samples: overrides.sampleSize }
+        : {}),
+      ...(overrides.maxRoutes != null
+        ? { maxRoutes: overrides.maxRoutes }
+        : {}),
+      ...(overrides.mode
+        ? { mode: overrides.mode }
+        : {}),
     }
   }
   if (overrides.categories && overrides.categories.length) {
@@ -97,7 +107,12 @@ function mergeOverrides(
  * states, never the row being written by the live session.
  */
 export async function reapStaleScans(storage: Storage, logger?: Logger): Promise<number> {
-  const NON_TERMINAL: ScanStatus[] = ['starting', 'discovering', 'scanning', 'paused']
+  const NON_TERMINAL: ScanStatus[] = [
+    'starting',
+    'discovering',
+    'scanning',
+    'paused',
+  ]
   let reaped = 0
   for (const status of NON_TERMINAL) {
     const { items } = await storage.scans.list({ status, page: 1, pageSize: 1000 })
@@ -114,8 +129,11 @@ export async function reapStaleScans(storage: Storage, logger?: Logger): Promise
       }
     }
   }
-  if (reaped > 0)
-    logger?.warn(`[core] reaped ${reaped} stale scan${reaped === 1 ? '' : 's'} from prior process`)
+  if (reaped > 0) {
+    logger?.warn(`[core] reaped ${reaped} stale scan${reaped === 1
+      ? ''
+      : 's'} from prior process`)
+  }
   return reaped
 }
 
@@ -151,12 +169,14 @@ export function createUnlighthouseCore(opts: UnlighthouseCoreOptions, hooks: Hoo
     }
 
     const mergedConfig = mergeOverrides(config, runOpts?.overrides)
-    logger?.debug(`core.run() — site: ${mergedConfig.site}, overrides: ${JSON.stringify(runOpts?.overrides ?? {})}`)
+    logger?.debug(`core.run(): site=${mergedConfig.site}, overrides=${JSON.stringify(runOpts?.overrides ?? {})}`)
     const session = createSession({
       config: mergedConfig,
       storage: opts.storage,
       auditor: opts.auditor,
-      seeds: typeof opts.seeds === 'function' ? opts.seeds(mergedConfig) : opts.seeds,
+      seeds: typeof opts.seeds === 'function'
+        ? opts.seeds(mergedConfig)
+        : opts.seeds,
       routeMatcher: opts.routeMatcher,
       crawler: opts.crawler,
       packs,
@@ -210,9 +230,13 @@ function createSession(deps: SessionDeps): CrawlSession {
   const site = (deps.config.site ?? '') as string
   const scannerDevice = deps.config.scanner?.device
   const validScannerDevice
-    = scannerDevice === 'mobile' || scannerDevice === 'desktop' ? scannerDevice : undefined
+    = scannerDevice === 'mobile' || scannerDevice === 'desktop'
+      ? scannerDevice
+      : undefined
   const devices = normaliseDeviceMatrix(overrides?.device ?? validScannerDevice)
-  const scanMode = (overrides?.mode ?? deps.config.scanner?.mode) === 'page' ? 'page' as const : 'site' as const
+  const scanMode = (overrides?.mode ?? deps.config.scanner?.mode) === 'page'
+    ? 'page' as const
+    : 'site' as const
   const configuredUrls = deps.config.urls
   const noFollow = scanMode === 'page'
     || deps.config.scanner?.crawler === false
@@ -332,7 +356,12 @@ function createSession(deps: SessionDeps): CrawlSession {
   }
 
   // ── Stats / state ──────────────────────────────────────────────────────
-  const stats: CrawlStats = { discovered: 0, scanned: 0, failed: 0, total: 0 }
+  const stats: CrawlStats = {
+    discovered: 0,
+    scanned: 0,
+    failed: 0,
+    total: 0,
+  }
   let status: ScanStatus = 'starting'
   const discoveredUrls = new Set<string>()
 
@@ -355,7 +384,10 @@ function createSession(deps: SessionDeps): CrawlSession {
       await (hooks.callHook as (e: K, p: Parameters<HookMap[K]>[0]) => unknown)(event, payload)
     }
     catch (err) {
-      logOperationalWarn('core.hook_failed', err, { scanId, event: String(event) }, deps.logger)
+      logOperationalWarn('core.hook_failed', err, {
+        scanId,
+        event: String(event),
+      }, deps.logger)
     }
   }
 
@@ -449,7 +481,7 @@ function createSession(deps: SessionDeps): CrawlSession {
   async function orchestrate(): Promise<void> {
     log?.info(`Orchestrating scan ${scanId}`)
     await lifecycle.create()
-    log?.debug(`Scan ${scanId} created — site: ${site}, device: ${devices.join(',')}`)
+    log?.debug(`Scan ${scanId} created: site=${site}, device=${devices.join(',')}`)
     setStatus('discovering')
     log?.debug('Status: discovering')
     await lifecycle.discovering()
@@ -464,7 +496,14 @@ function createSession(deps: SessionDeps): CrawlSession {
     // the in-memory stats the crawl loop reports.
     async function auditOnDevice(url: string, device: 'mobile' | 'desktop'): Promise<void> {
       const result = await auditRoute(
-        { auditor, storage, config: deps.config, logger: deps.logger, emit, routeMatcher },
+        {
+          auditor,
+          storage,
+          config: deps.config,
+          logger: deps.logger,
+          emit,
+          routeMatcher,
+        },
         { scanId, url, device, signal },
       )
       if (result.ok) {
@@ -522,7 +561,10 @@ function createSession(deps: SessionDeps): CrawlSession {
     const effectiveSeeds = overrides?.site
       ? {
           async* seeds(): AsyncIterable<Seed> {
-            yield { url: parseUrl(site), source: 'override' }
+            yield {
+              url: parseUrl(site),
+              source: 'override',
+            }
             yield* seeds.seeds()
           },
         }
@@ -539,7 +581,9 @@ function createSession(deps: SessionDeps): CrawlSession {
       noFollow,
       // Skip auditing localized (x-default alternate) duplicates. Defaults true.
       ignoreI18nPages: deps.config.scanner?.ignoreI18nPages ?? true,
-      maxRoutes: deps.config.scanner?.maxRoutes === false ? undefined : deps.config.scanner?.maxRoutes,
+      maxRoutes: deps.config.scanner?.maxRoutes === false
+        ? undefined
+        : deps.config.scanner?.maxRoutes,
       signal,
     })
 
@@ -584,7 +628,9 @@ function createSession(deps: SessionDeps): CrawlSession {
       const reason = internal.signal.aborted
         ? (internal.signal.reason as string | undefined)
         : 'aborted'
-      await persistCancellation(typeof reason === 'string' ? reason : undefined)
+      await persistCancellation(typeof reason === 'string'
+        ? reason
+        : undefined)
       throw new UnlighthouseError({ code: 'SCAN_CANCELLED', message: 'Scan cancelled.' })
     }
 

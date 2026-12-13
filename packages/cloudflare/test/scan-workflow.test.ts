@@ -56,7 +56,9 @@ function params(): ScanWorkflowParams {
     site: 'https://example.com/',
     devices: ['mobile'],
     mode: 'page',
-    config: { scanner: { sitemap: false } },
+    config: {
+      scanner: { sitemap: false },
+    },
     startedAt: '2026-01-01T00:00:00.000Z',
     startedAtMs: 1,
   }

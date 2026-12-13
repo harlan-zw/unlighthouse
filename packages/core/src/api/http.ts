@@ -109,7 +109,9 @@ export function createHttpRouter(opts: CreateHttpRouterOptions): H3 {
   const { handlers, ctx: ctxOpt } = opts
   const log = opts.logger?.withTag('api')
   const ctxFactory: HandlerCtxFactory
-    = typeof ctxOpt === 'function' ? ctxOpt : () => ctxOpt
+    = typeof ctxOpt === 'function'
+      ? ctxOpt
+      : () => ctxOpt
   const validateOutput = opts.validateOutput ?? false
   const exposeInternal = opts.exposeInternal ?? false
   const router = new H3()
@@ -123,7 +125,7 @@ export function createHttpRouter(opts: CreateHttpRouterOptions): H3 {
 
     const eventHandler = defineEventHandler(async (event) => {
       const raw = await readInput(event, method, log)
-      log?.debug(`${method} ${path} — input: ${JSON.stringify(raw)}`)
+      log?.debug(`${method} ${path}: input=${JSON.stringify(raw)}`)
 
       let phase: 'input' | 'ctx' | 'handler' = 'input'
       try {
@@ -169,11 +171,15 @@ export function createHttpRouter(opts: CreateHttpRouterOptions): H3 {
         return result
       }
       catch (err) {
-        const errMsg = err instanceof Error ? err.message : String(err)
-        const code = err instanceof UnlighthouseError ? err.code : ErrorCodes.INTERNAL
-        log?.debug(`${method} ${path} — error ${code}: ${errMsg}`)
+        const errMsg = err instanceof Error
+          ? err.message
+          : String(err)
+        const code = err instanceof UnlighthouseError
+          ? err.code
+          : ErrorCodes.INTERNAL
+        log?.debug(`${method} ${path}: error ${code}: ${errMsg}`)
         if (phase === 'input')
-          log?.debug(`${method} ${path} — input validation failed`)
+          log?.debug(`${method} ${path}: input validation failed`)
         if (!(err instanceof UnlighthouseError))
           logOperationalError('api.unhandled_error', err, { method, path, phase }, log)
         return errorResponse(event, err, { exposeInternal })

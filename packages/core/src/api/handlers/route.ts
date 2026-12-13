@@ -48,7 +48,12 @@ async function findRoute(ctx: HandlerCtx, scanId: ScanId, url: string, device?: 
   // produced the row, especially after a CI import.
   const tryOrder: Array<'mobile' | 'desktop'> = device
     ? [device]
-    : Array.from(new Set<'mobile' | 'desktop'>([scan.device, scan.device === 'mobile' ? 'desktop' : 'mobile']))
+    : Array.from(new Set<'mobile' | 'desktop'>([
+        scan.device,
+        scan.device === 'mobile'
+          ? 'desktop'
+          : 'mobile',
+      ]))
 
   // Walk every device once so we can emit `availableDevices` for the
   // UI's device toggle in the same round-trip — no second probe call.
@@ -80,7 +85,10 @@ async function findRoute(ctx: HandlerCtx, scanId: ScanId, url: string, device?: 
     if (!route)
       throw new UnlighthouseError({ code: 'ROUTE_NOT_FOUND', message: `${url} in scan ${scanId}` })
   }
-  return { route, availableDevices: available.sort() }
+  return {
+    route,
+    availableDevices: available.sort(),
+  }
 }
 
 export const routeGet: Handler<typeof RouteGet> = {
@@ -233,7 +241,12 @@ export const routeRescan: Handler<typeof RouteRescan> = {
       }
       const override = input.auditor === 'local'
         ? { name: 'local' as const }
-        : { name: 'riplh' as const, ...(input.layer ? { layer: input.layer } : {}) }
+        : {
+            name: 'riplh' as const,
+            ...(input.layer
+              ? { layer: input.layer }
+              : {}),
+          }
       ephemeralAuditor = ctx.resolveAuditor(override)
       auditor = ephemeralAuditor
     }
@@ -258,12 +271,24 @@ export const routeRescan: Handler<typeof RouteRescan> = {
       throw new UnlighthouseError({
         code: result.error.code,
         message: result.error.message,
-        ...(result.error.statusCode === undefined ? {} : { statusCode: result.error.statusCode }),
-        ...(result.error.category === undefined ? {} : { category: result.error.category }),
-        ...(result.error.retryable === undefined ? {} : { retryable: result.error.retryable }),
-        ...(result.error.suggestion === undefined ? {} : { suggestion: result.error.suggestion }),
-        ...(result.error.docsUrl === undefined ? {} : { docsUrl: result.error.docsUrl }),
-        ...(result.error.details === undefined ? {} : { details: result.error.details }),
+        ...(result.error.statusCode === undefined
+          ? {}
+          : { statusCode: result.error.statusCode }),
+        ...(result.error.category === undefined
+          ? {}
+          : { category: result.error.category }),
+        ...(result.error.retryable === undefined
+          ? {}
+          : { retryable: result.error.retryable }),
+        ...(result.error.suggestion === undefined
+          ? {}
+          : { suggestion: result.error.suggestion }),
+        ...(result.error.docsUrl === undefined
+          ? {}
+          : { docsUrl: result.error.docsUrl }),
+        ...(result.error.details === undefined
+          ? {}
+          : { details: result.error.details }),
         cause: result.error.cause,
       })
     }

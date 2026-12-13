@@ -13,7 +13,9 @@ function createCtx(): HandlerCtx {
 describe('command executor', () => {
   it('validates input before resolving the Host context', async () => {
     const resolveCtx = vi.fn(createCtx)
-    const executor = createCommandExecutor({ handlers: createHandlers() })
+    const executor = createCommandExecutor({
+      handlers: createHandlers(),
+    })
 
     await expect(executor.execute('scan.cancel', {}, resolveCtx)).rejects.toMatchObject({
       code: 'INPUT_INVALID',

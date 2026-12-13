@@ -70,7 +70,9 @@ export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Ser
   const { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } = sdk
   const { handlers, ctx: ctxOpt, identity } = opts
   const ctxFactory: McpHandlerCtxFactory
-    = typeof ctxOpt === 'function' ? ctxOpt : () => ctxOpt
+    = typeof ctxOpt === 'function'
+      ? ctxOpt
+      : () => ctxOpt
   const executor = createCommandExecutor({ handlers })
 
   const server = new Server(
@@ -141,19 +143,31 @@ export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Ser
             })
           }
           return {
-            content: [{ type: 'text', text: 'stream-complete' }],
+            content: [
+              { type: 'text', text: 'stream-complete' },
+            ],
           }
         }
         const out: unknown[] = []
         for await (const chunk of result)
           out.push(chunk)
         return {
-          content: [{ type: 'text', text: JSON.stringify(out) }],
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(out),
+            },
+          ],
         }
       }
 
       return {
-        content: [{ type: 'text', text: JSON.stringify(result) }],
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(result),
+          },
+        ],
       }
     }
     catch (err) {

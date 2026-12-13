@@ -37,7 +37,9 @@ beforeAll(async () => {
   const core = createUnlighthouseCore({
     config: { site: 'http://localhost' } as never,
     auditor,
-    seeds: manualSeeds({ urls: ['http://localhost/'] }),
+    seeds: manualSeeds({
+      urls: ['http://localhost/'],
+    }),
     crawler: parallelMapCrawler({ concurrency: 1 }),
     storage,
   })
@@ -61,7 +63,11 @@ beforeAll(async () => {
   await new Promise(r => setTimeout(r, 50))
 
   // Wire the MCP server and connect an in-memory client to it.
-  const server = await createMcpServer({ handlers, ctx, identity: { name: 'test', version: 'test' } })
+  const server = await createMcpServer({
+    handlers,
+    ctx,
+    identity: { name: 'test', version: 'test' },
+  })
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   client = new Client({ name: 'test-client', version: 'test' }, { capabilities: {} })
   await Promise.all([
@@ -116,8 +122,8 @@ describe('mCP tool surface', () => {
     expect(packRun?.description).toMatch(/pack\.list/i)
     expect(packRun?.description).toMatch(/history\.list/i)
     const packList = tools.find(t => t.name === 'pack_list')
-    expect(packList?.description).toMatch(/overview/i)
-    expect(packList?.description).toMatch(/images/i)
+    expect(packList?.description).toMatch(/pack\.run/i)
+    expect(packList?.description).toMatch(/schema/i)
   })
 
   it('tool count equals (visible registry commands)', async () => {
@@ -194,7 +200,10 @@ describe('mCP device matrix surfacing (issue #349 Phase 8)', () => {
     try {
       await client.callTool({
         name: 'scan_start',
-        arguments: { site: 'http://device-matrix-array', device: ['mobile', 'desktop'] },
+        arguments: {
+          site: 'http://device-matrix-array',
+          device: ['mobile', 'desktop'],
+        },
       })
     }
     catch (err) {
@@ -212,7 +221,10 @@ describe('mCP device matrix surfacing (issue #349 Phase 8)', () => {
     await expect(
       client.callTool({
         name: 'scan_start',
-        arguments: { site: 'http://device-matrix-bad', device: ['tablet'] },
+        arguments: {
+          site: 'http://device-matrix-bad',
+          device: ['tablet'],
+        },
       }),
     ).rejects.toThrow(/Input validation failed/i)
   })
@@ -242,7 +254,9 @@ describe('mCP scan.start end-to-end (v1.md line 1710 ship gate)', () => {
     const core = createUnlighthouseCore({
       config: { site: 'http://agent-site' } as never,
       auditor,
-      seeds: manualSeeds({ urls: ['http://agent-site/'] }),
+      seeds: manualSeeds({
+        urls: ['http://agent-site/'],
+      }),
       crawler: parallelMapCrawler({ concurrency: 1 }),
       storage,
     })
@@ -254,10 +268,17 @@ describe('mCP scan.start end-to-end (v1.md line 1710 ship gate)', () => {
       version: 'test',
     }
     const handlers = createHandlers()
-    const server = await createMcpServer({ handlers, ctx, identity: { name: 'gate', version: 'test' } })
+    const server = await createMcpServer({
+      handlers,
+      ctx,
+      identity: { name: 'gate', version: 'test' },
+    })
     const [c, s] = InMemoryTransport.createLinkedPair()
     const gateClient = new Client({ name: 'gate-client', version: 'test' }, { capabilities: {} })
-    await Promise.all([server.connect(s), gateClient.connect(c)])
+    await Promise.all([
+      server.connect(s),
+      gateClient.connect(c),
+    ])
 
     // 1. Agent triggers a scan with a URL it picked. No host preset required.
     const startCall = await gateClient.callTool({
@@ -333,7 +354,9 @@ describe('mCP D-029 matrix scan end-to-end', () => {
       // Seed must match the scan.start `site` (the override-injected primary
       // seed) exactly — a trailing-slash mismatch makes them two distinct URLs
       // and doubles the row count (1 URL × 2 devices = 2, not 4).
-      seeds: manualSeeds({ urls: ['http://matrix-site'] }),
+      seeds: manualSeeds({
+        urls: ['http://matrix-site'],
+      }),
       crawler: parallelMapCrawler({ concurrency: 1 }),
       storage,
     })
@@ -345,15 +368,25 @@ describe('mCP D-029 matrix scan end-to-end', () => {
       version: 'test',
     }
     const handlers = createHandlers()
-    const server = await createMcpServer({ handlers, ctx, identity: { name: 'matrix', version: 'test' } })
+    const server = await createMcpServer({
+      handlers,
+      ctx,
+      identity: { name: 'matrix', version: 'test' },
+    })
     const [c, s] = InMemoryTransport.createLinkedPair()
     const mClient = new Client({ name: 'matrix-client', version: 'test' }, { capabilities: {} })
-    await Promise.all([server.connect(s), mClient.connect(c)])
+    await Promise.all([
+      server.connect(s),
+      mClient.connect(c),
+    ])
 
     // 1. Start a matrix scan via the wire (array on the device input).
     const startCall = await mClient.callTool({
       name: 'scan_start',
-      arguments: { site: 'http://matrix-site', device: ['mobile', 'desktop'] },
+      arguments: {
+        site: 'http://matrix-site',
+        device: ['mobile', 'desktop'],
+      },
     })
     const started = JSON.parse((startCall.content as Array<{ text: string }>)[0].text)
     const mScanId: string = started.scanId
@@ -395,13 +428,22 @@ describe('mCP D-029 matrix scan end-to-end', () => {
     // requests should both report cache='miss' (different cache keys), and
     // a third repeat-of-mobile should hit cache.
     const packMobile = JSON.parse((
-      await mClient.callTool({ name: 'pack_run', arguments: { scanId: mScanId, pack: 'overview', device: 'mobile' } })
+      await mClient.callTool({
+        name: 'pack_run',
+        arguments: { scanId: mScanId, pack: 'overview', device: 'mobile' },
+      })
     ).content[0].text)
     const packDesktop = JSON.parse((
-      await mClient.callTool({ name: 'pack_run', arguments: { scanId: mScanId, pack: 'overview', device: 'desktop' } })
+      await mClient.callTool({
+        name: 'pack_run',
+        arguments: { scanId: mScanId, pack: 'overview', device: 'desktop' },
+      })
     ).content[0].text)
     const packMobileAgain = JSON.parse((
-      await mClient.callTool({ name: 'pack_run', arguments: { scanId: mScanId, pack: 'overview', device: 'mobile' } })
+      await mClient.callTool({
+        name: 'pack_run',
+        arguments: { scanId: mScanId, pack: 'overview', device: 'mobile' },
+      })
     ).content[0].text)
     expect(packMobile.cache).toBe('miss')
     expect(packDesktop.cache).toBe('miss')

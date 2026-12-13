@@ -111,8 +111,18 @@ describe('cli root vs subcommand dispatch', () => {
     // citty would otherwise read `example.com` (the --site VALUE) as a
     // subcommand name and die with "Unknown command example.com".
     expect(isSubcommandInvocation(['--site', 'example.com'])).toBe(false)
-    expect(isSubcommandInvocation(['--site', 'example.com', '--device', 'mobile,desktop'])).toBe(false)
-    expect(isSubcommandInvocation(['--root', '.', '--site', 'https://x.com'])).toBe(false)
+    expect(isSubcommandInvocation([
+      '--site',
+      'example.com',
+      '--device',
+      'mobile,desktop',
+    ])).toBe(false)
+    expect(isSubcommandInvocation([
+      '--root',
+      '.',
+      '--site',
+      'https://x.com',
+    ])).toBe(false)
   })
 
   it('dispatches when the first token is positional', () => {

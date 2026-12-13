@@ -19,7 +19,9 @@ export function createComparisonRepository(db: DrizzleDatabase) {
         conditions.push(eq(comparisons.currentScanId, q.currentScanId))
       const where = conditions.length === 0
         ? undefined
-        : (conditions.length === 1 ? conditions[0] : and(...conditions))
+        : (conditions.length === 1
+            ? conditions[0]
+            : and(...conditions))
 
       const builder = db.select<ComparisonRow>().from(comparisons)
       const rows = where

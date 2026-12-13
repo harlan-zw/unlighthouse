@@ -79,7 +79,10 @@ export interface AuditRuntimeDownloadOptions extends RuntimeDownloadOptions {
 
 export async function downloadAuditRuntime(options: AuditRuntimeDownloadOptions = {}): Promise<(specifier: string) => string> {
   const artifact = parseAuditArtifact(options.artifact ?? auditArtifactPin())
-  const env = { ...process.env, ...options.env }
+  const env = {
+    ...process.env,
+    ...options.env,
+  }
   const url = options.url ?? env.UNLIGHTHOUSE_RUNTIME_URL
   const destination = join(options.cacheDir ?? runtimeCacheDirectory(env), `audit-${artifact.sha256}`)
   return extractAuditRuntime(destination, async () => {

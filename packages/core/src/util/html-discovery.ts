@@ -96,7 +96,11 @@ export function extractPageDiscovery(input: PageDiscoveryInput): PageDiscoveryRe
     pageIndexable,
     cloudflareTrapLinks,
     malformedLinks,
-    ...(canonical ? { canonical } : {}),
-    ...(xDefault ? { xDefault } : {}),
+    ...(canonical
+      ? { canonical }
+      : {}),
+    ...(xDefault
+      ? { xDefault }
+      : {}),
   }
 }

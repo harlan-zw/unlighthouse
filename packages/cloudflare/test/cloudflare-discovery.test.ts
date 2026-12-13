@@ -13,7 +13,9 @@ describe('cloudflare scan discovery', () => {
       <a href="https://other.example/path">Elsewhere</a>
       <a href="/asset.js">Asset</a>
       <a href="mailto:hello@example.com">Mail</a>
-    `, { headers: { 'content-type': 'text/html; charset=utf-8' } }))
+    `, {
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(discoverCloudflarePageLinks({

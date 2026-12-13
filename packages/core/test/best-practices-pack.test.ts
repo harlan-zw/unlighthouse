@@ -86,7 +86,11 @@ function audit(overrides: Partial<{
     displayValue: null,
     title: overrides.title ?? null,
     description: overrides.description ?? null,
-    severity: score == null || score >= 0.9 ? 'pass' : score >= 0.5 ? 'warn' : 'fail',
+    severity: score == null || score >= 0.9
+      ? 'pass'
+      : score >= 0.5
+        ? 'warn'
+        : 'fail',
     metricSavings: null,
     items: overrides.items ?? null,
   }
@@ -129,7 +133,9 @@ function reconciled(overrides: Partial<ReconciledReport> = {}): ReconciledReport
         score: 0,
         title: 'Displays images with correct aspect ratio',
         description: 'Image display dimensions should match natural aspect ratio.',
-        items: [detailItem({ selector: 'img.hero', snippet: '<img class="hero">', nodeLabel: 'hero image' })],
+        items: [
+          detailItem({ selector: 'img.hero', snippet: '<img class="hero">', nodeLabel: 'hero image' }),
+        ],
       }),
       'has-hsts': audit({ id: 'has-hsts', score: 0, title: 'Uses a strong HSTS policy' }),
     },
@@ -186,9 +192,20 @@ describe('bestPracticesPack', () => {
       routes: [route],
       getReconciled: async () => null,
       getLhr: async () => ({
-        categories: { 'best-practices': { auditRefs: [{ id: 'errors-in-console', weight: 1 }] } },
+        categories: {
+          'best-practices': {
+            auditRefs: [
+              { id: 'errors-in-console', weight: 1 },
+            ],
+          },
+        },
         audits: {
-          'errors-in-console': { score: 0, scoreDisplayMode: 'binary', title: 'No errors logged to console', description: 'Errors in console.' },
+          'errors-in-console': {
+            score: 0,
+            scoreDisplayMode: 'binary',
+            title: 'No errors logged to console',
+            description: 'Errors in console.',
+          },
         },
       }),
     })
@@ -208,11 +225,18 @@ describe('bestPracticesPack', () => {
           'best-practices': {
             score: null,
             categoryScoreDisplayMode: 'fraction',
-            auditRefs: [{ id: 'js-libraries', weight: 1 }],
+            auditRefs: [
+              { id: 'js-libraries', weight: 1 },
+            ],
           },
         },
         audits: {
-          'js-libraries': audit({ id: 'js-libraries', score: null, scoreDisplayMode: 'informative', title: 'Detected JS libraries' }),
+          'js-libraries': audit({
+            id: 'js-libraries',
+            score: null,
+            scoreDisplayMode: 'informative',
+            title: 'Detected JS libraries',
+          }),
         },
       }),
       getLhr: async () => null,

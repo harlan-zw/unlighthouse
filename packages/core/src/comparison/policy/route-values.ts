@@ -23,14 +23,18 @@ export function isRouteCategory(value: string): value is Category {
 }
 
 export function routeMetricColumn(metric: RouteMetric): keyof ScanRoute {
-  return isRouteCategory(metric) ? ROUTE_CATEGORY_SCORE_COLUMN[metric] : metric
+  return isRouteCategory(metric)
+    ? ROUTE_CATEGORY_SCORE_COLUMN[metric]
+    : metric
 }
 
 export function routeNumericValue(route: ScanRoute, column: keyof ScanRoute | string): number | null {
   if (!(column in route))
     return null
   const value = route[column as keyof ScanRoute]
-  return typeof value === 'number' ? value : null
+  return typeof value === 'number'
+    ? value
+    : null
 }
 
 export function routeMetricValue(route: ScanRoute, metric: RouteMetric): number | null {

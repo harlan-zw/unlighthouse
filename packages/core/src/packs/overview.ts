@@ -19,7 +19,12 @@ import { OverviewReportSchema } from '@unlighthouse/contracts/packs'
 
 // ── Reconciler ──────────────────────────────────────────────────────────────
 
-const SCORE_COLS = ['scorePerformance', 'scoreAccessibility', 'scoreSeo', 'scoreBestPractices'] as const
+const SCORE_COLS = [
+  'scorePerformance',
+  'scoreAccessibility',
+  'scoreSeo',
+  'scoreBestPractices',
+] as const
 
 function avg(values: Array<number | null | undefined>): number | null {
   const present = values.filter((v): v is number => typeof v === 'number')
@@ -58,7 +63,10 @@ async function reconcile(ctx: PackReconcileCtx): Promise<OverviewReport> {
 
   // Per-row average across all four categories. Used for both worstRoutes
   // and the headline avgScore.
-  const rowsWithAverages = routes.map(route => ({ route, average: rowAvg(route) }))
+  const rowsWithAverages = routes.map(route => ({
+    route,
+    average: rowAvg(route),
+  }))
   const validAverages = rowsWithAverages
     .map(row => row.average)
     .filter((value): value is number => typeof value === 'number')
@@ -125,7 +133,9 @@ async function reconcile(ctx: PackReconcileCtx): Promise<OverviewReport> {
     else
       byTemplate.set(key, [r])
   }
-  const templateGroups = [...byTemplate.entries()]
+  const templateGroups = [
+    ...byTemplate.entries(),
+  ]
     .map(([routeName, rows]) => ({
       routeName,
       routes: rows.length,
@@ -156,7 +166,7 @@ async function reconcile(ctx: PackReconcileCtx): Promise<OverviewReport> {
 
 export const overviewPack: Pack<OverviewReport> = {
   name: 'overview',
-  description: 'Sub-1KB scan summary: counts, score distribution, worst routes, template groups. Layered-output tier 1.',
+  description: 'Compact scan summary: route counts, category averages, score distribution, worst routes, and template groups.',
   version: '1.0.0',
   // No specific auditor requirements — overview reads only what's already on
   // ScanRoute rows. The Lighthouse categories run by default on every scan.

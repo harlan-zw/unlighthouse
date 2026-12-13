@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0-v1",
   "private": true,
-  "description": "Composite GitHub Action wrapper around `unlighthouse-ci` — runs a multi-device scan and (optionally) posts the `compare.markdown` summary to the triggering PR.",
+  "description": "Composite GitHub Action wrapper around unlighthouse-ci: runs multi-device scans and posts comparison summaries to pull requests.",
   "license": "MIT",
   "sideEffects": false,
   "exports": {

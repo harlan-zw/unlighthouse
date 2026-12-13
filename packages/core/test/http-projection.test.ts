@@ -23,7 +23,11 @@ function makeCtx(): HandlerCtx {
   })
   return testHandlerCtx(memoryStorage(), {
     core,
-    auditors: { list: () => [{ name: 'mock', ok: true }] },
+    auditors: {
+      list: () => [
+        { name: 'mock', ok: true },
+      ],
+    },
   })
 }
 
@@ -38,7 +42,12 @@ function busySession(): CrawlSession {
     resume: async () => {},
     cancel: async () => {},
     state: () => 'scanning',
-    stats: () => ({ discovered: 1, scanned: 0, failed: 0, total: 1 }),
+    stats: () => ({
+      discovered: 1,
+      scanned: 0,
+      failed: 0,
+      total: 1,
+    }),
     done: new Promise<Awaited<CrawlSession['done']>>(() => {}),
   }
 }
@@ -63,7 +72,10 @@ describe('http projection — route table', () => {
 describe('http projection — request handling', () => {
   it('streams events as NDJSON and closes the source when the client cancels', async () => {
     const session = busySession()
-    const event = createHookEvent('scan:progress', { scanId: session.scanId, ...session.stats() })
+    const event = createHookEvent('scan:progress', {
+      scanId: session.scanId,
+      ...session.stats(),
+    })
     let closed = false
     session.events = (async function* () {
       try {
@@ -75,7 +87,9 @@ describe('http projection — request handling', () => {
       }
     })()
     const ctx = makeCtx()
-    ctx.core = testCore({ session: () => session })
+    ctx.core = testCore({
+      session: () => session,
+    })
     const response = await makeWebHandler(ctx)(new Request('http://x/events/subscribe'))
     const reader = response.body?.getReader()
     if (!reader)
@@ -143,7 +157,9 @@ describe('http projection — request handling', () => {
     // Inject a stub core whose session() returns a fake in-flight session so
     // scan.start throws ACTIVE_SCAN_CONFLICT.
     const ctx = makeCtx()
-    ctx.core = testCore({ session: () => busySession() })
+    ctx.core = testCore({
+      session: () => busySession(),
+    })
     const handler = makeWebHandler(ctx)
     const res = await handler(new Request('http://x/scan/start', {
       method: 'POST',

@@ -73,12 +73,18 @@ export async function discoverCloudflareScanUrls(
   input: CloudflareInitialDiscoveryInput,
 ): Promise<CloudflareInitialDiscoveryResult> {
   const { site, mode, config } = input
-  const seedSources = [manualSeeds({ urls: [site] })]
+  const seedSources = [
+    manualSeeds({
+      urls: [site],
+    }),
+  ]
   const sitemap = config.scanner?.sitemap
   if (mode !== 'page' && sitemap !== false) {
     seedSources.push(workerSitemapSeeds({
       site: () => site,
-      sitemaps: Array.isArray(sitemap) ? sitemap : true,
+      sitemaps: Array.isArray(sitemap)
+        ? sitemap
+        : true,
     }))
   }
 

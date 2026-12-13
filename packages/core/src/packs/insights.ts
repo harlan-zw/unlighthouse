@@ -118,9 +118,16 @@ export const insightsPack: Pack<InsightsReport> = {
     const insights = Array.from(insightMap.entries())
       .filter(([, v]) => v.routeCount > 0)
       .map(([id, v]) => {
-        const worstRoutesByMetric = Object.fromEntries(SAVINGS_METRICS.map(metric => [metric, v.worstRoutes.flatMap(route => typeof route.savings[metric] === 'number' ? [{ url: route.url, savings: route.savings[metric]! }] : [])
-          .sort((a, b) => b.savings - a.savings || a.url.localeCompare(b.url))
-          .slice(0, 5)]))
+        const worstRoutesByMetric = Object.fromEntries(SAVINGS_METRICS.map(metric => [
+          metric,
+          v.worstRoutes.flatMap(route => typeof route.savings[metric] === 'number'
+            ? [
+                { url: route.url, savings: route.savings[metric]! },
+              ]
+            : [])
+            .sort((a, b) => b.savings - a.savings || a.url.localeCompare(b.url))
+            .slice(0, 5),
+        ]))
         return {
           id,
           title: v.title,
@@ -132,9 +139,12 @@ export const insightsPack: Pack<InsightsReport> = {
       })
 
     insights.sort((a, b) => a.id.localeCompare(b.id))
-    const priorityOrderByMetric = Object.fromEntries(SAVINGS_METRICS.map(metric => [metric, insights.filter(insight => (insight.totalSavings[metric] ?? 0) > 0)
-      .sort((a, b) => (b.totalSavings[metric] ?? 0) - (a.totalSavings[metric] ?? 0) || a.id.localeCompare(b.id))
-      .map(insight => insight.id)]))
+    const priorityOrderByMetric = Object.fromEntries(SAVINGS_METRICS.map(metric => [
+      metric,
+      insights.filter(insight => (insight.totalSavings[metric] ?? 0) > 0)
+        .sort((a, b) => (b.totalSavings[metric] ?? 0) - (a.totalSavings[metric] ?? 0) || a.id.localeCompare(b.id))
+        .map(insight => insight.id),
+    ]))
 
     return {
       scanId,

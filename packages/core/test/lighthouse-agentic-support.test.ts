@@ -28,7 +28,9 @@ describe('lighthouse 13 agentic browsing support helpers', () => {
   it('rejects agentic-browsing for PSI before calling the external API', async () => {
     const provider = createPsiProvider()
     await expect(provider('https://example.com', {
-      lighthouseFlags: { onlyCategories: ['agentic-browsing'] },
+      lighthouseFlags: {
+        onlyCategories: ['agentic-browsing'],
+      },
     })).rejects.toThrow(/PSI does not support Lighthouse categories: agentic-browsing/)
   })
 
@@ -36,7 +38,12 @@ describe('lighthouse 13 agentic browsing support helpers', () => {
     const auditor = createRemoteLighthouseAuditor({
       endpoint: 'https://chrome.example.test/performance',
       capabilities: {
-        categories: ['performance', 'accessibility', 'seo', 'best-practices'],
+        categories: [
+          'performance',
+          'accessibility',
+          'seo',
+          'best-practices',
+        ],
       },
     })
 
@@ -55,7 +62,12 @@ describe('lighthouse 13 agentic browsing support helpers', () => {
         res.end(JSON.stringify({
           lighthouseVersion: '13.0.0',
           categories: {
-            performance: { id: 'performance', title: 'Performance', score: 1, auditRefs: [] },
+            performance: {
+              id: 'performance',
+              title: 'Performance',
+              score: 1,
+              auditRefs: [],
+            },
           },
           audits: {},
         }))
@@ -71,13 +83,19 @@ describe('lighthouse 13 agentic browsing support helpers', () => {
       })
       await auditor.audit('https://example.com', undefined, {
         device: 'desktop',
-        lighthouseConfig: { settings: { throttlingMethod: 'provided' } },
-        lighthouseFlags: { onlyCategories: ['agentic-browsing'] },
+        lighthouseConfig: {
+          settings: { throttlingMethod: 'provided' },
+        },
+        lighthouseFlags: {
+          onlyCategories: ['agentic-browsing'],
+        },
       })
 
       expect(requestBody).toEqual({
         url: 'https://example.com',
-        config: { settings: { throttlingMethod: 'provided' } },
+        config: {
+          settings: { throttlingMethod: 'provided' },
+        },
       })
     }
     finally {

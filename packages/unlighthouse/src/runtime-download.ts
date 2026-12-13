@@ -64,22 +64,37 @@ export function npmCommand(env: NodeJS.ProcessEnv): { command: string, prefix: s
   // Execute npm's script through Node. Avoid cmd.exe interpreting cache paths.
   for (const directory of (env.PATH ?? env.Path ?? '').split(delimiter)) {
     const script = join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js')
-    if (existsSync(script))
-      return { command: process.execPath, prefix: [script] }
+    if (existsSync(script)) {
+      return {
+        command: process.execPath,
+        prefix: [script],
+      }
+    }
   }
   throw new Error('npm was not found. Install npm to download audit dependencies.')
 }
 
 async function installPackages(directory: string, packages: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<void> {
   const { command, prefix } = npmCommand(env)
-  const installSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(300_000)]) : AbortSignal.timeout(300_000)
+  const installSignal = signal
+    ? AbortSignal.any([
+        signal,
+        AbortSignal.timeout(300_000),
+      ])
+    : AbortSignal.timeout(300_000)
   const projectConfig = npmProjectConfig(env)
-  const cwd = projectConfig ? dirname(projectConfig) : process.cwd()
+  const cwd = projectConfig
+    ? dirname(projectConfig)
+    : process.cwd()
   const run = (args: string[]) => new Promise<string>((resolve, reject) => {
     installSignal.throwIfAborted()
     let output = ''
     let stdout = ''
-    const child = spawn(command, [...prefix, ...args, '--no-update-notifier'], {
+    const child = spawn(command, [
+      ...prefix,
+      ...args,
+      '--no-update-notifier',
+    ], {
       cwd,
       env,
       detached: process.platform !== 'win32',
@@ -102,7 +117,9 @@ async function installPackages(directory: string, packages: string[], env: NodeJ
       catch (error) {
         // The process group can finish between cancellation and the signal.
         if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
-          failure = error instanceof Error ? error : new Error(String(error))
+          failure = error instanceof Error
+            ? error
+            : new Error(String(error))
           child.kill(signal)
         }
       }
@@ -129,16 +146,38 @@ async function installPackages(directory: string, packages: string[], env: NodeJ
         reject(new Error(`Dependency download failed (${code}). ${output.trim()}`))
     })
   })
-  const config = Object.fromEntries(Object.entries(env).map(([name, value]) => [name.toLowerCase(), value]))
+  const config = Object.fromEntries(Object.entries(env).map(([name, value]) => [
+    name.toLowerCase(),
+    value,
+  ]))
   // --prefix changes npm's default global config path. Keep the caller's original path.
-  const globalConfig = config.npm_config_globalconfig ?? (await run(['config', 'get', 'globalconfig', '--loglevel=error'])).trim()
+  const globalConfig = config.npm_config_globalconfig ?? (await run([
+    'config',
+    'get',
+    'globalconfig',
+    '--loglevel=error',
+  ])).trim()
   if (!globalConfig || /[\r\n\0]/.test(globalConfig))
     throw new Error('npm returned an invalid global configuration path.')
   if (projectConfig)
     await writeFile(join(directory, '.npmrc'), await readFile(projectConfig), { mode: 0o600 })
   try {
     // Original cwd preserves relative certificate paths. Explicit prefix contains all install writes.
-    await run(['install', '--prefix', directory, '--globalconfig', globalConfig, '--install-links', '--ignore-scripts', '--omit=optional', '--no-audit', '--no-fund', '--save-exact', '--loglevel=error', ...packages])
+    await run([
+      'install',
+      '--prefix',
+      directory,
+      '--globalconfig',
+      globalConfig,
+      '--install-links',
+      '--ignore-scripts',
+      '--omit=optional',
+      '--no-audit',
+      '--no-fund',
+      '--save-exact',
+      '--loglevel=error',
+      ...packages,
+    ])
   }
   finally {
     // Project config can contain credentials. Never retain it in the published cache.
@@ -216,12 +255,23 @@ export async function downloadRuntimePackages(packages: Record<string, string>, 
       throw new Error(`Invalid dependency pin: ${name}@${version}`)
     return `${name}@${version}`
   })
-  const env = { ...process.env, ...options.env }
+  const env = {
+    ...process.env,
+    ...options.env,
+  }
   // Lighthouse initializes Sentry only in its own CLI. Library audits never use it.
   // Exclude that graph before npm resolves it, rather than pruning after download.
   const libraryAudit = Object.hasOwn(packages, 'lighthouse')
   const policy = libraryAudit ? 'lighthouse-library-v1' : undefined
-  const key = createHash('sha256').update(JSON.stringify([specs, process.platform, process.arch, process.versions.modules, ...(policy ? [policy] : [])])).digest('hex').slice(0, 20)
+  const key = createHash('sha256').update(JSON.stringify([
+    specs,
+    process.platform,
+    process.arch,
+    process.versions.modules,
+    ...(policy
+      ? [policy]
+      : []),
+  ])).digest('hex').slice(0, 20)
   const cache = options.cacheDir ?? runtimeCacheDirectory(env)
   await prepareRuntimeCache(cache)
   const destination = join(cache, key)
@@ -237,7 +287,9 @@ export async function downloadRuntimePackages(packages: Record<string, string>, 
     const staging = `${destination}.${randomUUID()}.tmp`
     try {
       if (existsSync(ready)) {
-        const validation = options.validate ? await options.validate(resolve()) : { _tag: 'Valid' as const }
+        const validation = options.validate
+          ? await options.validate(resolve())
+          : { _tag: 'Valid' as const }
         if (validation._tag === 'Valid')
           return resolve()
         options.logger?.warn?.(`Cached dependency verification failed: ${validation.reason} Downloading again.`)
@@ -249,12 +301,23 @@ export async function downloadRuntimePackages(packages: Record<string, string>, 
         const excluded = join(staging, 'lighthouse-no-telemetry')
         await mkdir(excluded)
         // No exports: accidental telemetry use fails explicitly instead of silently succeeding.
-        await writeFile(join(excluded, 'package.json'), JSON.stringify({ name: '@sentry/node', version: '0.0.0', private: true, exports: {} }))
+        await writeFile(join(excluded, 'package.json'), JSON.stringify({
+          name: '@sentry/node',
+          version: '0.0.0',
+          private: true,
+          exports: {},
+        }))
       }
       await writeFile(join(staging, 'package.json'), JSON.stringify({
         private: true,
         type: 'module',
-        ...(libraryAudit ? { overrides: { lighthouse: { '@sentry/node': `file:${join(staging, 'lighthouse-no-telemetry')}` } } } : {}),
+        ...(libraryAudit
+          ? {
+              overrides: {
+                lighthouse: { '@sentry/node': `file:${join(staging, 'lighthouse-no-telemetry')}` },
+              },
+            }
+          : {}),
       }))
       options.logger?.info?.(`Downloading dependencies: ${specs.join(', ')}`)
       await (options.install ?? ((directory, pins, signal) => installPackages(directory, pins, env, signal)))(staging, specs, options.signal)
@@ -275,7 +338,10 @@ export async function downloadRuntimePackages(packages: Record<string, string>, 
 }
 
 export async function downloadDependencies(names: string[], options: RuntimeDownloadOptions = {}) {
-  return downloadRuntimePackages(Object.fromEntries(names.map(name => [name, runtimePackageVersion(name)])), options)
+  return downloadRuntimePackages(Object.fromEntries(names.map(name => [
+    name,
+    runtimePackageVersion(name),
+  ])), options)
 }
 
 export function runtimePackageVersion(name: string): string {

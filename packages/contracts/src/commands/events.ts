@@ -29,7 +29,7 @@ const QueryBool = z.preprocess(
 export const EventsSubscribe = defineCommand({
   name: 'events.subscribe',
   description:
-    'Subscribe to the typed HookMap event stream. Optionally scope to one scan or filter by event name.',
+    'Subscribe to the live scan event stream, optionally filtered by scanId or event name.',
   streaming: true,
   input: z.object({
     scanId: ScanIdSchema.optional(),
@@ -51,7 +51,7 @@ export const EventsSubscribe = defineCommand({
 export const EventsTail = defineCommand({
   name: 'events.tail',
   description:
-    'Tail the persisted event log for a scan, optionally following live events while the scan is in flight.',
+    'Read stored events for a scan, optionally following live events while running.',
   streaming: true,
   input: z.object({
     scanId: ScanIdSchema,

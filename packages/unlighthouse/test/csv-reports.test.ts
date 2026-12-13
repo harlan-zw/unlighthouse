@@ -17,13 +17,29 @@ function makeMatrixReport(path: string, device: 'mobile' | 'desktop', perf: numb
     artifactPath: '',
     artifactUrl: '',
     reportId: `${path}-${device}`,
-    route: { id: path, url: `https://example.com${path}`, $url: new URL(`https://example.com${path}`), path, definition: { name: '_index', path } },
+    route: {
+      id: path,
+      url: `https://example.com${path}`,
+      $url: new URL(`https://example.com${path}`),
+      path,
+      definition: { name: '_index', path },
+    },
     device,
     report: {
       score: (perf + a11y) / 2,
       categories: [
-        { key: 'performance', id: 'performance', title: 'Performance', score: perf },
-        { key: 'accessibility', id: 'accessibility', title: 'Accessibility', score: a11y },
+        {
+          key: 'performance',
+          id: 'performance',
+          title: 'Performance',
+          score: perf,
+        },
+        {
+          key: 'accessibility',
+          id: 'accessibility',
+          title: 'Accessibility',
+          score: a11y,
+        },
       ],
       audits: {},
       computed: {
@@ -59,10 +75,20 @@ describe('csv reports', () => {
   it('keeps missing audits blank and includes audits absent from the first route', () => {
     const first = makeMatrixReport('/', 'mobile', 0.8, 0.9)
     const second = makeMatrixReport('/about', 'desktop', 0.7, 0.6)
-    first.report!.audits = { a: { scoreDisplayMode: 'notApplicable', score: null }, b: { scoreDisplayMode: 'binary', score: 1 } }
-    second.report!.audits = { a: { scoreDisplayMode: 'numeric', numericValue: 12.345, score: 0.5 } }
+    first.report!.audits = {
+      a: { scoreDisplayMode: 'notApplicable', score: null },
+      b: { scoreDisplayMode: 'binary', score: 1 },
+    }
+    second.report!.audits = {
+      a: { scoreDisplayMode: 'numeric', numericValue: 12.345, score: 0.5 },
+    }
     expect(generateReportPayload('csvExpanded', [first, second], {
-      columns: { performance: [{ key: 'report.audits.a', label: 'A' }, { key: 'report.audits.b', label: 'B' }] } as typeof DefaultColumns,
+      columns: {
+        performance: [
+          { key: 'report.audits.a', label: 'A' },
+          { key: 'report.audits.b', label: 'B' },
+        ],
+      } as typeof DefaultColumns,
     })).toBe([
       'URL,Score,Performance,Accessibility,A,B,Device',
       '"/",85,80,90,,1,"mobile"',

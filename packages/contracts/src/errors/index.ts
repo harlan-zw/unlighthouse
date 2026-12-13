@@ -94,7 +94,12 @@ export const ErrorCodeDescriptions: Record<ErrorCode, string> = {
 const DEFAULTS: Record<ErrorCode, ErrorCodeDefaults> = {
   [ErrorCodes.NOT_SUPPORTED]: { statusCode: 501, message: ErrorCodeDescriptions.NOT_SUPPORTED, category: 'fatal' },
   [ErrorCodes.NO_AUDITOR_AVAILABLE]: { statusCode: 501, message: ErrorCodeDescriptions.NO_AUDITOR_AVAILABLE, category: 'fatal' },
-  [ErrorCodes.QUOTA_EXCEEDED]: { statusCode: 429, message: ErrorCodeDescriptions.QUOTA_EXCEEDED, category: 'retryable', retryable: true },
+  [ErrorCodes.QUOTA_EXCEEDED]: {
+    statusCode: 429,
+    message: ErrorCodeDescriptions.QUOTA_EXCEEDED,
+    category: 'retryable',
+    retryable: true,
+  },
   [ErrorCodes.ACTIVE_SCAN_CONFLICT]: { statusCode: 409, message: ErrorCodeDescriptions.ACTIVE_SCAN_CONFLICT, category: 'fatal' },
   [ErrorCodes.CONFIG_INVALID]: { statusCode: 400, message: ErrorCodeDescriptions.CONFIG_INVALID, category: 'validation' },
   [ErrorCodes.SCAN_NOT_FOUND]: { statusCode: 404, message: ErrorCodeDescriptions.SCAN_NOT_FOUND, category: 'fatal' },
@@ -108,9 +113,24 @@ const DEFAULTS: Record<ErrorCode, ErrorCodeDefaults> = {
   [ErrorCodes.ASSERTION_FAILED]: { statusCode: 422, message: ErrorCodeDescriptions.ASSERTION_FAILED, category: 'fatal' },
   [ErrorCodes.COMPARE_BASELINE_MISSING]: { statusCode: 404, message: ErrorCodeDescriptions.COMPARE_BASELINE_MISSING, category: 'fatal' },
   [ErrorCodes.SCAN_CANCELLED]: { statusCode: 409, message: ErrorCodeDescriptions.SCAN_CANCELLED, category: 'fatal' },
-  [ErrorCodes.RATE_LIMITED]: { statusCode: 429, message: ErrorCodeDescriptions.RATE_LIMITED, category: 'retryable', retryable: true },
-  [ErrorCodes.INFRA_RETRYABLE]: { statusCode: 503, message: ErrorCodeDescriptions.INFRA_RETRYABLE, category: 'retryable', retryable: true },
-  [ErrorCodes.AUDIT_DELEGATION_FAILED]: { statusCode: 502, message: ErrorCodeDescriptions.AUDIT_DELEGATION_FAILED, category: 'route-failed', retryable: true },
+  [ErrorCodes.RATE_LIMITED]: {
+    statusCode: 429,
+    message: ErrorCodeDescriptions.RATE_LIMITED,
+    category: 'retryable',
+    retryable: true,
+  },
+  [ErrorCodes.INFRA_RETRYABLE]: {
+    statusCode: 503,
+    message: ErrorCodeDescriptions.INFRA_RETRYABLE,
+    category: 'retryable',
+    retryable: true,
+  },
+  [ErrorCodes.AUDIT_DELEGATION_FAILED]: {
+    statusCode: 502,
+    message: ErrorCodeDescriptions.AUDIT_DELEGATION_FAILED,
+    category: 'route-failed',
+    retryable: true,
+  },
   [ErrorCodes.ROUTE_ARTIFACT_WRITE_FAILED]: { statusCode: 500, message: ErrorCodeDescriptions.ROUTE_ARTIFACT_WRITE_FAILED, category: 'route-failed' },
   [ErrorCodes.INTERNAL]: { statusCode: 500, message: ErrorCodeDescriptions.INTERNAL, category: 'fatal' },
 }
@@ -218,7 +238,12 @@ export const UnlighthouseErrorPayloadSchema = z.object({
   code: z.string(),
   message: z.string(),
   statusCode: z.number().int().min(100).max(599),
-  category: z.enum(['fatal', 'route-failed', 'retryable', 'validation']),
+  category: z.enum([
+    'fatal',
+    'route-failed',
+    'retryable',
+    'validation',
+  ]),
   retryable: z.boolean().optional(),
   suggestion: z.string().optional(),
   docsUrl: z.url().optional(),
@@ -258,7 +283,9 @@ export function toUnlighthouseError(err: unknown, opts: ErrorEnvelopeOptions = {
 export function createErrorEnvelope(err: unknown, opts: ErrorEnvelopeOptions = {}): UnlighthouseErrorEnvelope {
   const normalized = toUnlighthouseError(err, opts)
   const details = normalized.details ?? opts.details
-  const validationIssues = details && 'issues' in details ? details.issues : undefined
+  const validationIssues = details && 'issues' in details
+    ? details.issues
+    : undefined
   return {
     error: {
       code: normalized.code,

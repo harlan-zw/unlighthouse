@@ -39,9 +39,17 @@ try {
       outputPath: root,
       cache: false,
       auditor: { name: 'local' },
-      chrome: { useSystem: false, downloadFallbackCacheDir: join(output, 'chrome') },
+      chrome: {
+        useSystem: false,
+        downloadFallbackCacheDir: join(output, 'chrome'),
+      },
       lighthouseOptions: { locale: 'fr' },
-      scanner: { samples: 1, maxRoutes: 1, crawler: true, sitemap: false },
+      scanner: {
+        samples: 1,
+        maxRoutes: 1,
+        crawler: true,
+        sitemap: false,
+      },
     },
     behavior: { ws: null },
     env: {
@@ -53,11 +61,15 @@ try {
         : `http://127.0.0.1:${address.port}/runtime.tgz`,
     },
   })
-  const session = await host.start({ device: ['mobile', 'desktop'] })
+  const session = await host.start({
+    device: ['mobile', 'desktop'],
+  })
   const result = await session.done
   assert.equal(result.summary.completed, 2)
   assert.equal(result.summary.failed, 0)
-  assert.equal(downloads, mode === 'cold' ? 1 : 0)
+  assert.equal(downloads, mode === 'cold'
+    ? 1
+    : 0)
   const { items } = await host.handlerCtx.storage.routes.listForScan(session.scanId, { pageSize: 10 })
   assert.deepEqual(items.map(item => item.device).sort(), ['desktop', 'mobile'])
   const reports = []
@@ -74,12 +86,22 @@ try {
     assert.equal(typeof accessibility.score, 'number')
     reports.push({ device: item.device, lighthouseVersion: report.lighthouseVersion, score: performance.score })
   }
-  const evidence = { node: process.version, platform: process.platform, mode, downloads, elapsedMs: performance.now() - started, summary: result.summary, reports }
+  const evidence = {
+    node: process.version,
+    platform: process.platform,
+    mode,
+    downloads,
+    elapsedMs: performance.now() - started,
+    summary: result.summary,
+    reports,
+  }
   await writeFile(join(output, `smoke-${mode}.json`), `${JSON.stringify(evidence, null, 2)}\n`)
   console.log(JSON.stringify(evidence, null, 2))
 }
 finally {
   server.closeAllConnections()
-  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  await new Promise<void>((resolve, reject) => server.close(error => error
+    ? reject(error)
+    : resolve()))
 }
 process.exit(0)

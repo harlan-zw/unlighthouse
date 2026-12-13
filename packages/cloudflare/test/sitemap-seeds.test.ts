@@ -49,7 +49,9 @@ describe('workerSitemapSeeds response limits', () => {
     }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const source = workerSitemapSeeds({ site: () => 'https://example.com' })
+    const source = workerSitemapSeeds({
+      site: () => 'https://example.com',
+    })
 
     await expect(urls(source)).resolves.toEqual([])
     expect(fetchMock).toHaveBeenCalledOnce()
@@ -66,7 +68,9 @@ describe('workerSitemapSeeds response limits', () => {
       ))
     vi.stubGlobal('fetch', fetchMock)
 
-    const source = workerSitemapSeeds({ site: () => 'https://example.com' })
+    const source = workerSitemapSeeds({
+      site: () => 'https://example.com',
+    })
 
     await expect(urls(source)).resolves.toEqual(['https://example.com/docs'])
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -89,10 +93,14 @@ describe('workerSitemapSeeds response limits', () => {
     ])
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
       const body = responses.get(String(input))
-      return body ? new Response(body) : new Response('missing', { status: 404 })
+      return body
+        ? new Response(body)
+        : new Response('missing', { status: 404 })
     }))
 
-    const source = workerSitemapSeeds({ site: () => 'https://example.com' })
+    const source = workerSitemapSeeds({
+      site: () => 'https://example.com',
+    })
 
     await expect(urls(source)).resolves.toEqual([
       'https://example.com/one?a=1&b=2',
@@ -108,7 +116,9 @@ describe('workerSitemapSeeds response limits', () => {
       }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const source = workerSitemapSeeds({ site: () => 'https://example.com' })
+    const source = workerSitemapSeeds({
+      site: () => 'https://example.com',
+    })
 
     await expect(urls(source)).resolves.toEqual([
       'https://example.com/one',

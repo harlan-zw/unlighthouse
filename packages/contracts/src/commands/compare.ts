@@ -76,7 +76,7 @@ export type CompareReport = z.infer<typeof CompareReportSchema>
 // ── compare.run ─────────────────────────────────────────────────────────────
 export const CompareRun = defineCommand({
   name: 'compare.run',
-  description: 'Diff two scans against thresholds and return a structured report.',
+  description: 'Compare two scans against metric and category thresholds.',
   input: z.object({
     baseScanId: ScanIdSchema,
     currentScanId: ScanIdSchema,
@@ -89,7 +89,7 @@ export const CompareRun = defineCommand({
 // ── compare.markdown ────────────────────────────────────────────────────────
 export const CompareMarkdown = defineCommand({
   name: 'compare.markdown',
-  description: 'Render a Markdown PR comment from a comparison.',
+  description: 'Render a Markdown comparison summary for PR comments.',
   input: z.object({
     baseScanId: ScanIdSchema,
     currentScanId: ScanIdSchema,
@@ -107,7 +107,7 @@ export const CompareMarkdown = defineCommand({
 // ── compare.findPrevious ────────────────────────────────────────────────────
 export const CompareFindPrevious = defineCommand({
   name: 'compare.findPrevious',
-  description: 'Find the most recent prior scan for a site / device / branch.',
+  description: 'Find the most recent prior scan for a site, device, and branch.',
   input: z.object({
     site: UrlSchema,
     device: DeviceSchema,
@@ -146,13 +146,19 @@ const CompareRouteRowSchema = z.object({
   base: CompareRouteMetricsSchema.nullable(),
   current: CompareRouteMetricsSchema.nullable(),
   deltas: CompareRouteMetricsSchema,
-  status: z.enum(['unchanged', 'regressed', 'improved', 'added', 'removed']),
+  status: z.enum([
+    'unchanged',
+    'regressed',
+    'improved',
+    'added',
+    'removed',
+  ]),
 })
 export type CompareRouteRow = z.infer<typeof CompareRouteRowSchema>
 
 export const CompareDetail = defineCommand({
   name: 'compare.detail',
-  description: 'Full route-by-route comparison of two scans with all metrics.',
+  description: 'Compare two scans route by route with all metrics.',
   input: z.object({
     baseScanId: ScanIdSchema,
     currentScanId: ScanIdSchema,
@@ -161,7 +167,14 @@ export const CompareDetail = defineCommand({
     sort: z.string().optional().default('delta-perf-desc'),
     filter: z.object({
       url: z.string().optional(),
-      status: z.enum(['all', 'regressed', 'improved', 'changed', 'added', 'removed']).optional().default('all'),
+      status: z.enum([
+        'all',
+        'regressed',
+        'improved',
+        'changed',
+        'added',
+        'removed',
+      ]).optional().default('all'),
       device: DeviceSchema.optional(),
     }).optional(),
     // Per-metric and per-category thresholds. Same shape as compare.run

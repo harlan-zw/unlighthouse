@@ -15,16 +15,36 @@ export function createJiti(filename: string, options: Record<string, unknown> = 
         },
       })
       try {
-        const module = await import(pathToFileURL(specifier).href, specifier.endsWith('.json') ? { with: { type: 'json' } } : undefined)
-        return (importOptions.default ? module.default ?? module : module) as T
+        const module = await import(pathToFileURL(specifier).href, specifier.endsWith('.json')
+          ? {
+              with: { type: 'json' },
+            }
+          : undefined)
+        return (importOptions.default
+          ? module.default ?? module
+          : module) as T
       }
       catch (error) {
         const code = (error as NodeJS.ErrnoException).code
-        if (!['ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX', 'ERR_MODULE_NOT_FOUND', 'ERR_UNSUPPORTED_DIR_IMPORT', 'ERR_UNKNOWN_FILE_EXTENSION'].includes(code ?? ''))
+        if (![
+          'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX',
+          'ERR_MODULE_NOT_FOUND',
+          'ERR_UNSUPPORTED_DIR_IMPORT',
+          'ERR_UNKNOWN_FILE_EXTENSION',
+        ].includes(code ?? '')) {
           throw error
+        }
         const resolve = await downloadDependencies(['jiti'])
         const { createJiti: createCompiler } = await import(resolve('jiti')) as typeof import('jiti')
-        return createCompiler(filename, { ...options, alias: { 'unlighthouse/config': fileURLToPath(configModule), ...options.alias as Record<string, string> } }).import<T>(specifier, importOptions.default ? { default: true } : {})
+        return createCompiler(filename, {
+          ...options,
+          alias: {
+            'unlighthouse/config': fileURLToPath(configModule),
+            ...options.alias as Record<string, string>,
+          },
+        }).import<T>(specifier, importOptions.default
+          ? { default: true }
+          : {})
       }
       finally {
         hooks.deregister()

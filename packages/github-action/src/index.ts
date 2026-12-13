@@ -66,7 +66,13 @@ export function buildCliArgs(inputs: ActionInputs, compareOutputPath: string | n
 
 export function buildNpxArgs(unlighthouseVersion: string | undefined, cliArgs: string[]): string[] {
   const version = unlighthouseVersion?.trim() || 'latest'
-  return ['--yes', '--package', `unlighthouse@${version}`, 'unlighthouse-ci', ...cliArgs]
+  return [
+    '--yes',
+    '--package',
+    `unlighthouse@${version}`,
+    'unlighthouse-ci',
+    ...cliArgs,
+  ]
 }
 
 /**
@@ -115,5 +121,7 @@ export function extractPrNumber(eventName: string | undefined, payload: unknown)
     : 'number' in payload
       ? payload.number
       : undefined
-  return typeof n === 'number' ? n : null
+  return typeof n === 'number'
+    ? n
+    : null
 }

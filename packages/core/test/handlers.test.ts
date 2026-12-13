@@ -90,14 +90,21 @@ function makeStubCore(): UnlighthouseCore {
 function makeConfig(): UnlighthouseConfig {
   return testConfig({
     site: 'https://example.com',
-    scanner: { device: 'mobile', throttle: true, samples: 1, maxRoutes: 200 },
+    scanner: {
+      device: 'mobile',
+      throttle: true,
+      samples: 1,
+      maxRoutes: 200,
+    },
     auditor: { name: 'mock' },
   })
 }
 
 async function seed(ctx: HandlerCtx): Promise<void> {
   await ctx.storage.scans.create(makeScan())
-  await ctx.storage.routes.putBatch(SCAN_ID, 'mobile', [makeRoute()])
+  await ctx.storage.routes.putBatch(SCAN_ID, 'mobile', [
+    makeRoute(),
+  ])
 }
 
 function makeCtx(): HandlerCtx {
@@ -108,7 +115,9 @@ function makeCtx(): HandlerCtx {
     config: makeConfig(),
     version: '0.0.0-test',
     auditors: {
-      list: () => [{ name: 'mock', ok: true }],
+      list: () => [
+        { name: 'mock', ok: true },
+      ],
       test: async (name: string) => ({ name, ok: true }),
     },
   }
@@ -125,7 +134,12 @@ function stubSession(overrides: Partial<CrawlSession> = {}): CrawlSession {
     resume: async () => {},
     cancel: async () => {},
     state: () => 'scanning',
-    stats: () => ({ discovered: 1, scanned: 1, failed: 0, total: 1 }),
+    stats: () => ({
+      discovered: 1,
+      scanned: 1,
+      failed: 0,
+      total: 1,
+    }),
     done: Promise.resolve({ scanId: SCAN_ID, summary: makeScan().summary! }),
     ...overrides,
   } as CrawlSession
@@ -146,33 +160,82 @@ interface Case {
 }
 
 const cases: Partial<Record<CommandName, Case>> = {
-  'scan.start': { input: { site: FIXTURE_URL }, preseed: false, smokeSkip: true },
-  'scan.status': { input: { scanId: SCAN_ID } },
-  'scan.cancel': { input: { scanId: SCAN_ID, reason: 'test' }, session: stubSession() },
-  'scan.pause': { input: { scanId: SCAN_ID }, session: stubSession() },
-  'scan.preview': { input: { site: FIXTURE_URL, mode: 'site' }, smokeSkip: true },
-  'scan.resume': { input: { scanId: SCAN_ID }, session: stubSession() },
-  'scan.delete': { input: { scanId: SCAN_ID } },
-  'scan.results': { input: { scanId: SCAN_ID, page: 1, pageSize: 50 } },
-  'scan.summary': { input: { scanId: SCAN_ID } },
-  'scan.meta': { input: { scanId: SCAN_ID } },
+  'scan.start': {
+    input: { site: FIXTURE_URL },
+    preseed: false,
+    smokeSkip: true,
+  },
+  'scan.status': {
+    input: { scanId: SCAN_ID },
+  },
+  'scan.cancel': {
+    input: { scanId: SCAN_ID, reason: 'test' },
+    session: stubSession(),
+  },
+  'scan.pause': {
+    input: { scanId: SCAN_ID },
+    session: stubSession(),
+  },
+  'scan.preview': {
+    input: { site: FIXTURE_URL, mode: 'site' },
+    smokeSkip: true,
+  },
+  'scan.resume': {
+    input: { scanId: SCAN_ID },
+    session: stubSession(),
+  },
+  'scan.delete': {
+    input: { scanId: SCAN_ID },
+  },
+  'scan.results': {
+    input: { scanId: SCAN_ID, page: 1, pageSize: 50 },
+  },
+  'scan.summary': {
+    input: { scanId: SCAN_ID },
+  },
+  'scan.meta': {
+    input: { scanId: SCAN_ID },
+  },
   'scan.current': { input: {} },
-  'scan.rescanAll': { input: { scanId: SCAN_ID }, smokeSkip: true },
-  'route.rescan': { input: { scanId: SCAN_ID, url: FIXTURE_URL } },
-  'history.list': { input: { page: 1, pageSize: 50 } },
-  'history.rescan': { input: { scanId: SCAN_ID }, smokeSkip: true },
-  'compare.run': { input: { baseScanId: SCAN_ID, currentScanId: SCAN_ID } },
-  'compare.markdown': { input: { baseScanId: SCAN_ID, currentScanId: SCAN_ID } },
-  'compare.findPrevious': { input: { site: 'https://example.com', device: 'mobile' } },
+  'scan.rescanAll': {
+    input: { scanId: SCAN_ID },
+    smokeSkip: true,
+  },
+  'route.rescan': {
+    input: { scanId: SCAN_ID, url: FIXTURE_URL },
+  },
+  'history.list': {
+    input: { page: 1, pageSize: 50 },
+  },
+  'history.rescan': {
+    input: { scanId: SCAN_ID },
+    smokeSkip: true,
+  },
+  'compare.run': {
+    input: { baseScanId: SCAN_ID, currentScanId: SCAN_ID },
+  },
+  'compare.markdown': {
+    input: { baseScanId: SCAN_ID, currentScanId: SCAN_ID },
+  },
+  'compare.findPrevious': {
+    input: { site: 'https://example.com', device: 'mobile' },
+  },
   'assert.evaluate': {
     input: {
       scanId: SCAN_ID,
-      assertions: [{ type: 'minScore', category: 'performance', value: 0.5 }],
+      assertions: [
+        { type: 'minScore', category: 'performance', value: 0.5 },
+      ],
     },
   },
-  'query.routes': { input: { scanId: SCAN_ID, page: 1, pageSize: 50 } },
+  'query.routes': {
+    input: { scanId: SCAN_ID, page: 1, pageSize: 50 },
+  },
   'events.subscribe': { input: {}, smokeSkip: true },
-  'events.tail': { input: { scanId: SCAN_ID }, smokeSkip: true },
+  'events.tail': {
+    input: { scanId: SCAN_ID },
+    smokeSkip: true,
+  },
   'manifest': { input: {} },
   'health': { input: {} },
   'auditors.list': { input: {} },
@@ -213,7 +276,9 @@ describe('handlers — live scan capabilities', () => {
     const ctx = makeCtx()
     await seed(ctx)
     ctx.core = makeCore({
-      session: () => stubSession({ capabilities: { pausable: false } }),
+      session: () => stubSession({
+        capabilities: { pausable: false },
+      }),
     })
 
     const result = await createHandlers()['scan.status'].run({ scanId: SCAN_ID }, ctx)
@@ -312,15 +377,47 @@ describe('handlers — SCAN_NOT_FOUND', () => {
   // Commands that should throw SCAN_NOT_FOUND when invoked against an empty
   // store with an unknown scanId.
   const notFoundCmds: Array<{ name: CommandName, input: unknown }> = [
-    { name: 'scan.status', input: { scanId: MISSING_SCAN_ID } },
-    { name: 'scan.delete', input: { scanId: MISSING_SCAN_ID } },
-    { name: 'scan.results', input: { scanId: MISSING_SCAN_ID, page: 1, pageSize: 50 } },
-    { name: 'scan.meta', input: { scanId: MISSING_SCAN_ID } },
-    { name: 'scan.rescanAll', input: { scanId: MISSING_SCAN_ID } },
-    { name: 'route.rescan', input: { scanId: MISSING_SCAN_ID, url: FIXTURE_URL } },
-    { name: 'history.rescan', input: { scanId: MISSING_SCAN_ID } },
-    { name: 'compare.run', input: { baseScanId: MISSING_SCAN_ID, currentScanId: MISSING_SCAN_ID } },
-    { name: 'assert.evaluate', input: { scanId: MISSING_SCAN_ID, assertions: [{ type: 'minScore', category: 'performance', value: 0.5 }] } },
+    {
+      name: 'scan.status',
+      input: { scanId: MISSING_SCAN_ID },
+    },
+    {
+      name: 'scan.delete',
+      input: { scanId: MISSING_SCAN_ID },
+    },
+    {
+      name: 'scan.results',
+      input: { scanId: MISSING_SCAN_ID, page: 1, pageSize: 50 },
+    },
+    {
+      name: 'scan.meta',
+      input: { scanId: MISSING_SCAN_ID },
+    },
+    {
+      name: 'scan.rescanAll',
+      input: { scanId: MISSING_SCAN_ID },
+    },
+    {
+      name: 'route.rescan',
+      input: { scanId: MISSING_SCAN_ID, url: FIXTURE_URL },
+    },
+    {
+      name: 'history.rescan',
+      input: { scanId: MISSING_SCAN_ID },
+    },
+    {
+      name: 'compare.run',
+      input: { baseScanId: MISSING_SCAN_ID, currentScanId: MISSING_SCAN_ID },
+    },
+    {
+      name: 'assert.evaluate',
+      input: {
+        scanId: MISSING_SCAN_ID,
+        assertions: [
+          { type: 'minScore', category: 'performance', value: 0.5 },
+        ],
+      },
+    },
   ]
 
   it.each(notFoundCmds)('$name throws SCAN_NOT_FOUND', async ({ name, input }) => {
@@ -363,8 +460,16 @@ describe('handlers — streaming', () => {
   it('events.tail yields persisted events from a gzipped blob', async () => {
     const ctx = makeCtx()
     const lines = [
-      JSON.stringify({ event: 'scan:started', payload: { scanId: SCAN_ID }, timestamp: '2025-01-01T00:00:01.000Z' }),
-      JSON.stringify({ event: 'scan:complete', payload: { scanId: SCAN_ID, summary: makeScan().summary }, timestamp: '2025-01-01T00:05:00.000Z' }),
+      JSON.stringify({
+        event: 'scan:started',
+        payload: { scanId: SCAN_ID },
+        timestamp: '2025-01-01T00:00:01.000Z',
+      }),
+      JSON.stringify({
+        event: 'scan:complete',
+        payload: { scanId: SCAN_ID, summary: makeScan().summary },
+        timestamp: '2025-01-01T00:05:00.000Z',
+      }),
     ].join('\n')
     const gz = gzipSync(Buffer.from(lines, 'utf-8'))
     await ctx.storage.blobs.put(`scans/${SCAN_ID}/events.jsonl.gz`, new Uint8Array(gz))
@@ -386,7 +491,9 @@ describe('handlers — scan.start / scan.rescanAll / history.rescan', () => {
     const handlers = createHandlers()
     const ctx = makeCtx()
     await seed(ctx)
-    ctx.core = makeCore({ session: () => stubSession() })
+    ctx.core = makeCore({
+      session: () => stubSession(),
+    })
 
     await expect(handlers['scan.delete'].run({ scanId: SCAN_ID }, ctx))
       .rejects
@@ -397,7 +504,9 @@ describe('handlers — scan.start / scan.rescanAll / history.rescan', () => {
   it('scan.start throws ACTIVE_SCAN_CONFLICT when a session is in flight', async () => {
     const handlers = createHandlers()
     const ctx = makeCtx()
-    ctx.core = makeCore({ session: () => stubSession() })
+    ctx.core = makeCore({
+      session: () => stubSession(),
+    })
     await expect(handlers['scan.start'].run({ site: FIXTURE_URL }, ctx))
       .rejects
       .toMatchObject({ code: 'ACTIVE_SCAN_CONFLICT' })
@@ -456,7 +565,9 @@ describe('handlers — scan.start / scan.rescanAll / history.rescan', () => {
     const handlers = createHandlers()
     const ctx = makeCtx()
     await seed(ctx)
-    ctx.core = makeCore({ session: () => stubSession() })
+    ctx.core = makeCore({
+      session: () => stubSession(),
+    })
     await expect(handlers['scan.rescanAll'].run({ scanId: SCAN_ID }, ctx))
       .rejects
       .toMatchObject({ code: 'ACTIVE_SCAN_CONFLICT' })
@@ -544,7 +655,9 @@ describe('handlers — scan.import recovery', () => {
 
     await expect(handlers['scan.import'].run({
       scan: importedScan,
-      routes: [{ ...route, device: 'mobile' }],
+      routes: [
+        { ...route, device: 'mobile' },
+      ],
     }, ctx)).rejects.toThrow('simulated route batch failure')
 
     expect(await ctx.storage.scans.get(NEW_SCAN_ID)).toBeNull()

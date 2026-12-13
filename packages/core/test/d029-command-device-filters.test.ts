@@ -22,11 +22,17 @@ async function runMatrixScan(storage: Storage): Promise<ScanId> {
   const core = createUnlighthouseCore({
     config: testConfig({ site: 'http://example.com' }),
     auditor: createMockAuditor(),
-    seeds: manualSeeds({ urls: ['http://example.com/', 'http://example.com/about'] }),
+    seeds: manualSeeds({
+      urls: ['http://example.com/', 'http://example.com/about'],
+    }),
     crawler: parallelMapCrawler({ concurrency: 1 }),
     storage,
   })
-  const session = core.run({ overrides: { device: ['mobile', 'desktop'] } })
+  const session = core.run({
+    overrides: {
+      device: ['mobile', 'desktop'],
+    },
+  })
   await session.done
   return session.scanId
 }
@@ -53,7 +59,12 @@ describe('scan.results accepts device input', () => {
 
   it('with device filter returns only matching rows', async () => {
     const out = await scanResults.run(
-      { scanId, device: 'desktop', page: 1, pageSize: 50 },
+      {
+        scanId,
+        device: 'desktop',
+        page: 1,
+        pageSize: 50,
+      },
       testHandlerCtx(storage),
     )
     expect(out.total).toBe(2)
@@ -96,11 +107,21 @@ describe('pack.run accepts device input', () => {
 
   it('reports scores reflect the device the pack saw', async () => {
     const mobile = await packRun.run(
-      { scanId, pack: 'overview', device: 'mobile', refresh: true },
+      {
+        scanId,
+        pack: 'overview',
+        device: 'mobile',
+        refresh: true,
+      },
       testHandlerCtx(storage),
     )
     const desktop = await packRun.run(
-      { scanId, pack: 'overview', device: 'desktop', refresh: true },
+      {
+        scanId,
+        pack: 'overview',
+        device: 'desktop',
+        refresh: true,
+      },
       testHandlerCtx(storage),
     )
     // overview pack aggregates per-category averages. Mock desktop perf is
@@ -123,7 +144,12 @@ describe('pack.run accepts device input', () => {
 
   it('rebuilds a cached report that no longer matches the pack contract', async () => {
     const initial = await packRun.run(
-      { scanId, pack: 'overview', device: 'mobile', refresh: true },
+      {
+        scanId,
+        pack: 'overview',
+        device: 'mobile',
+        refresh: true,
+      },
       testHandlerCtx(storage),
     )
     const cached = await storage.packRuns.get(scanId, 'overview@mobile', initial.packVersion)
@@ -178,7 +204,11 @@ describe('route.rescan accepts device input', () => {
     const scanId = await runMatrixScan(storage)
 
     await expect(routeRescan.run(
-      { scanId, url: testUrl('http://example.com/not-in-this-scan'), device: 'desktop' },
+      {
+        scanId,
+        url: testUrl('http://example.com/not-in-this-scan'),
+        device: 'desktop',
+      },
       testHandlerCtx(storage),
     )).rejects.toMatchObject({ code: 'ROUTE_NOT_FOUND' })
   })
@@ -195,7 +225,11 @@ describe('route.rescan accepts device input', () => {
     // Re-audit only the desktop row. Verify by reading back — should still
     // be marked device='desktop' with the desktop-shaped perf numbers.
     const out = await routeRescan.run(
-      { scanId, url: testUrl('http://example.com/'), device: 'desktop' },
+      {
+        scanId,
+        url: testUrl('http://example.com/'),
+        device: 'desktop',
+      },
       testHandlerCtx(storage),
     )
     expect(out.url).toBe('http://example.com/')
@@ -235,11 +269,21 @@ describe('route.rescan accepts device input', () => {
     }
 
     await routeRescan.run(
-      { scanId, url: testUrl('http://example.com/'), device: 'mobile', auditor: 'local' },
+      {
+        scanId,
+        url: testUrl('http://example.com/'),
+        device: 'mobile',
+        auditor: 'local',
+      },
       ctx,
     )
     await routeRescan.run(
-      { scanId, url: testUrl('http://example.com/'), device: 'mobile', layer: 'browser' },
+      {
+        scanId,
+        url: testUrl('http://example.com/'),
+        device: 'mobile',
+        layer: 'browser',
+      },
       ctx,
     )
 
@@ -250,7 +294,13 @@ describe('route.rescan accepts device input', () => {
     expect(closed).toEqual(['closed', 'closed'])
 
     await expect(routeRescan.run(
-      { scanId, url: testUrl('http://example.com/'), device: 'mobile', auditor: 'local', layer: 'browser' },
+      {
+        scanId,
+        url: testUrl('http://example.com/'),
+        device: 'mobile',
+        auditor: 'local',
+        layer: 'browser',
+      },
       ctx,
     )).rejects.toMatchObject({ code: 'CONFIG_INVALID' })
   })

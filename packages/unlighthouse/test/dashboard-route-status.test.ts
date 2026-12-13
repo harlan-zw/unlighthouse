@@ -4,6 +4,7 @@ import { isKnownDashboardPath } from '../src/server'
 describe('dashboard SPA route status', () => {
   it.each([
     '/',
+    '/agents',
     '/onboarding',
     '/scan/new',
     '/scan/new?url=https%3A%2F%2Fexample.com%2F',
@@ -18,7 +19,12 @@ describe('dashboard SPA route status', () => {
     expect(isKnownDashboardPath(path)).toBe(true)
   })
 
-  it.each(['/missing', '/sites', '/scan', '/sites/example.com/nope'])('rejects %s', (path) => {
+  it.each([
+    '/missing',
+    '/sites',
+    '/scan',
+    '/sites/example.com/nope',
+  ])('rejects %s', (path) => {
     expect(isKnownDashboardPath(path)).toBe(false)
   })
 })

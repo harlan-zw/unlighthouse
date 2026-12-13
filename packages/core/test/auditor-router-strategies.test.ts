@@ -39,7 +39,9 @@ function stub(name: string): NamedAuditor {
 describe('createTokenBucket', () => {
   it('consumes tokens up to capacity then refuses', () => {
     const t = 0
-    const b = createTokenBucket({ psi: { capacity: 3, refillPerSec: 1 } }, () => t)
+    const b = createTokenBucket({
+      psi: { capacity: 3, refillPerSec: 1 },
+    }, () => t)
     expect(b.try('psi')).toBe(true)
     expect(b.try('psi')).toBe(true)
     expect(b.try('psi')).toBe(true)
@@ -48,7 +50,9 @@ describe('createTokenBucket', () => {
 
   it('refills continuously by elapsed wall time', () => {
     let t = 0
-    const b = createTokenBucket({ psi: { capacity: 2, refillPerSec: 2 } }, () => t)
+    const b = createTokenBucket({
+      psi: { capacity: 2, refillPerSec: 2 },
+    }, () => t)
     expect(b.try('psi')).toBe(true)
     expect(b.try('psi')).toBe(true)
     expect(b.try('psi')).toBe(false)
@@ -62,7 +66,9 @@ describe('createTokenBucket', () => {
   })
 
   it('is permissive for providers without a declared rule', () => {
-    const b = createTokenBucket({ psi: { capacity: 1, refillPerSec: 1 } })
+    const b = createTokenBucket({
+      psi: { capacity: 1, refillPerSec: 1 },
+    })
     // 'local' has no rule — try() always wins.
     for (let i = 0; i < 100; i++)
       expect(b.try('local')).toBe(true)
@@ -73,7 +79,9 @@ describe('createTokenBucket', () => {
 
   it('exposes token count for observability', () => {
     let t = 0
-    const b = createTokenBucket({ psi: { capacity: 2, refillPerSec: 1 } }, () => t)
+    const b = createTokenBucket({
+      psi: { capacity: 2, refillPerSec: 1 },
+    }, () => t)
     b.try('psi')
     expect(b.tokensFor('psi')).toBeCloseTo(1, 5)
     t += 1000
@@ -87,13 +95,18 @@ describe('createTokenBucket', () => {
 describe('weightedPick', () => {
   it('routes ~3:1 to a 3-weighted provider over a 1-weighted one', () => {
     const pick = weightedPick({ psi: 3, local: 1 })
-    const auditors = [stub('psi'), stub('local')]
+    const auditors = [
+      stub('psi'),
+      stub('local'),
+    ]
     const counts = { psi: 0, local: 0 }
     for (let i = 0; i < 4000; i++) {
       const got = pick(auditors, { url: '/' }) as { audit: () => Promise<{ source: string }> }
       // We can't call audit() synchronously, but the picked auditor's identity
       // round-trips through reference equality — find which stub matches.
-      counts[(got === auditors[0].auditor ? 'psi' : 'local')]++
+      counts[(got === auditors[0].auditor
+        ? 'psi'
+        : 'local')]++
     }
     // 3:1 ratio with 4000 trials should land within tight bounds.
     expect(counts.psi / counts.local).toBeGreaterThan(2.5)
@@ -102,11 +115,16 @@ describe('weightedPick', () => {
 
   it('treats absent names as weight 1 (equal share fallback)', () => {
     const pick = weightedPick({}) // empty config
-    const auditors = [stub('a'), stub('b')]
+    const auditors = [
+      stub('a'),
+      stub('b'),
+    ]
     const counts = { a: 0, b: 0 }
     for (let i = 0; i < 2000; i++) {
       const got = pick(auditors, { url: '/' })
-      counts[(got === auditors[0].auditor ? 'a' : 'b')]++
+      counts[(got === auditors[0].auditor
+        ? 'a'
+        : 'b')]++
     }
     // Equal weights → ~1:1, allow ±10%.
     const ratio = counts.a / counts.b
@@ -116,7 +134,10 @@ describe('weightedPick', () => {
 
   it('an explicit weight of 0 excludes that provider', () => {
     const pick = weightedPick({ a: 0, b: 5 })
-    const auditors = [stub('a'), stub('b')]
+    const auditors = [
+      stub('a'),
+      stub('b'),
+    ]
     for (let i = 0; i < 200; i++) {
       const got = pick(auditors, { url: '/' })
       expect(got).toBe(auditors[1].auditor) // never picks a
@@ -135,7 +156,10 @@ describe('rateLimitedPick', () => {
       now: () => t,
     })
     const pick = rateLimitedPick(limiter)
-    const auditors = [stub('psi'), stub('local')]
+    const auditors = [
+      stub('psi'),
+      stub('local'),
+    ]
 
     // First call drains psi (1 token).
     const first = await pick(auditors, { url: '/' })
@@ -147,10 +171,16 @@ describe('rateLimitedPick', () => {
 
   it('throws when every provider is exhausted', async () => {
     const limiter = createUnstorageRateLimiter({
-      rules: { a: { capacity: 0, refillPerSec: 0 }, b: { capacity: 0, refillPerSec: 0 } },
+      rules: {
+        a: { capacity: 0, refillPerSec: 0 },
+        b: { capacity: 0, refillPerSec: 0 },
+      },
     })
     const pick = rateLimitedPick(limiter)
-    const auditors = [stub('a'), stub('b')]
+    const auditors = [
+      stub('a'),
+      stub('b'),
+    ]
     await expect(pick(auditors, { url: '/' })).rejects.toThrow(/no auditor passed/i)
   })
 })

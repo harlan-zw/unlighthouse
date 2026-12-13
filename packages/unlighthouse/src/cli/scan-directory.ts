@@ -28,7 +28,9 @@ function isMissingPath(error: unknown): boolean {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error
+    ? error.message
+    : String(error)
 }
 
 function directoryNames(path: string): string[] {
@@ -152,7 +154,9 @@ export function resolveScanDirectory(options: ResolveScanDirectoryOptions): Scan
     )
 
   const selectedHost = hosts[0]
-  const selected = selectedHost ? existingCandidate(selectedHost.candidates) : undefined
+  const selected = selectedHost
+    ? existingCandidate(selectedHost.candidates)
+    : undefined
   if (!selectedHost || !selected)
     return { path: options.outputRoot, reason: 'empty-root', diagnostics }
 

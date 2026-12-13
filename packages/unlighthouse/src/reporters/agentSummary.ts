@@ -1,10 +1,18 @@
 import type { UnlighthouseRouteReport } from '../types'
 import { reportJsonSimple } from './jsonSimple'
 
-const CATEGORY_ORDER = ['performance', 'accessibility', 'best-practices', 'seo', 'agentic-browsing'] as const
+const CATEGORY_ORDER = [
+  'performance',
+  'accessibility',
+  'best-practices',
+  'seo',
+  'agentic-browsing',
+] as const
 
 function pct(score: unknown): string {
-  return typeof score === 'number' ? String(Math.round(score * 100)) : '—'
+  return typeof score === 'number'
+    ? String(Math.round(score * 100))
+    : '-'
 }
 
 /**
@@ -41,7 +49,9 @@ export function reportAgentSummary(reports: UnlighthouseRouteReport[]): string {
 
   const avg = present.map((cat) => {
     const count = counts[cat] ?? 0
-    return count > 0 ? pct((sums[cat] ?? 0) / count) : '—'
+    return count > 0
+      ? pct((sums[cat] ?? 0) / count)
+      : '-'
   })
   lines.push(`| **Average** |  |  | ${avg.join(' | ')} |`)
   return `${lines.join('\n')}\n`

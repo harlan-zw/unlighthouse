@@ -41,19 +41,19 @@ const FIX_HINTS: Record<string, string> = {
   'image-alt': 'Add an `alt` attribute. Use an empty `alt=""` for decorative images so screen readers skip them.',
   'color-contrast': 'Increase contrast to at least 4.5:1 (3:1 for large text). Pick the closest WCAG-compliant shade in your design system.',
   'label': 'Wrap the input in a `<label>`, or give it an `aria-label` / `aria-labelledby` referencing visible text.',
-  'button-name': 'Give the button visible text, or add `aria-label="…"` describing the action.',
+  'button-name': 'Give the button visible text, or add `aria-label="..."` describing the action.',
   'link-name': 'Make the link text describe its destination. Replace icon-only links with text or `aria-label`.',
   'html-has-lang': 'Set `<html lang="en">` (or your site\'s primary language).',
-  'meta-viewport': 'Add `<meta name="viewport" content="width=device-width, initial-scale=1">`. Don\'t set `user-scalable=no`.',
+  'meta-viewport': 'Add `<meta name="viewport" content="width=device-width, initial-scale=1">`. Do not set `user-scalable=no`.',
   'document-title': 'Add a unique `<title>` element to every route. Lead with the page name.',
-  'aria-valid-attr-value': 'Check the offending element\'s ARIA attribute against the WAI-ARIA spec — usually a typo or stale value.',
+  'aria-valid-attr-value': 'Check the element\'s ARIA attribute against the WAI-ARIA spec for a typo or stale value.',
   'aria-valid-attr': 'Remove the unsupported ARIA attribute or fix the typo.',
-  'aria-allowed-attr': 'The ARIA attribute is allowed only on certain roles; either change the role or drop the attribute.',
-  'aria-hidden-body': 'Remove `aria-hidden="true"` from `<body>` — it hides every page from assistive tech.',
+  'aria-allowed-attr': 'The element\'s role does not allow this ARIA attribute. Change the role or remove the attribute.',
+  'aria-hidden-body': 'Remove `aria-hidden="true"` from `<body>`. It hides the whole page from assistive technology.',
   'aria-hidden-focus': 'Focusable descendants of an `aria-hidden="true"` ancestor are inaccessible. Move focus or expose them.',
   'aria-conditional-attr': 'Ensure ARIA attributes match the element\'s role per spec.',
   'aria-prohibited-attr': 'The element\'s role prohibits this ARIA attribute. Remove it or change the role.',
-  'tabindex': 'Avoid `tabindex` values greater than 0; they reorder the tab sequence and confuse users. Use 0 or -1.',
+  'tabindex': 'Avoid `tabindex` values above 0, which disrupt tab order. Use `0` or `-1`.',
   'duplicate-id-aria': 'IDs referenced by `aria-labelledby` / `aria-describedby` must be unique. Rename duplicates.',
   'duplicate-id-active': 'Two focusable elements share the same `id`. Make them unique.',
   'frame-title': 'Every `<iframe>` needs a `title` attribute that describes its content.',
@@ -237,8 +237,12 @@ async function reconcile(ctx: PackReconcileCtx): Promise<A11yReport> {
   }
 
   // Materialise into the wire shape.
-  const result: A11yFinding[] = [...findings.values()].map((f) => {
-    const elementsArr = [...f.elements.values()]
+  const result: A11yFinding[] = [
+    ...findings.values(),
+  ].map((f) => {
+    const elementsArr = [
+      ...f.elements.values(),
+    ]
     const routes = new Set<string>(f.routes)
     for (const e of elementsArr) {
       for (const r of e.routes)
@@ -279,7 +283,12 @@ async function reconcile(ctx: PackReconcileCtx): Promise<A11yReport> {
     return (b.routeCount * b.elementCount) - (a.routeCount * a.elementCount)
   })
 
-  const severityCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
+  const severityCounts = {
+    critical: 0,
+    serious: 0,
+    moderate: 0,
+    minor: 0,
+  }
   let totalViolations = 0
   for (const f of result) {
     severityCounts[f.severity]++
@@ -300,7 +309,7 @@ async function reconcile(ctx: PackReconcileCtx): Promise<A11yReport> {
 
 export const a11yQuickWinsPack: Pack<A11yReport> = {
   name: 'a11y-quick-wins',
-  description: 'Sitewide accessibility violations grouped by rule, with affected-element samples and copy-paste fix hints. Severity from Lighthouse weight.',
+  description: 'Accessibility violations grouped by rule with element samples and fix hints. Severity follows Lighthouse audit weight.',
   version: '2.0.0',
   // No specific auditor requirements — every Lighthouse run produces the
   // accessibility category by default.

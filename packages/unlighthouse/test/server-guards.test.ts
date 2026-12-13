@@ -22,39 +22,80 @@ const SITE = 'https://example.com'
 // Default the local posture to trusting loopback origins (the CLI default);
 // individual tests override trustLoopbackOrigin to exercise the locked-down path.
 function chk(input: Partial<Parameters<typeof checkApiOrigin>[0]> & Pick<Parameters<typeof checkApiOrigin>[0], 'host' | 'origin' | 'referer'>) {
-  return checkApiOrigin({ siteOrigin: null, exposed: false, trustLoopbackOrigin: true, ...input })
+  return checkApiOrigin({
+    siteOrigin: null,
+    exposed: false,
+    trustLoopbackOrigin: true,
+    ...input,
+  })
 }
 
 describe('checkApiOrigin — enumerated allow/reject rules', () => {
   it('allows no Origin + no Referer (non-browser client: curl / CI)', () => {
-    const d = chk({ host: 'localhost:5678', origin: null, referer: null, siteOrigin: SITE, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: null,
+      referer: null,
+      siteOrigin: SITE,
+      exposed: false,
+    })
     expect(d._tag).toBe('allow')
   })
 
   it('allows same-origin (Origin host === Host)', () => {
-    const d = chk({ host: 'localhost:5678', origin: LOCAL, referer: null, siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: LOCAL,
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d._tag).toBe('allow')
     expect(d.reason).toBe('same-origin')
   })
 
   it('allows the configured site origin (embedding)', () => {
-    const d = chk({ host: 'localhost:5678', origin: SITE, referer: null, siteOrigin: SITE, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: SITE,
+      referer: null,
+      siteOrigin: SITE,
+      exposed: false,
+    })
     expect(d._tag).toBe('allow')
     expect(d.reason).toBe('configured site origin')
   })
 
   it('rejects a cross-origin request (CSRF)', () => {
-    const d = chk({ host: 'localhost:5678', origin: 'http://evil.com', referer: null, siteOrigin: SITE, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: 'http://evil.com',
+      referer: null,
+      siteOrigin: SITE,
+      exposed: false,
+    })
     expect(d._tag).toBe('reject')
   })
 
   it('allows a loopback origin on a different port (UI dev server)', () => {
-    const d = chk({ host: 'localhost:5678', origin: 'http://localhost:3002', referer: null, siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: 'http://localhost:3002',
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d).toEqual({ _tag: 'allow', reason: 'loopback origin' })
   })
 
   it('allows a 127.0.0.1 alias origin of a localhost-hosted dashboard', () => {
-    const d = chk({ host: 'localhost:5678', origin: 'http://127.0.0.1:5678', referer: null, siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: 'http://127.0.0.1:5678',
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d._tag).toBe('allow')
   })
 
@@ -65,13 +106,24 @@ describe('checkApiOrigin — enumerated allow/reject rules', () => {
     expect(locked._tag).toBe('reject')
     // Same-origin and the configured site origin still pass when locked down.
     expect(chk({ host: 'localhost:5678', origin: LOCAL, trustLoopbackOrigin: false })._tag).toBe('allow')
-    expect(chk({ host: 'localhost:5678', origin: SITE, siteOrigin: SITE, trustLoopbackOrigin: false }).reason).toBe('configured site origin')
+    expect(chk({
+      host: 'localhost:5678',
+      origin: SITE,
+      siteOrigin: SITE,
+      trustLoopbackOrigin: false,
+    }).reason).toBe('configured site origin')
   })
 
   it('still rejects a rebinding page Origin (attacker hostname is never loopback)', () => {
     // Host header carries the loopback value, but the page's Origin keeps the
     // attacker hostname the browser loaded it from.
-    const d = chk({ host: 'localhost:5678', origin: 'http://attacker.example', referer: null, siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: 'http://attacker.example',
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d._tag).toBe('reject')
   })
 
@@ -79,7 +131,13 @@ describe('checkApiOrigin — enumerated allow/reject rules', () => {
     // `127.example.com` textually starts with `127.` but is an attacker-owned
     // domain; the loopback allowance must not accept it as an Origin.
     expect(isLoopbackHostname('127.example.com')).toBe(false)
-    const d = chk({ host: 'localhost:5678', origin: 'http://127.example.com', referer: null, siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: 'http://127.example.com',
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d._tag).toBe('reject')
   })
 
@@ -92,40 +150,88 @@ describe('checkApiOrigin — enumerated allow/reject rules', () => {
   it('rejects an opaque `null` Origin (sandboxed iframe / file: CSRF vector)', () => {
     // A sandboxed iframe or file: page sends the literal string `null`; that is
     // a browser hiding its origin, not an absent-Origin non-browser client.
-    const d = chk({ host: 'localhost:5678', origin: 'null', referer: null, siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: 'null',
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d._tag).toBe('reject')
   })
 
   it('rejects an untrusted Host on a loopback bind (DNS-rebinding)', () => {
     // attacker.example resolved to 127.0.0.1; Origin === Host would read as
     // same-origin, but the Host itself is untrusted → reject.
-    const d = chk({ host: 'attacker.example', origin: 'http://attacker.example', referer: null, siteOrigin: SITE, exposed: false })
+    const d = chk({
+      host: 'attacker.example',
+      origin: 'http://attacker.example',
+      referer: null,
+      siteOrigin: SITE,
+      exposed: false,
+    })
     expect(d._tag).toBe('reject')
     expect(d.reason).toContain('untrusted Host')
   })
 
   it('falls back to the Referer when Origin is absent (cross-origin → reject)', () => {
-    const d = chk({ host: 'localhost:5678', origin: null, referer: 'http://evil.com/page', siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: null,
+      referer: 'http://evil.com/page',
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d._tag).toBe('reject')
   })
 
   it('falls back to the Referer when Origin is absent (same-origin → allow)', () => {
-    const d = chk({ host: 'localhost:5678', origin: null, referer: `${LOCAL}/dashboard`, siteOrigin: null, exposed: false })
+    const d = chk({
+      host: 'localhost:5678',
+      origin: null,
+      referer: `${LOCAL}/dashboard`,
+      siteOrigin: null,
+      exposed: false,
+    })
     expect(d._tag).toBe('allow')
   })
 
   it('relaxes the Host check when explicitly exposed, but still rejects cross-origin', () => {
     // exposed=true (--host 0.0.0.0): a LAN/tunnel Host is accepted...
-    const lan = chk({ host: '192.168.1.20:5678', origin: 'http://192.168.1.20:5678', referer: null, siteOrigin: null, exposed: true })
+    const lan = chk({
+      host: '192.168.1.20:5678',
+      origin: 'http://192.168.1.20:5678',
+      referer: null,
+      siteOrigin: null,
+      exposed: true,
+    })
     expect(lan._tag).toBe('allow')
     // ...but a genuinely cross-origin request is still rejected.
-    const xo = chk({ host: '192.168.1.20:5678', origin: 'http://evil.com', referer: null, siteOrigin: null, exposed: true })
+    const xo = chk({
+      host: '192.168.1.20:5678',
+      origin: 'http://evil.com',
+      referer: null,
+      siteOrigin: null,
+      exposed: true,
+    })
     expect(xo._tag).toBe('reject')
   })
 
   it('accepts 127.0.0.1 and ::1 loopback Hosts', () => {
-    expect(chk({ host: '127.0.0.1:5678', origin: 'http://127.0.0.1:5678', referer: null, siteOrigin: null, exposed: false })._tag).toBe('allow')
-    expect(chk({ host: '[::1]:5678', origin: 'http://[::1]:5678', referer: null, siteOrigin: null, exposed: false })._tag).toBe('allow')
+    expect(chk({
+      host: '127.0.0.1:5678',
+      origin: 'http://127.0.0.1:5678',
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })._tag).toBe('allow')
+    expect(chk({
+      host: '[::1]:5678',
+      origin: 'http://[::1]:5678',
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+    })._tag).toBe('allow')
   })
 })
 
@@ -158,31 +264,67 @@ describe('host / origin classification helpers', () => {
 })
 
 describe('checkWsUpgrade — WS handshake gate', () => {
-  const base = { wsPath: '/api/ws', siteOrigin: null, exposed: false, trustLoopbackOrigin: true }
+  const base = {
+    wsPath: '/api/ws',
+    siteOrigin: null,
+    exposed: false,
+    trustLoopbackOrigin: true,
+  }
 
   it('allows the WS path with a same-origin handshake', () => {
-    const d = checkWsUpgrade({ ...base, reqPath: '/api/ws', host: 'localhost:5678', origin: LOCAL, referer: null })
+    const d = checkWsUpgrade({
+      ...base,
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: LOCAL,
+      referer: null,
+    })
     expect(d._tag).toBe('allow')
   })
 
   it('allows the loopback UI dev server in the default posture', () => {
-    const d = checkWsUpgrade({ ...base, reqPath: '/api/ws', host: 'localhost:5678', origin: 'http://localhost:3002', referer: null })
+    const d = checkWsUpgrade({
+      ...base,
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: 'http://localhost:3002',
+      referer: null,
+    })
     expect(d._tag).toBe('allow')
   })
 
   it('rejects an upgrade on any other path', () => {
-    const d = checkWsUpgrade({ ...base, reqPath: '/api/scan/start', host: 'localhost:5678', origin: LOCAL, referer: null })
+    const d = checkWsUpgrade({
+      ...base,
+      reqPath: '/api/scan/start',
+      host: 'localhost:5678',
+      origin: LOCAL,
+      referer: null,
+    })
     expect(d._tag).toBe('reject')
     expect(d.reason).toContain('path')
   })
 
   it('rejects a cross-origin handshake (a remote page opening the event stream)', () => {
-    const d = checkWsUpgrade({ ...base, reqPath: '/api/ws', host: 'localhost:5678', origin: 'http://evil.com', referer: null })
+    const d = checkWsUpgrade({
+      ...base,
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: 'http://evil.com',
+      referer: null,
+    })
     expect(d._tag).toBe('reject')
   })
 
   it('rejects a loopback handshake once the deployment is locked down', () => {
-    const d = checkWsUpgrade({ ...base, trustLoopbackOrigin: false, reqPath: '/api/ws', host: 'localhost:5678', origin: 'http://localhost:3002', referer: null })
+    const d = checkWsUpgrade({
+      ...base,
+      trustLoopbackOrigin: false,
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: 'http://localhost:3002',
+      referer: null,
+    })
     expect(d._tag).toBe('reject')
   })
 })
@@ -280,7 +422,9 @@ describe('createApiOriginGate — DNS-rebinding regression (required)', () => {
 
   it('allows a no-Origin request (curl / CI)', async () => {
     const h = mountGate()
-    const res = await h(new Request(`${LOCAL}/api/scan/current`, { headers: { host: HOST } }))
+    const res = await h(new Request(`${LOCAL}/api/scan/current`, {
+      headers: { host: HOST },
+    }))
     expect(res.status).toBe(200)
   })
 

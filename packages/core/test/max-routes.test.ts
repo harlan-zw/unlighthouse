@@ -28,7 +28,10 @@ describe('per-run route limit', () => {
   it('maps a run override onto crawler maxRoutes', async () => {
     let receivedMaxRoutes: number | undefined
     const core = createUnlighthouseCore({
-      config: { site: 'https://example.com', scanner: { maxRoutes: 200 } },
+      config: {
+        site: 'https://example.com',
+        scanner: { maxRoutes: 200 },
+      },
       auditor: {
         capabilities: {
           reliablePerfScores: true,
@@ -40,7 +43,9 @@ describe('per-run route limit', () => {
           throw new Error('audit should not run without seeds')
         },
       },
-      seeds: { async* seeds() {} },
+      seeds: {
+        async* seeds() {},
+      },
       crawler: {
         async* run(options: CrawlerRunOptions) {
           receivedMaxRoutes = options.maxRoutes
@@ -50,7 +55,9 @@ describe('per-run route limit', () => {
       storage: memoryStorage(),
     })
 
-    await core.run({ overrides: { maxRoutes: 100 } }).done
+    await core.run({
+      overrides: { maxRoutes: 100 },
+    }).done
 
     expect(receivedMaxRoutes).toBe(100)
   })

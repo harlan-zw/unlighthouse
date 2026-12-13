@@ -50,7 +50,9 @@ export function reportJsonExpanded(reports: UnlighthouseRouteReport[]): ReportJs
           numericUnit: metric.numericUnit ?? '',
         }
         metrics[metric.id] = {
-          numericValue: typeof metric.numericValue === 'number' ? metric.numericValue : 0,
+          numericValue: typeof metric.numericValue === 'number'
+            ? metric.numericValue
+            : 0,
           displayValue: metric.displayValue ?? '',
         }
       }
@@ -122,7 +124,10 @@ function extractCategoriesFromRoutes(routes: ExpandedRouteReport[]) {
         ).toFixed(2),
       )
       const { ...strippedCategory } = category
-      return { ...prev, [key]: { ...strippedCategory, averageScore } }
+      return {
+        ...prev,
+        [key]: { ...strippedCategory, averageScore },
+      }
     },
     {},
   )
@@ -158,7 +163,10 @@ function extractMetricsFromRoutes(routes: ExpandedRouteReport[]) {
         ).toFixed(2),
       )
       const { ...strippedMetric } = metric
-      return { ...prev, [key]: { ...strippedMetric, averageNumericValue } }
+      return {
+        ...prev,
+        [key]: { ...strippedMetric, averageNumericValue },
+      }
     },
     {},
   )

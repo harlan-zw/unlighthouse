@@ -138,7 +138,11 @@ export type QuotaDepletedPayload = z.infer<typeof QuotaDepletedPayloadSchema>
 export const RouteQueuedPayloadSchema = z.object({ scanId: ScanIdSchema, url: UrlSchema })
 export type RouteQueuedPayload = z.infer<typeof RouteQueuedPayloadSchema>
 
-export const RouteHtmlExtractedPayloadSchema = z.object({ scanId: ScanIdSchema, url: UrlSchema, payload: z.string() })
+export const RouteHtmlExtractedPayloadSchema = z.object({
+  scanId: ScanIdSchema,
+  url: UrlSchema,
+  payload: z.string(),
+})
 export type RouteHtmlExtractedPayload = z.infer<typeof RouteHtmlExtractedPayloadSchema>
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -167,7 +171,18 @@ export type AuditAfterPayload = z.infer<typeof AuditAfterPayloadSchema>
 // ────────────────────────────────────────────────────────────────────────────
 
 export const LogPayloadSchema = z.object({
-  level: z.enum(['silent', 'fatal', 'error', 'warn', 'log', 'info', 'success', 'debug', 'trace', 'verbose']),
+  level: z.enum([
+    'silent',
+    'fatal',
+    'error',
+    'warn',
+    'log',
+    'info',
+    'success',
+    'debug',
+    'trace',
+    'verbose',
+  ]),
   message: z.string(),
   meta: z.record(z.string(), z.unknown()).optional(),
 })
@@ -235,7 +250,11 @@ export function createHookEvent<K extends HookName>(event: K, payload: HookPaylo
 
 /** Runtime-validating discriminated union over HookMap. */
 const hookEventVariants = Object.entries(HookSchemas).map(([name, payload]) =>
-  z.object({ event: z.literal(name as HookName), payload, timestamp: z.iso.datetime() }),
+  z.object({
+    event: z.literal(name as HookName),
+    payload,
+    timestamp: z.iso.datetime(),
+  }),
 )
 export const HookEventUnion = z.discriminatedUnion(
   'event',

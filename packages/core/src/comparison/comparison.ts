@@ -22,7 +22,9 @@ function toMetricDiff(diff: RouteDiff): MetricDiff | null {
     base: diff.base,
     current: diff.current,
     delta: diff.delta,
-    deltaPercent: diff.base ? Math.round((diff.delta / diff.base) * 100) : 0,
+    deltaPercent: diff.base
+      ? Math.round((diff.delta / diff.base) * 100)
+      : 0,
     severity: diff.regressed ? 'regression' : 'improvement',
   }
 }
@@ -32,22 +34,47 @@ function groupPersistedDiffs(
   regressions: RouteDiff[],
   improvements: RouteDiff[],
 ): Array<{ path: string, url: string, device: Device, metricDiffs: MetricDiff[], severity: 'regression' | 'improvement' }> {
-  const routesByKey = new Map(routes.map(route => [routeIdentityKey(route), route]))
+  const routesByKey = new Map(routes.map(route => [
+    routeIdentityKey(route),
+    route,
+  ]))
   const grouped = new Map<string, { metricDiffs: MetricDiff[], severity: 'regression' | 'improvement' }>()
 
-  for (const diff of [...regressions, ...improvements]) {
+  for (const diff of [
+    ...regressions,
+    ...improvements,
+  ]) {
     const metricDiff = toMetricDiff(diff)
     if (!metricDiff)
       continue
     const key = routeIdentityKey(diff)
     const current = grouped.get(key)
-    const severity = diff.regressed || current?.severity === 'regression' ? 'regression' : 'improvement'
-    grouped.set(key, { metricDiffs: [...(current?.metricDiffs ?? []), metricDiff], severity })
+    const severity = diff.regressed || current?.severity === 'regression'
+      ? 'regression'
+      : 'improvement'
+    grouped.set(key, {
+      metricDiffs: [
+        ...(current?.metricDiffs ?? []),
+        metricDiff,
+      ],
+      severity,
+    })
   }
 
-  return [...grouped.entries()].flatMap(([key, diff]) => {
+  return [
+    ...grouped.entries(),
+  ].flatMap(([key, diff]) => {
     const route = routesByKey.get(key)
-    return route ? [{ path: route.path, url: route.url, device: route.device, ...diff }] : []
+    return route
+      ? [
+          {
+            path: route.path,
+            url: route.url,
+            device: route.device,
+            ...diff,
+          },
+        ]
+      : []
   })
 }
 
@@ -117,7 +144,9 @@ export async function compareScans(db: unknown, baseScanId: string, currentScanI
 function parseMetricDiffs(raw: string): MetricDiff[] {
   const parsed: unknown = JSON.parse(raw)
   const result = MetricDiffSchema.array().safeParse(parsed)
-  return result.success ? result.data : []
+  return result.success
+    ? result.data
+    : []
 }
 
 export async function getComparisonSummary(db: unknown, comparisonId: number) {
@@ -182,9 +211,15 @@ function formatValue(name: string, value: number): string {
  */
 export function formatComparisonMarkdown(summary: ComparisonSummaryLike): string {
   const lines: string[] = []
-  const icon = summary.regressed > 0 ? '❌' : summary.improved > 0 ? '✅' : 'ℹ️'
+  const status = summary.regressed > 0
+    ? 'Regressions detected'
+    : summary.improved > 0
+      ? 'Improvements detected'
+      : 'No significant change'
 
-  lines.push(`## ${icon} Unlighthouse comparison`)
+  lines.push('## Unlighthouse comparison')
+  lines.push('')
+  lines.push(`**${status}**`)
   lines.push('')
   lines.push(`- **Improved**: ${summary.improved}`)
   lines.push(`- **Regressed**: ${summary.regressed}`)
@@ -209,7 +244,9 @@ export function formatComparisonMarkdown(summary: ComparisonSummaryLike): string
     lines.push('|-------|--------|--------|-------|---|')
     for (const d of regressions) {
       for (const m of d.metricDiffs.filter(m => m.severity === 'regression')) {
-        const delta = m.delta > 0 ? `+${formatValue(m.name, m.delta)}` : formatValue(m.name, m.delta)
+        const delta = m.delta > 0
+          ? `+${formatValue(m.name, m.delta)}`
+          : formatValue(m.name, m.delta)
         lines.push(`| \`${d.path}\` (${d.device}) | ${METRIC_LABELS[m.name]?.label ?? m.name} | ${formatValue(m.name, m.base)} | ${formatValue(m.name, m.current)} | ${delta} |`)
       }
     }
@@ -223,7 +260,9 @@ export function formatComparisonMarkdown(summary: ComparisonSummaryLike): string
     lines.push('|-------|--------|--------|-------|---|')
     for (const d of improvements) {
       for (const m of d.metricDiffs.filter(m => m.severity === 'improvement')) {
-        const delta = m.delta > 0 ? `+${formatValue(m.name, m.delta)}` : formatValue(m.name, m.delta)
+        const delta = m.delta > 0
+          ? `+${formatValue(m.name, m.delta)}`
+          : formatValue(m.name, m.delta)
         lines.push(`| \`${d.path}\` (${d.device}) | ${METRIC_LABELS[m.name]?.label ?? m.name} | ${formatValue(m.name, m.base)} | ${formatValue(m.name, m.current)} | ${delta} |`)
       }
     }

@@ -7,7 +7,9 @@ function evaluateAssertion(assertion: Assertion, routes: ScanRoute[], baseByKey:
     const values = routes
       .map(route => routeMetricValue(route, assertion.category))
       .filter((value): value is number => value != null)
-    const actual = values.length ? Math.min(...values) : 0
+    const actual = values.length
+      ? Math.min(...values)
+      : 0
     return { assertion, passed: values.length === 0 || actual >= assertion.value, actual }
   }
 
@@ -15,7 +17,9 @@ function evaluateAssertion(assertion: Assertion, routes: ScanRoute[], baseByKey:
     const values = routes
       .map(route => routeMetricValue(route, assertion.metric))
       .filter((value): value is number => value != null)
-    const actual = values.length ? Math.max(...values) : 0
+    const actual = values.length
+      ? Math.max(...values)
+      : 0
     return { assertion, passed: values.length === 0 || actual <= assertion.value, actual }
   }
 
@@ -30,7 +34,9 @@ function evaluateAssertion(assertion: Assertion, routes: ScanRoute[], baseByKey:
     const baseValue = routeMetricValue(base, assertion.metric)
     if (currentValue == null || baseValue == null)
       continue
-    const regression = isScore ? baseValue - currentValue : currentValue - baseValue
+    const regression = isScore
+      ? baseValue - currentValue
+      : currentValue - baseValue
     if (regression > worstRegression) {
       worstRegression = regression
       worstUrl = current.url
@@ -40,7 +46,11 @@ function evaluateAssertion(assertion: Assertion, routes: ScanRoute[], baseByKey:
     assertion,
     passed: worstRegression <= assertion.value,
     actual: worstRegression,
-    ...(worstUrl ? { url: parseUrl(worstUrl) } : {}),
+    ...(worstUrl
+      ? {
+          url: parseUrl(worstUrl),
+        }
+      : {}),
   }
 }
 
@@ -50,6 +60,9 @@ export function evaluateAssertions(
   assertions: Assertion[],
   baseRoutes: ScanRoute[] = [],
 ): AssertionResult[] {
-  const baseByKey = new Map(baseRoutes.map(route => [routeIdentityKey(route), route]))
+  const baseByKey = new Map(baseRoutes.map(route => [
+    routeIdentityKey(route),
+    route,
+  ]))
   return assertions.map(assertion => evaluateAssertion(assertion, routes, baseByKey))
 }

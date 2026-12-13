@@ -37,23 +37,23 @@ function severityFromWeight(weight: number): SeoFinding['severity'] {
 // Hand-written fix hints. Falls back to the audit's `description` field
 // when an audit id isn't covered.
 const FIX_HINTS: Record<string, string> = {
-  'is-crawlable': 'Remove `<meta name="robots" content="noindex">` and ensure robots.txt doesn\'t disallow this path.',
-  'document-title': 'Add a unique, descriptive `<title>` tag. Lead with the page name, end with the brand.',
-  'meta-description': 'Add a `<meta name="description">` between 50-160 characters. Summarise the page in one sentence.',
-  'http-status-code': 'Return a 2xx status. 3xx redirects bleed link equity; 4xx/5xx blocks indexing entirely.',
-  'link-text': 'Replace generic anchor text ("click here", "read more") with text describing the destination.',
-  'crawlable-anchors': 'Make sure `<a href="…">` uses a real URL, not `javascript:` or empty. Search engines won\'t follow JS.',
-  'robots-txt': 'Add a valid `robots.txt` at the site root. Even a minimal `User-agent: *` is better than nothing.',
-  'hreflang': 'Ensure every `<link rel="alternate" hreflang="…">` uses a valid BCP 47 language code and self-references.',
-  'canonical': 'Add `<link rel="canonical" href="…">` pointing at the preferred URL for this page.',
-  'image-alt': 'Add `alt` attributes — search engines use them as a fallback when image content can\'t be parsed.',
-  'structured-data': 'Add JSON-LD `schema.org` markup (Article, BreadcrumbList, Organization). Test with Google\'s Rich Results tool.',
+  'is-crawlable': 'Remove `<meta name="robots" content="noindex">` and ensure robots.txt allows this path.',
+  'document-title': 'Add a unique, descriptive `<title>` tag. Lead with the page name.',
+  'meta-description': 'Add a `<meta name="description">` of 50 to 160 characters summarizing the page.',
+  'http-status-code': 'Return a 2xx HTTP status. 4xx and 5xx responses prevent indexing.',
+  'link-text': 'Replace generic link text ("click here", "read more") with descriptive destination text.',
+  'crawlable-anchors': 'Use a real URL in `<a href="...">` instead of `javascript:` or an empty string.',
+  'robots-txt': 'Add a valid `robots.txt` file at the site root.',
+  'hreflang': 'Use valid BCP 47 language codes in `<link rel="alternate" hreflang="...">` and include a self-reference.',
+  'canonical': 'Add `<link rel="canonical" href="...">` pointing to the preferred URL for this page.',
+  'image-alt': 'Add `alt` attributes so search engines can index image content.',
+  'structured-data': 'Add JSON-LD `schema.org` markup and verify it with the Rich Results test.',
   // Note: `font-size` was removed in Lighthouse 13 (2025-10). Hint kept for
   // pre-13 LHRs that still surface it; LH 13+ scans iterate the SEO category
   // and won't include this id, so the hint table just won't be consulted.
-  'font-size': 'Use a base font-size of at least 12px; 16px is the modern default. Tiny text hurts mobile rankings.',
-  'viewport': 'Add `<meta name="viewport" content="width=device-width, initial-scale=1">` — required for mobile-friendliness.',
-  'plugins': 'Remove `<embed>` / `<object>` / `<applet>` references. Flash and Java applets aren\'t crawled.',
+  'font-size': 'Use a base font size of at least 12px (16px recommended) for mobile legibility.',
+  'viewport': 'Add `<meta name="viewport" content="width=device-width, initial-scale=1">` for mobile support.',
+  'plugins': 'Remove `<embed>`, `<object>`, and `<applet>` elements that search engines cannot crawl.',
 }
 
 // The crawlability triad checks access to each URL.
@@ -116,7 +116,12 @@ async function loadRouteView(url: string, device: Device, ctx: PackReconcileCtx)
         })) ?? null,
       }
     }
-    return { audits, auditWeights, schemaVersion: reconciled.schemaVersion, rawLhr: null }
+    return {
+      audits,
+      auditWeights,
+      schemaVersion: reconciled.schemaVersion,
+      rawLhr: null,
+    }
   }
 
   const lhr = ctx.getLhr
@@ -143,7 +148,12 @@ async function loadRouteView(url: string, device: Device, ctx: PackReconcileCtx)
     }
   }
 
-  return { audits, auditWeights, schemaVersion: undefined, rawLhr: lhr }
+  return {
+    audits,
+    auditWeights,
+    schemaVersion: undefined,
+    rawLhr: lhr,
+  }
 }
 
 // ── Reconciler ──────────────────────────────────────────────────────────────
@@ -170,10 +180,14 @@ async function reconcile(ctx: PackReconcileCtx): Promise<SeoReport> {
     let fails = 0
     const checks = CRAWL_AUDITS.map((id) => {
       const audit = view.audits[id]
-      return isAuditEligible(audit) && audit?.scoreDisplayMode !== 'error' ? audit?.score : null
+      return isAuditEligible(audit) && audit?.scoreDisplayMode !== 'error'
+        ? audit?.score
+        : null
     })
     const missingChecks = checks.filter(score => score == null).length
-    const crawlability = checks.some(score => score != null && score < 0.9) ? 'fail' : missingChecks ? 'unknown' : 'pass'
+    const crawlability = checks.some(score => score != null && score < 0.9)
+      ? 'fail'
+      : missingChecks ? 'unknown' : 'pass'
 
     let routeRawLhr = view.rawLhr
     let routeRawLhrAttempted = routeRawLhr !== null
@@ -219,11 +233,13 @@ async function reconcile(ctx: PackReconcileCtx): Promise<SeoReport> {
         if (sourceItems == null && routeRawLhr) {
           const rawAudit = routeRawLhr.audits?.[auditId]
           sourceItems = (rawAudit?.details?.items ?? []).flatMap(it => it.node
-            ? [{
-                selector: it.node.selector ?? null,
-                snippet: it.node.snippet ?? null,
-                nodeLabel: it.node.nodeLabel ?? null,
-              }]
+            ? [
+                {
+                  selector: it.node.selector ?? null,
+                  snippet: it.node.snippet ?? null,
+                  nodeLabel: it.node.nodeLabel ?? null,
+                },
+              ]
             : [])
         }
         for (const item of sourceItems ?? []) {
@@ -244,7 +260,13 @@ async function reconcile(ctx: PackReconcileCtx): Promise<SeoReport> {
       failingCrawlabilityRoutes++
     else
       unknownCrawlabilityRoutes++
-    routeChecks.push({ url, passes, fails, crawlability, missingChecks })
+    routeChecks.push({
+      url,
+      passes,
+      fails,
+      crawlability,
+      missingChecks,
+    })
   }
 
   // Show failing checks first, then unknown checks, then passing checks.
@@ -255,7 +277,9 @@ async function reconcile(ctx: PackReconcileCtx): Promise<SeoReport> {
     return b.fails - a.fails
   })
 
-  const result: SeoFinding[] = [...findings.values()].map((f) => {
+  const result: SeoFinding[] = [
+    ...findings.values(),
+  ].map((f) => {
     const routesArr = [...f.routes]
     return {
       auditId: f.auditId,
@@ -282,7 +306,12 @@ async function reconcile(ctx: PackReconcileCtx): Promise<SeoReport> {
     return b.routeCount - a.routeCount
   })
 
-  const severityCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
+  const severityCounts = {
+    critical: 0,
+    serious: 0,
+    moderate: 0,
+    minor: 0,
+  }
   for (const f of result)
     severityCounts[f.severity]++
 

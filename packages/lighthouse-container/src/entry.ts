@@ -61,8 +61,12 @@ const BROWSER_WS_TOKEN = process.env.BROWSER_WS_TOKEN ?? ''
 if (!SHARED_AUDIT_TOKEN || !BROWSER_WS_ENDPOINT) {
   logOperationalWarn('lighthouse_container.config_missing', null, {
     missing: [
-      !SHARED_AUDIT_TOKEN ? 'SHARED_AUDIT_TOKEN' : null,
-      !BROWSER_WS_ENDPOINT ? 'BROWSER_WS_ENDPOINT' : null,
+      !SHARED_AUDIT_TOKEN
+        ? 'SHARED_AUDIT_TOKEN'
+        : null,
+      !BROWSER_WS_ENDPOINT
+        ? 'BROWSER_WS_ENDPOINT'
+        : null,
     ].filter(Boolean),
   }, console)
 }
@@ -78,7 +82,9 @@ async function getAuditor(): Promise<Auditor> {
   if (!auditorPromise) {
     auditorPromise = loadAuditor().then(create => create({
       browserWSEndpoint: BROWSER_WS_ENDPOINT,
-      headers: BROWSER_WS_TOKEN ? { Authorization: `Bearer ${BROWSER_WS_TOKEN}` } : undefined,
+      headers: BROWSER_WS_TOKEN
+        ? { Authorization: `Bearer ${BROWSER_WS_TOKEN}` }
+        : undefined,
     }))
   }
   return auditorPromise

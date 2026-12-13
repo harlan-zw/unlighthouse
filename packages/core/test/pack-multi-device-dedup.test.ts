@@ -128,7 +128,9 @@ function reconciledBestPractices(overrides: Partial<ReconciledReport> = {}): Rec
       'best-practices': {
         score: 0.7,
         categoryScoreDisplayMode: 'fraction',
-        auditRefs: [{ id: 'is-on-https', weight: 1 }],
+        auditRefs: [
+          { id: 'is-on-https', weight: 1 },
+        ],
       },
     },
     audits: {
@@ -172,7 +174,9 @@ function deviceTaggedReport(url: string, device: 'mobile' | 'desktop'): Reconcil
       'best-practices': {
         score: 0,
         categoryScoreDisplayMode: 'fraction',
-        auditRefs: [{ id: auditId, weight: 1 }],
+        auditRefs: [
+          { id: auditId, weight: 1 },
+        ],
       },
     },
     audits: {
@@ -195,9 +199,18 @@ function deviceTaggedReport(url: string, device: 'mobile' | 'desktop'): Reconcil
 describe('bestPracticesPack — multi-device scan', () => {
   it('counts routesAnalysed once per distinct URL, includes the desktop-only URL, and prefers mobile when both devices exist', async () => {
     const byKey = new Map<string, ReconciledReport>([
-      [`${URL_A}|mobile`, deviceTaggedReport(URL_A, 'mobile')],
-      [`${URL_A}|desktop`, deviceTaggedReport(URL_A, 'desktop')],
-      [`${URL_B}|desktop`, deviceTaggedReport(URL_B, 'desktop')],
+      [
+        `${URL_A}|mobile`,
+        deviceTaggedReport(URL_A, 'mobile'),
+      ],
+      [
+        `${URL_A}|desktop`,
+        deviceTaggedReport(URL_A, 'desktop'),
+      ],
+      [
+        `${URL_B}|desktop`,
+        deviceTaggedReport(URL_B, 'desktop'),
+      ],
     ])
 
     const report = await bestPracticesPack.reconciler({
@@ -252,7 +265,9 @@ function reconciledSeo(url: string, device: 'mobile' | 'desktop', overrides: Par
       seo: {
         score: 1,
         categoryScoreDisplayMode: 'fraction',
-        auditRefs: [{ id: 'is-crawlable', weight: 4 }],
+        auditRefs: [
+          { id: 'is-crawlable', weight: 4 },
+        ],
       },
     },
     audits: {
@@ -291,31 +306,42 @@ describe('seoBasicsPack — multi-device scan', () => {
     // route is read on its own device instead of being dropped or scored
     // against an absent mobile fetch.
     const byKey = new Map<string, ReconciledReport>([
-      [`${URL_A}|mobile`, reconciledSeo(URL_A, 'mobile')],
-      [`${URL_A}|desktop`, reconciledSeo(URL_A, 'desktop')],
-      [`${URL_B}|desktop`, reconciledSeo(URL_B, 'desktop', {
-        categories: {
-          seo: {
-            score: 0,
-            categoryScoreDisplayMode: 'fraction',
-            auditRefs: [{ id: 'is-crawlable', weight: 4 }],
+      [
+        `${URL_A}|mobile`,
+        reconciledSeo(URL_A, 'mobile'),
+      ],
+      [
+        `${URL_A}|desktop`,
+        reconciledSeo(URL_A, 'desktop'),
+      ],
+      [
+        `${URL_B}|desktop`,
+        reconciledSeo(URL_B, 'desktop', {
+          categories: {
+            seo: {
+              score: 0,
+              categoryScoreDisplayMode: 'fraction',
+              auditRefs: [
+                { id: 'is-crawlable', weight: 4 },
+              ],
+            },
           },
-        },
-        audits: {
-          'is-crawlable': {
-            id: 'is-crawlable',
-            score: 0,
-            scoreDisplayMode: 'binary',
-            numericValue: null,
-            displayValue: null,
-            title: 'Page is blocked from indexing',
-            description: null,
-            severity: 'fail',
-            metricSavings: null,
-            items: null,
+          audits: {
+            'is-crawlable': {
+              id: 'is-crawlable',
+              score: 0,
+              scoreDisplayMode: 'binary',
+              numericValue: null,
+              displayValue: null,
+              title: 'Page is blocked from indexing',
+              description: null,
+              severity: 'fail',
+              metricSavings: null,
+              items: null,
+            },
           },
-        },
-      })],
+        }),
+      ],
     ])
 
     const report = await seoBasicsPack.reconciler({

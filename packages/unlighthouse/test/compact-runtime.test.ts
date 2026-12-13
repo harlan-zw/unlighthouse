@@ -48,10 +48,21 @@ it('shares extraction and reuses an offline runtime', async () => {
   finally { await rm(root, { recursive: true, force: true }) }
 })
 
-it.each(['../outside', '/absolute', 'node_modules/../outside', 'node_modules\\outside', 'node_modules/C:/outside', 'node_modules/.. /outside', 'node_modules/fixture/NUL.js', 'node_modules/fixture/index.mjs.'])('rejects unsafe archive entry %s', async (name) => {
+it.each([
+  '../outside',
+  '/absolute',
+  'node_modules/../outside',
+  'node_modules\\outside',
+  'node_modules/C:/outside',
+  'node_modules/.. /outside',
+  'node_modules/fixture/NUL.js',
+  'node_modules/fixture/index.mjs.',
+])('rejects unsafe archive entry %s', async (name) => {
   const root = await mkdtemp(join(tmpdir(), 'unlighthouse-archive-'))
   try {
-    const archive = zipSync({ [name]: strToU8('unsafe') })
+    const archive = zipSync({
+      [name]: strToU8('unsafe'),
+    })
     await expect(extractAuditRuntime(join(root, 'engines'), async () => archive)).rejects.toThrow('Invalid audit archive path')
     await expect(readFile(join(root, 'outside'))).rejects.toMatchObject({ code: 'ENOENT' })
   }

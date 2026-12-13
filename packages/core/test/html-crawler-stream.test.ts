@@ -34,7 +34,9 @@ async function fixture(pages: Record<string, string | { status: number, headers?
     origin: `http://127.0.0.1:${address.port}`,
     requests,
     close: () => new Promise<void>((resolve, reject) => {
-      server.close(error => error ? reject(error) : resolve())
+      server.close(error => error
+        ? reject(error)
+        : resolve())
       server.closeAllConnections()
     }),
   }
@@ -60,7 +62,10 @@ describe('hTML crawler', () => {
       })) { /* Drain the public event stream. */ }
     })()
     try {
-      const result = await Promise.race([started.promise.then(() => 'started'), new Promise<string>(resolve => setTimeout(resolve, 300, 'blocked'))])
+      const result = await Promise.race([
+        started.promise.then(() => 'started'),
+        new Promise<string>(resolve => setTimeout(resolve, 300, 'blocked')),
+      ])
       expect(result).toBe('started')
     }
     finally {
@@ -74,13 +79,20 @@ describe('hTML crawler', () => {
   it('resolves redirected links, deduplicates URLs, and applies the route policy before fetching', async () => {
     const site = await fixture({
       '/': '<a href="/old">Old</a><a href="/blocked">Blocked</a><a href="/old#again">Again</a><a href="mailto:test@example.com">Mail</a>',
-      '/old': { status: 302, headers: { location: '/nested/page' } },
+      '/old': {
+        status: 302,
+        headers: { location: '/nested/page' },
+      },
       '/nested/page': '<a href="child?x=1&amp;y=2">Child</a><a href="https://offsite.test/">Offsite</a>',
       '/nested/child?x=1&y=2': '<p>Done</p>',
     })
     const audits: string[] = []
     try {
-      for await (const _event of htmlCrawler().run({ seeds: seedsFor([site.origin]), allows: url => !url.endsWith('/blocked'), audit: async (url) => { audits.push(url) } })) { /* Drain. */ }
+      for await (const _event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        allows: url => !url.endsWith('/blocked'),
+        audit: async (url) => { audits.push(url) },
+      })) { /* Drain. */ }
       expect(audits.map(url => new URL(url).pathname + new URL(url).search)).toEqual(['/', '/nested/page', '/nested/child?x=1&y=2'])
       expect(site.requests).not.toContain('/blocked')
       expect(site.requests.filter(url => url === '/old')).toHaveLength(1)
@@ -97,7 +109,11 @@ describe('hTML crawler', () => {
     })
     const audits: string[] = []
     try {
-      for await (const _event of htmlCrawler().run({ seeds: seedsFor([site.origin]), ignoreI18nPages: true, audit: async (url) => { audits.push(new URL(url).pathname) } })) { /* Drain. */ }
+      for await (const _event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        ignoreI18nPages: true,
+        audit: async (url) => { audits.push(new URL(url).pathname) },
+      })) { /* Drain. */ }
       expect(audits.sort()).toEqual(['/', '/canonical', '/en'])
     }
     finally { await site.close() }
@@ -106,7 +122,10 @@ describe('hTML crawler', () => {
   it('audits geo-redirected x-default homepages and follows links after canonical www host redirects', async () => {
     // 1. Geo-redirected homepage: / -> /au where /au points x-default back at /
     const geoSite = await fixture({
-      '/': { status: 302, headers: { location: '/au' } },
+      '/': {
+        status: 302,
+        headers: { location: '/au' },
+      },
       '/au': '<link rel="alternate" hreflang="x-default" href="/"><a href="/au/pricing">Pricing</a>',
       '/au/pricing': '<p>Pricing</p>',
     })
@@ -140,7 +159,10 @@ describe('hTML crawler', () => {
           })
         }
         if (url === 'https://rust-lang.org/learn') {
-          return new Response('<p>Learn Rust</p>', { status: 200, headers: { 'content-type': 'text/html' } })
+          return new Response('<p>Learn Rust</p>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          })
         }
         return new Response('Not found', { status: 404 })
       },
@@ -171,7 +193,10 @@ describe('hTML crawler', () => {
           })
         }
         if (url === 'https://example.test/au/pricing') {
-          return new Response('<p>Pricing</p>', { status: 200, headers: { 'content-type': 'text/html' } })
+          return new Response('<p>Pricing</p>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          })
         }
         return new Response('Not found', { status: 404 })
       },
@@ -188,10 +213,18 @@ describe('hTML crawler', () => {
     const site = await fixture({ '/': '<a href="/one">One</a><a href="/two">Two</a>', '/one': '<p>One</p>', '/two': '<p>Two</p>' })
     try {
       const audits: string[] = []
-      for await (const _event of htmlCrawler().run({ seeds: seedsFor([site.origin]), maxRoutes: 2, audit: async (url) => { audits.push(new URL(url).pathname) } })) { /* Drain. */ }
+      for await (const _event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        maxRoutes: 2,
+        audit: async (url) => { audits.push(new URL(url).pathname) },
+      })) { /* Drain. */ }
       expect(audits).toEqual(['/', '/one'])
       const pageAudits: string[] = []
-      for await (const _event of htmlCrawler().run({ seeds: seedsFor([site.origin]), noFollow: true, audit: async (url) => { pageAudits.push(new URL(url).pathname) } })) { /* Drain. */ }
+      for await (const _event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        noFollow: true,
+        audit: async (url) => { pageAudits.push(new URL(url).pathname) },
+      })) { /* Drain. */ }
       expect(pageAudits).toEqual(['/'])
     }
     finally { await site.close() }
@@ -201,10 +234,13 @@ describe('hTML crawler', () => {
     const site = await fixture({ '/': '<a href="/missing">Missing</a><a href="/bad-audit">Bad</a>', '/bad-audit': '<p>Bad</p>' })
     const events: CrawlEvent[] = []
     try {
-      for await (const event of htmlCrawler().run({ seeds: seedsFor([site.origin]), audit: async (url) => {
-        if (url.endsWith('/bad-audit'))
-          throw new Error('Audit failed')
-      } })) events.push(event)
+      for await (const event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        audit: async (url) => {
+          if (url.endsWith('/bad-audit'))
+            throw new Error('Audit failed')
+        },
+      })) events.push(event)
       expect(events.filter(e => e.type === 'url-failed').map(e => new URL(e.url).pathname).sort()).toEqual(['/bad-audit', '/missing'])
       expect(events).toContainEqual({ type: 'url-completed', url: `${site.origin}/` })
     }
@@ -214,13 +250,19 @@ describe('hTML crawler', () => {
 
 it('aborts a hanging HTML response and restores idle state', async () => {
   const controller = new AbortController()
-  const crawler = htmlCrawler({ fetch: async (_input, init) => {
-    controller.abort()
-    init?.signal?.throwIfAborted()
-    throw new Error('Abort did not propagate')
-  } })
+  const crawler = htmlCrawler({
+    fetch: async (_input, init) => {
+      controller.abort()
+      init?.signal?.throwIfAborted()
+      throw new Error('Abort did not propagate')
+    },
+  })
   const events: CrawlEvent[] = []
-  for await (const event of crawler.run({ seeds: seedsFor(['http://localhost/']), signal: controller.signal, audit: async () => { throw new Error('Must not audit') } })) events.push(event)
+  for await (const event of crawler.run({
+    seeds: seedsFor(['http://localhost/']),
+    signal: controller.signal,
+    audit: async () => { throw new Error('Must not audit') },
+  })) events.push(event)
   expect(events.filter(event => event.type === 'url-failed')).toEqual([])
   expect(crawler.state?.()).toBe('idle')
 })
@@ -231,73 +273,125 @@ it('caps HTML bytes, retries transport failures once, and isolates credentials a
   const crawler = htmlCrawler({
     site: 'https://example.test',
     maxHtmlBytes: 16,
-    fetchConfig: { auth: { username: 'test', password: 'secret' }, extraHeaders: { 'x-private': 'secret' } },
+    fetchConfig: {
+      auth: { username: 'test', password: 'secret' },
+      extraHeaders: { 'x-private': 'secret' },
+    },
     fetch: async (input, init) => {
-      requests.push({ url: String(input), headers: new Headers(init?.headers) })
+      requests.push({
+        url: String(input),
+        headers: new Headers(init?.headers),
+      })
       if (!failed) {
         failed = true
         throw new Error('Connection reset')
       }
-      if (String(input) === 'https://example.test/')
-        return new Response(null, { status: 302, headers: { location: 'https://other.test/' } })
-      return new Response('a'.repeat(17), { headers: { 'content-type': 'text/html' } })
+      if (String(input) === 'https://example.test/') {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://other.test/' },
+        })
+      }
+      return new Response('a'.repeat(17), {
+        headers: { 'content-type': 'text/html' },
+      })
     },
   })
   const events: CrawlEvent[] = []
-  for await (const event of crawler.run({ seeds: seedsFor(['https://example.test/']), audit: async () => { throw new Error('Must not audit') } })) events.push(event)
+  for await (const event of crawler.run({
+    seeds: seedsFor(['https://example.test/']),
+    audit: async () => { throw new Error('Must not audit') },
+  })) events.push(event)
   expect(requests).toHaveLength(3)
   expect(requests[0]!.headers.get('authorization')).toMatch(/^Basic /)
   expect(requests[2]!.headers.get('authorization')).toBeNull()
   expect(requests[2]!.headers.get('x-private')).toBeNull()
-  expect(events.find(event => event.type === 'url-failed')).toMatchObject({ error: { message: 'HTML exceeds 16 bytes: https://other.test/' } })
+  expect(events.find(event => event.type === 'url-failed')).toMatchObject({
+    error: { message: 'HTML exceeds 16 bytes: https://other.test/' },
+  })
 })
 
 it('bounds active audits and resets discovery between runs', async () => {
-  const crawler = htmlCrawler({ concurrency: 2, fetch: async () => new Response('<p>Page</p>', { headers: { 'content-type': 'text/html' } }) })
+  const crawler = htmlCrawler({
+    concurrency: 2,
+    fetch: async () => new Response('<p>Page</p>', {
+      headers: { 'content-type': 'text/html' },
+    }),
+  })
   let active = 0
   let peak = 0
   const audits: string[] = []
   for (let run = 0; run < 2; run++) {
-    for await (const _event of crawler.run({ seeds: seedsFor(['http://localhost/one', 'http://localhost/two', 'http://localhost/three']), audit: async (url) => {
-      active++
-      peak = Math.max(peak, active)
-      audits.push(url)
-      await new Promise(resolve => setTimeout(resolve, 5))
-      active--
-    } })) { /* Drain. */ }
+    for await (const _event of crawler.run({
+      seeds: seedsFor(['http://localhost/one', 'http://localhost/two', 'http://localhost/three']),
+      audit: async (url) => {
+        active++
+        peak = Math.max(peak, active)
+        audits.push(url)
+        await new Promise(resolve => setTimeout(resolve, 5))
+        active--
+      },
+    })) { /* Drain. */ }
   }
   expect(peak).toBe(2)
   expect(audits).toHaveLength(6)
 })
 
 it('finishes at the route limit without asking for another seed', async () => {
-  const seeds: SeedSource = { async* seeds() {
-    yield { url: 'http://localhost/', source: 'test' }
-    throw new Error('Should not request another seed')
-  } }
+  const seeds: SeedSource = {
+    async* seeds() {
+      yield { url: 'http://localhost/', source: 'test' }
+      throw new Error('Should not request another seed')
+    },
+  }
   const audits: string[] = []
-  for await (const _event of htmlCrawler({ fetch: async () => new Response('<p>Page</p>', { headers: { 'content-type': 'text/html' } }) }).run({ seeds, maxRoutes: 1, audit: async (url) => { audits.push(url) } })) { /* Drain. */ }
+  for await (const _event of htmlCrawler({
+    fetch: async () => new Response('<p>Page</p>', {
+      headers: { 'content-type': 'text/html' },
+    }),
+  }).run({
+    seeds,
+    maxRoutes: 1,
+    audit: async (url) => { audits.push(url) },
+  })) { /* Drain. */ }
   expect(audits).toEqual(['http://localhost/'])
 })
 
 it('retries a transient HTTP failure before auditing the page', async () => {
   let requests = 0
   const audited: string[] = []
-  const crawler = htmlCrawler({ fetch: async () => {
-    requests++
-    return requests === 1
-      ? new Response('Busy', { status: 503, headers: { 'retry-after': '0' } })
-      : new Response('<h1>Recovered</h1>', { headers: { 'content-type': 'text/html' } })
-  } })
-  for await (const _event of crawler.run({ seeds: seedsFor(['http://localhost/']), audit: async (url) => { audited.push(url) } })) { /* Drain. */ }
+  const crawler = htmlCrawler({
+    fetch: async () => {
+      requests++
+      return requests === 1
+        ? new Response('Busy', {
+            status: 503,
+            headers: { 'retry-after': '0' },
+          })
+        : new Response('<h1>Recovered</h1>', {
+            headers: { 'content-type': 'text/html' },
+          })
+    },
+  })
+  for await (const _event of crawler.run({
+    seeds: seedsFor(['http://localhost/']),
+    audit: async (url) => { audited.push(url) },
+  })) { /* Drain. */ }
   expect(requests).toBe(2)
   expect(audited).toEqual(['http://localhost/'])
 })
 
 it('decodes links using the response charset', async () => {
   const audited: string[] = []
-  const crawler = htmlCrawler({ fetch: async () => new Response(Buffer.from('<a href="/café">Page</a>', 'latin1'), { headers: { 'content-type': 'text/html; charset=iso-8859-1' } }) })
-  for await (const _event of crawler.run({ seeds: seedsFor(['http://localhost/']), audit: async (url) => { audited.push(url) } })) { /* Drain. */ }
+  const crawler = htmlCrawler({
+    fetch: async () => new Response(Buffer.from('<a href="/café">Page</a>', 'latin1'), {
+      headers: { 'content-type': 'text/html; charset=iso-8859-1' },
+    }),
+  })
+  for await (const _event of crawler.run({
+    seeds: seedsFor(['http://localhost/']),
+    audit: async (url) => { audited.push(url) },
+  })) { /* Drain. */ }
   expect(audited).toEqual(['http://localhost/', 'http://localhost/caf%C3%A9'])
 })
 
@@ -375,7 +469,9 @@ it('skips HTML fetches once maxRoutes is reached when ignoreI18nPages is false',
     fetch: async (input) => {
       const url = String(input)
       fetched.push(url)
-      return new Response('<a href="/one">One</a><a href="/two">Two</a>', { headers: { 'content-type': 'text/html' } })
+      return new Response('<a href="/one">One</a><a href="/two">Two</a>', {
+        headers: { 'content-type': 'text/html' },
+      })
     },
   })
   for await (const _event of crawler.run({
@@ -397,8 +493,12 @@ it('captures prefetched HTML documents with redirectChain, headers, and ttfbMs a
     fetch: async (input, init) => {
       userAgents.push(new Headers(init?.headers).get('user-agent'))
       const url = String(input)
-      if (url === 'http://localhost/start')
-        return new Response(null, { status: 301, headers: { location: '/final' } })
+      if (url === 'http://localhost/start') {
+        return new Response(null, {
+          status: 301,
+          headers: { location: '/final' },
+        })
+      }
       return new Response('<h1>Final</h1>', {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8', 'x-cache': 'HIT' },
@@ -432,11 +532,18 @@ it('primes the first seed before fanning remaining routes out to full concurrenc
   const crawler = htmlCrawler({
     concurrency: 4,
     primeFirstSeed: true,
-    fetch: async () => new Response('<p>Page</p>', { headers: { 'content-type': 'text/html' } }),
+    fetch: async () => new Response('<p>Page</p>', {
+      headers: { 'content-type': 'text/html' },
+    }),
   })
 
   for await (const _event of crawler.run({
-    seeds: seedsFor(['http://localhost/first', 'http://localhost/second', 'http://localhost/third', 'http://localhost/fourth']),
+    seeds: seedsFor([
+      'http://localhost/first',
+      'http://localhost/second',
+      'http://localhost/third',
+      'http://localhost/fourth',
+    ]),
     audit: async (url) => {
       if (url !== 'http://localhost/first' && !firstAuditDone)
         startedBeforeFirstDone++

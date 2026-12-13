@@ -55,7 +55,11 @@ function hasExplicitUserAgent(config?: FetchConfig): boolean {
   return false
 }
 
-const asError = (error: unknown): Error => error instanceof Error ? error : new Error(String(error))
+function asError(error: unknown): Error {
+  return error instanceof Error
+    ? error
+    : new Error(String(error))
+}
 
 function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted()
@@ -82,7 +86,10 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
   let state: CrawlerState = 'idle'
 
   async function fetchHtml(input: string, signal: AbortSignal, allows?: (url: string) => boolean): Promise<HtmlResult> {
-    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_HTML_TIMEOUT_MS)])
+    const requestSignal = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_HTML_TIMEOUT_MS),
+    ])
     const credentialOrigin = new URL(opts.site ?? input).origin
     try {
       let url = new URL(input)
@@ -93,7 +100,9 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         if (!['http:', 'https:'].includes(url.protocol) || (allows && !allows(url.toString())))
           throw new Error(`Redirect target is excluded: ${url}`)
         // Every redirect rechecks the origin before sending configured credentials.
-        const requestHeaders = url.origin === credentialOrigin ? headers : { 'user-agent': headers['user-agent']! }
+        const requestHeaders = url.origin === credentialOrigin
+          ? headers
+          : { 'user-agent': headers['user-agent']! }
         const request = async (): Promise<{ response: Response, ttfbMs: number }> => {
           for (let attempt = 0; attempt < 2; attempt++) {
             let response: Response
@@ -111,8 +120,14 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
             if (attempt === 0 && [408, 425, 429, 500, 502, 503, 504].includes(response.status)) {
               await response.body?.cancel()
               const after = response.headers.get('retry-after')
-              const delay = after === null ? 250 : /^\d+(?:\.\d+)?$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now()
-              await waitForRetry(Math.max(0, Math.min(MAX_RETRY_WAIT_MS, Number.isFinite(delay) ? delay : 250)), requestSignal)
+              const delay = after === null
+                ? 250
+                : /^\d+(?:\.\d+)?$/.test(after)
+                  ? Number(after) * 1000
+                  : Date.parse(after) - Date.now()
+              await waitForRetry(Math.max(0, Math.min(MAX_RETRY_WAIT_MS, Number.isFinite(delay)
+                ? delay
+                : 250)), requestSignal)
               continue
             }
             return { response, ttfbMs }
@@ -182,15 +197,23 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       throw new Error(`Too many redirects: ${input}`)
     }
     catch (error) {
-      return { _tag: 'Err', error: asError(error) }
+      return {
+        _tag: 'Err',
+        error: asError(error),
+      }
     }
   }
 
   async function* run(runOpts: CrawlerRunOptions): AsyncIterable<CrawlEvent> {
     state = 'running'
     const controller = new AbortController()
-    const signal = runOpts.signal ? AbortSignal.any([controller.signal, runOpts.signal]) : controller.signal
-    const ctx = { scanId: globalThis.crypto.randomUUID(), signal }
+    const signal = runOpts.signal
+      ? AbortSignal.any([controller.signal, runOpts.signal])
+      : controller.signal
+    const ctx = {
+      scanId: globalThis.crypto.randomUUID(),
+      signal,
+    }
     const limit = Math.max(0, Math.min(opts.maxRequests ?? 1000, runOpts.maxRoutes ?? 1000))
     const events: CrawlEvent[] = []
     const pending: string[] = []
@@ -267,8 +290,13 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
             emit({ type: 'url-completed', url })
         }
         catch (error) {
-          if (!signal.aborted)
-            emit({ type: 'url-failed', url, error: asError(error) })
+          if (!signal.aborted) {
+            emit({
+              type: 'url-failed',
+              url,
+              error: asError(error),
+            })
+          }
         }
       }
       if (runOpts.crawlDelayMs && !signal.aborted) {
@@ -371,7 +399,11 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
           const input = pending.shift()!
           const isPrimeTask = priming
           const task = visit(input).catch((error: unknown) => {
-            emit({ type: 'url-failed', url: input, error: asError(error) })
+            emit({
+              type: 'url-failed',
+              url: input,
+              error: asError(error),
+            })
           }).finally(() => {
             if (isPrimeTask)
               priming = false
@@ -403,5 +435,8 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     }
   }
 
-  return { run, state: () => state }
+  return {
+    run,
+    state: () => state,
+  }
 }

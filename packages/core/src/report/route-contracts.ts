@@ -24,8 +24,14 @@ export function parseRouteContract(blob: Uint8Array): RouteContract | null {
         // meaning cannot be recovered from an informative label alone.
         if (audit.scoreDisplayMode === 'informative')
           audit.scoreDisplayMode = 'unknown'
-        if (['unknown', 'manual', 'notApplicable', 'error'].includes(audit.scoreDisplayMode))
+        if ([
+          'unknown',
+          'manual',
+          'notApplicable',
+          'error',
+        ].includes(audit.scoreDisplayMode)) {
           audit.severity = null
+        }
       }
     }
     return report
@@ -38,13 +44,28 @@ export function parseRouteContract(blob: Uint8Array): RouteContract | null {
 
 export async function loadRouteContract(blobs: BlobStore, route: ScanRoute): Promise<RouteContract | null> {
   const key = routeContractBlobKey(route)
-  const blob = key ? await blobs.get(key) : null
-  const report = blob ? parseRouteContract(blob) : null
+  const blob = key
+    ? await blobs.get(key)
+    : null
+  const report = blob
+    ? parseRouteContract(blob)
+    : null
   if (report?.schemaVersion === 2)
     return report
-  const raw = route.lhrBlobKey ? await blobs.get(route.lhrBlobKey) : null
+  const raw = route.lhrBlobKey
+    ? await blobs.get(route.lhrBlobKey)
+    : null
   if (raw) {
-    return reconcileToContract({ scanId: route.scanId, url: route.url, device: route.device, lhr: decompressLhr(raw), auditor: route.auditor, auditors: report?.provenance.auditors, concurrency: report?.provenance.concurrency, capturedAt: route.capturedAt })
+    return reconcileToContract({
+      scanId: route.scanId,
+      url: route.url,
+      device: route.device,
+      lhr: decompressLhr(raw),
+      auditor: route.auditor,
+      auditors: report?.provenance.auditors,
+      concurrency: report?.provenance.concurrency,
+      capturedAt: route.capturedAt,
+    })
   }
   return report
 }

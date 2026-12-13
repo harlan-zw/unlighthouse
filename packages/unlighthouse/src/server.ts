@@ -23,7 +23,9 @@ async function statFileOrNull(path: string, logger?: Logger) {
     return await stat(path)
   }
   catch (err) {
-    const code = err && typeof err === 'object' && 'code' in err ? err.code : undefined
+    const code = err && typeof err === 'object' && 'code' in err
+      ? err.code
+      : undefined
     if (code !== 'ENOENT' && code !== 'ENOTDIR')
       logOperationalWarn('host.static_asset_probe_failed', err, { path }, logger)
     return null
@@ -50,8 +52,10 @@ const mimeTypes: Record<string, string> = {
 
 export function isKnownDashboardPath(path: string): boolean {
   const pathname = path.split('?', 1)[0] || '/'
-  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  if (normalized === '/' || normalized === '/onboarding' || normalized === '/scan/new')
+  const normalized = pathname.length > 1
+    ? pathname.replace(/\/+$/, '')
+    : pathname
+  if (normalized === '/' || normalized === '/agents' || normalized === '/onboarding' || normalized === '/scan/new')
     return true
   return /^\/sites\/[^/]+(?:\/compare|\/scans\/[^/]+(?:\/(?:overview|routes)|\/route(?:\/.*)?|\/packs\/[^/]+)?)?$/.test(normalized)
 }
@@ -80,7 +84,7 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
 
   const root = new H3()
 
-  log?.debug(`Mounting — prefix: ${resolvedConfig.routerPrefix}, client: ${runtimeSettings.generatedClientPath}`)
+  log?.debug(`Mounting: prefix=${resolvedConfig.routerPrefix}, dashboard=${runtimeSettings.generatedClientPath}`)
 
   root.get('/__lighthouse/', defineEventHandler(event => sendRedirect(event, resolvedConfig.routerPrefix)))
 
@@ -109,7 +113,7 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
       setResponseStatus(event, 403)
       return false
     }
-    logger?.info(`Launching file in editor: \`${resolved.target}\``)
+    logger?.info(`Launching file in editor: ${resolved.target}`)
     launch(resolved.target)
     return true
   }))
@@ -119,7 +123,9 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
     log?.debug('WS upgrade endpoint registered at /api/ws')
     apiRouter.get('/ws', defineEventHandler((event) => {
       const request = event.runtime?.node?.req
-      return request instanceof IncomingMessage ? ws.serve(request) : false
+      return request instanceof IncomingMessage
+        ? ws.serve(request)
+        : false
     }))
   }
 
@@ -194,7 +200,9 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   else
     corsAllowlist = ['*']
   const corsAllowAny = corsAllowlist.includes('*')
-  log?.info(`cors: ${corsAllowAny ? 'open (*)' : `allowlist [${corsAllowlist.join(', ')}]`}`)
+  log?.info(`cors: ${corsAllowAny
+    ? 'open (*)'
+    : `allowlist [${corsAllowlist.join(', ')}]`}`)
 
   app.use(defineEventHandler((event) => {
     const origin = getHeader(event, 'origin')
@@ -228,11 +236,15 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   // non-loopback host the operator explicitly exposed it, so the Host check is
   // relaxed (its legitimate Host set — LAN IP / tunnel name — can't be
   // enumerated) and the token becomes the barrier.
-  const siteOrigin = normaliseOrigin(typeof resolvedConfig.site === 'string' ? resolvedConfig.site : null)
-  const serverHostname = typeof resolvedConfig.server?.hostname === 'string' ? resolvedConfig.server.hostname : undefined
+  const siteOrigin = normaliseOrigin(typeof resolvedConfig.site === 'string'
+    ? resolvedConfig.site
+    : null)
+  const serverHostname = typeof resolvedConfig.server?.hostname === 'string'
+    ? resolvedConfig.server.hostname
+    : undefined
   const exposed = isExposedHost(serverHostname)
   if (exposed)
-    log?.warn('network: bound to a non-loopback host — DNS-rebinding Host check relaxed; set UNLIGHTHOUSE_API_TOKEN to gate the exposed surface.')
+    log?.warn('network: bound to a non-loopback host; DNS-rebinding Host check relaxed. Set UNLIGHTHOUSE_API_TOKEN to gate the exposed surface.')
 
   // Trust loopback-served page Origins only in the default local posture. A
   // pinned CORS allowlist or a configured token signals a locked-down
@@ -296,7 +308,9 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
       if (event.req.method === 'OPTIONS')
         return
       const apiBase = joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix)
-      const apiPathPrefix = apiBase.endsWith('/') ? apiBase : `${apiBase}/`
+      const apiPathPrefix = apiBase.endsWith('/')
+        ? apiBase
+        : `${apiBase}/`
       if (!path.startsWith(apiPathPrefix))
         return
       const sub = path.slice(apiPathPrefix.length)
@@ -310,7 +324,9 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
       // that token.
       const got = parseBearer(event)
       const ip = getClientIp(event, trustProxy)
-      const key = got ? `t:${got}` : `i:${ip ?? 'unknown'}`
+      const key = got
+        ? `t:${got}`
+        : `i:${ip ?? 'unknown'}`
 
       const now = Date.now()
       let b = buckets.get(key)
@@ -343,7 +359,7 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
     if (apiToken.length < 16) {
       // Don't refuse to start — operator may be experimenting — but log
       // loudly so a weak token isn't accidentally shipped to prod.
-      logger?.warn?.('[auth] UNLIGHTHOUSE_API_TOKEN is shorter than 16 chars; use a high-entropy token (e.g. `openssl rand -hex 32`).')
+      logger?.warn?.('[auth] UNLIGHTHOUSE_API_TOKEN is shorter than 16 chars; use a high-entropy token (e.g. openssl rand -hex 32).')
     }
     if (corsAllowAny) {
       // `*` CORS while auth is enforced means a successful XSS on a
@@ -396,7 +412,9 @@ export interface ApiOriginGateOptions {
 }
 
 export function createApiOriginGate(opts: ApiOriginGateOptions) {
-  const apiPathPrefix = opts.apiBase.endsWith('/') ? opts.apiBase : `${opts.apiBase}/`
+  const apiPathPrefix = opts.apiBase.endsWith('/')
+    ? opts.apiBase
+    : `${opts.apiBase}/`
 
   return defineEventHandler((event) => {
     const path = event.url.pathname
@@ -413,7 +431,7 @@ export function createApiOriginGate(opts: ApiOriginGateOptions) {
       trustLoopbackOrigin: opts.trustLoopbackOrigin,
     })
     if (decision._tag === 'reject') {
-      opts.logger?.warn(`origin: rejected ${path} — ${decision.reason}`)
+      opts.logger?.warn(`origin: rejected ${path}: ${decision.reason}`)
       setResponseStatus(event, 403)
       setResponseHeader(event, 'Content-Type', 'application/json')
       return { error: 'forbidden', message: 'Cross-origin or untrusted-host request rejected.' }
@@ -432,7 +450,9 @@ export function createBearerAuthGate(opts: BearerAuthGateOptions) {
   const expected = Buffer.from(opts.apiToken, 'utf8')
   // Anchored with trailing slash so a `/apidocs` request doesn't
   // accidentally match a `/api` prefix.
-  const apiPathPrefix = opts.apiBase.endsWith('/') ? opts.apiBase : `${opts.apiBase}/`
+  const apiPathPrefix = opts.apiBase.endsWith('/')
+    ? opts.apiBase
+    : `${opts.apiBase}/`
 
   return defineEventHandler((event) => {
     const path = event.url.pathname

@@ -73,7 +73,9 @@ export async function outputReport(reporter: string, config: Partial<ResolvedUse
   if (reporter === 'ndjson' || reporter === 'agentSummary') {
     if (typeof payload !== 'string')
       throw new TypeError(`Reporter "${reporter}" returned a non-string payload.`)
-    const path = join(config.outputPath, reporter === 'ndjson' ? 'ci-result.ndjson' : 'ci-result.md')
+    const path = join(config.outputPath, reporter === 'ndjson'
+      ? 'ci-result.ndjson'
+      : 'ci-result.md')
     await writeFile(path, payload)
     return path
   }

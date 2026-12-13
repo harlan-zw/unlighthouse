@@ -84,20 +84,92 @@ export function createMockProvider(): UnlighthouseProvider {
         },
       },
       audits: {
-        'largest-contentful-paint': { id: 'largest-contentful-paint', title: 'Largest Contentful Paint', description: 'LCP marks the time at which the largest text or image is painted.', score: 0.9, scoreDisplayMode: 'numeric', numericValue: 1200, displayValue: '1.2 s' },
-        'cumulative-layout-shift': { id: 'cumulative-layout-shift', title: 'Cumulative Layout Shift', description: 'CLS measures visual stability.', score: 1, scoreDisplayMode: 'numeric', numericValue: 0.01, displayValue: '0.01' },
-        'first-contentful-paint': { id: 'first-contentful-paint', title: 'First Contentful Paint', description: 'FCP marks the first paint.', score: 0.95, scoreDisplayMode: 'numeric', numericValue: 1000, displayValue: '1.0 s' },
-        'total-blocking-time': { id: 'total-blocking-time', title: 'Total Blocking Time', description: 'TBT measures main-thread blocking.', score: 0.9, scoreDisplayMode: 'numeric', numericValue: 100, displayValue: '100 ms' },
-        'speed-index': { id: 'speed-index', title: 'Speed Index', description: 'SI shows how quickly content is visually displayed.', score: 0.85, scoreDisplayMode: 'numeric', numericValue: 1500, displayValue: '1.5 s' },
+        'largest-contentful-paint': {
+          id: 'largest-contentful-paint',
+          title: 'Largest Contentful Paint',
+          description: 'LCP marks the time at which the largest text or image is painted.',
+          score: 0.9,
+          scoreDisplayMode: 'numeric',
+          numericValue: 1200,
+          displayValue: '1.2 s',
+        },
+        'cumulative-layout-shift': {
+          id: 'cumulative-layout-shift',
+          title: 'Cumulative Layout Shift',
+          description: 'CLS measures visual stability.',
+          score: 1,
+          scoreDisplayMode: 'numeric',
+          numericValue: 0.01,
+          displayValue: '0.01',
+        },
+        'first-contentful-paint': {
+          id: 'first-contentful-paint',
+          title: 'First Contentful Paint',
+          description: 'FCP marks the first paint.',
+          score: 0.95,
+          scoreDisplayMode: 'numeric',
+          numericValue: 1000,
+          displayValue: '1.0 s',
+        },
+        'total-blocking-time': {
+          id: 'total-blocking-time',
+          title: 'Total Blocking Time',
+          description: 'TBT measures main-thread blocking.',
+          score: 0.9,
+          scoreDisplayMode: 'numeric',
+          numericValue: 100,
+          displayValue: '100 ms',
+        },
+        'speed-index': {
+          id: 'speed-index',
+          title: 'Speed Index',
+          description: 'SI shows how quickly content is visually displayed.',
+          score: 0.85,
+          scoreDisplayMode: 'numeric',
+          numericValue: 1500,
+          displayValue: '1.5 s',
+        },
         // Insight audit with metricSavings — exercises the enriched
         // ReconciledReport projection used by the cwv pack's topFixes loop.
-        'render-blocking-insight': { id: 'render-blocking-insight', title: 'Eliminate render-blocking resources', description: 'Resources are blocking the first paint of your page.', score: 0.5, scoreDisplayMode: 'numeric', displayValue: 'Potential savings of 250 ms', metricSavings: { FCP: 250, LCP: 180 } },
+        'render-blocking-insight': {
+          id: 'render-blocking-insight',
+          title: 'Eliminate render-blocking resources',
+          description: 'Resources are blocking the first paint of your page.',
+          score: 0.5,
+          scoreDisplayMode: 'numeric',
+          displayValue: 'Potential savings of 250 ms',
+          metricSavings: { FCP: 250, LCP: 180 },
+        },
         // Classic SEO audits — give seo-basics + title/description coverage.
-        'is-crawlable': { id: 'is-crawlable', title: 'Page is not blocked from indexing', description: 'Search engines can index pages that aren\'t blocked.', score: 1, scoreDisplayMode: 'binary' },
-        'document-title': { id: 'document-title', title: 'Document has a `<title>` element', description: 'The title gives screen reader users an overview of the page.', score: 0, scoreDisplayMode: 'binary' },
+        'is-crawlable': {
+          id: 'is-crawlable',
+          title: 'Page is not blocked from indexing',
+          description: 'Search engines can index pages that aren\'t blocked.',
+          score: 1,
+          scoreDisplayMode: 'binary',
+        },
+        'document-title': {
+          id: 'document-title',
+          title: 'Document has a `<title>` element',
+          description: 'The title gives screen reader users an overview of the page.',
+          score: 0,
+          scoreDisplayMode: 'binary',
+        },
         // Accessibility audit — exercises a11y pass branch in mock.
-        'image-alt': { id: 'image-alt', title: 'Image elements have `[alt]` attributes', description: 'Informative elements should aim for short, descriptive alt text.', score: null, scoreDisplayMode: 'notApplicable' },
-        'agent-accessibility-tree': { id: 'agent-accessibility-tree', title: 'Accessibility tree is usable by agents', description: 'Interactive controls are discoverable in the accessibility tree.', score: 1, scoreDisplayMode: 'binary' },
+        'image-alt': {
+          id: 'image-alt',
+          title: 'Image elements have `[alt]` attributes',
+          description: 'Informative elements should aim for short, descriptive alt text.',
+          score: null,
+          scoreDisplayMode: 'notApplicable',
+        },
+        'agent-accessibility-tree': {
+          id: 'agent-accessibility-tree',
+          title: 'Accessibility tree is usable by agents',
+          description: 'Interactive controls are discoverable in the accessibility tree.',
+          score: 1,
+          scoreDisplayMode: 'binary',
+        },
         'webmcp-registered-tools': {
           id: 'webmcp-registered-tools',
           title: 'WebMCP tools registered',
@@ -110,14 +182,34 @@ export function createMockProvider(): UnlighthouseProvider {
               {
                 type: 'table',
                 title: 'Declarative Tools',
-                items: [{ tool: 'contact', description: 'Send a contact request', inputSchema: '{}' }],
+                items: [
+                  { tool: 'contact', description: 'Send a contact request', inputSchema: '{}' },
+                ],
               },
             ],
           },
         },
-        'webmcp-form-coverage': { id: 'webmcp-form-coverage', title: 'WebMCP form coverage', description: 'Forms have WebMCP annotations.', score: 1, scoreDisplayMode: 'notApplicable' },
-        'webmcp-schema-validity': { id: 'webmcp-schema-validity', title: 'WebMCP schemas are valid', description: 'WebMCP schemas are valid.', score: 1, scoreDisplayMode: 'binary' },
-        'llms-txt': { id: 'llms-txt', title: 'llms.txt follows recommendations', description: 'The llms.txt file follows recommendations.', score: 1, scoreDisplayMode: 'binary' },
+        'webmcp-form-coverage': {
+          id: 'webmcp-form-coverage',
+          title: 'WebMCP form coverage',
+          description: 'Forms have WebMCP annotations.',
+          score: 1,
+          scoreDisplayMode: 'notApplicable',
+        },
+        'webmcp-schema-validity': {
+          id: 'webmcp-schema-validity',
+          title: 'WebMCP schemas are valid',
+          description: 'WebMCP schemas are valid.',
+          score: 1,
+          scoreDisplayMode: 'binary',
+        },
+        'llms-txt': {
+          id: 'llms-txt',
+          title: 'llms.txt follows recommendations',
+          description: 'The llms.txt file follows recommendations.',
+          score: 1,
+          scoreDisplayMode: 'binary',
+        },
       },
     } satisfies AuditorReport
 
@@ -131,7 +223,12 @@ export function createMockProvider(): UnlighthouseProvider {
           'accessibility': { id: 'accessibility', title: 'Accessibility', score: 0.8 },
           'best-practices': { id: 'best-practices', title: 'Best Practices', score: 0.95 },
           'seo': { id: 'seo', title: 'SEO', score: 1 },
-          'agentic-browsing': { id: 'agentic-browsing', title: 'Agentic Browsing', score: 0.83, categoryScoreDisplayMode: 'fraction' },
+          'agentic-browsing': {
+            id: 'agentic-browsing',
+            title: 'Agentic Browsing',
+            score: 0.83,
+            categoryScoreDisplayMode: 'fraction',
+          },
         },
         coreWebVitals: {
           lcp: 1200,
@@ -159,7 +256,9 @@ export function createMockAuditor(_opts: MockAuditorOptions = {}): Auditor {
       // core.ts's auditWrapper reads `lhrGzip` + `extracted` off the return
       // value, so re-attach them alongside the raw LHR. Without this the
       // ingest path never writes the LHR / reconciled blobs in test runs.
-      const out: AuditorReport = { ...assertLighthouseResult(report.raw) }
+      const out: AuditorReport = {
+        ...assertLighthouseResult(report.raw),
+      }
       // D-029: nudge the synthetic LHR per-device so tests can tell mobile
       // and desktop rows apart. Desktop gets better perf numbers — mirrors
       // the real-world pattern (less throttling = higher scores). lhrGzip
@@ -170,13 +269,24 @@ export function createMockAuditor(_opts: MockAuditorOptions = {}): Auditor {
         const audits = out.audits
         out.audits = {
           ...audits,
-          'largest-contentful-paint': { ...(audits['largest-contentful-paint'] ?? {}), score: 1, numericValue: 600 },
-          'first-contentful-paint': { ...(audits['first-contentful-paint'] ?? {}), score: 1, numericValue: 500 },
+          'largest-contentful-paint': {
+            ...(audits['largest-contentful-paint'] ?? {}),
+            score: 1,
+            numericValue: 600,
+          },
+          'first-contentful-paint': {
+            ...(audits['first-contentful-paint'] ?? {}),
+            score: 1,
+            numericValue: 500,
+          },
         }
         const categories = out.categories
         out.categories = {
           ...categories,
-          performance: { ...(categories.performance ?? {}), score: 0.98 },
+          performance: {
+            ...(categories.performance ?? {}),
+            score: 0.98,
+          },
         }
       }
       return attachExtractedRouteData(out, url, 'mock')

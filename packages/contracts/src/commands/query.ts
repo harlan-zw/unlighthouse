@@ -18,7 +18,7 @@ import { defineCommand } from './define'
 export const QueryRoutes = defineCommand({
   name: 'query.routes',
   description:
-    'Cross-scan route query. Optional `scanId` scopes to a single scan; `projection` returns metric-only views.',
+    'Query route rows across scans. Pass scanId to scope to one scan, or projection to return selected metrics.',
   input: z.object({
     scanId: ScanIdSchema.optional(),
     site: UrlSchema.optional(),
@@ -34,7 +34,14 @@ export const QueryRoutes = defineCommand({
       })
       .optional(),
     sort: z
-      .enum(['score-asc', 'score-desc', 'lcp-asc', 'lcp-desc', 'url-asc', 'capturedAt-desc'])
+      .enum([
+        'score-asc',
+        'score-desc',
+        'lcp-asc',
+        'lcp-desc',
+        'url-asc',
+        'capturedAt-desc',
+      ])
       .optional(),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(500).default(50),

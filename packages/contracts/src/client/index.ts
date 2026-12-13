@@ -64,7 +64,9 @@ function toSearchParams(input: unknown): string {
     for (const [k, v] of Object.entries(obj)) {
       if (v == null)
         continue
-      const key = prefix ? `${prefix}.${k}` : k
+      const key = prefix
+        ? `${prefix}.${k}`
+        : k
       const t = typeof v
       if (t === 'string' || t === 'number' || t === 'boolean') {
         params.set(key, String(v))
@@ -76,7 +78,9 @@ function toSearchParams(input: unknown): string {
   }
   flatten(input)
   const s = params.toString()
-  return s ? `?${s}` : ''
+  return s
+    ? `?${s}`
+    : ''
 }
 
 async function parseErrorAndThrow(res: Response): Promise<never> {
@@ -180,9 +184,14 @@ export function createClient(opts: CreateClientOptions = {}): UnlighthouseClient
     client[name] = async (input: unknown) => {
       const isGet = method === 'GET'
       const res = await fetchImpl(
-        url(isGet ? toSearchParams(input) : ''),
+        url(isGet
+          ? toSearchParams(input)
+          : ''),
         isGet
-          ? { method, headers: { ...baseHeaders, Accept: 'application/json' } }
+          ? {
+              method,
+              headers: { ...baseHeaders, Accept: 'application/json' },
+            }
           : {
               method,
               headers: {
@@ -197,7 +206,9 @@ export function createClient(opts: CreateClientOptions = {}): UnlighthouseClient
         await parseErrorAndThrow(res)
       // Empty body → undefined; otherwise JSON.
       const text = await res.text()
-      return parseCommandOutput(cmd, text ? JSON.parse(text) : undefined)
+      return parseCommandOutput(cmd, text
+        ? JSON.parse(text)
+        : undefined)
     }
   }
 

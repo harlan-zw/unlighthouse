@@ -11,26 +11,44 @@ import { computeMedianRun } from '../src/util/median'
 
 describe('computeMedianRun', () => {
   it('returns the single run unchanged', () => {
-    expect(computeMedianRun([{ p: 0.5 }], r => r.p)).toEqual({ p: 0.5 })
+    expect(computeMedianRun([
+      { p: 0.5 },
+    ], r => r.p)).toEqual({ p: 0.5 })
   })
 
   it('picks the middle run for odd counts', () => {
-    const runs = [{ p: 0.5 }, { p: 0.9 }, { p: 0.7 }]
+    const runs = [
+      { p: 0.5 },
+      { p: 0.9 },
+      { p: 0.7 },
+    ]
     expect(computeMedianRun(runs, r => r.p)).toEqual({ p: 0.7 })
   })
 
   it('picks the lower-median for even counts (never optimistic)', () => {
-    const runs = [{ p: 0.2 }, { p: 0.8 }, { p: 0.4 }, { p: 0.6 }]
+    const runs = [
+      { p: 0.2 },
+      { p: 0.8 },
+      { p: 0.4 },
+      { p: 0.6 },
+    ]
     expect(computeMedianRun(runs, r => r.p)).toEqual({ p: 0.4 })
   })
 
   it('ignores runs whose score is null', () => {
-    const runs = [{ p: null }, { p: 0.9 }, { p: null }]
+    const runs = [
+      { p: null },
+      { p: 0.9 },
+      { p: null },
+    ]
     expect(computeMedianRun(runs, r => r.p)).toEqual({ p: 0.9 })
   })
 
   it('falls back to the first run when no score is numeric', () => {
-    const runs = [{ p: null, tag: 'a' }, { p: null, tag: 'b' }]
+    const runs = [
+      { p: null, tag: 'a' },
+      { p: null, tag: 'b' },
+    ]
     expect(computeMedianRun(runs, r => r.p)).toEqual({ p: null, tag: 'a' })
   })
 
@@ -74,16 +92,25 @@ function makeDeps(perfs: number[]): { deps: RouteAuditDeps, calls: () => number 
     audit: async (url: string) => {
       const perf = perfs[Math.min(i, perfs.length - 1)]!
       i += 1
-      return { extracted: makeExtracted(url, perf), lighthouseVersion: '13.4.0' }
+      return {
+        extracted: makeExtracted(url, perf),
+        lighthouseVersion: '13.4.0',
+      }
     },
   }
   const deps: RouteAuditDeps = {
     auditor,
     storage: memoryStorage(),
-    config: testConfig({ site: 'https://example.com', scanner: { device: 'mobile', samples: perfs.length } }),
+    config: testConfig({
+      site: 'https://example.com',
+      scanner: { device: 'mobile', samples: perfs.length },
+    }),
     emit: async () => {},
   }
-  return { deps, calls: () => i }
+  return {
+    deps,
+    calls: () => i,
+  }
 }
 
 describe('auditRoute multi-sample', () => {

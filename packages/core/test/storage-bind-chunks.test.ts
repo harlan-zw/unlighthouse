@@ -122,8 +122,12 @@ describe('d1-safe bulk persistence', () => {
     const currentId = testScanId('device-current')
     await seedScan(rows, baseId, 0.9)
     await seedScan(rows, currentId, 0.5)
-    await rows.routes.putBatch(baseId, 'desktop', [metric(0, 0.9)])
-    await rows.routes.putBatch(currentId, 'desktop', [metric(0, 0.5)])
+    await rows.routes.putBatch(baseId, 'desktop', [
+      metric(0, 0.9),
+    ])
+    await rows.routes.putBatch(currentId, 'desktop', [
+      metric(0, 0.5),
+    ])
 
     await compareScans(db, baseId, currentId)
     const diffRows = await db.select().from(comparisonDiffs)

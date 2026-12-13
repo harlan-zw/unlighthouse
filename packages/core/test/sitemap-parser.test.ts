@@ -32,7 +32,10 @@ describe('parseSitemapDocument', () => {
   <s:sitemap><s:loc data-source="generated">pages.xml</s:loc></s:sitemap>
 </s:sitemapindex>`)
 
-    expect(parsed).toEqual({ kind: 'index', locations: ['pages.xml'] })
+    expect(parsed).toEqual({
+      kind: 'index',
+      locations: ['pages.xml'],
+    })
   })
 
   it('distinguishes valid empty urlsets from unsupported documents', () => {

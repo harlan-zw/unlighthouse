@@ -22,7 +22,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function columnKeys(columns: ReporterConfig['columns']): UnlighthouseTabs[] {
-  return columns ? Object.keys(columns) as UnlighthouseTabs[] : []
+  return columns
+    ? Object.keys(columns) as UnlighthouseTabs[]
+    : []
 }
 
 function getPathValue(source: unknown, path: string): unknown {
@@ -39,17 +41,24 @@ export function reportCSVExpanded(reports: ReportWithLighthouse[], { columns }: 
     if (key === 'overview' || !reports.some(({ report }) => report.categories.some(category => category.key === key)))
       return []
     return (columns?.[key] ?? []).filter(column => reports.some(report =>
-      isExportedAudit(column.key ? getPathValue(report, column.key) : undefined),
+      isExportedAudit(column.key
+        ? getPathValue(report, column.key)
+        : undefined),
     ))
   })
   headers.push(...exportedColumns.map(column => column.label))
   reports.forEach((report, index) => {
     body[index]?.push(...exportedColumns.map((column) => {
-      const audit = column.key ? getPathValue(report, column.key) : undefined
+      const audit = column.key
+        ? getPathValue(report, column.key)
+        : undefined
       if (!isExportedAudit(audit))
         return ''
-      if (audit.scoreDisplayMode === 'numeric')
-        return typeof audit.numericValue === 'number' ? Math.round(audit.numericValue * 100) / 100 : ''
+      if (audit.scoreDisplayMode === 'numeric') {
+        return typeof audit.numericValue === 'number'
+          ? Math.round(audit.numericValue * 100) / 100
+          : ''
+      }
       return audit.score ?? ''
     }))
   })

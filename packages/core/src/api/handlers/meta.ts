@@ -22,10 +22,30 @@ const SCHEMA_BASE_URL = 'https://unlighthouse.dev/schema/v1'
 // Paths are relative to the dashboard router's own mount base (`/dashboard`);
 // the CLI host serves them under `/api/dashboard`, Cloudflare under `/dashboard`.
 const BINARY_ENDPOINTS = [
-  { method: 'GET', path: '/dashboard/screenshot/{scanId}/{path}', description: 'Route screenshot (image/webp, falls back to the LHR full-page JPEG).', binary: true },
-  { method: 'GET', path: '/dashboard/route/{scanId}/{path}', description: 'Reconciled route detail contract for one (scanId, path[, device]).', binary: true },
-  { method: 'GET', path: '/dashboard/lhr/{scanId}/{path}', description: 'Raw gunzipped Lighthouse JSON for one route (the receipts escape hatch).', binary: true },
-  { method: 'GET', path: '/dashboard/export/{scanId}', description: 'Full-scan export bundle (JSON or ?format=csv) of every route + pack run.', binary: true },
+  {
+    method: 'GET',
+    path: '/dashboard/screenshot/{scanId}/{path}',
+    description: 'Route screenshot (image/webp, or Lighthouse full-page JPEG fallback).',
+    binary: true,
+  },
+  {
+    method: 'GET',
+    path: '/dashboard/route/{scanId}/{path}',
+    description: 'Reconciled route detail report for one scanId, path, and optional device.',
+    binary: true,
+  },
+  {
+    method: 'GET',
+    path: '/dashboard/lhr/{scanId}/{path}',
+    description: 'Raw gunzipped Lighthouse JSON for one route.',
+    binary: true,
+  },
+  {
+    method: 'GET',
+    path: '/dashboard/export/{scanId}',
+    description: 'Full scan export in JSON or CSV (?format=csv) with all routes and pack runs.',
+    binary: true,
+  },
 ] as const
 
 // INTERNAL: not used by the UI; kept for API discovery and tooling integration.
@@ -87,7 +107,9 @@ export const health: Handler<typeof Health> = {
       version: ctx.version,
       uptimeMs: Math.round(process.uptime() * 1000),
       storage: { rows, blobs },
-      activeScans: ctx.core.session() ? 1 : 0,
+      activeScans: ctx.core.session()
+        ? 1
+        : 0,
     })
   },
 }

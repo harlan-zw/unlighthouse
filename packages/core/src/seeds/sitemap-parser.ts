@@ -58,7 +58,9 @@ function findMarkupEnd(xml: string, start: number): number {
 }
 
 function findXmlRoot(xml: string): SitemapXmlRoot | null {
-  let offset = xml.charCodeAt(0) === 0xFEFF ? 1 : 0
+  let offset = xml.charCodeAt(0) === 0xFEFF
+    ? 1
+    : 0
   while (offset < xml.length) {
     const whitespace = xml.slice(offset).match(/^\s+/)?.[0].length ?? 0
     offset += whitespace
@@ -91,7 +93,9 @@ function findXmlRoot(xml: string): SitemapXmlRoot | null {
   if (!name)
     return null
   return {
-    kind: name.toLowerCase() === 'sitemapindex' ? 'index' : 'urlset',
+    kind: name.toLowerCase() === 'sitemapindex'
+      ? 'index'
+      : 'urlset',
     prefix: root?.groups?.prefix,
   }
 }
@@ -119,8 +123,12 @@ function decodeXmlText(value: string): string {
 function extractXmlLocations(xml: string, root: SitemapXmlRoot): string[] {
   // Comments can contain examples with `<loc>` tags; they are not document entries.
   const document = xml.replace(/<!--[\s\S]*?-->/g, '')
-  const prefix = root.prefix ? `(?:${escapeRegExp(root.prefix)}:)?` : ''
-  const entryName = root.kind === 'index' ? 'sitemap' : 'url'
+  const prefix = root.prefix
+    ? `(?:${escapeRegExp(root.prefix)}:)?`
+    : ''
+  const entryName = root.kind === 'index'
+    ? 'sitemap'
+    : 'url'
   const entries = new RegExp(`<${prefix}${entryName}\\b[^>]*>([\\s\\S]*?)<\\/${prefix}${entryName}\\s*>`, 'gi')
   const loc = new RegExp(`<${prefix}loc\\b[^>]*>([\\s\\S]*?)<\\/${prefix}loc\\s*>`, 'i')
   const locations: string[] = []
@@ -193,7 +201,9 @@ export function parseSitemapDocument(input: string, options: ParseSitemapDocumen
 export function resolveSitemapLocation(location: string, baseUrl: string): string | null {
   try {
     const url = new URL(location, baseUrl)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? url.toString()
+      : null
   }
   catch {
     return null
@@ -203,7 +213,9 @@ export function resolveSitemapLocation(location: string, baseUrl: string): strin
 function htmlAttribute(tag: string, name: string): string | null {
   const escaped = escapeRegExp(name)
   const match = tag.match(new RegExp(`\\b${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>]+))`, 'i'))
-  return match ? decodeXmlText(match[1] ?? match[2] ?? match[3] ?? '') : null
+  return match
+    ? decodeXmlText(match[1] ?? match[2] ?? match[3] ?? '')
+    : null
 }
 
 function metaRefreshTarget(content: string): string | null {
@@ -228,7 +240,9 @@ export function extractSitemapMetaRefreshUrl(html: string, baseUrl: string): str
     if (htmlAttribute(tag, 'http-equiv')?.toLowerCase() !== 'refresh')
       continue
     const content = htmlAttribute(tag, 'content')
-    const value = content ? metaRefreshTarget(content) : null
+    const value = content
+      ? metaRefreshTarget(content)
+      : null
     if (!value)
       continue
     return resolveSitemapLocation(value, baseUrl)

@@ -52,14 +52,49 @@ function lh13Lhr(overrides: Record<string, unknown> = {}) {
       },
     },
     audits: {
-      'largest-contentful-paint': { score: 0.85, scoreDisplayMode: 'numeric', numericValue: 1450, displayValue: '1.5 s' },
-      'cumulative-layout-shift': { score: 1, scoreDisplayMode: 'numeric', numericValue: 0.02, displayValue: '0.02' },
-      'total-blocking-time': { score: 0.92, scoreDisplayMode: 'numeric', numericValue: 80, displayValue: '80 ms' },
-      'first-contentful-paint': { score: 0.97, scoreDisplayMode: 'numeric', numericValue: 920, displayValue: '0.9 s' },
-      'speed-index': { score: 0.88, scoreDisplayMode: 'numeric', numericValue: 1400, displayValue: '1.4 s' },
+      'largest-contentful-paint': {
+        score: 0.85,
+        scoreDisplayMode: 'numeric',
+        numericValue: 1450,
+        displayValue: '1.5 s',
+      },
+      'cumulative-layout-shift': {
+        score: 1,
+        scoreDisplayMode: 'numeric',
+        numericValue: 0.02,
+        displayValue: '0.02',
+      },
+      'total-blocking-time': {
+        score: 0.92,
+        scoreDisplayMode: 'numeric',
+        numericValue: 80,
+        displayValue: '80 ms',
+      },
+      'first-contentful-paint': {
+        score: 0.97,
+        scoreDisplayMode: 'numeric',
+        numericValue: 920,
+        displayValue: '0.9 s',
+      },
+      'speed-index': {
+        score: 0.88,
+        scoreDisplayMode: 'numeric',
+        numericValue: 1400,
+        displayValue: '1.4 s',
+      },
       // LH 13: still emitted, defers numericValue to Document Latency insight.
-      'server-response-time': { score: 0.95, scoreDisplayMode: 'numeric', numericValue: 180, displayValue: '180 ms' },
-      'interaction-to-next-paint': { score: 1, scoreDisplayMode: 'numeric', numericValue: 90, displayValue: '90 ms' },
+      'server-response-time': {
+        score: 0.95,
+        scoreDisplayMode: 'numeric',
+        numericValue: 180,
+        displayValue: '180 ms',
+      },
+      'interaction-to-next-paint': {
+        score: 1,
+        scoreDisplayMode: 'numeric',
+        numericValue: 90,
+        displayValue: '90 ms',
+      },
       // Insight audits — LH 13 emphasises these. We don't extract numeric
       // values from them (pack-side concern), but the shape should round-
       // trip through reconcileToContract without exploding.
@@ -106,7 +141,11 @@ describe('extract.ts against a Lighthouse 13 LHR', () => {
           scoreDisplayMode: 'informative',
           details: {
             type: 'list',
-            items: [null, 'plain diagnostic text', { node: null, subItems: null }],
+            items: [
+              null,
+              'plain diagnostic text',
+              { node: null, subItems: null },
+            ],
           },
         },
       },

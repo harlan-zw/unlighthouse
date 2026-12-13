@@ -16,7 +16,10 @@ import { createCloudflareApp } from '../src/runtime'
 
 // Minimal Workers-runtime shim; the upstream interface includes platform-only
 // members that this request-policy test never exercises.
-const execCtx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext
+const execCtx = {
+  waitUntil() {},
+  passThroughOnException() {},
+} as unknown as ExecutionContext
 
 // A rate-limiter DO namespace stub whose `fetch` returns a fixed decision, so
 // the "allowed" path (which proceeds past the policy gate to the limiter) has a

@@ -46,7 +46,9 @@ function countObjectsWithKey(value: unknown, key: string): number {
   if (!isRecord(value))
     return 0
 
-  let count = Object.hasOwn(value, key) ? 1 : 0
+  let count = Object.hasOwn(value, key)
+    ? 1
+    : 0
   for (const child of Object.values(value))
     count += countObjectsWithKey(child, key)
   return count
@@ -156,7 +158,12 @@ export const agenticBrowsingPack: Pack<AgenticBrowsingReport> = {
     const findings = new Map<string, FindingBucket>()
 
     for (const id of AGENTIC_AUDIT_IDS) {
-      findings.set(id, { title: null, passing: 0, failing: [], total: 0 })
+      findings.set(id, {
+        title: null,
+        passing: 0,
+        failing: [],
+        total: 0,
+      })
     }
 
     let scoreSum = 0
@@ -255,7 +262,9 @@ export const agenticBrowsingPack: Pack<AgenticBrowsingReport> = {
         schemaIssueCount += issues
         if (!isNotApplicable(schemaAudit, rawSchema)) {
           const valid = (rawSchema?.score ?? schemaAudit?.score) === 1
-          schemaValidAll = schemaValidAll === null ? valid : schemaValidAll && valid
+          schemaValidAll = schemaValidAll === null
+            ? valid
+            : schemaValidAll && valid
         }
       }
 
@@ -287,8 +296,11 @@ export const agenticBrowsingPack: Pack<AgenticBrowsingReport> = {
           : typeof clsAudit?.numericValue === 'number'
             ? clsAudit.numericValue
             : route.cls
-        if (typeof cls === 'number')
-          maxCls = maxCls === null ? cls : Math.max(maxCls, cls)
+        if (typeof cls === 'number') {
+          maxCls = maxCls === null
+            ? cls
+            : Math.max(maxCls, cls)
+        }
       }
     }
 
@@ -305,13 +317,19 @@ export const agenticBrowsingPack: Pack<AgenticBrowsingReport> = {
     return {
       scanId: ctx.scanId,
       routesAnalysed: ctx.routes.length,
-      avgScore: scoreCount > 0 ? scoreSum / scoreCount : null,
+      avgScore: scoreCount > 0
+        ? scoreSum / scoreCount
+        : null,
       passedChecks,
       totalChecks,
       findings: Array.from(findings.entries()).map(([id, f]) => ({
         auditId: id,
         title: f.title,
-        severity: f.failing.length > 0 ? 'fail' as const : f.total > 0 ? 'pass' as const : 'pass' as const,
+        severity: f.failing.length > 0
+          ? 'fail' as const
+          : f.total > 0
+            ? 'pass' as const
+            : 'pass' as const,
         routeCount: f.total,
         passingRouteCount: f.passing,
         failingRoutes: f.failing.slice(0, 10),
@@ -319,7 +337,9 @@ export const agenticBrowsingPack: Pack<AgenticBrowsingReport> = {
       webmcp: {
         supported: webmcpSupported,
         hasRegisteredTools: registeredToolCount > 0,
-        formCoverage: formCoverageCount > 0 ? formCoverageSum / formCoverageCount : null,
+        formCoverage: formCoverageCount > 0
+          ? formCoverageSum / formCoverageCount
+          : null,
         schemaValid: schemaValidAll,
         routesWithTools,
         registeredToolCount,

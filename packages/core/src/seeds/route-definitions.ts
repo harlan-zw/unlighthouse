@@ -99,38 +99,83 @@ function escapeRegex(s: string): string {
  */
 function parseSegment(seg: string): SegInfo {
   // Route group `(group)` — path-transparent.
-  if (/^\(.+\)$/.test(seg))
-    return { regex: '', name: '', dynamic: false, catchAll: false, skip: true }
+  if (/^\(.+\)$/.test(seg)) {
+    return {
+      regex: '',
+      name: '',
+      dynamic: false,
+      catchAll: false,
+      skip: true,
+    }
+  }
 
   // Optional catch-all `[[...slug]]`.
   let m = seg.match(/^\[\[\.\.\.(.+)\]\]$/)
-  if (m)
-    return { regex: '(?:/.*)?', name: m[1]!, dynamic: true, catchAll: true, skip: false }
+  if (m) {
+    return {
+      regex: '(?:/.*)?',
+      name: m[1]!,
+      dynamic: true,
+      catchAll: true,
+      skip: false,
+    }
+  }
 
   // Catch-all `[...slug]`.
   m = seg.match(/^\[\.\.\.(.+)\]$/)
-  if (m)
-    return { regex: '(?:/.*)?', name: m[1]!, dynamic: true, catchAll: true, skip: false }
+  if (m) {
+    return {
+      regex: '(?:/.*)?',
+      name: m[1]!,
+      dynamic: true,
+      catchAll: true,
+      skip: false,
+    }
+  }
 
   // Optional dynamic `[[id]]` — treated as present-or-absent by making the
   // segment (and its slash) optional.
   m = seg.match(/^\[\[(.+)\]\]$/)
-  if (m)
-    return { regex: '(?:/[^/]+)?', name: m[1]!, dynamic: true, catchAll: false, skip: false }
+  if (m) {
+    return {
+      regex: '(?:/[^/]+)?',
+      name: m[1]!,
+      dynamic: true,
+      catchAll: false,
+      skip: false,
+    }
+  }
 
   // Dynamic `[id]`.
   m = seg.match(/^\[(.+)\]$/)
-  if (m)
-    return { regex: `/[^/]+`, name: m[1]!, dynamic: true, catchAll: false, skip: false }
+  if (m) {
+    return {
+      regex: `/[^/]+`,
+      name: m[1]!,
+      dynamic: true,
+      catchAll: false,
+      skip: false,
+    }
+  }
 
   // Static.
-  return { regex: `/${escapeRegex(seg)}`, name: seg, dynamic: false, catchAll: false, skip: false }
+  return {
+    regex: `/${escapeRegex(seg)}`,
+    name: seg,
+    dynamic: false,
+    catchAll: false,
+    skip: false,
+  }
 }
 
 function stripExtension(name: string, extensions: string[]): { base: string, ext: string } | null {
   for (const ext of extensions) {
-    if (name.endsWith(`.${ext}`))
-      return { base: name.slice(0, -(ext.length + 1)), ext }
+    if (name.endsWith(`.${ext}`)) {
+      return {
+        base: name.slice(0, -(ext.length + 1)),
+        ext,
+      }
+    }
   }
   return null
 }
@@ -198,7 +243,9 @@ function definitionFor(
     .join('/')}`.replace(/\/{2,}/g, '/') || '/'
 
   return {
-    path: pathTemplate === '' ? '/' : pathTemplate,
+    path: pathTemplate === ''
+      ? '/'
+      : pathTemplate,
     routeName: name,
     dynamic,
     regex,
@@ -237,7 +284,9 @@ function collectPageFiles(
  * route with more path segments (more specific) is preferred.
  */
 function specificity(def: RouteDefinition): [number, number] {
-  const catchAll = /\(\?:\/\.\*\)\?/.test(def.regex.source) ? 1 : 0
+  const catchAll = /\(\?:\/\.\*\)\?/.test(def.regex.source)
+    ? 1
+    : 0
   const dynamicSegments = (def.regex.source.match(/\[\^\/\]\+/g) ?? []).length
   const segmentCount = (def.path.match(/[^/]+/g) ?? []).length
   return [catchAll * 100 + dynamicSegments, -segmentCount]
@@ -283,7 +332,9 @@ export function routeDefinitionSeeds(opts: RouteDefinitionsOptions): RouteDefini
       if (def)
         byName.set(def.routeName, def)
     }
-    definitions = [...byName.values()].sort((a, b) => {
+    definitions = [
+      ...byName.values(),
+    ].sort((a, b) => {
       const [as, at] = specificity(a)
       const [bs, bt] = specificity(b)
       return as - bs || at - bt
@@ -303,7 +354,9 @@ export function routeDefinitionSeeds(opts: RouteDefinitionsOptions): RouteDefini
     for (const def of definitions) {
       if (def.dynamic)
         continue
-      const url = opts.site ? new URL(def.path, opts.site).toString() : def.path
+      const url = opts.site
+        ? new URL(def.path, opts.site).toString()
+        : def.path
       yield { url, source: 'route-def', routeName: def.routeName }
     }
   }

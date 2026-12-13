@@ -2,9 +2,9 @@
 
 Composite GitHub Action wrapper around [`unlighthouse-ci`](https://unlighthouse.dev/integrations/ci).
 
-- Runs a multi-device scan via the `--device` matrix flag (mobile, desktop, or both).
-- On `pull_request` events, posts the `compare.markdown` PR-comment summary against a prior scan / branch.
-- Exits non-zero when regressions or budget assertions trip, so the workflow fails the same way local CI does.
+- Runs single-device or multi-device scans using `--device`.
+- Posts a Markdown comparison summary on `pull_request` events against a prior scan or branch.
+- Exits non-zero when regressions or budget assertions fail, matching local CI.
 
 ## Usage
 
@@ -28,21 +28,21 @@ jobs:
 
 ## Inputs
 
-| Input               | Default               | Description                                                                  |
-| ------------------- | --------------------- | ---------------------------------------------------------------------------- |
-| `site`              | —                     | Required. URL to scan.                                                       |
-| `device`            | `mobile`              | `mobile`, `desktop`, or comma-separated list (`mobile,desktop`).             |
-| `unlighthouse-version` | `latest`           | npm version or dist-tag of `unlighthouse` to run.                            |
-| `budget`            | —                     | Minimum score (1-100); forwarded to `--budget`.                              |
-| `build-static`      | `false`               | Also build a static report (`--build-static`).                               |
-| `compare-with`      | `''`                  | `latest`, `<scanId>`, or `<branch>`. Empty = no comparison.                  |
-| `comment-on-pr`     | `true`                | When the event is `pull_request`, POST the comparison Markdown as a comment. |
-| `working-directory` | `.`                   | Where the scan is executed from.                                             |
-| `github-token`      | `${{ github.token }}` | Token used to post the PR comment. Needs `pull-requests: write`.             |
+| Input                  | Default               | Description                                                                             |
+| ---------------------- | --------------------- | --------------------------------------------------------------------------------------- |
+| `site`                 | (required)            | Site URL to scan.                                                                       |
+| `device`               | `mobile`              | Devices to scan: `mobile`, `desktop`, or `mobile,desktop`.                              |
+| `unlighthouse-version` | `latest`              | npm version or dist-tag of `unlighthouse` to run.                                       |
+| `budget`               | (none)                | Minimum score (1-100) required for each page to pass. Passed to `--budget`.             |
+| `build-static`         | `false`               | Build a static offline report alongside the scan (`--build-static`).                    |
+| `compare-with`         | `''`                  | Compare against `latest`, a `<scanId>`, or a `<branch>` name. Leave empty to skip.      |
+| `comment-on-pr`        | `true`                | Post the comparison Markdown as a PR comment on `pull_request` events.                  |
+| `working-directory`    | `.`                   | Directory to run the scan from. Defaults to the workspace root.                         |
+| `github-token`         | `${{ github.token }}` | Token used to post the PR comment. Requires `pull-requests: write`.                     |
 
 ## Outputs
 
-| Output                  | Description                                                                |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `has-regressions`       | `true` when comparison detected regressions (CLI exited non-zero).         |
-| `compare-markdown-path` | Path of the rendered Markdown summary (empty when no comparison ran).      |
+| Output                  | Description                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `has-regressions`       | Set to `true` when comparison detects regressions (CLI exited non-zero).                |
+| `compare-markdown-path` | Path to the generated comparison Markdown file, or empty if comparison did not run.     |

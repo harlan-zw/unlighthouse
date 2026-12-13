@@ -16,10 +16,14 @@ import { buildCliArgs, buildNpxArgs, buildPrCommentRequest, extractPrNumber, par
 
 const actionOperationalLogger = {
   warn(message: unknown, meta?: unknown) {
-    process.stderr.write(`::warning::${String(message)}${meta ? ` ${JSON.stringify(meta)}` : ''}\n`)
+    process.stderr.write(`::warning::${String(message)}${meta
+      ? ` ${JSON.stringify(meta)}`
+      : ''}\n`)
   },
   error(message: unknown, meta?: unknown) {
-    process.stderr.write(`::error::${String(message)}${meta ? ` ${JSON.stringify(meta)}` : ''}\n`)
+    process.stderr.write(`::error::${String(message)}${meta
+      ? ` ${JSON.stringify(meta)}`
+      : ''}\n`)
   },
 }
 
@@ -70,11 +74,11 @@ async function postPrComment(markdown: string): Promise<void> {
   const eventPath = process.env.GITHUB_EVENT_PATH
 
   if (!token) {
-    process.stdout.write('::notice::Skipping PR comment — no `GITHUB_TOKEN` set.\n')
+    process.stdout.write('::notice::Skipping PR comment: GITHUB_TOKEN is not set.\n')
     return
   }
   if (!repository || !eventPath || !existsSync(eventPath)) {
-    process.stdout.write('::notice::Skipping PR comment — workflow does not look like a GitHub Actions run.\n')
+    process.stdout.write('::notice::Skipping PR comment: GitHub Actions PR context is unavailable.\n')
     return
   }
 
@@ -89,11 +93,16 @@ async function postPrComment(markdown: string): Promise<void> {
 
   const prNumber = extractPrNumber(eventName, payload)
   if (prNumber == null) {
-    process.stdout.write(`::notice::Skipping PR comment — event \`${eventName}\` is not a pull request.\n`)
+    process.stdout.write(`::notice::Skipping PR comment: event ${eventName ?? 'unknown'} is not a pull request.\n`)
     return
   }
 
-  const { url, init } = buildPrCommentRequest({ repository, prNumber, body: markdown, token })
+  const { url, init } = buildPrCommentRequest({
+    repository,
+    prNumber,
+    body: markdown,
+    token,
+  })
   const res = await fetch(url, init)
   if (!res.ok) {
     let text = '<no body>'
@@ -147,7 +156,9 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  const message = err instanceof Error ? err.stack ?? err.message : String(err)
+  const message = err instanceof Error
+    ? err.stack ?? err.message
+    : String(err)
   process.stderr.write(`::error::${message}\n`)
   process.exit(1)
 })

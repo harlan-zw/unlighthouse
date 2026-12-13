@@ -58,10 +58,14 @@ export async function discoverInitialUrls(deps: DiscoverInitialUrlsDeps): Promis
   // Manual URLs from config
   if (resolvedConfig.urls?.length) {
     let urlsToAdd
-    if (typeof resolvedConfig.urls === 'function')
-      urlsToAdd = [...(await resolvedConfig.urls())]
-    else
+    if (typeof resolvedConfig.urls === 'function') {
+      urlsToAdd = [
+        ...(await resolvedConfig.urls()),
+      ]
+    }
+    else {
       urlsToAdd = [...resolvedConfig.urls]
+    }
 
     urlsToAdd.forEach((url) => {
       // Resolve relative paths against the configured site so downstream URL parsing works
@@ -99,7 +103,9 @@ export async function discoverInitialUrls(deps: DiscoverInitialUrlsDeps): Promis
       logOperationalWarn('seeds.sitemap_origin_mismatch', null, { ignored, sitemaps }, logger)
     }
     else if (sitemapUrls.length) {
-      logger?.info(`Discovered ${sitemapUrls.length} routes from ${sitemaps.length} sitemap${sitemaps.length > 1 ? 's' : ''}.`)
+      logger?.info(`Discovered ${sitemapUrls.length} routes from ${sitemaps.length} sitemap${sitemaps.length > 1
+        ? 's'
+        : ''}.`)
       if (ignored > 0)
         logOperationalWarn('seeds.sitemap_origin_mismatch', null, { ignored, sitemaps }, logger)
       sitemapUrls.forEach(url => urls.add(url))

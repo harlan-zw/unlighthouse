@@ -18,7 +18,7 @@ import { defineCommand } from './define'
 // ── route.get ──────────────────────────────────────────────────────────────
 export const RouteGet = defineCommand({
   name: 'route.get',
-  description: 'Get the full route row + reconciled audit data for a single URL. Returns category scores, all audit findings, screenshot URL, and LHR provenance in one call.',
+  description: 'Get route metrics, category scores, audit findings, screenshot URL, and Lighthouse provenance for one URL.',
   input: z.object({
     scanId: ScanIdSchema,
     url: UrlSchema,
@@ -61,7 +61,7 @@ export const RouteGet = defineCommand({
 // ── route.audits ───────────────────────────────────────────────────────────
 export const RouteAudits = defineCommand({
   name: 'route.audits',
-  description: 'Get all audit findings for a route, optionally filtered by category. Returns audit details with items so the frontend can drill into "why is this score low?".',
+  description: 'Get audit findings and detail items for one route, optionally filtered by category.',
   input: z.object({
     scanId: ScanIdSchema,
     url: UrlSchema,
@@ -95,13 +95,18 @@ export const RouteAudits = defineCommand({
 // ── route.rescan ────────────────────────────────────────────────────────────
 export const RouteRescan = defineCommand({
   name: 'route.rescan',
-  description: 'Re-audit a single URL within an existing scan. Optionally drill down with auditor ("local" for full Chrome Lighthouse or "riplh") or riplh layer ("auto", "static", "escalate", "browser").',
+  description: 'Re-audit one URL in an existing scan. Optionally override the auditor or riplh layer.',
   input: z.object({
     scanId: ScanIdSchema,
     url: UrlSchema,
     device: DeviceSchema.optional(),
-    auditor: z.enum(['riplh', 'local']).optional().describe('Override audit backend for this route ("local" for Chrome Lighthouse drill-down, or "riplh").'),
-    layer: z.enum(['auto', 'static', 'escalate', 'browser']).optional().describe('Override riplh execution layer for this route ("auto", "static", "escalate", or "browser").'),
+    auditor: z.enum(['riplh', 'local']).optional().describe('Audit backend override for this route: "local" (Chrome Lighthouse) or "riplh".'),
+    layer: z.enum([
+      'auto',
+      'static',
+      'escalate',
+      'browser',
+    ]).optional().describe('riplh execution layer override: "auto", "static", "escalate", or "browser".'),
   }),
   output: z.object({
     scanId: ScanIdSchema,

@@ -107,8 +107,12 @@ describe('buildPrCommentRequest', () => {
 
 describe('extractPrNumber', () => {
   it('reads `pull_request.number` for the `pull_request` event', () => {
-    expect(extractPrNumber('pull_request', { pull_request: { number: 7 } })).toBe(7)
-    expect(extractPrNumber('pull_request_target', { pull_request: { number: 9 } })).toBe(9)
+    expect(extractPrNumber('pull_request', {
+      pull_request: { number: 7 },
+    })).toBe(7)
+    expect(extractPrNumber('pull_request_target', {
+      pull_request: { number: 9 },
+    })).toBe(9)
   })
 
   it('falls back to top-level `number` when `pull_request` is absent', () => {
@@ -116,8 +120,12 @@ describe('extractPrNumber', () => {
   })
 
   it('returns null for non-PR events or malformed payloads', () => {
-    expect(extractPrNumber('push', { pull_request: { number: 1 } })).toBeNull()
+    expect(extractPrNumber('push', {
+      pull_request: { number: 1 },
+    })).toBeNull()
     expect(extractPrNumber('pull_request', null)).toBeNull()
-    expect(extractPrNumber(undefined, { pull_request: { number: 1 } })).toBeNull()
+    expect(extractPrNumber(undefined, {
+      pull_request: { number: 1 },
+    })).toBeNull()
   })
 })
