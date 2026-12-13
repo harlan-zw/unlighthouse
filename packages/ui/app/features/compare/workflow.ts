@@ -1,6 +1,7 @@
 import type { CompareReport, CompareRouteRow, ScanId } from '@unlighthouse/contracts'
 import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
 import type { ApiError } from '~/composables/useApiError'
+import type { CompareScanLike } from '~/features/compare/state'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { useClipboard, watchDebounced } from '@vueuse/core'
 import { computed, reactive, ref, watch } from 'vue'
@@ -22,6 +23,41 @@ export type CompareDetailReport = Awaited<ReturnType<UnlighthouseClient['compare
 export type { CompareRouteRow }
 type CompareThresholdPayload = NonNullable<Parameters<UnlighthouseClient['compare.run']>[0]['thresholds']>
 type CompareThresholdKey = keyof CompareThresholdPayload
+
+export type ThresholdPresetKey = 'strict' | 'standard' | 'relaxed'
+
+export const THRESHOLD_PRESETS: Record<ThresholdPresetKey, Record<string, string>> = {
+  strict: {
+    'performance': '0.02',
+    'accessibility': '0.02',
+    'seo': '0.02',
+    'best-practices': '0.02',
+    'agentic-browsing': '0.02',
+    'lcp': '250',
+    'cls': '0.05',
+    'inp': '100',
+  },
+  standard: {
+    'performance': '0.05',
+    'accessibility': '0.05',
+    'seo': '0.05',
+    'best-practices': '0.05',
+    'agentic-browsing': '0.05',
+    'lcp': '500',
+    'cls': '0.1',
+    'inp': '200',
+  },
+  relaxed: {
+    'performance': '0.1',
+    'accessibility': '0.1',
+    'seo': '0.1',
+    'best-practices': '0.1',
+    'agentic-browsing': '0.1',
+    'lcp': '1000',
+    'cls': '0.25',
+    'inp': '400',
+  },
+}
 
 const COMPARE_THRESHOLD_KEYS: ReadonlySet<string> = new Set([
   'performance',
@@ -91,6 +127,63 @@ export function thresholdPayload(thresholds: Record<string, string>): CompareThr
   return Object.keys(out).length
     ? out
     : undefined
+}
+
+function scanDevices(scan: CompareScanLike): string[] {
+  return scan.summary?.devices?.length
+    ? scan.summary.devices
+    : [scan.device]
+}
+
+export interface AutoBaseCandidate extends CompareScanLike {
+  scanId: ScanId
+  startedAt?: string | null
+}
+
+export function pickFallbackBaseScan(
+  current: AutoBaseCandidate,
+  candidates: readonly AutoBaseCandidate[],
+): ScanId | null {
+  const currentDevices = new Set(scanDevices(current))
+  const compatible = candidates.filter((candidate) => {
+    if (candidate.scanId === current.scanId)
+      return false
+    return scanDevices(candidate).some(d => currentDevices.has(d))
+  })
+  if (!compatible.length)
+    return null
+
+  const currentTs = current.startedAt
+    ? Date.parse(current.startedAt)
+    : Number.NaN
+  const sortNewestFirst = (a: AutoBaseCandidate, b: AutoBaseCandidate) => {
+    const aTs = a.startedAt
+      ? Date.parse(a.startedAt)
+      : 0
+    const bTs = b.startedAt
+      ? Date.parse(b.startedAt)
+      : 0
+    return (Number.isFinite(bTs)
+      ? bTs
+      : 0) - (Number.isFinite(aTs)
+      ? aTs
+      : 0) || a.scanId.localeCompare(b.scanId)
+  }
+
+  if (Number.isFinite(currentTs)) {
+    const older = compatible
+      .filter((candidate) => {
+        const ts = candidate.startedAt
+          ? Date.parse(candidate.startedAt)
+          : Number.NaN
+        return Number.isFinite(ts) && ts < currentTs
+      })
+      .sort(sortNewestFirst)
+    if (older[0])
+      return older[0].scanId
+  }
+
+  return [...compatible].sort(sortNewestFirst)[0]?.scanId ?? null
 }
 
 export function useCompareWorkflow() {
@@ -251,11 +344,9 @@ export function useCompareWorkflow() {
   const currentScans = computed(() => poolScans.value.filter(s => s.scanId !== baseScanId.value))
 
   // Auto-pick the most recent prior scan on the same site (+ branch if the
-  // current scan has one). Doesn't override an explicit URL pick.
-  // Gated on currentMeta loading + no explicit base pick; when currentMeta
-  // arrives `enabled` flips and the query runs. A failed previous-scan lookup
-  // is an optional read and degrades to "no prior scan".
-  const { data: autoBase } = useNuxtAsyncQuery<ScanId | null>(
+  // current scan has one), falling back to the newest device-compatible scan in
+  // `otherScans` when compare.findPrevious returns null.
+  const { data: autoBase, status: autoBaseStatus } = useNuxtAsyncQuery<ScanId | null>(
     async () => {
       const meta = currentMeta.value
       const current = currentScanId.value
@@ -277,10 +368,33 @@ export function useCompareWorkflow() {
     },
   )
 
-  watch(autoBase, (id) => {
-    if (id && !baseScanId.value)
+  watch([
+    autoBase,
+    autoBaseStatus,
+    currentMeta,
+    otherScans,
+  ], ([id, status, meta, candidates]) => {
+    if (baseScanId.value)
+      return
+    if (id) {
       baseScanId.value = id
-  })
+      return
+    }
+    if ((status === 'success' || status === 'error') && meta && currentScanId.value && candidates.length) {
+      const fallback = pickFallbackBaseScan(
+        {
+          scanId: currentScanId.value,
+          site: meta.site,
+          device: meta.device,
+          summary: meta.summary,
+          startedAt: meta.startedAt,
+        },
+        candidates,
+      )
+      if (fallback)
+        baseScanId.value = fallback
+    }
+  }, { immediate: true })
 
   const selectedRowKey = ref<string | null>(null)
 
@@ -296,6 +410,30 @@ export function useCompareWorkflow() {
     'cls': '',
     'inp': '',
   })
+
+  const activeThresholdCount = computed(() =>
+    Object.values(thresholds).filter(v => v.trim() !== '').length,
+  )
+
+  const activeThresholdPreset = computed<ThresholdPresetKey | null>(() => {
+    for (const key of ['strict', 'standard', 'relaxed'] as const) {
+      const preset = THRESHOLD_PRESETS[key]
+      if (Object.entries(preset).every(([k, v]) => thresholds[k] === v))
+        return key
+    }
+    return null
+  })
+
+  function applyThresholdPreset(preset: ThresholdPresetKey) {
+    Object.assign(thresholds, THRESHOLD_PRESETS[preset])
+  }
+
+  function resetThresholds() {
+    for (const key of Object.keys(thresholds))
+      thresholds[key] = ''
+    if (pairCompatibility.value._tag === 'ready')
+      handleCompare()
+  }
 
   const report = ref<CompareDetailReport | null>(null)
   // Pack diffs come from compare.run (which is the threshold-based diff path);
@@ -675,6 +813,10 @@ export function useCompareWorkflow() {
     sortKey,
     selectedRowKey,
     thresholds,
+    activeThresholdCount,
+    activeThresholdPreset,
+    applyThresholdPreset,
+    resetThresholds,
     report,
     copyingMarkdown,
     copyingLink,

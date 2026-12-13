@@ -76,3 +76,26 @@ export const PackList = defineCommand({
     })),
   }),
 })
+
+// ── pack.summaries ──────────────────────────────────────────────────────────
+export const PackSummaryStatusSchema = z.enum(['issues', 'clean', 'no-data'])
+
+export const PackSummaryItemSchema = z.object({
+  name: z.string(),
+  status: PackSummaryStatusSchema,
+  issueCount: z.number().int().nonnegative(),
+  criticalCount: z.number().int().nonnegative(),
+})
+
+export const PackSummaries = defineCommand({
+  name: 'pack.summaries',
+  description: 'Summarize cached audit pack results for a scan without running reconcilers. Pass scanId from history.list and optional device to scope a matrix scan.',
+  input: z.object({
+    scanId: ScanIdSchema,
+    device: DeviceSchema.optional(),
+  }),
+  output: z.object({
+    packs: z.array(PackSummaryItemSchema),
+  }),
+  exitCodes: { SCAN_NOT_FOUND: 64 },
+})

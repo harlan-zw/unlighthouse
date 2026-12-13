@@ -23,6 +23,7 @@ const GET_EXACT = new Set<string>([
   'route.audits',
   'compare.findPrevious',
   'pack.list',
+  'pack.summaries',
   'manifest',
   'health',
   'ready',

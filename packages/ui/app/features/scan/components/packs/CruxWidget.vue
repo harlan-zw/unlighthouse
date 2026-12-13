@@ -4,9 +4,25 @@ import type { SegmentedBarItem } from '#layers/design-system/app/components/data
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { CruxReportSchema } from '@unlighthouse/contracts/packs'
 import { h } from 'vue'
+import { NuxtLink } from '#components'
+import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
+import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
+import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
+import { routeParamString } from '~/features/scan/route-context'
+import { scanRouteLink } from '~/features/scan/route-links'
 import { cwvColor } from '~/features/scan/routes-table'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
+
+const route = useRoute()
+const { openInspect } = useRouteInspector()
+const { affectedRouteLink } = useAffectedRouteLinks(() => props.scanBase)
+const scanId = computed(() => routeParamString(route.params.scanId) ?? '')
+const activeDevice = computed(() =>
+  route.query.device === 'mobile' || route.query.device === 'desktop'
+    ? route.query.device
+    : undefined,
+)
 
 const { fmtMs } = createFormatters()
 
@@ -70,6 +86,86 @@ function sourceLabel(source: string): string {
   }
 }
 
+function deviceForFormFactor(formFactor: string): 'mobile' | 'desktop' | undefined {
+  if (formFactor === 'PHONE')
+    return 'mobile'
+  if (formFactor === 'DESKTOP')
+    return 'desktop'
+  return activeDevice.value
+}
+
+function routePathFromUrl(url: string): string {
+  try {
+    return overviewRoutePath(url)
+  }
+  catch {
+    return url
+  }
+}
+
+function linkForCruxUrl(url: string, formFactor?: string): string | undefined {
+  const device = formFactor
+    ? deviceForFormFactor(formFactor)
+    : activeDevice.value
+  return affectedRouteLink(url) ?? (props.scanBase
+    ? scanRouteLink(props.scanBase, routePathFromUrl(url), device, url.startsWith('http')
+        ? url
+        : undefined)
+    : undefined)
+}
+
+function resolveCruxTarget(url: string, formFactor?: string) {
+  const link = linkForCruxUrl(url, formFactor)
+  const parsed = link
+    ? targetFromScanRouteLink(link, scanId.value)
+    : null
+  if (parsed)
+    return parsed
+  if (!scanId.value)
+    return null
+  return {
+    scanId: scanId.value,
+    path: routePathFromUrl(url),
+    url: url.startsWith('http')
+      ? url
+      : undefined,
+    device: formFactor
+      ? deviceForFormFactor(formFactor)
+      : activeDevice.value,
+  }
+}
+
+function inspectCruxRow(row: CruxFinding) {
+  const target = resolveCruxTarget(row.url, row.formFactor)
+  if (!target)
+    return
+  const siblings = fieldFindings.value
+    .map(item => resolveCruxTarget(item.url, item.formFactor))
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .map(({ path, url, device }) => ({ path, url, device }))
+  openInspect({
+    ...target,
+    siblings: siblings.length ? siblings : undefined,
+  })
+}
+
+function onGapRouteClick(event: MouseEvent, entry: GapEntry, entries: readonly GapEntry[]) {
+  if (!shouldOpenInSlideover(event))
+    return
+  const target = resolveCruxTarget(entry.url, entry.formFactor)
+  if (!target)
+    return
+  event.preventDefault()
+  const siblings = entries
+    .map(item => resolveCruxTarget(item.url, item.formFactor))
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .map(({ path, url, device }) => ({ path, url, device }))
+  openInspect({
+    ...target,
+    siblings: siblings.length ? siblings : undefined,
+  })
+}
+
 const UiStatusBadgeC = resolveComponent('UiStatusBadge')
 
 const findingColumns: UiTableColumn<CruxFinding>[] = [
@@ -85,7 +181,23 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
     accessorKey: 'url',
     header: 'URL',
     headClass: 'min-w-[18rem]',
-    cell: ({ row }) => h('span', { class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words' }, row.original.url),
+    cell: ({ row }) => {
+      const to = linkForCruxUrl(row.original.url, row.original.formFactor)
+      if (!to)
+        return h('span', { class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words' }, row.original.url)
+      return h(NuxtLink, {
+        to,
+        class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded',
+        onClick: (event: MouseEvent) => {
+          if (shouldOpenInSlideover(event)) {
+            event.preventDefault()
+            inspectCruxRow(row.original)
+          }
+        },
+      }, {
+        default: () => row.original.url,
+      })
+    },
   },
   {
     accessorKey: 'formFactor',
@@ -94,21 +206,27 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
     cell: ({ row }) => h('span', { class: 'text-xs text-muted' }, row.original.formFactor),
   },
   {
-    accessorKey: 'lcp_p75',
+    id: 'lcp_p75',
+    accessorFn: row => row.lcp_p75 ?? undefined,
+    sortUndefined: 'last',
     header: 'LCP p75',
     align: 'right',
     headClass: 'w-24',
     cell: ({ row }) => h('span', { class: `tabular-nums text-xs ${cwvColor('lcp', row.original.lcp_p75)}` }, fmtMs(row.original.lcp_p75)),
   },
   {
-    accessorKey: 'cls_p75',
+    id: 'cls_p75',
+    accessorFn: row => row.cls_p75 ?? undefined,
+    sortUndefined: 'last',
     header: 'CLS p75',
     align: 'right',
     headClass: 'w-24',
     cell: ({ row }) => h('span', { class: `tabular-nums text-xs ${cwvColor('cls', row.original.cls_p75)}` }, fmtCls(row.original.cls_p75)),
   },
   {
-    accessorKey: 'inp_p75',
+    id: 'inp_p75',
+    accessorFn: row => row.inp_p75 ?? undefined,
+    sortUndefined: 'last',
     header: 'INP p75',
     align: 'right',
     headClass: 'w-24',
@@ -128,6 +246,42 @@ function gapValue(metric: GapEntry['metric'], value: number | null): string {
     : fmtMs(value)
 }
 
+function formatEntryScope(g: GapEntry): string {
+  const scope = `${g.fieldScope === 'origin'
+    ? 'Origin'
+    : 'URL'}: ${g.fieldScopeUrl}`
+  return g.fieldCollectionPeriod
+    ? `${scope} · ${g.fieldCollectionPeriod.firstDate} to ${g.fieldCollectionPeriod.lastDate}`
+    : scope
+}
+
+function sectionScopeSummary(entries: GapEntry[]): string | null {
+  if (!entries.length)
+    return null
+  const scopes = [
+    ...new Set(entries.map(g => `${g.fieldScope === 'origin'
+      ? 'Origin'
+      : 'URL'}: ${g.fieldScopeUrl}`)),
+  ]
+  const periods = [
+    ...new Set(entries.flatMap(g => g.fieldCollectionPeriod
+      ? [`${g.fieldCollectionPeriod.firstDate} to ${g.fieldCollectionPeriod.lastDate}`]
+      : [])),
+  ]
+  const parts: string[] = []
+  if (scopes.length === 1)
+    parts.push(scopes[0]!)
+  else if (scopes.length > 1)
+    parts.push(`${scopes.length} field scopes`)
+  if (periods.length === 1)
+    parts.push(periods[0]!)
+  else if (periods.length > 1)
+    parts.push(`${periods.length} collection periods`)
+  return parts.length
+    ? parts.join(' · ')
+    : null
+}
+
 const gapSections = computed(() => [
   {
     key: 'goodLabPoorField',
@@ -135,6 +289,7 @@ const gapSections = computed(() => [
     tooltip: 'Different measurement conditions. Check collection period and URL or origin scope.',
     status: 'error' as const,
     entries: report.value.gapAnalysis.goodLabPoorField,
+    scopeSummary: sectionScopeSummary(report.value.gapAnalysis.goodLabPoorField),
   },
   {
     key: 'poorLabGoodField',
@@ -142,6 +297,7 @@ const gapSections = computed(() => [
     tooltip: 'Different measurement conditions. Check collection period and URL or origin scope.',
     status: 'warning' as const,
     entries: report.value.gapAnalysis.poorLabGoodField,
+    scopeSummary: sectionScopeSummary(report.value.gapAnalysis.poorLabGoodField),
   },
   {
     key: 'aligned',
@@ -149,86 +305,92 @@ const gapSections = computed(() => [
     tooltip: 'Both sources use the same rating band for this metric.',
     status: 'neutral' as const,
     entries: report.value.gapAnalysis.aligned,
+    scopeSummary: sectionScopeSummary(report.value.gapAnalysis.aligned),
   },
-])
+].filter(section => section.entries.length > 0))
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <template v-if="fieldFindings.length">
-      <UiCard size="sm">
-        <template #header>
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-heading text-default">
-              Field rating distribution
-            </h2>
-            <UiHelpLabel
-              v-if="report.hasOriginFallback"
-              text="Origin fallback"
-              tooltip="Some routes lacked URL-level CrUX traffic and fell back to origin-level field data."
-            />
-          </div>
-        </template>
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-label text-muted">Field rating distribution</span>
+          <UiHelpLabel
+            v-if="report.hasOriginFallback"
+            text="Origin fallback"
+            tooltip="Some routes lacked URL-level CrUX traffic and fell back to origin-level field data."
+          />
+        </div>
         <UiSegmentedBar :segments="ratingDistribution" label="Field rating distribution" />
-      </UiCard>
+      </div>
 
-      <UiCard size="sm">
-        <template #header>
-          <h2 class="text-heading text-default flex items-center gap-2">
-            Field Data by Route
-            <UiChip purpose="count">
-              {{ fieldFindings.length }}
-            </UiChip>
-          </h2>
+      <UiCard size="sm" flush title="Field Data by Route" title-tag="h2">
+        <template #actions>
+          <UiChip purpose="count" tabular>
+            {{ fieldFindings.length }}
+          </UiChip>
         </template>
         <UiTable
+          size="sm"
+          enable-sorting
+          row-clickable
           :columns="findingColumns"
           :data="fieldFindings"
+          :row-id="row => `${row.url}:${row.formFactor}`"
           :page-size="20"
           class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           tabindex="0"
           role="region"
           aria-label="Field Data by Route"
           label="Field Data by Route"
+          @row-click="inspectCruxRow"
         />
       </UiCard>
 
-      <div class="grid gap-4 lg:grid-cols-3">
-        <UiCard v-for="section in gapSections" :key="section.key" size="sm">
+      <div v-if="gapSections.length" class="grid gap-4 lg:grid-cols-3">
+        <UiCard v-for="section in gapSections" :key="section.key" size="sm" flush>
           <template #header>
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-heading text-default flex items-center gap-2">
-                <UiChip purpose="status" :status="section.status">
+              <h2 class="text-sm font-strong text-default flex items-center gap-2 min-w-0">
+                <UiChip purpose="status" :status="section.status" tabular class="shrink-0">
                   {{ section.entries.length }}
                 </UiChip>
-                {{ section.title }}
+                <span class="truncate">{{ section.title }}</span>
               </h2>
-              <UiHelpLabel text="Scope" :tooltip="section.tooltip" />
+              <UiHelpLabel
+                text="Scope"
+                :tooltip="section.scopeSummary ? `${section.tooltip} ${section.scopeSummary}` : section.tooltip"
+              />
             </div>
+            <p v-if="section.scopeSummary" class="mt-1 truncate text-xs text-muted">
+              {{ section.scopeSummary }}
+            </p>
           </template>
-          <div v-if="section.entries.length" class="space-y-2">
-            <div v-for="g in section.entries.slice(0, GAP_CAP)" :key="`${g.url}-${g.formFactor}-${g.metric}`" class="text-xs">
-              <div class="font-mono break-all">
-                {{ g.url }}
+          <div class="divide-y divide-default">
+            <div v-for="g in section.entries.slice(0, GAP_CAP)" :key="`${g.url}-${g.formFactor}-${g.metric}`" class="px-3 py-2 text-xs sm:px-4">
+              <div class="flex items-center justify-between gap-2">
+                <UiTooltip :text="`${g.url} · ${formatEntryScope(g)}`" trigger-as="child">
+                  <NuxtLink
+                    v-if="linkForCruxUrl(g.url, g.formFactor)"
+                    :to="linkForCruxUrl(g.url, g.formFactor)"
+                    class="font-mono truncate block max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                    @click="onGapRouteClick($event, g, section.entries)"
+                  >
+                    {{ g.url }}
+                  </NuxtLink>
+                  <span v-else class="font-mono truncate block max-w-[14rem] text-default">{{ g.url }}</span>
+                </UiTooltip>
+                <span class="tabular-nums text-muted shrink-0">
+                  <span class="uppercase font-medium text-default">{{ g.metric }}</span>
+                  {{ gapValue(g.metric, g.labValue) }} lab · {{ gapValue(g.metric, g.fieldValue) }} field
+                </span>
               </div>
-              <div class="flex items-center justify-between text-muted mt-0.5">
-                <span class="uppercase">{{ g.metric }}</span>
-                <span class="tabular-nums">{{ gapValue(g.metric, g.labValue) }} lab · {{ gapValue(g.metric, g.fieldValue) }} field</span>
-              </div>
-              <p class="text-muted mt-0.5">
-                {{ g.fieldScope === 'origin' ? 'Origin' : 'URL' }}: {{ g.fieldScopeUrl }}
-                <template v-if="g.fieldCollectionPeriod">
-                  · {{ g.fieldCollectionPeriod.firstDate }} to {{ g.fieldCollectionPeriod.lastDate }}
-                </template>
-              </p>
             </div>
-            <div v-if="section.entries.length > GAP_CAP" class="text-xs text-dimmed pt-1">
+            <div v-if="section.entries.length > GAP_CAP" class="px-3 py-1.5 text-xs text-dimmed sm:px-4">
               +{{ section.entries.length - GAP_CAP }} more
             </div>
           </div>
-          <p v-else class="text-xs text-dimmed">
-            None.
-          </p>
         </UiCard>
       </div>
     </template>

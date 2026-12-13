@@ -62,6 +62,7 @@ export interface CrawlStats {
   discovered: number
   scanned: number
   failed: number
+  skipped?: number
   total: number
 }
 

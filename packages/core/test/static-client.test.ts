@@ -243,4 +243,76 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
 
     expect(snapshot.blobs[reportBlobKey]).toBe(JSON.stringify(inlineRun.report))
   })
+
+  it('filters unrelated sites and synthesizes a registered SiteRecord when none match scan.site', async () => {
+    const storage = memoryStorage()
+    await storage.scans.create(makeScan())
+    await storage.sites.create({
+      id: 'https%3A%2F%2Fother.example.com',
+      name: 'other.example.com',
+      url: 'https://other.example.com',
+      group: null,
+      createdAt: '2025-01-01T00:00:00.000Z',
+    })
+
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packs: [],
+    })
+
+    expect(snapshot.sites).toHaveLength(1)
+    expect(snapshot.sites[0]).toMatchObject({
+      name: 'example.com',
+      url: SITE_URL,
+      group: null,
+    })
+
+    const api = createStaticClient(snapshot)
+    const listed = await api['sites.list']({})
+    expect(listed.sites).toHaveLength(1)
+    expect(listed.sites[0]?.url).toBe(SITE_URL)
+  })
+
+  it('keeps only matching-origin sites when multiple sites exist in storage', async () => {
+    const storage = memoryStorage()
+    await storage.scans.create(makeScan())
+    await storage.sites.create({
+      id: 'https%3A%2F%2Fexample.com',
+      name: 'Custom Example',
+      url: 'https://example.com',
+      group: 'prod',
+      createdAt: '2025-01-01T00:00:00.000Z',
+    })
+    await storage.sites.create({
+      id: 'https%3A%2F%2Fghost.example.com',
+      name: 'Ghost',
+      url: 'https://ghost.example.com',
+      group: null,
+      createdAt: '2025-01-01T00:00:00.000Z',
+    })
+
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packs: [],
+    })
+
+    expect(snapshot.sites.map(s => s.url)).toEqual(['https://example.com'])
+    expect(snapshot.sites[0]?.name).toBe('Custom Example')
+  })
+
+  it('serves pack.summaries offline from cached snapshot packRuns', async () => {
+    const api = makeClient()
+    const summaries = await api['pack.summaries']({ scanId: SCAN_ID })
+    const cwv = summaries.packs.find(p => p.name === 'cwv')
+    expect(cwv).toEqual({
+      name: 'cwv',
+      status: 'no-data',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+  })
 })

@@ -1,6 +1,7 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { toast } from 'vue-sonner'
 import { siteSwitchDestination } from '~/features/navigation/site-switch'
+import { originOf } from '~/features/sites/site-url'
 import { siteSlug } from '~/utils/site'
 
 export interface SiteMenuEntry {
@@ -16,6 +17,7 @@ export function useSiteMenu() {
   const router = useRouter()
   const api = useApi()
   const isStatic = useIsStatic()
+  const { openRunScan } = useRunScanModal()
   const switching = ref(false)
 
   const slug = computed(() => String(route.params.siteId || ''))
@@ -30,6 +32,25 @@ export function useSiteMenu() {
   })))
 
   const currentSite = computed(() => sites.value.find(site => site.slug === slug.value))
+  const { data: unregisteredHistoryData } = useApiQuery(
+    'history.list',
+    () => ({ page: 1, pageSize: 200 }),
+    {
+      key: () => `sitemenu:history:${slug.value}`,
+      // Wait for sites.list to resolve before deciding the origin is unregistered.
+      enabled: computed(() => Boolean(data.value) && Boolean(slug.value) && !currentSite.value),
+      staleTime: 60_000,
+    },
+  )
+  const historyMatchedOrigin = computed(() => {
+    const match = (unregisteredHistoryData.value?.items ?? []).find(item => siteSlug(item.site) === slug.value)
+    return match
+      ? originOf(match.site)
+      : undefined
+  })
+  const currentSiteUrl = computed(() => currentSite.value?.url || historyMatchedOrigin.value || (slug.value
+    ? `https://${slug.value}`
+    : ''))
   const name = computed(() => currentSite.value?.label || slug.value)
   const otherCount = computed(() => sites.value.filter(site => site.slug !== slug.value).length)
 
@@ -121,7 +142,7 @@ export function useSiteMenu() {
             {
               label: 'All sites',
               icon: 'i-lucide-layout-grid',
-              to: '/',
+              to: '/?all=1',
               onSelect: () => onNavigate?.(),
             },
           ]
@@ -131,8 +152,10 @@ export function useSiteMenu() {
             {
               label: 'Run scan',
               icon: 'i-lucide-plus',
-              to: '/scan/new',
-              onSelect: () => onNavigate?.(),
+              onSelect: () => {
+                onNavigate?.()
+                openRunScan(currentSiteUrl.value || undefined)
+              },
             },
           ]
         : []),
@@ -148,6 +171,7 @@ export function useSiteMenu() {
     slug,
     sites,
     currentSite,
+    currentSiteUrl,
     name,
     otherCount,
     selectItems,

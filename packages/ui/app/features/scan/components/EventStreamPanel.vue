@@ -3,18 +3,20 @@
 // mounts this with `v-if="open"` so `useScanEventStream` connects only while
 // the drawer is open and stops (via its own `onUnmounted`) on close.
 import type { ScanId } from '@unlighthouse/contracts'
+import type { EventSeverityFilter } from '~/features/scan/event-stream'
 import { eventColor, formatEventTime, useScanEventStream } from '~/features/scan/event-stream'
 
 const props = defineProps<{
   scanId: ScanId
   scanBase: string
+  active?: boolean
 }>()
 
-const severityOptions = [
+const severityOptions: Array<{ value: EventSeverityFilter, label: string }> = [
   { value: 'all', label: 'All' },
-  { value: 'error', label: 'Error' },
-  { value: 'complete', label: 'Complete' },
-  { value: 'progress', label: 'Progress' },
+  { value: 'errors', label: 'Errors' },
+  { value: 'audits', label: 'Audits' },
+  { value: 'lifecycle', label: 'Lifecycle' },
 ]
 
 const {
@@ -30,16 +32,32 @@ const {
   filteredEvents,
   startStream,
   stopStream,
-} = useScanEventStream(props.scanId)
+} = useScanEventStream(props.scanId, Boolean(props.active))
 
-// Opening the drawer is the subscribe intent; connect immediately rather
-// than asking for a second click. Stop stays manual (and unmount stops too).
+const expandedIds = ref<Record<number, boolean>>({})
+
+function isExpanded(id: number): boolean {
+  return Boolean(expandedIds.value[id])
+}
+
+function toggleExpanded(id: number) {
+  expandedIds.value = {
+    ...expandedIds.value,
+    [id]: !expandedIds.value[id],
+  }
+}
+
+function clearFilters() {
+  textFilter.value = ''
+  severityFilter.value = 'all'
+}
+
 onMounted(startStream)
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center gap-4 flex-wrap">
+  <div class="space-y-3">
+    <div class="flex items-center gap-3 flex-wrap">
       <UiButton v-if="!listening" purpose="cta" size="sm" icon="play" @click="startStream">
         Start stream
       </UiButton>
@@ -68,9 +86,6 @@ onMounted(startStream)
       </span>
     </div>
 
-    <!-- Filter bar — text searches event name + payload, chips bucket by
-         severity. Filtering is client-side over the buffered list, so
-         changing filters never drops or re-orders incoming events. -->
     <div class="flex items-center gap-3 flex-wrap">
       <UInput
         v-model="textFilter"
@@ -84,7 +99,7 @@ onMounted(startStream)
         class="flex-1 max-w-sm"
         :ui="{ base: 'min-h-11 lg:min-h-8' }"
       />
-      <UiTogglePill v-model="severityFilter" :options="severityOptions" label="Event severity" />
+      <UiTogglePill v-model="severityFilter" size="xs" :options="severityOptions" label="Event category" />
     </div>
 
     <LogStream
@@ -95,9 +110,6 @@ onMounted(startStream)
       :dropped-note="dropped > 0 ? `${dropped} trimmed` : undefined"
     >
       <template #empty>
-        <!-- Listening, nothing in yet. We stay attached (reconnecting in the
-             background) until the user hits Stop, so this is a patient
-             waiting state, not a dead end. -->
         <template v-if="listening && !events.length">
           <UiIcon :name="connected ? 'activity' : 'loading'" class="size-8 mx-auto mb-3 text-muted/60" :class="{ 'animate-spin': !connected }" />
           <p class="text-default font-medium">
@@ -118,7 +130,6 @@ onMounted(startStream)
             View completed routes
           </UiButton>
         </template>
-        <!-- Idle (user hasn't started). -->
         <template v-else-if="!events.length">
           <UiIcon name="activity" class="size-8 mx-auto mb-3 opacity-50" />
           <p class="text-default font-medium">
@@ -131,19 +142,40 @@ onMounted(startStream)
         <template v-else>
           <UiIcon name="search-x" class="size-8 mx-auto mb-3 opacity-50" />
           <p>No events match the current filter.</p>
+          <UiButton purpose="quiet" size="xs" icon="filter-remove" class="mt-3" @click="clearFilters">
+            Clear filter
+          </UiButton>
         </template>
       </template>
       <div
         v-for="e in filteredEvents"
         :key="e.id"
-        v-memo="[e.id]"
-        class="flex items-start gap-3 px-2 py-2 border-b border-default last:border-0 hover:bg-muted/60 rounded"
+        v-memo="[e.id, isExpanded(e.id)]"
+        class="border-b border-default last:border-0"
       >
-        <span class="text-dimmed shrink-0 pt-0.5 tabular-nums">{{ formatEventTime(e.timestamp) }}</span>
-        <UiChip purpose="status" :status="eventColor(e.event)" class="shrink-0">
-          {{ e.event }}
-        </UiChip>
-        <CodeBlock :code="e.json" dense class="flex-1" max-height="none" />
+        <button
+          type="button"
+          class="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-muted/60 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          :aria-expanded="isExpanded(e.id)"
+          @click="toggleExpanded(e.id)"
+        >
+          <UiIcon
+            name="chevron-right"
+            class="size-3 shrink-0 text-dimmed transition-transform duration-150"
+            :class="{ 'rotate-90': isExpanded(e.id) }"
+            aria-hidden="true"
+          />
+          <span class="text-dimmed shrink-0 tabular-nums">{{ formatEventTime(e.timestamp) }}</span>
+          <UiChip purpose="status" :status="eventColor(e.event, e.payload)" class="shrink-0">
+            {{ e.event }}
+          </UiChip>
+          <span class="text-default truncate flex-1 min-w-0 font-mono">
+            {{ e.summary }}
+          </span>
+        </button>
+        <div v-if="isExpanded(e.id)" class="px-6 pb-2">
+          <CodeBlock :code="e.json" dense max-height="16rem" />
+        </div>
       </div>
     </LogStream>
   </div>

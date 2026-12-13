@@ -360,6 +360,7 @@ function createSession(deps: SessionDeps): CrawlSession {
     discovered: 0,
     scanned: 0,
     failed: 0,
+    skipped: 0,
     total: 0,
   }
   let status: ScanStatus = 'starting'
@@ -463,6 +464,11 @@ function createSession(deps: SessionDeps): CrawlSession {
       clearTimeout(progressTimer)
       progressTimer = null
     }
+    if (progressDirty && !signal.aborted && status === 'scanning') {
+      if (progressInFlight)
+        await progressInFlight
+      await flushProgress()
+    }
     progressDirty = false
     if (progressInFlight)
       await progressInFlight
@@ -547,8 +553,12 @@ function createSession(deps: SessionDeps): CrawlSession {
       // sitemap-seeded URLs, which bypass the crawler's link-discovery
       // `allows` hook. Non-matching URLs are still crawled for link discovery
       // — only their audit is skipped.
-      if (!allows(url))
+      if (!allows(url)) {
+        stats.skipped = (stats.skipped ?? 0) + 1
+        stats.total = Math.max(0, (stats.discovered - stats.skipped) * devices.length)
+        scheduleProgress()
         return
+      }
       for (const dev of devices) {
         if (signal.aborted)
           return
@@ -596,7 +606,7 @@ function createSession(deps: SessionDeps): CrawlSession {
             if (!discoveredUrls.has(e.url)) {
               discoveredUrls.add(e.url)
               stats.discovered++
-              stats.total = stats.discovered * devices.length
+              stats.total = Math.max(0, (stats.discovered - (stats.skipped ?? 0)) * devices.length)
               if (!firstUrlSeen) {
                 firstUrlSeen = true
                 setStatus('scanning')
@@ -606,6 +616,13 @@ function createSession(deps: SessionDeps): CrawlSession {
                 scheduleProgress()
               }
             }
+            break
+          }
+          case 'url-skipped': {
+            stats.skipped = (stats.skipped ?? 0) + 1
+            stats.total = Math.max(0, (stats.discovered - stats.skipped) * devices.length)
+            log?.debug?.(`Skipped ${e.url} (${e.reason})`)
+            scheduleProgress()
             break
           }
           case 'url-failed': {

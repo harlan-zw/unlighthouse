@@ -63,6 +63,16 @@ export function hasMultipleDevicesForScans(scans: Array<{ device: Device, summar
   return devices.size > 1
 }
 
+export function durationForPair(pair: DevicePair): number | null {
+  const mDur = pair.mobile?.summary?.durationMs ?? null
+  const dDur = pair.desktop?.summary?.durationMs ?? null
+  if (mDur == null && dDur == null)
+    return null
+  if (pair.mobile && pair.desktop && pair.mobile.scanId === pair.desktop.scanId)
+    return mDur ?? dDur
+  return Math.max(mDur ?? 0, dDur ?? 0)
+}
+
 export function deviceLabelForScan(scan: { device: Device, summary?: { devices?: Device[] } | null }): Device | 'both' {
   return (scan.summary?.devices?.length ?? 0) > 1
     ? 'both'

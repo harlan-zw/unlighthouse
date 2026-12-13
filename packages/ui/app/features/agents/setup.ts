@@ -89,6 +89,45 @@ Poll scan_status until the scan completes before reading its results.
 If a scan is already active, poll its status rather than starting another scan.
 `
 
+export const agentSkillSaveCommand = 'mkdir -p ~/.claude/skills/unlighthouse && cat > ~/.claude/skills/unlighthouse/SKILL.md'
+
+export function resolveDefaultAgentSite(input: {
+  querySite?: string | null
+  sites: ReadonlyArray<{ url: string }>
+  healthSite?: string | null
+}): string {
+  const query = input.querySite?.trim()
+  if (query)
+    return query
+  if (input.sites.length === 1 && input.sites[0]?.url)
+    return input.sites[0].url
+  return input.healthSite?.trim() || ''
+}
+
+export function isRemoteDashboardHost(hostname: string, apiUrl?: string): boolean {
+  const localHosts = new Set([
+    'localhost',
+    '127.0.0.1',
+    '::1',
+    '[::1]',
+    '0.0.0.0',
+  ])
+  const normalizedHost = hostname.trim().toLowerCase()
+  if (normalizedHost && !localHosts.has(normalizedHost))
+    return true
+  if (apiUrl) {
+    try {
+      const apiHost = new URL(apiUrl).hostname.toLowerCase()
+      if (apiHost && !localHosts.has(apiHost))
+        return true
+    }
+    catch {
+      return false
+    }
+  }
+  return false
+}
+
 export function buildAgentPrompt(setup: AgentSetup): string {
   return `Set up Unlighthouse MCP, then read the existing scan history${setup.site
     ? ` for ${setup.site}`

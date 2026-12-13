@@ -1,11 +1,44 @@
 <script setup lang="ts">
 import type { BestPracticesReport } from '@unlighthouse/contracts/packs'
+import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import { BestPracticesReportSchema } from '@unlighthouse/contracts/packs'
 import ReportCoverage from '~/features/scan/components/ReportCoverage.vue'
 
 const props = defineProps<{ report: unknown, scanBase: string }>()
 
 const report = computed(() => BestPracticesReportSchema.parse(props.report))
+
+const stats = computed<UiStatProps[]>(() => [
+  {
+    title: 'Critical',
+    value: report.value.severityCounts.critical,
+    valueClass: report.value.severityCounts.critical > 0
+      ? 'text-error'
+      : undefined,
+    animatedValue: false,
+  },
+  {
+    title: 'Serious',
+    value: report.value.severityCounts.serious,
+    valueClass: report.value.severityCounts.serious > 0
+      ? 'text-error'
+      : undefined,
+    animatedValue: false,
+  },
+  {
+    title: 'Moderate',
+    value: report.value.severityCounts.moderate,
+    valueClass: report.value.severityCounts.moderate > 0
+      ? 'text-warning'
+      : undefined,
+    animatedValue: false,
+  },
+  {
+    title: 'Minor',
+    value: report.value.severityCounts.minor,
+    animatedValue: false,
+  },
+])
 
 type SampleElement = BestPracticesReport['findings'][number]['sampleElements'][number]
 function isSampleElement(value: unknown): value is SampleElement {
@@ -27,15 +60,10 @@ function sampleElementsOf(finding: Record<string, unknown>): SampleElement[] {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <UiStat card title="Critical" :value="report.severityCounts.critical" :value-class="report.severityCounts.critical > 0 ? 'text-error' : undefined" :animated-value="false" />
-      <UiStat card title="Serious" :value="report.severityCounts.serious" :value-class="report.severityCounts.serious > 0 ? 'text-error' : undefined" :animated-value="false" />
-      <UiStat card title="Moderate" :value="report.severityCounts.moderate" :value-class="report.severityCounts.moderate > 0 ? 'text-warning' : undefined" :animated-value="false" />
-      <UiStat card title="Minor" :value="report.severityCounts.minor" :animated-value="false" />
-    </div>
+  <div class="space-y-4">
+    <UiStats variant="card" :data="stats" />
 
-    <FindingsAccordion :findings="report.findings" title="Best Practices Issues">
+    <FindingsAccordion :findings="report.findings">
       <template #finding-body="{ finding }">
         <p v-if="finding.description" class="text-muted text-xs">
           {{ finding.description }}

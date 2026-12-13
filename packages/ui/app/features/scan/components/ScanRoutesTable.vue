@@ -1,23 +1,31 @@
 <script setup lang="ts">
+import type { SegmentedBarItem } from '#layers/design-system/app/components/data/UiSegmentedBar.vue'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
+import type { MetricSummaryRow } from '~/features/scan/metric-stats'
 import type { RouteRow } from '~/features/scan/routes-table'
 import { useMediaQuery } from '@vueuse/core'
+import { shouldOpenInSlideover } from '~/composables/useRouteInspector'
+import { buildMetricSummaryRows } from '~/features/scan/metric-stats'
+import { executionLayerChipProps, formatAuditDuration } from '~/features/scan/riplh'
 import { visibleRouteColumns } from '~/features/scan/route-columns'
 import { createScreenshotUrl } from '~/features/scan/route-context'
 import {
-  COLUMN_LABELS,
+  computeHiddenDefaultColumns,
   cwvColor,
+  EXTRA_PERFORMANCE_COLS,
   formatRouteMetric,
   overallRouteScore,
   PERFORMANCE_COLS,
   QUICK_FILTERS,
+  routeColumnLabel,
+  routeThumbKey,
   SCORE_COLS,
+  UNMATCHED_TEMPLATE_FILTER,
   useScanRoutesTable,
 } from '~/features/scan/routes-table'
-import { PERFORMANCE_THRESHOLDS } from '~/utils/scoring'
-import MetricStatCard from './MetricStatCard.vue'
 
 const { scoreToColor, scoreToLabel } = createScoreColorHelpers()
+const { fmtTimestamp } = createFormatters()
 const screenshotUrl = createScreenshotUrl()
 const {
   store,
@@ -30,16 +38,22 @@ const {
   hasPrev,
   hasMultipleDevices,
   hasMultipleAuditors,
+  hasExecutionLayers,
+  hasTimingMs,
   q,
   deviceFilter,
   quick,
+  templateFilter,
+  quickCounts,
   filtered,
+  hasActiveFilters,
   showAllMetrics,
   summary,
   score100Color,
   sorting,
   density,
-  copyRouteUrl,
+  rescanningKey,
+  clearFilters,
   rescanRoute,
   openRoute,
   routeLink,
@@ -54,64 +68,153 @@ const UiChipC = resolveComponent('UiChip')
 const UiTrendC = resolveComponent('UiTrend')
 const NuxtLinkC = resolveComponent('NuxtLink')
 const UiTooltipC = resolveComponent('UiTooltip')
+const UiHelpLabelC = resolveComponent('UiHelpLabel')
+const UiSegmentedBarC = resolveComponent('UiSegmentedBar')
 const isStatic = useIsStatic()
 const mobile = useMediaQuery('(max-width: 767px)')
 const columnChoices = ref<Record<string, boolean>>({})
 
-function routeActionItems(row: RouteRow) {
-  const items = [
-    {
-      label: 'View report',
-      icon: 'chart-bar',
-      onSelect: () => openRoute(row),
-    },
-    {
-      label: 'Open page',
-      icon: 'external',
-      to: row.url,
-      target: '_blank',
-    },
-    {
-      label: 'Copy URL',
-      icon: 'copy',
-      onSelect: () => copyRouteUrl(row),
-    },
-  ]
-  if (isStatic)
-    return items
+const templateFilterLabel = computed(() =>
+  templateFilter.value === UNMATCHED_TEMPLATE_FILTER
+    ? 'Unmatched routes'
+    : templateFilter.value,
+)
+
+const visibleQuickFilters = computed(() =>
+  QUICK_FILTERS
+    .filter((f) => {
+      if (f.key === 'poor-cwv' || f.key === 'failed')
+        return quickCounts.value[f.key] > 0 || quick.value === f.key
+      return true
+    })
+    .map(f => ({
+      label: `${f.label} (${quickCounts.value[f.key]})`,
+      value: f.key,
+    })),
+)
+
+const metricSummaryRows = computed(() => buildMetricSummaryRows(filtered.value))
+
+function metricSegments(row: MetricSummaryRow): SegmentedBarItem[] {
   return [
-    ...items,
-    { type: 'separator' as const },
     {
-      label: 'Rescan route',
-      icon: 'refresh',
-      onSelect: () => rescanRoute(row),
+      key: 'good',
+      label: 'Good',
+      value: row.counts.good,
+      color: semanticColors.success.color,
+    },
+    {
+      key: 'needs',
+      label: 'Needs improvement',
+      value: row.counts.average,
+      color: semanticColors.warning.color,
+    },
+    {
+      key: 'poor',
+      label: 'Poor',
+      value: row.counts.poor,
+      color: semanticColors.error.color,
     },
   ]
 }
 
+const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
+  {
+    id: 'metric',
+    header: 'Metric',
+    cell: ({ row }) => h(UiHelpLabelC, {
+      text: row.original.shortLabel,
+      tooltip: row.original.label,
+    }),
+  },
+  {
+    id: 'p75',
+    header: 'p75',
+    align: 'right',
+    cell: ({ row }) => {
+      const p75 = row.original.stats?.p75 ?? null
+      return h('span', { class: `numerals-display font-semibold tabular-nums ${cwvColor(row.original.key, p75)}` }, formatMetric(p75, row.original.unit))
+    },
+  },
+  {
+    id: 'distribution',
+    header: 'Distribution',
+    cell: ({ row }) => h(UiSegmentedBarC, {
+      height: 'xs',
+      showLegend: false,
+      segments: metricSegments(row.original),
+      label: `${row.original.label} distribution`,
+      class: 'min-w-24 max-w-44',
+    }),
+  },
+  {
+    id: 'median',
+    header: 'Median',
+    align: 'right',
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-muted' }, formatMetric(row.original.stats?.median ?? null, row.original.unit)),
+  },
+  {
+    id: 'p95',
+    header: 'p95',
+    align: 'right',
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-muted' }, formatMetric(row.original.stats?.p95 ?? null, row.original.unit)),
+  },
+  {
+    id: 'range',
+    header: 'Min–Max',
+    align: 'right',
+    cell: ({ row }) => {
+      const s = row.original.stats
+      const text = s
+        ? `${formatMetric(s.min, row.original.unit)} – ${formatMetric(s.max, row.original.unit)}`
+        : '—'
+      return h('span', { class: 'tabular-nums text-muted' }, text)
+    },
+  },
+]
+
+const failedThumbKeys = ref(new Set<string>())
+function markThumbFailed(key: string) {
+  if (failedThumbKeys.value.has(key))
+    return
+  const next = new Set(failedThumbKeys.value)
+  next.add(key)
+  failedThumbKeys.value = next
+}
+
 const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
+  const compact = density.value === 'compact'
+  const thumbW = compact ? 64 : 80
+  const thumbH = compact ? 40 : 50
+
   const cols: UiTableColumn<RouteRow>[] = [
     {
       id: 'thumbnail',
       header: 'Screenshot',
       enableSorting: false,
-      headClass: 'w-[140px]',
+      headClass: compact ? 'w-[80px]' : 'w-[96px]',
       cell: ({ row }) => {
         const path = row.original.path || row.original.url
+        const thumbKey = routeThumbKey(scanId.value, row.original)
+        if (row.original.executionLayer === 'static' || failedThumbKeys.value.has(thumbKey)) {
+          return h('div', {
+            'class': 'flex items-center justify-center rounded-md border border-default bg-muted/40 text-dimmed shrink-0',
+            'style': `width:${thumbW}px;height:${thumbH}px;min-width:${thumbW}px;max-width:${thumbW}px`,
+            'aria-hidden': 'true',
+          }, [
+            h(UiIconC, { name: 'image', class: 'size-4' }),
+          ])
+        }
         const src = screenshotUrl(scanId.value, path, row.original.device)
         return h('img', {
           src,
-          width: 128,
-          height: 80,
+          width: thumbW,
+          height: thumbH,
           loading: 'lazy',
           alt: '',
-          // Inline sizing (not just w-/h- classes) so the table's auto layout
-          // can't squeeze the cell — full-page mobile screenshots are very tall,
-          // object-cover/top crops to a clean wide thumbnail.
           class: 'object-cover object-top rounded-md border border-default bg-elevated shrink-0',
-          style: 'width:128px;height:80px;min-width:128px;max-width:128px',
-          onError: (e: Event) => { (e.target as HTMLImageElement).style.visibility = 'hidden' },
+          style: `width:${thumbW}px;height:${thumbH}px;min-width:${thumbW}px;max-width:${thumbW}px`,
+          onError: () => markThumbFailed(thumbKey),
         })
       },
     },
@@ -121,12 +224,57 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       headClass: 'min-w-0 md:min-w-[200px]',
       cell: ({ row }) => {
         const label = row.original.path || row.original.url
-        return h(UiTooltipC, { text: label, triggerAs: 'child' }, () => h(NuxtLinkC, {
-          'to': routeLink(row.original),
-          'class': 'inline-flex min-h-11 min-w-11 max-w-[120px] items-center font-mono text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:max-w-xs lg:min-h-6',
-          'aria-label': `Route ${label} on ${row.original.device}`,
-        }, () => h('span', { class: 'truncate' }, label)))
+        const children = [
+          h(UiTooltipC, { text: label, triggerAs: 'child' }, () => h(NuxtLinkC, {
+            'to': routeLink(row.original),
+            'class': 'inline-flex min-h-11 min-w-0 max-w-[140px] items-center font-mono text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:max-w-xs lg:min-h-6',
+            'aria-label': `Route ${label} on ${row.original.device}`,
+            'onClick': (event: MouseEvent) => {
+              if (shouldOpenInSlideover(event)) {
+                event.preventDefault()
+                openRoute(row.original)
+              }
+            },
+          }, () => h('span', { class: 'truncate' }, label))),
+        ]
+        if (row.original.hasRuntimeError) {
+          children.push(
+            h(UiTooltipC, { text: row.original.errorMessage || 'Runtime error during audit', triggerAs: 'child' }, () =>
+              h(UiChipC, {
+                purpose: 'status',
+                status: 'error',
+                size: 'xs',
+                class: 'shrink-0',
+              }, () => row.original.errorCode || 'Error')),
+          )
+        }
+        if ((row.original.warningsCount ?? 0) > 0) {
+          const count = row.original.warningsCount!
+          children.push(
+            h(UiTooltipC, { text: `${count} Lighthouse ${count === 1
+              ? 'warning'
+              : 'warnings'}`, triggerAs: 'child' }, () =>
+              h(UiChipC, {
+                purpose: 'status',
+                status: 'warning',
+                size: 'xs',
+                icon: 'warning',
+                tabular: true,
+                class: 'shrink-0',
+              }, () => String(count))),
+          )
+        }
+        return h('div', { class: 'flex items-center gap-1.5 min-w-0' }, children)
       },
+    },
+    {
+      id: 'routeName',
+      accessorFn: (row: RouteRow) => row.routeName ?? '',
+      header: 'Template',
+      headClass: 'w-28',
+      cell: ({ row }) => row.original.routeName
+        ? h('span', { class: 'font-mono text-xs text-muted truncate block max-w-28' }, row.original.routeName)
+        : h('span', { class: 'text-muted' }, '—'),
     },
   ]
 
@@ -151,8 +299,6 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
     })
   }
 
-  // D-040: auditor backend column — only when the scan mixed >1 distinct
-  // backend (single-backend scans stay clean, no visual noise).
   if (hasMultipleAuditors.value) {
     cols.push({
       accessorKey: 'auditor',
@@ -169,6 +315,27 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
     })
   }
 
+  if (hasExecutionLayers.value) {
+    cols.push({
+      id: 'executionLayer',
+      accessorFn: (row: RouteRow) => row.executionLayer ?? '',
+      header: 'Layer',
+      align: 'center',
+      headClass: 'w-20',
+      cell: ({ row }) => {
+        const chip = executionLayerChipProps(row.original.executionLayer)
+        if (!chip)
+          return h('span', { class: 'text-muted' }, '—')
+        return h(UiChipC, {
+          purpose: chip.purpose,
+          status: chip.status,
+          size: 'xs',
+          mono: true,
+        }, () => chip.label)
+      },
+    })
+  }
+
   for (const s of SCORE_COLS) {
     if (s.key === 'scoreAgenticBrowsing' && !allRows.value.some(row => row.scoreAgenticBrowsing != null))
       continue
@@ -178,7 +345,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       header: s.label,
       sortUndefined: 'last',
       align: 'right',
-      headClass: 'w-16',
+      headClass: 'w-14',
       cell: ({ row }) => {
         const score = row.original[s.key] as number | null
         return h('span', { class: `text-sm font-bold tabular-nums ${scoreToColor(score)}` }, scoreToLabel(score))
@@ -207,13 +374,8 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
           return h('span', { class: 'text-sm text-muted' }, '—')
         const prev = prevMap.value?.get(`${row.original.device}:${row.original.path || row.original.url}`)
         const cur = overallScore(row.original)
-        if (prev == null)
-          // A capped previous-results page cannot prove that a route is new.
+        if (prev == null || cur == null)
           return h('span', { class: 'text-sm text-muted' }, '—')
-        if (cur == null)
-          return h('span', { class: 'text-muted' }, '—')
-        // Raw point delta (not a ratio), so UiTrend renders in 'number' mode —
-        // 'percent' would divide by the previous score, which is the wrong signal here.
         return h(UiTrendC, {
           value: cur - prev,
           format: 'number',
@@ -225,17 +387,40 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
     })
   }
 
-  for (const m of PERFORMANCE_COLS) {
+  for (const m of [
+    ...PERFORMANCE_COLS,
+    ...EXTRA_PERFORMANCE_COLS,
+  ]) {
     cols.push({
       id: m.key,
       accessorFn: (row: RouteRow) => (row[m.key] as number | null) ?? undefined,
       header: m.label,
       sortUndefined: 'last',
       align: 'right',
-      headClass: 'w-20',
+      headClass: 'w-18',
       cell: ({ row }) => h('span', { class: `tabular-nums text-sm font-medium ${cwvColor(m.key, row.original[m.key] as number | null)}` }, formatMetric(row.original[m.key] as number | null, m.unit)),
     })
   }
+
+  cols.push({
+    id: 'timingMs',
+    accessorFn: (row: RouteRow) => row.timingMs ?? undefined,
+    header: 'Duration',
+    sortUndefined: 'last',
+    align: 'right',
+    headClass: 'w-18',
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-xs text-muted' }, formatAuditDuration(row.original.timingMs)),
+  })
+
+  cols.push({
+    id: 'capturedAt',
+    accessorFn: (row: RouteRow) => row.capturedAt ?? undefined,
+    header: 'Captured at',
+    sortUndefined: 'last',
+    align: 'right',
+    headClass: 'w-32',
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-xs text-muted whitespace-nowrap' }, fmtTimestamp(row.original.capturedAt, 'short')),
+  })
 
   return cols
 })
@@ -246,7 +431,21 @@ function columnId(column: UiTableColumn<RouteRow>): string {
     : '')
 }
 
-const visibleIds = computed(() => visibleRouteColumns(allColumns.value.map(columnId), mobile.value, columnChoices.value, sorting.value))
+const hiddenDefaultCols = computed(() => {
+  const hidden = computeHiddenDefaultColumns(allRows.value, failedThumbKeys.value, scanId.value)
+  if (!hasTimingMs.value)
+    hidden.add('timingMs')
+  return hidden
+})
+
+const visibleIds = computed(() => visibleRouteColumns(
+  allColumns.value.map(columnId),
+  mobile.value,
+  columnChoices.value,
+  sorting.value,
+  hiddenDefaultCols.value,
+))
+
 const tableRef = ref<{ table: { setColumnVisibility: (visibility: Record<string, boolean>) => void } } | null>(null)
 watch([tableRef, visibleIds], ([instance, ids]) => {
   instance?.table.setColumnVisibility(Object.fromEntries(allColumns.value.map(column => [
@@ -254,6 +453,7 @@ watch([tableRef, visibleIds], ([instance, ids]) => {
     ids.includes(columnId(column)),
   ])))
 }, { flush: 'post', immediate: true })
+
 const hiddenSort = computed(() => sorting.value.find(sort => !visibleIds.value.includes(sort.id)))
 const columnToggleItems = computed(() => [
   [
@@ -262,7 +462,7 @@ const columnToggleItems = computed(() => [
   allColumns.value.map((column) => {
     const id = columnId(column)
     return {
-      label: COLUMN_LABELS[id] ?? id,
+      label: routeColumnLabel(id),
       type: 'checkbox' as const,
       checked: visibleIds.value.includes(id),
       onUpdateChecked: (checked: boolean) => { columnChoices.value = { ...columnChoices.value, [id]: checked } },
@@ -275,65 +475,102 @@ const columnToggleItems = computed(() => [
 <template>
   <QueryError v-if="resultsError" :error="resultsError" :on-retry="refresh" />
 
-  <div v-else class="route-results space-y-4">
-    <!-- Scan context strip -->
-    <div v-if="filtered.length" class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-        <span class="font-semibold tabular-nums">{{ summary.count }} routes</span>
-        <span class="flex items-center gap-1.5">
-          <span class="size-2 rounded-full" :style="{ backgroundColor: score100Color(summary.avg) }" />
-          avg <span class="font-semibold tabular-nums">{{ summary.avg ?? '—' }}</span>
-        </span>
-        <span v-if="quick === 'all'" class="text-muted text-xs tabular-nums">
-          <span class="text-success font-medium">{{ summary.pass }}</span> pass ·
-          <span class="text-warning font-medium">{{ summary.needs }}</span> needs improvement ·
-          <span class="text-error font-medium">{{ summary.poor }}</span> poor
-        </span>
-        <span v-else-if="quick === 'failing'" class="text-muted text-xs">
-          {{ summary.count }} with at least one category score below 90
-        </span>
-        <span v-else class="text-muted text-xs">
-          {{ summary.count }} matching poor performance metrics
-        </span>
-        <span class="flex items-center gap-1 text-muted">
-          <UiIcon v-for="d in summary.devices" :key="d" :name="d === 'mobile' ? 'smartphone' : 'monitor'" class="size-3.5" />
+  <div v-else class="route-results space-y-3">
+    <!-- Merged header + summary strip -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+        <h1 class="text-title">
+          Routes
+        </h1>
+        <template v-if="filtered.length">
+          <span class="text-dimmed">·</span>
+          <span class="font-semibold tabular-nums">
+            {{ summary.count }}<span v-if="filtered.length !== total" class="font-normal text-muted"> / {{ total }}</span>
+          </span>
+          <span class="text-dimmed">·</span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="size-2 rounded-full" :style="{ backgroundColor: score100Color(summary.avg) }" />
+            avg <span class="font-semibold tabular-nums">{{ summary.avg ?? '—' }}</span>
+          </span>
+          <template v-if="quick === 'all'">
+            <span class="text-dimmed">·</span>
+            <span class="text-xs tabular-nums text-muted">
+              <span class="text-success font-medium">{{ summary.pass }}</span> pass ·
+              <span class="text-warning font-medium">{{ summary.needs }}</span> warn ·
+              <span class="text-error font-medium">{{ summary.poor }}</span> poor
+            </span>
+          </template>
+          <template v-else-if="quick === 'failing'">
+            <span class="text-dimmed">·</span>
+            <span class="text-xs text-muted">below 90</span>
+          </template>
+          <template v-else-if="quick === 'poor-cwv'">
+            <span class="text-dimmed">·</span>
+            <span class="text-xs text-muted">poor CWV</span>
+          </template>
+          <template v-else-if="quick === 'failed'">
+            <span class="text-dimmed">·</span>
+            <span class="text-xs text-error">failed</span>
+          </template>
+          <span v-if="summary.devices.length" class="flex items-center gap-1 text-muted">
+            <UiIcon v-for="d in summary.devices" :key="d" :name="d === 'mobile' ? 'smartphone' : 'monitor'" class="size-3.5" />
+          </span>
+        </template>
+        <span v-else-if="total > 0" class="text-xs text-muted tabular-nums">
+          · 0 / {{ total }}
         </span>
       </div>
-      <button type="button" class="min-h-11 px-2 -mx-2 text-xs text-muted hover:text-default transition-colors lg:min-h-6 lg:px-0 lg:mx-0" :aria-expanded="showAllMetrics" aria-controls="route-extra-metrics" @click="showAllMetrics = !showAllMetrics">
+      <button
+        v-if="filtered.length"
+        type="button"
+        class="min-h-11 px-2 -mx-2 text-xs text-muted hover:text-default transition-colors lg:min-h-6 lg:px-0 lg:mx-0"
+        :aria-expanded="showAllMetrics"
+        aria-controls="route-extra-metrics"
+        @click="showAllMetrics = !showAllMetrics"
+      >
         {{ showAllMetrics ? 'Hide metrics' : 'Show metrics' }}
       </button>
     </div>
 
-    <!-- Performance metrics summary grid, collapsed by default so the routes table sits above the fold. -->
-    <div v-if="filtered.length && showAllMetrics" id="route-extra-metrics" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <MetricStatCard label="Largest Contentful Paint" :values="filtered.map(r => r.lcp)" :thresholds="PERFORMANCE_THRESHOLDS.lcp" :format="(v: number) => formatMetric(v, 'ms')" />
-      <MetricStatCard label="Cumulative Layout Shift" :values="filtered.map(r => r.cls)" :thresholds="PERFORMANCE_THRESHOLDS.cls" :format="(v: number) => formatMetric(v, '')" />
-      <MetricStatCard label="Total Blocking Time" :values="filtered.map(r => r.tbt)" :thresholds="PERFORMANCE_THRESHOLDS.tbt" :format="(v: number) => formatMetric(v, 'ms')" />
-      <MetricStatCard label="Interaction to Next Paint" :values="filtered.map(r => r.inp)" :thresholds="PERFORMANCE_THRESHOLDS.inp" :format="(v: number) => formatMetric(v, 'ms')" />
-      <MetricStatCard label="First Contentful Paint" :values="filtered.map(r => r.fcp)" :thresholds="PERFORMANCE_THRESHOLDS.fcp" :format="(v: number) => formatMetric(v, 'ms')" />
-      <MetricStatCard label="Speed Index" :values="filtered.map(r => r.si)" :thresholds="PERFORMANCE_THRESHOLDS.si" :format="(v: number) => formatMetric(v, 'ms')" />
-      <MetricStatCard label="Time to First Byte" :values="filtered.map(r => r.ttfb)" :thresholds="PERFORMANCE_THRESHOLDS.ttfb" :format="(v: number) => formatMetric(v, 'ms')" />
+    <!-- Compact 7-row CWV summary table, collapsed by default -->
+    <div v-if="filtered.length && showAllMetrics" id="route-extra-metrics" class="rounded-lg border border-default overflow-hidden">
+      <UiTable
+        size="sm"
+        disable-pagination
+        label="Performance metrics summary"
+        :columns="metricSummaryColumns"
+        :data="metricSummaryRows"
+        row-id="key"
+        class="min-w-0 max-w-full overflow-x-auto!"
+      />
     </div>
 
     <!-- Toolbar -->
-    <div class="flex items-center gap-3 flex-wrap">
+    <div class="flex items-center gap-2.5 flex-wrap">
       <UInput
         v-model="q"
         icon="search"
         name="route-filter"
         type="search"
-        placeholder="Filter by URL…"
+        placeholder="Filter by path or template…"
         autocomplete="off"
-        aria-label="Filter routes by URL"
+        aria-label="Filter routes by path or template"
         class="flex-1 max-w-xs min-w-[180px]"
         :ui="{ base: 'min-h-11 lg:min-h-8' }"
       />
 
-      <!-- Quick filters -->
-      <UiTogglePill v-model="quick" size="xs" :options="QUICK_FILTERS.map(f => ({ label: f.label, value: f.key }))" />
+      <UiTogglePill v-model="quick" size="xs" :options="visibleQuickFilters" label="Quick filter" />
 
-      <UiChip purpose="count" size="sm" tabular>
-        {{ filtered.length }}<span v-if="filtered.length !== total" class="text-muted/70"> / {{ total }}</span>
+      <UiChip
+        v-if="templateFilter"
+        purpose="tag"
+        size="sm"
+        mono
+        removable
+        :label="`template filter ${templateFilterLabel}`"
+        @remove="templateFilter = ''"
+      >
+        {{ templateFilterLabel }}
       </UiChip>
 
       <div class="flex-1" />
@@ -351,20 +588,22 @@ const columnToggleItems = computed(() => [
       />
 
       <UDropdownMenu :items="columnToggleItems" :content="{ align: 'end' }" :ui="{ content: 'w-44' }">
-        <UiButton purpose="secondary" size="sm" icon="table" label="Select columns" />
+        <UiButton purpose="secondary" size="sm" icon="sliders" label="Select columns" />
       </UDropdownMenu>
 
-      <UiButton
-        purpose="secondary"
-        size="sm"
-        :icon="density === 'compact' ? 'list' : 'table'"
-        :aria-label="density === 'compact' ? 'Use comfortable rows' : 'Use compact rows'"
-        @click="density = density === 'compact' ? 'comfortable' : 'compact'"
-      />
+      <UiTooltip :text="density === 'compact' ? 'Use comfortable rows' : 'Use compact rows'" trigger-as="child">
+        <UiButton
+          purpose="secondary"
+          size="sm"
+          :icon="density === 'compact' ? 'list' : 'table'"
+          :aria-label="density === 'compact' ? 'Use comfortable rows' : 'Use compact rows'"
+          @click="density = density === 'compact' ? 'comfortable' : 'compact'"
+        />
+      </UiTooltip>
     </div>
 
     <p v-if="hiddenSort" class="text-sm text-muted">
-      {{ COLUMN_LABELS[hiddenSort.id] ?? hiddenSort.id }}: {{ hiddenSort.desc ? 'descending' : 'ascending' }}
+      {{ routeColumnLabel(hiddenSort.id) }}: {{ hiddenSort.desc ? 'descending' : 'ascending' }}
     </p>
 
     <div class="border-y border-default">
@@ -385,21 +624,47 @@ const columnToggleItems = computed(() => [
         @row-click="openRoute"
       >
         <template #actions="{ row }">
-          <UDropdownMenu
-            :items="routeActionItems(row)"
-            :content="{ align: 'end' }"
-          >
-            <UiButton purpose="quiet" size="sm" icon="more-horizontal" class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7" aria-label="Open route actions" @click.stop />
-          </UDropdownMenu>
+          <div class="inline-flex items-center justify-end gap-0.5">
+            <UiTooltip text="Open page" trigger-as="child">
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                icon="external"
+                :to="row.url"
+                external
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="`Open ${row.path || row.url}`"
+                class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
+                @click.stop
+              />
+            </UiTooltip>
+            <UiTooltip v-if="!isStatic" text="Rescan route" trigger-as="child">
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                icon="refresh"
+                :loading="rescanningKey === `${row.url}::${row.device}`"
+                :aria-label="`Rescan ${row.path || row.url}`"
+                class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
+                @click.stop="rescanRoute(row)"
+              />
+            </UiTooltip>
+          </div>
         </template>
 
         <template #empty>
           <p v-if="store.isActive">
             Routes will appear as they are scanned...
           </p>
-          <p v-else-if="q || quick !== 'all'">
-            No routes match the current filter.
-          </p>
+          <div v-else-if="hasActiveFilters" class="flex flex-col items-center gap-2 py-4">
+            <p class="text-sm text-muted">
+              No routes match the current filter.
+            </p>
+            <UiButton purpose="secondary" size="xs" icon="filter-remove" @click="clearFilters">
+              Clear filters
+            </UiButton>
+          </div>
           <p v-else>
             No routes found.
           </p>

@@ -5,15 +5,25 @@
 import type { CrawlSession, UnlighthouseCore, UnlighthouseCoreRunOptions } from '@unlighthouse/contracts'
 import type { CommandInput, CommandName, CommandRegistry } from '@unlighthouse/contracts/commands'
 import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
+import type { Pack } from '@unlighthouse/contracts/packs'
 import type { Scan, ScanId, ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { HandlerCtx } from '@unlighthouse/core/api/handlers'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { commands } from '@unlighthouse/contracts/commands'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
+import { createDashboardApi } from '@unlighthouse/core/api/dashboard'
 import { createHandlers } from '@unlighthouse/core/api/handlers'
 import { createMockAuditor } from '@unlighthouse/core/auditors/mock'
+import { builtInPacks, createPackRegistry } from '@unlighthouse/core/packs'
 import { memoryStorage } from '@unlighthouse/core/storage/memory'
+import { unstorageBlobs } from '@unlighthouse/core/storage/unstorage-blobs'
+import { createApp, toWebHandler } from 'h3'
+import fsDriver from 'unstorage/drivers/fs'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { testConfig, testScanId, testUrl } from '../../../test/helpers/contracts'
 
 // ── fixtures ────────────────────────────────────────────────────────────────
@@ -228,6 +238,9 @@ const cases: Partial<Record<CommandName, Case>> = {
       ],
     },
   },
+  'pack.summaries': {
+    input: { scanId: SCAN_ID },
+  },
   'query.routes': {
     input: { scanId: SCAN_ID, page: 1, pageSize: 50 },
   },
@@ -406,6 +419,10 @@ describe('handlers — SCAN_NOT_FOUND', () => {
       input: { scanId: MISSING_SCAN_ID },
     },
     {
+      name: 'pack.summaries',
+      input: { scanId: MISSING_SCAN_ID },
+    },
+    {
       name: 'compare.run',
       input: { baseScanId: MISSING_SCAN_ID, currentScanId: MISSING_SCAN_ID },
     },
@@ -483,6 +500,47 @@ describe('handlers — streaming', () => {
       '2025-01-01T00:00:01.000Z',
       '2025-01-01T00:05:00.000Z',
     ])
+  })
+
+  it('events.tail replays buffered session events before streaming live events when blob is absent', async () => {
+    const ctx = makeCtx()
+    const buffered = [
+      {
+        event: 'scan:created' as const,
+        payload: { scanId: SCAN_ID, site: FIXTURE_URL, startedAt: '2025-01-01T00:00:00.000Z' },
+        timestamp: '2025-01-01T00:00:00.000Z',
+      },
+      {
+        event: 'scan:started' as const,
+        payload: { scanId: SCAN_ID },
+        timestamp: '2025-01-01T00:00:01.000Z',
+      },
+    ]
+    const liveEvent = {
+      event: 'scan:complete' as const,
+      payload: { scanId: SCAN_ID, summary: makeScan().summary! },
+      timestamp: '2025-01-01T00:00:02.000Z',
+    }
+    let replayArg = 0
+    ctx.core = makeCore({
+      session: () => stubSession({
+        replay: (n: number) => {
+          replayArg = n
+          return buffered
+        },
+        events: (async function* () {
+          yield liveEvent
+        })(),
+      }),
+    })
+
+    const iter = handlers['events.tail'].run({ scanId: SCAN_ID, follow: true }, ctx) as AsyncIterable<{ event: string }>
+    const out: string[] = []
+    for await (const item of iter)
+      out.push(item.event)
+
+    expect(replayArg).toBe(10_000)
+    expect(out).toEqual(['scan:created', 'scan:started', 'scan:complete'])
   })
 })
 
@@ -663,6 +721,688 @@ describe('handlers — scan.import recovery', () => {
     expect(await ctx.storage.scans.get(NEW_SCAN_ID)).toBeNull()
     expect((await ctx.storage.routes.listForScan(NEW_SCAN_ID)).items).toEqual([])
     expect(await ctx.storage.packRuns.listForScan(NEW_SCAN_ID)).toEqual([])
+  })
+})
+
+describe('handlers — health root and site', () => {
+  it('exposes configured root and site when present and omits them when unset', async () => {
+    const handlers = createHandlers()
+    const localCtx = makeCtx()
+    localCtx.config = testConfig({
+      root: '/workspace/my-app',
+      site: 'https://example.com',
+    })
+    const localHealth = await handlers.health.run({}, localCtx)
+    expect(localHealth.root).toBe('/workspace/my-app')
+    expect(localHealth.site).toBe('https://example.com')
+
+    const remoteCtx = makeCtx()
+    remoteCtx.config = testConfig({ site: '' })
+    const remoteHealth = await handlers.health.run({}, remoteCtx)
+    expect(remoteHealth.root).toBeUndefined()
+    expect(remoteHealth.site).toBeUndefined()
+  })
+})
+
+describe('handlers — route.rescan packRuns invalidation', () => {
+  it('deletes cached packRuns for the rescanned scanId while preserving other scans', async () => {
+    const handlers = createHandlers()
+    const ctx = makeCtx()
+    await seed(ctx)
+    await ctx.storage.scans.create(makeScan(OTHER_SCAN_ID))
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'overview',
+      packVersion: '1.0.0',
+      startedAt: '2025-01-01T00:02:00.000Z',
+      completedAt: '2025-01-01T00:02:01.000Z',
+      report: { scanId: SCAN_ID },
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'cwv@mobile',
+      packVersion: '2.0.0',
+      startedAt: '2025-01-01T00:02:00.000Z',
+      completedAt: '2025-01-01T00:02:01.000Z',
+      report: { scanId: SCAN_ID },
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: OTHER_SCAN_ID,
+      packName: 'overview',
+      packVersion: '1.0.0',
+      startedAt: '2025-01-01T00:02:00.000Z',
+      completedAt: '2025-01-01T00:02:01.000Z',
+      report: { scanId: OTHER_SCAN_ID },
+      reportBlobKey: null,
+    })
+
+    await handlers['route.rescan'].run({ scanId: SCAN_ID, url: FIXTURE_URL }, ctx)
+
+    expect(await ctx.storage.packRuns.listForScan(SCAN_ID)).toEqual([])
+    expect(await ctx.storage.packRuns.listForScan(OTHER_SCAN_ID)).toHaveLength(1)
+  })
+
+  it('keeps cached packRuns when route.rescan fails', async () => {
+    const handlers = createHandlers()
+    const ctx = makeCtx()
+    await seed(ctx)
+    ctx.auditor = {
+      capabilities: createMockAuditor().capabilities,
+      audit: async () => { throw new Error('audit failed') },
+    }
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'overview',
+      packVersion: '1.0.0',
+      startedAt: '2025-01-01T00:02:00.000Z',
+      completedAt: '2025-01-01T00:02:01.000Z',
+      report: { scanId: SCAN_ID },
+      reportBlobKey: null,
+    })
+
+    await expect(handlers['route.rescan'].run({ scanId: SCAN_ID, url: FIXTURE_URL }, ctx)).rejects.toThrow('audit failed')
+    expect(await ctx.storage.packRuns.listForScan(SCAN_ID)).toHaveLength(1)
+  })
+})
+
+describe('dashboard screenshot serving and route.get fallback', () => {
+  it('serves derived .webp screenshots via fsDriver + unstorageBlobs when screenshotBlobKey is null', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'unlighthouse-shot-fs-'))
+    try {
+      const ctx = makeCtx()
+      const blobs = unstorageBlobs({
+        driver: fsDriver({ base }),
+        ttlEnabled: false,
+      })
+      ctx.storage = { ...ctx.storage, blobs }
+      await ctx.storage.scans.create(makeScan())
+      const lhrBlobKey = `scans/${SCAN_ID}/lhr/deadbeef-mobile.json.gz`
+      const derivedShotKey = `scans/${SCAN_ID}/screenshots/deadbeef-mobile.webp`
+      await ctx.storage.routes.putBatch(SCAN_ID, 'mobile', [
+        {
+          ...makeRoute(),
+          lhrBlobKey,
+          screenshotBlobKey: null,
+        },
+      ])
+      const webpBytes = new Uint8Array([
+        82,
+        73,
+        70,
+        70,
+        12,
+        0,
+        0,
+        0,
+        87,
+        69,
+        66,
+        80,
+      ])
+      await mkdir(join(base, `scans/${SCAN_ID}/screenshots`), { recursive: true })
+      await writeFile(join(base, derivedShotKey), webpBytes)
+
+      const app = createApp()
+      app.use(createDashboardApi(ctx.storage).handler)
+      const res = await toWebHandler(app)(new Request(`http://localhost/screenshot/${SCAN_ID}/%2F?device=mobile`))
+      expect(res.status).toBe(200)
+      expect(res.headers.get('content-type')).toBe('image/webp')
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(webpBytes)
+
+      const routeDetail = await createHandlers()['route.get'].run({ scanId: SCAN_ID, url: FIXTURE_URL, device: 'mobile' }, ctx)
+      expect(routeDetail.screenshotUrl).toBe(`dashboard/screenshot/${SCAN_ID}/%2F`)
+    }
+    finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
+
+  it('uses the embedded LHR data URL mime type on fallback and returns 404 when lhrBlobKey is empty', async () => {
+    const ctx = makeCtx()
+    await ctx.storage.scans.create(makeScan())
+    const routeWithLhrShot = makeRoute()
+    const webpPayload = Buffer.from('fake-webp-bytes').toString('base64')
+    await ctx.storage.blobs.put(
+      routeWithLhrShot.lhrBlobKey,
+      new Uint8Array(gzipSync(JSON.stringify({
+        lighthouseVersion: '13.4.0',
+        requestedUrl: FIXTURE_URL,
+        finalUrl: FIXTURE_URL,
+        categories: {},
+        audits: {},
+        fullPageScreenshot: {
+          screenshot: { data: `data:image/webp;base64,${webpPayload}` },
+        },
+      }))),
+    )
+    await ctx.storage.routes.putBatch(SCAN_ID, 'mobile', [
+      { ...routeWithLhrShot, screenshotBlobKey: null },
+      {
+        ...routeWithLhrShot,
+        url: testUrl('https://example.com/empty'),
+        path: '/empty',
+        lhrBlobKey: '',
+        screenshotBlobKey: null,
+      },
+    ])
+
+    const app = createApp()
+    app.use(createDashboardApi(ctx.storage).handler)
+    const handler = toWebHandler(app)
+
+    const fallbackRes = await handler(new Request(`http://localhost/screenshot/${SCAN_ID}/%2F?device=mobile`))
+    expect(fallbackRes.status).toBe(200)
+    expect(fallbackRes.headers.get('content-type')).toBe('image/webp')
+    expect(Buffer.from(await fallbackRes.arrayBuffer()).toString('utf8')).toBe('fake-webp-bytes')
+
+    const missingRes = await handler(new Request(`http://localhost/screenshot/${SCAN_ID}/%2Fempty?device=mobile`))
+    expect(missingRes.status).toBe(404)
+  })
+})
+
+describe('handlers — pack.summaries', () => {
+  const handlers = createHandlers()
+
+  function makeCwvReport(source: 'lab' | 'unavailable', opts: { topFixes?: number, poor?: boolean } = {}) {
+    return {
+      scanId: SCAN_ID,
+      routesAnalysed: 2,
+      metrics: [
+        {
+          metric: 'lcp',
+          coverage: {
+            eligible: 2,
+            analysed: source === 'unavailable'
+              ? 0
+              : 2,
+            missing: source === 'unavailable'
+              ? 2
+              : 0,
+          },
+          source,
+          sources: [
+            source === 'unavailable'
+              ? { _tag: 'unavailable', reason: 'Static riplh audit' }
+              : { _tag: 'lab', auditor: 'local', capturedAt: '2025-01-01T00:00:00.000Z' },
+          ],
+          p75: opts.poor ? 4500 : 1200,
+          verdict: opts.poor ? 'poor' : 'good',
+          distribution: {
+            good: opts.poor ? 1 : 2,
+            needsImprovement: 0,
+            poor: opts.poor ? 1 : 0,
+            unknown: 0,
+          },
+          worstRoutes: [],
+        },
+      ],
+      topFixes: Array.from({ length: opts.topFixes ?? 0 }, (_, idx) => ({
+        insight: `insight-${idx}`,
+        title: `Insight ${idx}`,
+        maxImpactMs: 600,
+        metric: 'lcp',
+        routes: [FIXTURE_URL],
+        routeCount: 1,
+      })),
+    }
+  }
+
+  function makeAgenticReport(opts: { applicable?: boolean, failing?: boolean } = {}) {
+    return {
+      scanId: SCAN_ID,
+      routesAnalysed: 2,
+      avgScore: opts.applicable
+        ? (opts.failing ? 0.5 : 1)
+        : null,
+      passedChecks: opts.applicable
+        ? (opts.failing ? 1 : 2)
+        : 0,
+      totalChecks: opts.applicable ? 2 : 0,
+      findings: [
+        {
+          auditId: 'llms-txt',
+          title: 'llms.txt',
+          severity: opts.failing ? 'fail' : 'pass',
+          routeCount: opts.applicable ? 2 : 0,
+          passingRouteCount: opts.applicable
+            ? (opts.failing ? 0 : 2)
+            : 0,
+          failingRoutes: opts.failing
+            ? [FIXTURE_URL]
+            : [],
+        },
+        {
+          auditId: 'cumulative-layout-shift',
+          title: 'CLS',
+          severity: 'pass',
+          routeCount: 2,
+          passingRouteCount: 2,
+          failingRoutes: [],
+        },
+      ],
+      webmcp: {
+        supported: opts.applicable ? true : null,
+        hasRegisteredTools: false,
+        formCoverage: null,
+        schemaValid: null,
+        routesWithTools: 0,
+      },
+      hasLlmsTxt: Boolean(opts.applicable && !opts.failing),
+      llmsTxt: {
+        status: opts.applicable
+          ? (opts.failing ? 'invalid' : 'present')
+          : 'unknown',
+        validRoutes: opts.applicable && !opts.failing
+          ? 2
+          : 0,
+        invalidRoutes: opts.applicable && opts.failing
+          ? 2
+          : 0,
+        missingRoutes: 0,
+        fetchFailedRoutes: 0,
+      },
+      stability: { routeCount: 2, passingCount: 2, maxCls: 0 },
+      agentA11yTree: {
+        routeCount: opts.applicable ? 2 : 0,
+        passingCount: opts.applicable ? 2 : 0,
+      },
+    }
+  }
+
+  it('returns no-data for every registered pack when no packRuns are cached without running reconcilers', async () => {
+    let reconcilerCalls = 0
+    const customPack: Pack<{ ok: boolean }> = {
+      name: 'custom-probe',
+      description: 'Probe',
+      version: '1.0.0',
+      reportSchema: z.object({
+        ok: z.boolean(),
+      }),
+      reconciler: async () => {
+        reconcilerCalls++
+        return { ok: true }
+      },
+      ui: { tab: 'Probe' },
+    }
+    const ctx = makeCtx()
+    ctx.packs = createPackRegistry([customPack])
+    await seed(ctx)
+
+    const out = await handlers['pack.summaries'].run({ scanId: SCAN_ID }, ctx)
+    expect(reconcilerCalls).toBe(0)
+    expect(out.packs).toHaveLength(Object.keys(builtInPacks).length + 1)
+    expect(out.packs.every(p => p.status === 'no-data' && p.issueCount === 0 && p.criticalCount === 0)).toBe(true)
+  })
+
+  it('classifies crux, agentic-browsing, static cwv/js-bundle/insights, and spilled reports', async () => {
+    const ctx = makeCtx()
+    await seed(ctx)
+    const now = '2025-01-01T00:02:00.000Z'
+
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'cwv',
+      packVersion: builtInPacks.cwv!.version,
+      startedAt: now,
+      completedAt: now,
+      report: makeCwvReport('unavailable'),
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'js-bundle',
+      packVersion: builtInPacks['js-bundle']!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        totalBytesSavable: 0,
+        totalRenderBlockingMs: 0,
+        severityCounts: {
+          critical: 0,
+          serious: 0,
+          moderate: 0,
+          minor: 0,
+        },
+        findings: [],
+      },
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'insights',
+      packVersion: builtInPacks.insights!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        insights: [],
+        priorityOrderByMetric: {},
+      },
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'crux',
+      packVersion: builtInPacks.crux!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        totalRoutesQueried: 0,
+        hasOriginFallback: false,
+        severityCounts: {
+          good: 0,
+          needsImprovement: 0,
+          poor: 0,
+          unknown: 2,
+        },
+        findings: [
+          {
+            url: FIXTURE_URL,
+            collectionPeriod: null,
+            scopeUrl: null,
+            formFactor: 'PHONE',
+            lcp_p75: null,
+            cls_p75: null,
+            inp_p75: null,
+            source: 'none',
+            severity: 'unknown',
+          },
+        ],
+        gapAnalysis: { goodLabPoorField: [], poorLabGoodField: [], aligned: [] },
+      },
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'agentic-browsing',
+      packVersion: builtInPacks['agentic-browsing']!.version,
+      startedAt: now,
+      completedAt: now,
+      report: makeAgenticReport({ applicable: false }),
+      reportBlobKey: null,
+    })
+    const spilledBlobKey = `scans/${SCAN_ID}/packs/a11y-quick-wins-2.0.0.json`
+    const a11yReport = {
+      coverage: { eligible: 2, analysed: 2, missing: 0 },
+      scanId: SCAN_ID,
+      routesAnalysed: 2,
+      totalViolations: 3,
+      severityCounts: {
+        critical: 1,
+        serious: 1,
+        moderate: 0,
+        minor: 0,
+      },
+      findings: [
+        {
+          auditId: 'color-contrast',
+          title: 'Contrast',
+          description: null,
+          severity: 'critical',
+          weight: 10,
+          elementCount: 2,
+          routeCount: 1,
+          routes: [FIXTURE_URL],
+          topElements: [],
+          fixHint: null,
+        },
+        {
+          auditId: 'link-name',
+          title: 'Link name',
+          description: null,
+          severity: 'serious',
+          weight: 7,
+          elementCount: 1,
+          routeCount: 1,
+          routes: [FIXTURE_URL],
+          topElements: [],
+          fixHint: null,
+        },
+      ],
+    }
+    await ctx.storage.blobs.put(spilledBlobKey, new TextEncoder().encode(JSON.stringify(a11yReport)))
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'a11y-quick-wins',
+      packVersion: builtInPacks['a11y-quick-wins']!.version,
+      startedAt: now,
+      completedAt: now,
+      report: null,
+      reportBlobKey: spilledBlobKey,
+    })
+
+    const out = await handlers['pack.summaries'].run({ scanId: SCAN_ID, device: 'mobile' }, ctx)
+    const byName = Object.fromEntries(out.packs.map(p => [p.name, p]))
+    expect(byName.cwv).toEqual({
+      name: 'cwv',
+      status: 'no-data',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+    expect(byName['js-bundle']).toEqual({
+      name: 'js-bundle',
+      status: 'no-data',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+    expect(byName.insights).toEqual({
+      name: 'insights',
+      status: 'no-data',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+    expect(byName.crux).toEqual({
+      name: 'crux',
+      status: 'no-data',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+    expect(byName['agentic-browsing']).toEqual({
+      name: 'agentic-browsing',
+      status: 'no-data',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+    expect(byName['a11y-quick-wins']).toEqual({
+      name: 'a11y-quick-wins',
+      status: 'issues',
+      issueCount: 2,
+      criticalCount: 1,
+    })
+  })
+
+  it('keeps unavailable static packs as issues when findings or insights exist, and scopes device runs', async () => {
+    const handlers = createHandlers()
+    const ctx = makeCtx()
+    await seed(ctx)
+    await ctx.storage.scans.update(SCAN_ID, {
+      summary: {
+        ...makeScan().summary!,
+        devices: ['mobile', 'desktop'],
+      },
+    })
+    const now = '2025-01-01T00:02:00.000Z'
+
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'cwv@mobile',
+      packVersion: builtInPacks.cwv!.version,
+      startedAt: now,
+      completedAt: now,
+      report: makeCwvReport('unavailable', { topFixes: 2, poor: true }),
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'cwv@desktop',
+      packVersion: builtInPacks.cwv!.version,
+      startedAt: now,
+      completedAt: now,
+      report: makeCwvReport('lab', { topFixes: 0, poor: false }),
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'js-bundle@mobile',
+      packVersion: builtInPacks['js-bundle']!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        totalBytesSavable: 300_000,
+        totalRenderBlockingMs: 0,
+        severityCounts: {
+          critical: 1,
+          serious: 0,
+          moderate: 0,
+          minor: 0,
+        },
+        findings: [
+          {
+            kind: 'unused-js',
+            resource: 'https://example.com/app.js',
+            severity: 'critical',
+            totalBytes: 400_000,
+            wastedBytes: 300_000,
+            wastedPercent: 75,
+            wastedMs: null,
+            mainThreadMs: null,
+            blockingMs: null,
+            fixHint: 'Split bundle',
+            routes: [FIXTURE_URL],
+            routeCount: 1,
+          },
+        ],
+      },
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'crux@desktop',
+      packVersion: builtInPacks.crux!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        totalRoutesQueried: 2,
+        hasOriginFallback: false,
+        severityCounts: {
+          good: 0,
+          needsImprovement: 1,
+          poor: 1,
+          unknown: 0,
+        },
+        findings: [
+          {
+            url: FIXTURE_URL,
+            collectionPeriod: null,
+            scopeUrl: null,
+            formFactor: 'DESKTOP',
+            lcp_p75: 4500,
+            cls_p75: 0.05,
+            inp_p75: 100,
+            source: 'url',
+            severity: 'poor',
+          },
+          {
+            url: testUrl('https://example.com/about'),
+            collectionPeriod: null,
+            scopeUrl: null,
+            formFactor: 'DESKTOP',
+            lcp_p75: 3000,
+            cls_p75: 0.05,
+            inp_p75: 100,
+            source: 'origin',
+            severity: 'needsImprovement',
+          },
+        ],
+        gapAnalysis: { goodLabPoorField: [], poorLabGoodField: [], aligned: [] },
+      },
+      reportBlobKey: null,
+    })
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'agentic-browsing@mobile',
+      packVersion: builtInPacks['agentic-browsing']!.version,
+      startedAt: now,
+      completedAt: now,
+      report: makeAgenticReport({ applicable: true, failing: true }),
+      reportBlobKey: null,
+    })
+
+    const mobileOut = await handlers['pack.summaries'].run({ scanId: SCAN_ID, device: 'mobile' }, ctx)
+    const mobileByName = Object.fromEntries(mobileOut.packs.map(p => [p.name, p]))
+    expect(mobileByName.cwv).toEqual({
+      name: 'cwv',
+      status: 'issues',
+      issueCount: 2,
+      criticalCount: 1,
+    })
+    expect(mobileByName['js-bundle']).toEqual({
+      name: 'js-bundle',
+      status: 'issues',
+      issueCount: 1,
+      criticalCount: 1,
+    })
+    expect(mobileByName['agentic-browsing']).toEqual({
+      name: 'agentic-browsing',
+      status: 'issues',
+      issueCount: 1,
+      criticalCount: 1,
+    })
+    expect(mobileByName.crux).toEqual({
+      name: 'crux',
+      status: 'no-data',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+
+    const desktopOut = await handlers['pack.summaries'].run({ scanId: SCAN_ID, device: 'desktop' }, ctx)
+    const desktopByName = Object.fromEntries(desktopOut.packs.map(p => [p.name, p]))
+    expect(desktopByName.cwv).toEqual({
+      name: 'cwv',
+      status: 'clean',
+      issueCount: 0,
+      criticalCount: 0,
+    })
+    expect(desktopByName.crux).toEqual({
+      name: 'crux',
+      status: 'issues',
+      issueCount: 2,
+      criticalCount: 1,
+    })
+  })
+
+  it('falls back to poor metrics count when cwv has lab data and zero topFixes', async () => {
+    const ctx = makeCtx()
+    await seed(ctx)
+    const now = '2025-01-01T00:02:00.000Z'
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'cwv',
+      packVersion: builtInPacks.cwv!.version,
+      startedAt: now,
+      completedAt: now,
+      report: makeCwvReport('lab', { topFixes: 0, poor: true }),
+      reportBlobKey: null,
+    })
+
+    const out = await handlers['pack.summaries'].run({ scanId: SCAN_ID }, ctx)
+    expect(out.packs.find(p => p.name === 'cwv')).toEqual({
+      name: 'cwv',
+      status: 'issues',
+      issueCount: 1,
+      criticalCount: 1,
+    })
   })
 })
 

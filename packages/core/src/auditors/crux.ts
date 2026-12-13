@@ -398,6 +398,7 @@ function buildSyntheticLhr(args: {
 
 export function createCruxAuditor(opts: CruxAuditorOptions): Auditor {
   return {
+    name: 'crux',
     capabilities: CRUX_CAPABILITIES,
     async audit(url: string, _page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
       const formFactor = opts.formFactor ?? (auditOpts?.device === 'desktop'

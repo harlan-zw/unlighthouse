@@ -92,6 +92,7 @@ export function createDataForSeoProvider(providerOptions: DataForSeoOptions): Un
 export function createDataForSeoAuditor(opts: DataForSeoOptions): Auditor {
   const provider = createDataForSeoProvider(opts)
   return {
+    name: 'dataforseo',
     capabilities: DATAFORSEO_CAPABILITIES,
     async audit(url: string, _page?: Page, _opts?: AuditOpts): Promise<AuditorReport> {
       const report = await provider(url)

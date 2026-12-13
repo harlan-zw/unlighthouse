@@ -110,6 +110,8 @@ export const health: Handler<typeof Health> = {
       activeScans: ctx.core.session()
         ? 1
         : 0,
+      root: ctx.config?.root || undefined,
+      site: ctx.config?.site || undefined,
     })
   },
 }

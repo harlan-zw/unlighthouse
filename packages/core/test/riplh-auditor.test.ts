@@ -237,13 +237,185 @@ describe('createRiplhAuditor', () => {
     expect(stubBrowser.close).toHaveBeenCalledTimes(1)
   })
 
-  it('reports reliablePerfScores=false when perfConcurrency=parallel', () => {
-    const auditor = createRiplhAuditor({
+  it('reports reliablePerfScores=false when perfConcurrency=parallel or layer=escalate', () => {
+    const parallelAuditor = createRiplhAuditor({
       layer: 'auto',
       perfConcurrency: 'parallel',
       site: 'https://example.test',
     })
-    expect(auditor.capabilities.reliablePerfScores).toBe(false)
+    expect(parallelAuditor.capabilities.reliablePerfScores).toBe(false)
+
+    const escalateAuditor = createRiplhAuditor({
+      layer: 'escalate',
+      site: 'https://example.test',
+    })
+    expect(escalateAuditor.capabilities.reliablePerfScores).toBe(false)
+  })
+
+  it('preserves escalation signals, browserProvenance, and distinguishes hybrid-deduped vs budgetFallback in performanceSource', async () => {
+    const makeBrowserStub = (): BrowserLayerAdapter => {
+      const verdicts = new Map<string, any>()
+      const extractProfile: NonNullable<BrowserLayerAdapter['extractProfile']> = url => ({
+        firstPartyScripts: [
+          url.endsWith('/page-1') || url.endsWith('/page-2')
+            ? 'https://example.test/shared.js'
+            : `https://example.test/unique-${url}.js`,
+        ],
+        thirdPartyScripts: [],
+        inlineHashes: [],
+        inlineBytes: 0,
+      })
+      return {
+        fingerprint: url => (url.endsWith('/page-1')
+          ? 'fp-shared'
+          : `fp-${url}`),
+        extractProfile,
+        scoreVerdict: (profile, candidate) => (profile.firstPartyScripts[0] === candidate.profile?.firstPartyScripts[0]
+          ? 0
+          : 0.8),
+        matchVerdict: (profile, candidates, opts) => {
+          if (opts?.allowBudgetFallback)
+            return candidates[0]
+          return candidates.find(c => c.profile?.firstPartyScripts[0] === profile.firstPartyScripts[0])
+        },
+        async run(ctx) {
+          const out = ctx.audit({
+            url: ctx.url,
+            html: SAMPLE_HTML,
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            options: ctx.options,
+          })
+          const verdict = {
+            jsFingerprint: ctx.staticJsFingerprint ?? 'fp-shared',
+            sourceUrl: ctx.url,
+            elementCount: out.stats.elementCount,
+            formFactor: 'mobile' as const,
+            deprecations: [],
+            thirdPartyCookies: [],
+            consoleErrors: [],
+            inspectorIssues: [],
+            geoOnStart: false,
+            notifOnStart: false,
+            tbtMs: 80,
+            cls: 0.01,
+            profile: ctx.staticProfile ?? extractProfile(ctx.url, SAMPLE_HTML, { scriptUrls: [], stylesheetUrls: [], imageUrls: [] } as never),
+          }
+          verdicts.set(verdict.jsFingerprint, verdict)
+          await ctx.cache.setBundleVerdict?.(`mobile:${verdict.jsFingerprint}`, verdict)
+          await ctx.cache.addOriginVerdict?.(`mobile:${new URL(ctx.url).origin}`, verdict)
+          return {
+            ...out,
+            layer: 'browser',
+            browserProvenance: {
+              layer: 'browser',
+              jsFingerprint: verdict.jsFingerprint,
+              cdpCacheHits: 3,
+              cdpCacheMisses: 1,
+              cpuThrottleRate: 3,
+            },
+          }
+        },
+        applyVerdict: (output, verdict, opts) => {
+          output.layer = 'hybrid-deduped'
+          output.browserProvenance = {
+            layer: 'hybrid-deduped',
+            jsFingerprint: verdict.jsFingerprint,
+            inheritedFrom: verdict.sourceUrl,
+            ...(opts?.scriptDiffScore === undefined
+              ? {}
+              : { scriptDiffScore: opts.scriptDiffScore }),
+            ...(opts?.budgetFallback
+              ? { budgetFallback: true }
+              : {}),
+          }
+          return output
+        },
+        close: async () => {},
+      }
+    }
+
+    const auditor = createRiplhAuditor({
+      layer: 'auto',
+      site: 'https://example.test',
+      maxBrowserRunsPerOrigin: 1,
+      fetch: mockHtmlFetch(),
+      browser: makeBrowserStub(),
+    })
+
+    // 1. First URL runs real browser audit
+    const first = await auditor.audit('https://example.test/page-1')
+    expect(first.extracted).toMatchObject({
+      executionLayer: 'browser',
+      warningsCount: expect.any(Number),
+      hasRuntimeError: false,
+    })
+    expect(typeof first.extracted?.timingMs).toBe('number')
+
+    const firstContract = reconcileToContract({
+      scanId: '00000000-0000-0000-0000-000000000010',
+      url: 'https://example.test/page-1',
+      device: 'mobile',
+      lhr: first,
+      auditor: first.auditor,
+    })
+    expect(firstContract.provenance.executionLayer).toBe('browser')
+    expect(firstContract.provenance.browserProvenance).toMatchObject({
+      cdpCacheHits: 3,
+      cdpCacheMisses: 1,
+      cpuThrottleRate: 3,
+    })
+    expect(firstContract.provenance.escalation).toMatchObject({
+      emptySpaShell: false,
+      usesImperativeWebmcp: false,
+      heavyJsTbtRisk: false,
+      predictedTbtMs: expect.any(Number),
+      tbtRiskTier: expect.any(String),
+      prepaintMutationsApplied: false,
+    })
+    expect(firstContract.provenance.performanceSource).toMatchObject({
+      _tag: 'lab',
+      auditor: 'riplh',
+    })
+
+    // 2. Second URL shares script profile -> hybrid-deduped without budgetFallback
+    const deduped = await auditor.audit('https://example.test/page-2')
+    expect(deduped.extracted?.executionLayer).toBe('hybrid-deduped')
+    const dedupedContract = reconcileToContract({
+      scanId: '00000000-0000-0000-0000-000000000010',
+      url: 'https://example.test/page-2',
+      device: 'mobile',
+      lhr: deduped,
+      auditor: deduped.auditor,
+    })
+    expect(dedupedContract.provenance.executionLayer).toBe('hybrid-deduped')
+    expect(dedupedContract.provenance.browserProvenance).toMatchObject({
+      inheritedFrom: 'https://example.test/page-1',
+      scriptDiffScore: 0,
+    })
+    expect(dedupedContract.provenance.performanceSource).toMatchObject({
+      _tag: 'lab',
+      auditor: 'riplh',
+      inheritedFrom: 'https://example.test/page-1',
+    })
+
+    // 3. Third URL has distinct script and budget=1 -> budgetFallback
+    const fallback = await auditor.audit('https://example.test/page-3')
+    expect(fallback.extracted?.executionLayer).toBe('hybrid-deduped')
+    const fallbackContract = reconcileToContract({
+      scanId: '00000000-0000-0000-0000-000000000010',
+      url: 'https://example.test/page-3',
+      device: 'mobile',
+      lhr: fallback,
+      auditor: fallback.auditor,
+    })
+    expect(fallbackContract.provenance.browserProvenance?.budgetFallback).toBe(true)
+    expect(fallbackContract.provenance.performanceSource).toMatchObject({
+      _tag: 'unavailable',
+      reason: expect.stringMatching(/Chrome pool budget limit/i),
+    })
+
+    await auditor.close?.()
   })
 })
 

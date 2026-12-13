@@ -1,22 +1,34 @@
 import type { SortingState } from '@tanstack/vue-table'
 import type { Device } from '@unlighthouse/contracts'
+import type { ExecutionLayer } from '~/features/scan/riplh'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
+import { watchDebounced } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
+import { extractRiplhRouteFields } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
 import { comparisonForLoadedScan } from '~/features/sites/history-baselines'
 import { useScanStore } from '~/stores/scan'
 
 type RouteDeviceFilter = 'all' | 'mobile' | 'desktop'
-type RouteQuickFilter = 'all' | 'failing' | 'poor-cwv'
+export type RouteQuickFilter = 'all' | 'failing' | 'poor-cwv' | 'failed'
 type RouteDensity = 'comfortable' | 'compact'
 
 export interface RouteRow {
   url: string
   path: string
+  routeName?: string | null
   device: string
   auditor: string | null
+  screenshotBlobKey?: string | null
+  capturedAt?: string | null
+  executionLayer?: ExecutionLayer | null
+  timingMs?: number | null
+  warningsCount?: number | null
+  hasRuntimeError?: boolean | null
+  errorCode?: string | null
+  errorMessage?: string | null
   scorePerformance: number | null
   scoreAccessibility: number | null
   scoreSeo: number | null
@@ -41,11 +53,13 @@ interface RouteSummary {
 }
 
 const ROUTES_PAGE_SIZE = 500
+export const UNMATCHED_TEMPLATE_FILTER = '__unmatched__'
 
 export const QUICK_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'failing', label: 'Below 90' },
-  { key: 'poor-cwv', label: 'Poor performance metrics' },
+  { key: 'poor-cwv', label: 'Poor CWV' },
+  { key: 'failed', label: 'Failed' },
 ] as const
 
 export const SCORE_COLS: { key: keyof Pick<RouteRow, 'scorePerformance' | 'scoreAccessibility' | 'scoreSeo' | 'scoreBestPractices' | 'scoreAgenticBrowsing'>, label: string }[] = [
@@ -63,11 +77,27 @@ export const PERFORMANCE_COLS: { key: keyof Pick<RouteRow, 'lcp' | 'cls' | 'tbt'
   { key: 'inp', label: 'INP', unit: 'ms' },
 ]
 
-export const COLUMN_LABELS: Record<string, string> = {
+export const EXTRA_PERFORMANCE_COLS: { key: keyof Pick<RouteRow, 'fcp' | 'ttfb' | 'si'>, label: string, unit: 'ms' | '' }[] = [
+  { key: 'fcp', label: 'FCP', unit: 'ms' },
+  { key: 'ttfb', label: 'TTFB', unit: 'ms' },
+  { key: 'si', label: 'SI', unit: 'ms' },
+]
+
+export const OPTIONAL_HIDDEN_COLS = new Set([
+  'routeName',
+  'fcp',
+  'ttfb',
+  'si',
+  'capturedAt',
+])
+
+export const COLUMN_LABELS = {
   thumbnail: 'Thumbnail',
   path: 'Path',
+  routeName: 'Template',
   device: 'Device',
   auditor: 'Auditor',
+  executionLayer: 'Layer',
   scorePerformance: 'Performance',
   scoreAccessibility: 'Accessibility',
   scoreSeo: 'SEO',
@@ -78,6 +108,34 @@ export const COLUMN_LABELS: Record<string, string> = {
   cls: 'CLS',
   tbt: 'TBT',
   inp: 'INP',
+  fcp: 'FCP',
+  ttfb: 'TTFB',
+  si: 'SI',
+  timingMs: 'Duration',
+  capturedAt: 'Captured at',
+} as const satisfies Record<string, string>
+
+export function routeColumnLabel(id: string): string {
+  return (COLUMN_LABELS as Record<string, string>)[id] ?? id
+}
+
+export function routeThumbKey(scanId: string, row: Pick<RouteRow, 'path' | 'url' | 'device'>): string {
+  return `${scanId}:${row.path || row.url}:${row.device}`
+}
+
+export function computeHiddenDefaultColumns(
+  rows: readonly RouteRow[],
+  failedThumbKeys: ReadonlySet<string>,
+  scanId: string,
+): Set<string> {
+  const hidden = new Set(OPTIONAL_HIDDEN_COLS)
+  if (!rows.some(row => row.timingMs != null))
+    hidden.add('timingMs')
+  if (!rows.some(row => row.inp != null))
+    hidden.add('inp')
+  if (rows.length > 0 && rows.every(row => row.executionLayer === 'static' || failedThumbKeys.has(routeThumbKey(scanId, row))))
+    hidden.add('thumbnail')
+  return hidden
 }
 
 function queryString(value: unknown): string {
@@ -93,7 +151,7 @@ function isRouteDeviceFilter(value: string): value is RouteDeviceFilter {
 }
 
 function isRouteQuickFilter(value: string): value is RouteQuickFilter {
-  return value === 'all' || value === 'failing' || value === 'poor-cwv'
+  return value === 'all' || value === 'failing' || value === 'poor-cwv' || value === 'failed'
 }
 
 export function overallRouteScore(row: Pick<RouteRow, 'scorePerformance' | 'scoreAccessibility' | 'scoreSeo' | 'scoreBestPractices'>): number | null {
@@ -144,6 +202,8 @@ function parseRouteSort(value?: string | null): SortingState {
 }
 
 function passesQuickFilter(row: RouteRow, quick: RouteQuickFilter): boolean {
+  if (quick === 'failed')
+    return Boolean(row.hasRuntimeError)
   if (quick === 'failing') {
     return [
       row.scorePerformance,
@@ -163,15 +223,41 @@ function passesQuickFilter(row: RouteRow, quick: RouteQuickFilter): boolean {
   return true
 }
 
-function filterRouteRows(rows: RouteRow[], filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter }): RouteRow[] {
+export function filterRouteRows(
+  rows: readonly RouteRow[],
+  filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter, template?: string },
+): RouteRow[] {
   const needle = filters.q.trim().toLowerCase()
+  const template = filters.template?.trim() ?? ''
   return rows.filter((row) => {
     if (filters.device !== 'all' && row.device !== filters.device)
       return false
-    if (needle && !(row.path || row.url).toLowerCase().includes(needle))
-      return false
+    if (template) {
+      if (template === UNMATCHED_TEMPLATE_FILTER) {
+        if (row.routeName)
+          return false
+      }
+      else if (row.routeName !== template) {
+        return false
+      }
+    }
+    if (needle) {
+      const pathMatch = (row.path || row.url).toLowerCase().includes(needle)
+      const templateMatch = (row.routeName ?? '').toLowerCase().includes(needle)
+      if (!pathMatch && !templateMatch)
+        return false
+    }
     return passesQuickFilter(row, filters.quick)
   })
+}
+
+export function computeQuickFilterCounts(rows: readonly RouteRow[]): Record<RouteQuickFilter, number> {
+  return {
+    'all': rows.length,
+    'failing': rows.filter(row => passesQuickFilter(row, 'failing')).length,
+    'poor-cwv': rows.filter(row => passesQuickFilter(row, 'poor-cwv')).length,
+    'failed': rows.filter(row => passesQuickFilter(row, 'failed')).length,
+  }
 }
 
 function summarizeRoutes(rows: RouteRow[]): RouteSummary {
@@ -197,12 +283,12 @@ function summarizeRoutes(rows: RouteRow[]): RouteSummary {
     needs,
     poor,
     devices: [
-      ...new Set(rows.map(row => row.device)),
+      ...new Set(rows.map(row => row.device).filter(Boolean)),
     ],
   }
 }
 
-function routeFilterQuery(filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter, sorting: SortingState }): Record<string, string> {
+function routeFilterQuery(filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter, template: string, sorting: SortingState }): Record<string, string> {
   const query: Record<string, string> = {}
   if (filters.q.trim())
     query.q = filters.q.trim()
@@ -210,6 +296,8 @@ function routeFilterQuery(filters: { q: string, device: RouteDeviceFilter, quick
     query.device = filters.device
   if (filters.quick !== 'all')
     query.f = filters.quick
+  if (filters.template.trim())
+    query.template = filters.template.trim()
   const sort = filters.sorting[0]
   if (sort)
     query.sort = `${sort.id}:${sort.desc ? 'desc' : 'asc'}`
@@ -223,11 +311,24 @@ async function optionalApiRead<T>(command: string, promise: Promise<T>): Promise
   })
 }
 
+function pathFromUrl(url: string): string {
+  try {
+    const parsed = new URL(url)
+    return `${parsed.pathname || '/'}${parsed.hash.startsWith('#/')
+      ? parsed.hash
+      : ''}${parsed.search}`
+  }
+  catch {
+    return url
+  }
+}
+
 export function useScanRoutesTable() {
   const router = useRouter()
   const route = useRoute()
   const api = useApi()
   const store = useScanStore()
+  const { openInspect } = useRouteInspector()
   const { scanId, scanBase } = useScanBase()
   const rawDevice = queryString(route.query.device)
   const deviceFilter = ref<RouteDeviceFilter>(isRouteDeviceFilter(rawDevice)
@@ -239,9 +340,6 @@ export function useScanRoutesTable() {
     () => ({ scanId: scanId.value, page: 1, pageSize: ROUTES_PAGE_SIZE }),
   )
 
-  // Best-effort previous-scan diff (3 chained reads). The per-step `.catch`
-  // returns null on "no previous scan" — an expected, ignorable absence that
-  // just hides the delta column — so this stays a composite handler query.
   const { data: prevData } = useNuxtAsyncQuery<{ scores: Map<string, number>, device: Device } | null>(
     async () => {
       const requestedDevice = deviceFilter.value
@@ -279,43 +377,163 @@ export function useScanRoutesTable() {
     },
   )
 
-  const allRows = computed(() => (scanResults.value?.items ?? []) as RouteRow[])
-  const total = computed(() => scanResults.value?.total ?? 0)
-  const truncated = computed(() => total.value > allRows.value.length)
+  const allRows = computed<RouteRow[]>(() => {
+    const persisted = (scanResults.value?.items ?? []).map((item) => {
+      const riplh = extractRiplhRouteFields(item)
+      return {
+        ...(item as RouteRow),
+        executionLayer: riplh.executionLayer ?? null,
+        timingMs: riplh.timingMs ?? null,
+        warningsCount: riplh.warningsCount ?? null,
+        hasRuntimeError: riplh.hasRuntimeError ?? null,
+      }
+    })
+
+    if (store.scanId !== scanId.value)
+      return persisted
+
+    const seen = new Set(persisted.map(r => `${r.url}::${r.device}`))
+    const liveFailed: RouteRow[] = []
+    for (const r of store.recentRoutes) {
+      if (r.status !== 'failed')
+        continue
+      const dev = r.device ?? store.device ?? 'mobile'
+      if (seen.has(`${r.url}::${dev}`) || persisted.some(p => p.url === r.url && p.hasRuntimeError))
+        continue
+      liveFailed.push({
+        url: r.url,
+        path: pathFromUrl(r.url),
+        routeName: null,
+        device: dev,
+        auditor: null,
+        screenshotBlobKey: null,
+        capturedAt: new Date(r.timestamp).toISOString(),
+        executionLayer: r.layer === 'static' || r.layer === 'browser' || r.layer === 'hybrid-deduped'
+          ? r.layer
+          : null,
+        timingMs: r.durationMs,
+        warningsCount: null,
+        hasRuntimeError: true,
+        errorCode: r.errorCode,
+        errorMessage: r.errorMessage,
+        scorePerformance: null,
+        scoreAccessibility: null,
+        scoreSeo: null,
+        scoreBestPractices: null,
+        scoreAgenticBrowsing: null,
+        lcp: null,
+        cls: null,
+        tbt: null,
+        inp: null,
+        fcp: null,
+        si: null,
+        ttfb: null,
+      })
+    }
+
+    return liveFailed.length
+      ? [
+          ...liveFailed,
+          ...persisted,
+        ]
+      : persisted
+  })
+
+  const total = computed(() => Math.max(scanResults.value?.total ?? 0, allRows.value.length))
+  const truncated = computed(() => (scanResults.value?.total ?? 0) > (scanResults.value?.items.length ?? 0))
   const prevMap = computed(() => prevData.value?.scores ?? null)
   const previousDevice = computed(() => prevData.value?.device)
   const hasPrev = computed(() => (prevMap.value?.size ?? 0) > 0)
   const hasMultipleDevices = computed(() => new Set(allRows.value.map(row => row.device)).size > 1)
-  // D-040: only surface the auditor backend when a scan actually mixed more than
-  // one (e.g. local + psi = 'split'). Single-backend scans show nothing.
   const hasMultipleAuditors = computed(() => new Set(allRows.value.map(row => row.auditor).filter((a): a is string => a != null)).size > 1)
+  const hasExecutionLayers = computed(() => allRows.value.some(row => row.executionLayer != null))
+  const hasTimingMs = computed(() => allRows.value.some(row => row.timingMs != null))
+  const hasFailedRows = computed(() => allRows.value.some(row => Boolean(row.hasRuntimeError)))
 
   const q = ref(queryString(route.query.q))
   const rawQuick = queryString(route.query.f)
   const quick = ref<RouteQuickFilter>(isRouteQuickFilter(rawQuick)
     ? rawQuick
     : 'all')
+  const templateFilter = ref(queryString(route.query.template))
+
+  const baseFiltered = computed(() => filterRouteRows(allRows.value, {
+    q: q.value,
+    device: deviceFilter.value,
+    quick: 'all',
+    template: templateFilter.value,
+  }))
+  const quickCounts = computed(() => computeQuickFilterCounts(baseFiltered.value))
 
   const filtered = computed(() => filterRouteRows(allRows.value, {
     q: q.value,
     device: deviceFilter.value,
     quick: quick.value,
+    template: templateFilter.value,
   }))
+
+  const hasActiveFilters = computed(() => Boolean(
+    q.value.trim()
+    || quick.value !== 'all'
+    || deviceFilter.value !== 'all'
+    || templateFilter.value.trim(),
+  ))
 
   const showAllMetrics = ref(false)
   const summary = computed(() => summarizeRoutes(filtered.value))
   const sorting = ref<SortingState>(parseRouteSort(queryString(route.query.sort)))
 
-  watch([q, deviceFilter, quick, sorting], () => {
-    router.replace({
+  function syncRouteQuery() {
+    void router.replace({
       query: routeFilterQuery({
         q: q.value,
         device: deviceFilter.value,
         quick: quick.value,
+        template: templateFilter.value,
         sorting: sorting.value,
       }),
     })
-  }, { deep: true })
+  }
+
+  watch([
+    deviceFilter,
+    quick,
+    templateFilter,
+    sorting,
+  ], syncRouteQuery, { deep: true })
+  watchDebounced(q, syncRouteQuery, { debounce: 300, maxWait: 600 })
+
+  watch(() => route.query.f, (val) => {
+    const raw = queryString(val)
+    const next = isRouteQuickFilter(raw)
+      ? raw
+      : 'all'
+    if (quick.value !== next)
+      quick.value = next
+  })
+
+  watch(() => route.query.template, (val) => {
+    const next = queryString(val)
+    if (templateFilter.value !== next)
+      templateFilter.value = next
+  })
+
+  watch(() => route.query.device, (val) => {
+    const raw = queryString(val)
+    const next = isRouteDeviceFilter(raw)
+      ? raw
+      : 'all'
+    if (deviceFilter.value !== next)
+      deviceFilter.value = next
+  })
+
+  function clearFilters() {
+    q.value = ''
+    quick.value = 'all'
+    deviceFilter.value = 'all'
+    templateFilter.value = ''
+    syncRouteQuery()
+  }
 
   async function copyRouteUrl(row: RouteRow) {
     try {
@@ -328,25 +546,59 @@ export function useScanRoutesTable() {
     }
   }
 
-  const rescan = useApiMutation('route.rescan')
+  const rescan = useApiMutation('route.rescan', {
+    invalidates: [
+      'route.get',
+      'scan.results',
+      'scan.summary',
+      'pack.run',
+      'pack.summaries',
+    ],
+  })
+  const rescanningKey = ref<string | null>(null)
   async function rescanRoute(row: RouteRow) {
-    const result = await rescan.mutateSafe({ scanId: scanId.value, url: row.url })
-    if (result._tag === 'err') {
-      toast.error('Route rescan failed', { description: `${normalizeApiError(result.error).message}. Check the route URL and retry.` })
-      return
+    const key = `${row.url}::${row.device}`
+    rescanningKey.value = key
+    try {
+      const targetDevice = row.device === 'mobile' || row.device === 'desktop'
+        ? row.device as Device
+        : undefined
+      const result = await rescan.mutateSafe({
+        scanId: scanId.value,
+        url: row.url,
+        device: targetDevice,
+      })
+      if (result._tag === 'err') {
+        toast.error('Route rescan failed', { description: `${normalizeApiError(result.error).message}. Check the route URL and retry.` })
+        return
+      }
+      toast.success('Route rescan complete', { description: row.path || row.url })
     }
-    toast.success('Route rescan started', { description: row.path || row.url })
+    finally {
+      if (rescanningKey.value === key)
+        rescanningKey.value = null
+    }
   }
 
   function openRoute(row: RouteRow) {
-    router.push(routeLink(row))
+    openInspect({
+      scanId: scanId.value,
+      path: row.path || row.url,
+      url: row.url,
+      device: row.device,
+      siblings: filtered.value.map(r => ({
+        path: r.path || r.url,
+        url: r.url,
+        device: r.device,
+      })),
+    })
   }
 
   function routeLink(row: RouteRow) {
     return scanRouteLink(scanBase.value, row.path || row.url, row.device, row.url)
   }
 
-  const density = ref<RouteDensity>('comfortable')
+  const density = ref<RouteDensity>('compact')
 
   return {
     store,
@@ -361,15 +613,23 @@ export function useScanRoutesTable() {
     hasPrev,
     hasMultipleDevices,
     hasMultipleAuditors,
+    hasExecutionLayers,
+    hasTimingMs,
+    hasFailedRows,
     q,
     deviceFilter,
     quick,
+    templateFilter,
+    quickCounts,
     filtered,
+    hasActiveFilters,
     showAllMetrics,
     summary,
     score100Color: routeScore100Color,
     sorting,
     density,
+    rescanningKey,
+    clearFilters,
     copyRouteUrl,
     rescanRoute,
     openRoute,

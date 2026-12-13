@@ -99,6 +99,7 @@ export const ScanStatusCmd = defineCommand({
     discovered: z.number().int().nonnegative(),
     scanned: z.number().int().nonnegative(),
     failed: z.number().int().nonnegative(),
+    skipped: z.number().int().nonnegative().optional(),
     total: z.number().int().nonnegative(),
     pausable: z.boolean(),
     startedAt: z.iso.datetime(),

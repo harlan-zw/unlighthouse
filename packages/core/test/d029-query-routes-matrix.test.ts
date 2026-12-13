@@ -91,4 +91,72 @@ describe('query.routes honours input.device', () => {
     expect(out.items[0].url).toBe(out.items[1].url)
     expect(out.items[0].device).not.toBe(out.items[1].device)
   })
+
+  it('projection preserves auditor, execution provenance columns, routeName, capturedAt, and screenshotBlobKey', async () => {
+    const customStorage = memoryStorage()
+    const customScanId = scanId
+    await customStorage.scans.create({
+      scanId: customScanId,
+      siteId: null,
+      site: 'http://example.com' as never,
+      mode: 'site',
+      device: 'mobile',
+      status: 'complete',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      completedAt: '2026-01-01T00:01:00.000Z',
+      ciBranch: null,
+      ciCommit: null,
+      ciCommitMessage: null,
+      summary: null,
+    })
+    await customStorage.routes.putBatch(customScanId, 'mobile', [
+      {
+        url: 'http://example.com/projected' as never,
+        path: '/projected',
+        routeName: 'blog-post',
+        scorePerformance: 0.91,
+        scoreAccessibility: 0.95,
+        scoreSeo: 1,
+        scoreBestPractices: 0.9,
+        lcp: 1400,
+        cls: 0.02,
+        inp: 80,
+        fcp: 900,
+        ttfb: 120,
+        tbt: 40,
+        si: 1300,
+        lighthouseVersion: '13.7.0',
+        auditor: 'riplh',
+        executionLayer: 'hybrid-deduped',
+        timingMs: 32.5,
+        warningsCount: 2,
+        hasRuntimeError: true,
+        capturedAt: '2026-01-01T00:00:30.000Z',
+        screenshotBlobKey: 'scans/x/screenshots/p.webp',
+      },
+    ])
+
+    const out = await queryRoutes.run(
+      {
+        scanId: customScanId,
+        projection: ['lcp'],
+        page: 1,
+        pageSize: 50,
+      },
+      testHandlerCtx(customStorage),
+    )
+
+    expect(out.items[0]).toMatchObject({
+      auditor: 'riplh',
+      executionLayer: 'hybrid-deduped',
+      timingMs: 32.5,
+      warningsCount: 2,
+      hasRuntimeError: true,
+      routeName: 'blog-post',
+      capturedAt: '2026-01-01T00:00:30.000Z',
+      screenshotBlobKey: 'scans/x/screenshots/p.webp',
+      lcp: 1400,
+      cls: null,
+    })
+  })
 })

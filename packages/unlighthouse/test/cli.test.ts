@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCiCli } from '../src/cli/ci'
 import { parseRootArgs } from '../src/cli/createCli'
+import { resolveScanLandingUrl } from '../src/cli/root-runtime'
 import { parseDevices, pickOptions, resolveCiReporter, validateHost } from '../src/cli/util'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -200,5 +201,36 @@ describe('cli args', () => {
       const picked = pickOptions(args(['--mobile']))
       expect(picked.scanner?.device).toBe('mobile')
     })
+  })
+})
+
+describe('scan landing URL', () => {
+  it.each([
+    [
+      'http://localhost:3000',
+      'http://127.0.0.1:5678/',
+      'scan-1',
+      'http://127.0.0.1:5678/sites/localhost:3000/scans/scan-1',
+    ],
+    [
+      'https://example.com:443/docs',
+      'http://127.0.0.1:5678/',
+      'scan-2',
+      'http://127.0.0.1:5678/sites/example.com/scans/scan-2',
+    ],
+    [
+      'http://example.com:80',
+      'http://127.0.0.1:5678/sub',
+      'scan-3',
+      'http://127.0.0.1:5678/sub/sites/example.com/scans/scan-3',
+    ],
+    [
+      '',
+      'http://127.0.0.1:5678/',
+      'scan-4',
+      'http://127.0.0.1:5678/',
+    ],
+  ])('resolves %s against %s', (siteUrl, clientUrl, scanId, expected) => {
+    expect(resolveScanLandingUrl(clientUrl, siteUrl || undefined, scanId)).toBe(expected)
   })
 })

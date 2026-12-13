@@ -2,17 +2,11 @@
 import ScanRoutesTable from '~/features/scan/components/ScanRoutesTable.vue'
 
 // `fluid` lets the routes table use the full window width (SidebarShell drops
-// its centered max-w-7xl column) so the data-dense table + bigger thumbnails
-// have room and scroll comfortably.
+// its centered max-w-7xl column) so the data-dense table + thumbnails have room.
 definePageMeta({ layout: 'scan', fluid: true })
 useScanPageTitle('Routes')
 </script>
 
 <template>
-  <div class="space-y-4">
-    <h1 class="text-title">
-      Routes
-    </h1>
-    <ScanRoutesTable />
-  </div>
+  <ScanRoutesTable />
 </template>

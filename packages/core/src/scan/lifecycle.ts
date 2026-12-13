@@ -57,7 +57,7 @@ export interface ScanLifecycle {
   resume: () => Promise<void>
   cancel: (reason?: string) => Promise<void>
   routeFailed: (url: string, error: unknown) => Promise<void>
-  complete: (stats: Pick<CrawlStats, 'discovered' | 'scanned' | 'failed'>, cache?: ScanCompleteCache) => Promise<ScanSummary>
+  complete: (stats: Pick<CrawlStats, 'discovered' | 'scanned' | 'failed' | 'skipped'>, cache?: ScanCompleteCache) => Promise<ScanSummary>
   fail: (error: unknown) => Promise<void>
 }
 
@@ -184,6 +184,9 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
       discovered: stats.discovered,
       scanned: stats.scanned,
       failed: stats.failed,
+      ...(stats.skipped !== undefined
+        ? { skipped: stats.skipped }
+        : {}),
       total: stats.total,
     })
     return summary
@@ -223,7 +226,7 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
   }
 
   async function complete(
-    stats: Pick<CrawlStats, 'discovered' | 'scanned' | 'failed'>,
+    stats: Pick<CrawlStats, 'discovered' | 'scanned' | 'failed' | 'skipped'>,
     cache?: ScanCompleteCache,
   ): Promise<ScanSummary> {
     return finalizeScan(

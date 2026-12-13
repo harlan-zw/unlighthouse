@@ -36,6 +36,10 @@ function metricsToRow(scanId: string, device: Device, m: ScanRouteWrite) {
     si: m.si,
     lighthouseVersion: m.lighthouseVersion,
     auditor: m.auditor ?? null,
+    executionLayer: m.executionLayer ?? null,
+    timingMs: m.timingMs ?? null,
+    warningsCount: m.warningsCount ?? null,
+    hasRuntimeError: m.hasRuntimeError ?? null,
     capturedAt: m.capturedAt,
     lhrBlobKey: m.lhrBlobKey ?? keys.lhr,
     reportBlobKey: m.reportBlobKey === undefined

@@ -26,7 +26,7 @@ const isStatic = useIsStatic()
     <!-- Slim top strip; the page itself owns the in-flow toolbar
          underneath (scan picker / swap / threshold etc). Keep this
          strip absolutely minimal so we don't burn vertical space. -->
-    <div class="flex min-h-14 shrink-0 flex-wrap items-center gap-2 px-3 py-1 border-b border-default text-sm">
+    <div class="flex min-h-14 lg:min-h-10 shrink-0 flex-wrap items-center gap-2 px-3 py-1 border-b border-default text-sm">
       <nav aria-label="Breadcrumb" class="flex basis-full flex-wrap items-center gap-1.5 min-w-0 sm:basis-auto sm:flex-1">
         <NuxtLink to="/" class="inline-flex min-h-11 min-w-11 items-center px-1 -mx-1 text-muted hover:text-default transition-colors shrink-0 lg:min-h-6 lg:min-w-6">
           Sites

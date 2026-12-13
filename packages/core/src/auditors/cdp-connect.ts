@@ -66,6 +66,7 @@ type LighthouseWithPage = (
 
 export function createCdpConnectAuditor(opts: CdpConnectOptions): Auditor {
   return {
+    name: 'cdp-connect',
     capabilities: resolveCapabilities(opts.capabilities),
     async audit(url: string, _page?: Page, auditOpts: AuditOpts = {}): Promise<AuditorReport> {
       const { signal } = auditOpts

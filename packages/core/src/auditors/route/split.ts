@@ -74,7 +74,14 @@ export function splitCategoriesAuditor(opts: SplitCategoriesOptions): Auditor {
   validate(assignments)
   const capabilities = deriveCapabilities(assignments)
 
+  const distinctBackends = new Set(assignedEntries(assignments).map(([, assignee]) => assignee.name))
+  const onlyBackend = distinctBackends.values().next().value
+  const name = distinctBackends.size === 1 && onlyBackend
+    ? onlyBackend
+    : 'split'
+
   return {
+    name,
     capabilities,
     async audit(url: string, page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
       // Group assigned categories by their (distinct) backend so a backend that

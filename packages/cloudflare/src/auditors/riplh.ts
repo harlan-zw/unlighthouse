@@ -12,12 +12,14 @@ import type {
   BrowserAuditOptions,
   BrowserBindingLike,
   BrowserLayerAdapter,
+  BrowserProvenance,
   BrowserTarget,
+  EscalationSignals,
   AuditOptions as RiplhAuditOptions,
   LighthouseResult as RiplhLighthouseResult,
 } from 'riplh'
 import { ExtractedMetricsSchema } from '@unlighthouse/contracts/types/atoms'
-import { assertLighthouseResult, extractRouteData } from '@unlighthouse/core/report'
+import { assertLighthouseResult, buildRiplhLhrAttachment, extractExecutionMetadata, extractRouteData } from '@unlighthouse/core/report'
 import { createMemoryCache, createAuditor as createRiplhEdgeAuditor } from 'riplh'
 
 export type EdgeRiplhLayer = AuditLayer
@@ -89,6 +91,8 @@ function normalizeEdgeLhr(
     url: string
     device: 'mobile' | 'desktop'
     layer: string
+    browserProvenance?: BrowserProvenance
+    needsBrowser?: EscalationSignals
     lighthouseFlags?: Record<string, unknown>
   },
 ): Record<string, unknown> {
@@ -124,6 +128,12 @@ function normalizeEdgeLhr(
   }
 
   const resolvedUa = rawLhr.userAgent || ''
+  const riplhAttachment = buildRiplhLhrAttachment({
+    layer: args.layer,
+    browserProvenance: args.browserProvenance,
+    needsBrowser: args.needsBrowser,
+    fetchTime: rawLhr.fetchTime,
+  })
 
   return {
     ...rawLhr,
@@ -131,14 +141,7 @@ function normalizeEdgeLhr(
     requestedUrl: rawLhr.requestedUrl || args.url,
     finalUrl: rawLhr.finalUrl || rawLhr.mainDocumentUrl || args.url,
     userAgent: resolvedUa,
-    ...(args.layer === 'static'
-      ? {
-          performanceSource: {
-            _tag: 'unavailable',
-            reason: 'Static riplh audit estimates performance without executing a browser.',
-          },
-        }
-      : {}),
+    ...riplhAttachment,
     categories,
     environment: {
       networkUserAgent: resolvedUa,
@@ -178,6 +181,7 @@ function normalizeEdgeLhr(
 function attachEdgeExtractedData(value: unknown, url: string): AuditorReport {
   const lhr = assertLighthouseResult(value)
   const extracted = extractRouteData(lhr)
+  const executionMeta = extractExecutionMetadata(lhr)
   let path = url
   try {
     path = new URL(url).pathname
@@ -203,6 +207,10 @@ function attachEdgeExtractedData(value: unknown, url: string): AuditorReport {
     si: extracted.si,
     lighthouseVersion: lhr.lighthouseVersion ?? 'unknown',
     auditor: 'riplh',
+    executionLayer: executionMeta.executionLayer,
+    timingMs: executionMeta.timingMs,
+    warningsCount: executionMeta.warningsCount,
+    hasRuntimeError: executionMeta.hasRuntimeError,
     capturedAt: new Date().toISOString(),
   })
   return Object.assign(lhr, { extracted: metrics, lhrGzip: extracted.lhrGzip, auditor: 'riplh' })
@@ -212,7 +220,7 @@ export function createEdgeRiplhAuditor(opts: EdgeRiplhAuditorOptions = {}): Audi
   const hasBrowser = Boolean(opts.browserLayer || opts.browser)
   const layer: EdgeRiplhLayer = opts.layer ?? (hasBrowser ? 'auto' : 'static')
   const capabilities: AuditorCapabilities = {
-    reliablePerfScores: hasBrowser && layer !== 'static',
+    reliablePerfScores: hasBrowser && layer !== 'static' && layer !== 'escalate',
     reliableFieldData: false,
     supportsThrottling: hasBrowser && layer !== 'static',
     categories: [...EDGE_CATEGORIES],
@@ -258,6 +266,7 @@ export function createEdgeRiplhAuditor(opts: EdgeRiplhAuditorOptions = {}): Audi
   }
 
   return {
+    name: 'riplh',
     capabilities,
     async audit(url: string, _page?: Page, auditOpts?: AuditOpts): Promise<AuditorReport> {
       auditOpts?.signal?.throwIfAborted()
@@ -289,10 +298,17 @@ export function createEdgeRiplhAuditor(opts: EdgeRiplhAuditorOptions = {}): Audi
         signal: auditOpts?.signal,
       })
 
+      const resolvedLayer = output.layer
+        ?? output.browserProvenance?.layer
+        ?? (effectiveLayer === 'browser'
+          ? 'browser'
+          : 'static')
       const normalized = normalizeEdgeLhr(output.lhr, {
         url,
         device,
-        layer: output.layer ?? effectiveLayer,
+        layer: resolvedLayer,
+        browserProvenance: output.browserProvenance,
+        needsBrowser: output.needsBrowser,
         lighthouseFlags: mergedFlags,
       })
       return attachEdgeExtractedData(normalized, url)

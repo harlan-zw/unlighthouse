@@ -8,7 +8,7 @@ usePageTitle('Run Scan')
 </script>
 
 <template>
-  <div class="mx-auto max-w-lg space-y-6">
+  <div class="mx-auto max-w-xl space-y-4">
     <h1 class="text-title">
       Run scan
     </h1>

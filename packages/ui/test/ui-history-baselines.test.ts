@@ -1,6 +1,7 @@
 import type { Scan } from '@unlighthouse/contracts'
 import { describe, expect, it } from 'vitest'
 import { comparisonForLoadedScan, latestLoadedComparison } from '../app/features/sites/history-baselines'
+import { durationForPair } from '../app/features/sites/scan-pairs'
 
 function scan(scanId: string, startedAt: string, overrides: Partial<Scan> = {}): Scan {
   return {
@@ -79,5 +80,47 @@ describe('loaded history comparison links', () => {
     ], 'mobile')?.base.scanId).toBe('a')
     expect(comparisonForLoadedScan(older, [older], 'mobile')).toBeNull()
     expect(latestLoadedComparison([older, newer, current], 'mobile')?.current.scanId).toBe('newer')
+  })
+
+  it('resolves pair scan durations cleanly for single, paired, matrix, and missing summaries', () => {
+    expect(durationForPair({
+      startedAt: current.startedAt,
+      routes: 1,
+      completed: 1,
+      mobile: current,
+      desktop: null,
+    })).toBe(1000)
+
+    expect(durationForPair({
+      startedAt: current.startedAt,
+      routes: 1,
+      completed: 1,
+      mobile: current,
+      desktop: current,
+    })).toBe(1000)
+
+    expect(durationForPair({
+      startedAt: current.startedAt,
+      routes: 1,
+      completed: 1,
+      mobile: {
+        ...current,
+        summary: { ...current.summary!, durationMs: 1200 },
+      },
+      desktop: {
+        ...older,
+        scanId: 'desktop-other',
+        device: 'desktop',
+        summary: { ...older.summary!, durationMs: 2500 },
+      },
+    })).toBe(2500)
+
+    expect(durationForPair({
+      startedAt: current.startedAt,
+      routes: 1,
+      completed: 0,
+      mobile: { ...current, summary: null },
+      desktop: null,
+    })).toBeNull()
   })
 })

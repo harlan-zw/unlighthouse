@@ -1,6 +1,7 @@
 // route.* handlers.
 
 import type { CommandOutput } from '@unlighthouse/contracts/commands'
+import type { BlobStore } from '@unlighthouse/contracts/ports'
 import type {
   ScanId,
   ScanRoute,
@@ -32,10 +33,19 @@ function titleForCategory(id: string): string {
   return CATEGORY_TITLES[id] ?? id.split('-').map(w => w[0]?.toUpperCase() + w.slice(1)).join(' ')
 }
 
-function screenshotUrlFor(route: ScanRoute): string | null {
-  if (!route.screenshotBlobKey)
+function derivedScreenshotKeyFor(lhrBlobKey: string | null | undefined): string | null {
+  if (!lhrBlobKey)
     return null
-  return `dashboard/screenshot/${route.scanId}/${encodeURIComponent(route.path)}`
+  return lhrBlobKey.replace(/([/:])lhr\1/, '$1screenshots$1').replace(/\.json\.gz$/, '.webp')
+}
+
+async function screenshotUrlFor(blobs: BlobStore, route: ScanRoute): Promise<string | null> {
+  if (route.screenshotBlobKey)
+    return `dashboard/screenshot/${route.scanId}/${encodeURIComponent(route.path)}`
+  const derived = derivedScreenshotKeyFor(route.lhrBlobKey)
+  if (derived && await blobs.has(derived))
+    return `dashboard/screenshot/${route.scanId}/${encodeURIComponent(route.path)}`
+  return null
 }
 
 async function findRoute(ctx: HandlerCtx, scanId: ScanId, url: string, device?: 'mobile' | 'desktop'): Promise<{ route: ScanRoute, availableDevices: Array<'mobile' | 'desktop'> }> {
@@ -145,7 +155,7 @@ export const routeGet: Handler<typeof RouteGet> = {
       },
       stackPacks: contract?.stackPacks ?? null,
       entities: contract?.entities ?? null,
-      screenshotUrl: screenshotUrlFor(route),
+      screenshotUrl: await screenshotUrlFor(ctx.storage.blobs, route),
       availableDevices,
     })
   },
@@ -292,6 +302,8 @@ export const routeRescan: Handler<typeof RouteRescan> = {
         cause: result.error.cause,
       })
     }
+    // Clear cached pack reports for this scan so reopening any pack page recomputes post-rescan findings.
+    await ctx.storage.packRuns.delete(input.scanId)
     return RouteRescan.output.parse({ scanId: input.scanId, url: input.url, metrics: result.metrics })
   },
 }

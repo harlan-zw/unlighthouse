@@ -6,7 +6,7 @@ import { compareDetail, compareFindPrevious, compareMarkdown, compareRun } from 
 import { eventsSubscribe, eventsTail } from './events'
 import { historyList, historyPrune, historyRescan } from './history'
 import { auditorsList, health, manifest, ready } from './meta'
-import { packList, packRun } from './pack'
+import { packList, packRun, packSummaries } from './pack'
 import { queryRoutes } from './query'
 import { routeAudits, routeGet, routeRescan } from './route'
 import {
@@ -58,6 +58,7 @@ export function createHandlers(): HandlerMap {
     'assert.evaluate': assertEvaluate,
     'pack.run': packRun,
     'pack.list': packList,
+    'pack.summaries': packSummaries,
     'query.routes': queryRoutes,
     'events.subscribe': eventsSubscribe,
     'events.tail': eventsTail,

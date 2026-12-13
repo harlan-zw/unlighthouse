@@ -1,6 +1,8 @@
 import type { WsEnvelope } from '~/types/scan-events'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 
+const ROUTE_INVALIDATE_THROTTLE_MS = 1500
+
 // Bridges the live scan WebSocket bus (`$ws`, owned by the ws.client plugin)
 // into the query cache via nuxt-use-query's `useNuxtSubscription`. On a
 // terminal scan event it invalidates the read queries that hold scan data, so
@@ -24,6 +26,33 @@ async function invalidateScanReads(): Promise<void> {
 
 export function useScanSubscription() {
   const nuxtApp = useNuxtApp()
+  let resultsTimer: ReturnType<typeof setTimeout> | null = null
+  let lastResultsInvalidate = 0
+
+  function clearResultsTimer() {
+    if (resultsTimer) {
+      clearTimeout(resultsTimer)
+      resultsTimer = null
+    }
+  }
+
+  function scheduleResultsInvalidation() {
+    const now = Date.now()
+    const elapsed = now - lastResultsInvalidate
+    if (elapsed >= ROUTE_INVALIDATE_THROTTLE_MS && !resultsTimer) {
+      lastResultsInvalidate = now
+      void invalidateNuxtQueries('scan.results')
+      return
+    }
+    if (!resultsTimer) {
+      const waitMs = Math.max(0, ROUTE_INVALIDATE_THROTTLE_MS - elapsed)
+      resultsTimer = setTimeout(() => {
+        resultsTimer = null
+        lastResultsInvalidate = Date.now()
+        void invalidateNuxtQueries('scan.results')
+      }, waitMs)
+    }
+  }
 
   return useNuxtSubscription<WsEnvelope>({
     enabled: () => !!nuxtApp.$ws,
@@ -47,20 +76,30 @@ export function useScanSubscription() {
         })
       })
       return () => {
+        clearResultsTimer()
         ws.off('*', handler)
         offReconnect()
       }
     },
     onMessage: (envelope) => {
+      if (envelope?.event === 'scan:route-complete') {
+        scheduleResultsInvalidation()
+        return
+      }
       // A scan finishing (or being cancelled) makes its persisted results
       // available — refetch summary, per-route results, and meta (which now
       // carries the summary).
-      if (envelope?.event === 'scan:complete' || envelope?.event === 'scan:cancelled' || envelope?.event === 'scan:error')
+      if (envelope?.event === 'scan:complete' || envelope?.event === 'scan:cancelled' || envelope?.event === 'scan:error') {
+        clearResultsTimer()
         return invalidateScanReads()
+      }
     },
     // After a socket drop, conservatively refetch — a `scan:complete` that
     // fired while we were disconnected would otherwise be lost.
-    onResync: invalidateScanReads,
+    onResync: () => {
+      clearResultsTimer()
+      return invalidateScanReads()
+    },
     onError: error => logOperationalWarn('ui.websocket_message_failed', error, undefined, console),
   })
 }

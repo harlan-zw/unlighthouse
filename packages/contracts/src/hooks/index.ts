@@ -44,6 +44,7 @@ export const ScanProgressPayloadSchema = z.object({
   discovered: z.number().int().nonnegative(),
   scanned: z.number().int().nonnegative(),
   failed: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative().optional(),
   total: z.number().int().nonnegative(),
 })
 export type ScanProgressPayload = z.infer<typeof ScanProgressPayloadSchema>
@@ -153,6 +154,7 @@ export const AuditBeforePayloadSchema = z.object({
   scanId: ScanIdSchema,
   url: UrlSchema,
   auditor: z.string(),
+  layer: z.string().optional(),
   quotaBucket: z.string().optional(),
 })
 export type AuditBeforePayload = z.infer<typeof AuditBeforePayloadSchema>
@@ -161,8 +163,10 @@ export const AuditAfterPayloadSchema = z.object({
   scanId: ScanIdSchema,
   url: UrlSchema,
   auditor: z.string(),
+  layer: z.string().optional(),
   durationMs: z.number().nonnegative(),
   ok: z.boolean(),
+  error: z.string().optional(),
 })
 export type AuditAfterPayload = z.infer<typeof AuditAfterPayloadSchema>
 

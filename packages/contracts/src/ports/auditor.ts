@@ -188,6 +188,7 @@ export function parseLighthouseAuditRequest(value: unknown): LighthouseAuditRequ
 }
 
 export interface Auditor {
+  readonly name?: string
   audit: (url: string, page?: Page, opts?: AuditOpts) => Promise<AuditorReport>
   // Read at construction; router `pick` functions consult this for per-category routing.
   readonly capabilities: AuditorCapabilities

@@ -77,8 +77,65 @@ describe('createEdgeRiplhAuditor', () => {
     expect(run).toHaveBeenCalledTimes(1)
     expect(report.auditor).toBe('riplh')
     expect(report.performanceSource).toBeUndefined()
+    expect(report.extracted).toMatchObject({
+      executionLayer: 'browser',
+      warningsCount: expect.any(Number),
+      hasRuntimeError: false,
+    })
+    expect((report as { riplh?: unknown }).riplh).toMatchObject({
+      layer: 'browser',
+      escalation: {
+        emptySpaShell: false,
+        prepaintMutationsApplied: false,
+      },
+    })
 
     await auditor.close?.()
     expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves browserProvenance and marks budgetFallback unavailable on edge', async () => {
+    const auditor = createEdgeRiplhAuditor({
+      layer: 'browser',
+      browserLayer: {
+        fingerprint: () => 'fp',
+        async run(ctx) {
+          return {
+            ...ctx.audit({
+              url: ctx.url,
+              html: HTML,
+              statusCode: 200,
+              headers: { 'content-type': 'text/html' },
+              options: ctx.options,
+            }),
+            layer: 'hybrid-deduped',
+            browserProvenance: {
+              layer: 'hybrid-deduped',
+              inheritedFrom: 'https://edge.test/',
+              budgetFallback: true,
+              scriptDiffScore: 0.72,
+            },
+          }
+        },
+        applyVerdict: output => output,
+        close: async () => {},
+      },
+    })
+
+    const report = await auditor.audit('https://edge.test/other', undefined, { device: 'mobile' })
+    expect(report.extracted?.executionLayer).toBe('hybrid-deduped')
+    expect(report.performanceSource).toMatchObject({
+      _tag: 'unavailable',
+      reason: expect.stringMatching(/Chrome pool budget limit/i),
+    })
+    expect((report as { riplh?: unknown }).riplh).toMatchObject({
+      layer: 'hybrid-deduped',
+      browserProvenance: {
+        inheritedFrom: 'https://edge.test/',
+        budgetFallback: true,
+        scriptDiffScore: 0.72,
+      },
+    })
+    await auditor.close?.()
   })
 })

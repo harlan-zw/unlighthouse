@@ -1,12 +1,13 @@
 import type { AuditorReport } from '@unlighthouse/contracts/ports'
 import { ExtractedMetricsSchema } from '@unlighthouse/contracts/types/atoms'
-import { assertLighthouseResult, extractRouteData } from '../report/extract'
+import { assertLighthouseResult, extractExecutionMetadata, extractRouteData } from '../report/extract'
 
 export { assertLighthouseResult }
 
 export function attachExtractedRouteData(value: unknown, url: string, auditor?: string): AuditorReport {
   const lhr = assertLighthouseResult(value)
   const extracted = extractRouteData(lhr)
+  const executionMeta = extractExecutionMetadata(lhr)
   const path = (() => {
     try {
       return new URL(url).pathname
@@ -36,6 +37,10 @@ export function attachExtractedRouteData(value: unknown, url: string, auditor?: 
     // D-040: the backend that produced this report. Stamped by the concrete
     // adapter (each passes its own name); routers/fallbacks pass it through.
     auditor: auditor ?? null,
+    executionLayer: executionMeta.executionLayer,
+    timingMs: executionMeta.timingMs,
+    warningsCount: executionMeta.warningsCount,
+    hasRuntimeError: executionMeta.hasRuntimeError,
     capturedAt: new Date().toISOString(),
   })
   return Object.assign(lhr, { extracted: metrics, lhrGzip: extracted.lhrGzip, auditor })

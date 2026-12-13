@@ -39,11 +39,17 @@ describe('ensureSchema', () => {
 
     expect(stillMissing).toEqual([])
     expect(has(db, 'scan_routes', 'score_agentic_browsing')).toBe(true)
+    expect(has(db, 'scan_routes', 'auditor')).toBe(true)
+    expect(has(db, 'scan_routes', 'execution_layer')).toBe(true)
+    expect(has(db, 'scan_routes', 'timing_ms')).toBe(true)
+    expect(has(db, 'scan_routes', 'warnings_count')).toBe(true)
+    expect(has(db, 'scan_routes', 'has_runtime_error')).toBe(true)
     expect(has(db, 'scan_routes', 'report_blob_key')).toBe(true)
     expect(has(db, 'scan_routes', 'screenshot_blob_key')).toBe(true)
     expect(has(db, 'scans', 'mode')).toBe(true)
     expect(has(db, 'scans', 'site_id')).toBe(true)
     expect(added).toContain('scan_routes.score_agentic_browsing')
+    expect(added).toContain('scan_routes.execution_layer')
   })
 
   it('is an idempotent no-op once the columns exist', () => {

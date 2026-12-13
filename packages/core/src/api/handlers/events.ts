@@ -41,6 +41,17 @@ export const eventsSubscribe: Handler<typeof EventsSubscribe> = {
   },
 }
 
+function* decodePersistedEvents(blob: Uint8Array, filter: (event: HookEvent) => boolean) {
+  const text = new TextDecoder().decode(gunzipSync(blob))
+  for (const line of text.split('\n')) {
+    if (!line.trim())
+      continue
+    const event = parseHookEvent(JSON.parse(line))
+    if (filter(event))
+      yield EventsTail.output.parse(event)
+  }
+}
+
 export const eventsTail: Handler<typeof EventsTail> = {
   command: EventsTail,
   run(input, ctx) {
@@ -49,24 +60,51 @@ export const eventsTail: Handler<typeof EventsTail> = {
       const blobKey = `scans/${input.scanId}/events.jsonl.gz`
       const blob = await ctx.storage.blobs.get(blobKey)
       if (blob) {
-        const text = new TextDecoder().decode(gunzipSync(blob))
-        for (const line of text.split('\n')) {
-          if (!line.trim())
-            continue
-          const event = parseHookEvent(JSON.parse(line))
-          if (filter(event))
-            yield EventsTail.output.parse(event)
+        yield* decodePersistedEvents(blob, filter)
+        if (input.follow) {
+          const session = ctx.core.session()
+          if (session && session.scanId === input.scanId) {
+            for await (const event of session.events) {
+              if (filter(event))
+                yield EventsTail.output.parse(event)
+            }
+          }
         }
+        return
       }
-      if (input.follow) {
-        const session = ctx.core.session()
-        if (session && session.scanId === input.scanId) {
-          for await (const event of session.events) {
+
+      const session = ctx.core.session()
+      if (session && session.scanId === input.scanId) {
+        // Snapshot the buffered ring and subscribe to live events in the same
+        // synchronous turn so events emitted during replay yields are not missed.
+        const buffered = session.replay(10_000)
+        const liveIter = input.follow
+          ? session.events[Symbol.asyncIterator]()
+          : null
+        try {
+          for (const event of buffered) {
             if (filter(event))
               yield EventsTail.output.parse(event)
           }
+          if (liveIter) {
+            while (true) {
+              const next = await liveIter.next()
+              if (next.done)
+                break
+              if (filter(next.value))
+                yield EventsTail.output.parse(next.value)
+            }
+          }
         }
+        finally {
+          await liveIter?.return?.()
+        }
+        return
       }
+
+      const flushedBlob = await ctx.storage.blobs.get(blobKey)
+      if (flushedBlob)
+        yield* decodePersistedEvents(flushedBlob, filter)
     }
     return gen()
   },

@@ -32,4 +32,30 @@ describe('responsive route columns', () => {
     expect(visibleRouteColumns(ids, false, choices, [])).toEqual(['path', 'device', 'lcp', 'scoreSeo'])
     expect(visibleRouteColumns(ids, true, choices, [])).toEqual(['path', 'device', 'lcp'])
   })
+
+  it('hides default-hidden optional columns on desktop until chosen or sorted', () => {
+    const hidden = new Set(['lcp', 'scoreSeo'])
+    expect(visibleRouteColumns(ids, false, {}, [], hidden)).toEqual([
+      'thumbnail',
+      'path',
+      'device',
+      'scorePerformance',
+    ])
+    expect(visibleRouteColumns(ids, false, { lcp: true }, [], hidden)).toEqual([
+      'thumbnail',
+      'path',
+      'device',
+      'scorePerformance',
+      'lcp',
+    ])
+    expect(visibleRouteColumns(ids, false, {}, [
+      { id: 'scoreSeo', desc: false },
+    ], hidden)).toEqual([
+      'thumbnail',
+      'path',
+      'device',
+      'scorePerformance',
+      'scoreSeo',
+    ])
+  })
 })

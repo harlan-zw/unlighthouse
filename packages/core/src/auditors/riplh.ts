@@ -18,6 +18,7 @@ import type {
   CachedHttpResponse,
   CdpSendOptions,
   CdpSessionTransport,
+  EscalationSignals,
   FetchedResource,
   AuditOptions as RiplhAuditOptions,
   AuditUrlOptions as RiplhAuditUrlOptions,
@@ -28,6 +29,7 @@ import type { PrefetchedHtmlDocument } from '../crawlers/html'
 import { Buffer } from 'node:buffer'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createMemoryCache, createAuditor as createRiplhCoreAuditor } from 'riplh'
+import { buildRiplhLhrAttachment } from '../report/extract'
 import { normaliseUrl } from '../util/i18n'
 import { createSerialLane } from './audit-pool'
 import { LIGHTHOUSE_DEFAULT_CATEGORIES } from './categories'
@@ -798,6 +800,7 @@ function normalizeRiplhLhr(
     device: 'mobile' | 'desktop'
     layer?: string
     browserProvenance?: BrowserProvenance
+    needsBrowser?: EscalationSignals
     lighthouseFlags?: Record<string, unknown>
     userAgent?: string
   },
@@ -824,6 +827,12 @@ function normalizeRiplhLhr(
     ? rawLhr.environment
     : {}
   const resolvedUa = args.userAgent || rawLhr.userAgent || ''
+  const riplhAttachment = buildRiplhLhrAttachment({
+    layer: args.layer,
+    browserProvenance: args.browserProvenance,
+    needsBrowser: args.needsBrowser,
+    fetchTime: rawLhr.fetchTime,
+  })
 
   const categories: Record<string, unknown> = { ...rawLhr.categories }
   const agentic = rawLhr.categories['agentic-browsing']
@@ -840,26 +849,7 @@ function normalizeRiplhLhr(
     requestedUrl: rawLhr.requestedUrl || args.url,
     finalUrl: rawLhr.finalUrl || rawLhr.mainDocumentUrl || args.url,
     userAgent: resolvedUa,
-    ...(args.layer === 'static'
-      ? {
-          performanceSource: {
-            _tag: 'unavailable',
-            reason: 'Static riplh audit estimates performance without executing a browser.',
-          },
-        }
-      : {}),
-    ...(args.layer || args.browserProvenance
-      ? {
-          riplh: {
-            ...(args.layer
-              ? { layer: args.layer }
-              : {}),
-            ...(args.browserProvenance
-              ? { browserProvenance: args.browserProvenance }
-              : {}),
-          },
-        }
-      : {}),
+    ...riplhAttachment,
     categories,
     environment: {
       networkUserAgent: resolvedUa,
@@ -1330,10 +1320,10 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
   const defaultFlags = opts.defaults?.lighthouseFlags
   const defaultUa = opts.userAgent
 
-  // D-042 capability honesty: static-only mode estimates performance without a browser,
-  // and explicit parallel browser perf contends on CPU. Serialized Layer 2 (`auto`,
-  // `escalate`, `browser`) preserves reliable lab perf scores.
-  const reliablePerfScores = layer !== 'static' && !parallelPerf
+  // D-042 capability honesty: static-only and escalate-only modes may estimate
+  // performance without a browser, and explicit parallel browser perf contends on CPU.
+  // Serialized Layer 2 (`auto`, `browser`) preserves reliable lab perf scores.
+  const reliablePerfScores = layer !== 'static' && layer !== 'escalate' && !parallelPerf
   const capabilities: AuditorCapabilities = {
     reliablePerfScores,
     reliableFieldData: false,
@@ -1482,6 +1472,7 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
   })
 
   return {
+    name: 'riplh',
     capabilities,
     seedSiteFile(origin: string, path: string, resource: FetchedResource) {
       return sharedCache.setSiteFile?.(origin, path, resource)
@@ -1555,11 +1546,17 @@ export function createRiplhAuditor(opts: RiplhAuditorOptions = {}): RiplhAuditor
         }
       }
       throwIfScanAborted(auditOpts?.signal)
+      const resolvedLayer = output.layer
+        ?? output.browserProvenance?.layer
+        ?? (effectiveLayer === 'browser'
+          ? 'browser'
+          : 'static')
       const normalized = normalizeRiplhLhr(output.lhr, {
         url,
         device,
-        layer: output.layer ?? effectiveLayer,
+        layer: resolvedLayer,
         browserProvenance: output.browserProvenance,
+        needsBrowser: output.needsBrowser,
         lighthouseFlags: mergedFlags,
         userAgent: defaultUa,
       })

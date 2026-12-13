@@ -137,6 +137,7 @@ export function createLocalAuditor(opts: LocalAuditorOptions = {}): Auditor {
     })
 
   return {
+    name: 'local',
     capabilities,
     async audit(url: string, _page?: Page, _opts?: AuditOpts): Promise<AuditorReport> {
       // Map the per-route device onto Lighthouse's emulatedFormFactor. Without

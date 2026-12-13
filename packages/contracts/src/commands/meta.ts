@@ -85,6 +85,8 @@ export const Health = defineCommand({
       blobs: z.enum(['ok', 'degraded', 'down']),
     }),
     activeScans: z.number().int().nonnegative(),
+    root: z.string().optional(),
+    site: z.string().optional(),
   }),
 })
 

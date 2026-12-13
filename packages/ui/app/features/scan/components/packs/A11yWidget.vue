@@ -1,11 +1,41 @@
 <script setup lang="ts">
 import type { A11yReport } from '@unlighthouse/contracts/packs'
+import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import { A11yReportSchema } from '@unlighthouse/contracts/packs'
 import ReportCoverage from '~/features/scan/components/ReportCoverage.vue'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
 
 const report = computed(() => A11yReportSchema.parse(props.report))
+
+const stats = computed<UiStatProps[]>(() => [
+  {
+    title: 'Reported element violations',
+    value: report.value.totalViolations,
+    valueClass: report.value.totalViolations > 0
+      ? 'text-error'
+      : undefined,
+    animatedValue: false,
+  },
+  {
+    title: 'Critical rules',
+    value: report.value.severityCounts.critical,
+    valueClass: report.value.severityCounts.critical > 0
+      ? 'text-error'
+      : undefined,
+    animatedValue: false,
+  },
+  {
+    title: 'Unique rules',
+    value: report.value.findings.length,
+    animatedValue: false,
+  },
+  {
+    title: 'Routes analysed',
+    value: report.value.routesAnalysed,
+    animatedValue: false,
+  },
+])
 
 type TopElement = A11yReport['findings'][number]['topElements'][number]
 function isTopElement(value: unknown): value is TopElement {
@@ -36,19 +66,14 @@ const limitsTooltip = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <UiStat card title="Reported element violations" :value="report.totalViolations" :value-class="report.totalViolations > 0 ? 'text-error' : undefined" :animated-value="false" />
-      <UiStat card title="Critical rules" :value="report.severityCounts.critical" :value-class="report.severityCounts.critical > 0 ? 'text-error' : undefined" :animated-value="false" />
-      <UiStat card title="Unique rules" :value="report.findings.length" :animated-value="false" />
-      <UiStat card title="Routes analysed" :value="report.routesAnalysed" :animated-value="false" />
-    </div>
+  <div class="space-y-4">
+    <UiStats variant="card" :data="stats" />
 
     <div class="flex justify-end">
       <UiHelpLabel text="Check limits" :tooltip="limitsTooltip" />
     </div>
 
-    <FindingsAccordion :findings="report.findings" title="Accessibility Issues">
+    <FindingsAccordion :findings="report.findings">
       <template #finding-body="{ finding }">
         <p v-if="finding.description" class="text-muted text-xs">
           {{ finding.description }}

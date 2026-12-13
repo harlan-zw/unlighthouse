@@ -37,7 +37,7 @@ const section = computed(() => {
       </template>
       <span class="truncate text-sm" :class="inSite ? 'text-muted' : 'font-semibold text-highlighted'">{{ section }}</span>
     </nav>
-    <NuxtLink v-if="inSite" to="/" class="hidden min-h-11 items-center px-2 text-sm text-muted hover:text-default sm:inline-flex">
+    <NuxtLink v-if="inSite" to="/?all=1" class="hidden min-h-11 items-center px-2 text-sm text-muted hover:text-default sm:inline-flex">
       All sites
     </NuxtLink>
   </header>
