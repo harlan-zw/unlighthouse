@@ -5,7 +5,12 @@ import { parseRecordedRouteUrl, resolveAffectedRouteLink, routeDetailPath, scanR
 describe('scan route navigation', () => {
   it('round trips a persisted path through Vue Router without decoding it twice', async () => {
     const path = '/café/%2F/100%?q=a%20b&literal=%25'
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/sites/:siteId/scans/:scanId/route/:path', component: {} }] })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/sites/:siteId/scans/:scanId/route/:path', component: {} },
+      ],
+    })
     await router.push(scanRouteLink('/sites/example/scans/scan-1', path, 'desktop'))
     expect(routeDetailPath(router.currentRoute.value.params.path)).toBe(path)
     expect(router.currentRoute.value.query.device).toBe('desktop')
@@ -21,7 +26,9 @@ describe('scan route navigation', () => {
   })
 
   it('keeps unknown resource URLs and missing context as text', () => {
-    const rows = [{ url: 'https://example.com/', path: '/', device: 'mobile' }]
+    const rows = [
+      { url: 'https://example.com/', path: '/', device: 'mobile' },
+    ]
     expect(resolveAffectedRouteLink('/scan', 'https://example.com/image.webp', rows)).toBeUndefined()
     expect(resolveAffectedRouteLink(undefined, '/', rows)).toBeUndefined()
     expect(resolveAffectedRouteLink('/scan', '/', rows, 'desktop')).toBeUndefined()
@@ -47,7 +54,12 @@ describe('scan route navigation', () => {
 
   it('preserves the static audit URL when the persisted path omits its query', async () => {
     const row = { path: '/caf%C3%A9/100%25', url: 'https://example.com/caf%C3%A9/100%25?label=a%26b', device: 'mobile' }
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/sites/:siteId/scans/:scanId/route/:path', component: {} }] })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/sites/:siteId/scans/:scanId/route/:path', component: {} },
+      ],
+    })
     await router.push(resolveAffectedRouteLink('/sites/example/scans/scan-1', row.url, [row], 'mobile')!)
     const route = router.currentRoute.value
     expect(parseRecordedRouteUrl(routeDetailPath(route.params.path), route.query.url, 'https://example.com')).toBe(row.url)

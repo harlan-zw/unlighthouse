@@ -1,6 +1,6 @@
 ---
 title: "Dynamic Sampling"
-description: "Dynamic Sampling for the Unlighthouse v1 beta."
+description: "Select representative URLs and bound route counts in Unlighthouse v1."
 navigation:
   title: "Dynamic Sampling"
 relatedPages:

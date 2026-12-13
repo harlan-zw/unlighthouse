@@ -123,10 +123,6 @@ const isStatic = useIsStatic()
         </template>
         <div v-if="hasVitalsTrend" class="grid gap-6 lg:grid-cols-3">
           <div v-for="m in vitals" :key="m.key">
-            <div class="flex items-center gap-1.5 text-xs font-medium text-default mb-1">
-              <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: m.color }" aria-hidden="true" />
-              {{ m.label }}
-            </div>
             <TrendChart
               :series="vitalsSeries(m.key, m.label, m.color)"
               :label="`${m.label}, p75 across measured URLs over time`"
@@ -143,14 +139,16 @@ const isStatic = useIsStatic()
 
       <!-- Scans -->
       <div>
-        <h2 class="text-sm font-medium text-muted mb-3">
-          Scans
-        </h2>
-        <p v-if="!isStatic" class="text-sm text-muted mb-3">
-          Comparisons use older completed scans for the selected device from loaded history.
-          <span class="capitalize">{{ effectiveDevice }}</span>.
-          <span v-if="!canCompare">No older eligible scan in loaded history.</span>
-        </p>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-medium text-muted">
+            Scans
+          </h2>
+          <UiHelpLabel
+            v-if="!isStatic"
+            :text="effectiveDevice"
+            :tooltip="canCompare ? 'Comparisons use older completed scans for the selected device from loaded history.' : 'No older eligible scan in loaded history.'"
+          />
+        </div>
         <SiteHistoryTable
           :pairs="pairs"
           :readonly="isStatic"

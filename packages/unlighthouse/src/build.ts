@@ -89,7 +89,9 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
 
   // Resolve current scan via runtimeSettings; absent → empty payload.
   const scanId = runtimeSettings.currentScanId
-  const parsedScanId = scanId ? parseScanId(scanId) : null
+  const parsedScanId = scanId
+    ? parseScanId(scanId)
+    : null
   let routes: Awaited<ReturnType<Storage['routes']['listForScan']>>['items'] = []
   let scanMeta: ScanMeta = { favicon: undefined, routes: 0, score: 0 }
 
@@ -97,7 +99,9 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
     const list = await storage.routes.listForScan(parsedScanId, { pageSize: 10_000 })
     routes = list.items
     const scoreValues = routes.map(r => r.scorePerformance).filter((s): s is number => s != null)
-    const score = scoreValues.length ? scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length : 0
+    const score = scoreValues.length
+      ? scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length
+      : 0
     scanMeta = {
       favicon: undefined,
       routes: routes.length,
@@ -123,7 +127,9 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
   }
 
   const staticData: ClientRuntimePayload = {
-    reports: options.static ? routes : [],
+    reports: options.static
+      ? routes
+      : [],
     scanMeta,
     snapshot,
     options: {

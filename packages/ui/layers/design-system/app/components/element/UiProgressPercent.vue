@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
-
 // A %-of-total viz bar — brand-colored by default. Constrained to the
 // SemanticStatus set + `primary` (the design-system palette); the older
 // `secondary`/`tertiary`/`pro` Nuxt UI aliases were never used by a caller.
@@ -20,17 +19,12 @@ const percentage = computed(() => {
 
 <template>
   <UiTooltip :text="tooltip || `${percentage.toFixed(1)}% of clicks`" trigger-as="child">
-    <div
-      class="block w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      role="img"
-      tabindex="0"
-      :aria-label="tooltip || `${percentage.toFixed(1)}% of clicks`"
-    >
+    <div class="min-w-0 w-full">
       <slot />
       <UProgress
         :model-value="percentage || 0"
         :color="color"
-        aria-hidden="true"
+        :aria-label="tooltip || `${percentage.toFixed(1)}% of clicks`"
         class="opacity-90"
         size="xs"
         v-bind="$attrs"

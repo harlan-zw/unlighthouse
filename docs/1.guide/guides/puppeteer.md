@@ -1,6 +1,6 @@
 ---
 title: "Chrome Options"
-description: "Chrome Options for the Unlighthouse v1 beta."
+description: "Configure Chrome flags, Lighthouse options, and audit concurrency in Unlighthouse v1."
 navigation:
   title: "Chrome Options"
 relatedPages:

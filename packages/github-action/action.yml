@@ -1,5 +1,5 @@
 name: Unlighthouse
-description: Scan a site with Unlighthouse (multi-device matrix) and post the PR-comment-friendly comparison summary on pull requests.
+description: Scan a site with Unlighthouse across devices and post a comparison summary on pull requests.
 author: harlan-zw
 branding:
   icon: zap
@@ -7,33 +7,33 @@ branding:
 
 inputs:
   site:
-    description: URL to scan. Required.
+    description: Site URL to scan (required).
     required: true
   device:
-    description: 'Device(s) to scan. Single value (`mobile` | `desktop`) or comma-separated list (`mobile,desktop`).'
+    description: 'Devices to scan: mobile, desktop, or mobile,desktop.'
     required: false
     default: mobile
   unlighthouse-version:
-    description: npm version or dist-tag of `unlighthouse` to run.
+    description: npm version or dist-tag of unlighthouse to run.
     required: false
     default: latest
   budget:
-    description: Minimum score (1-100) required for each page to pass. Forwarded to `unlighthouse-ci --budget`.
+    description: Minimum score (1-100) required for each page to pass. Passed to unlighthouse-ci --budget.
     required: false
   build-static:
-    description: Build a static report alongside the scan.
+    description: Build a static offline report alongside the scan.
     required: false
     default: 'false'
   compare-with:
-    description: 'Compare current scan against `latest` (default when set), a `<scanId>`, or a `<branch>` name. Empty disables comparison.'
+    description: Compare against latest, a scanId, or a branch name. Leave empty to skip comparison.
     required: false
     default: ''
   comment-on-pr:
-    description: 'When the workflow runs on a `pull_request` event, post the comparison Markdown as a PR comment. Requires `pull-requests: write` permission and `GITHUB_TOKEN`.'
+    description: 'Post the comparison Markdown as a PR comment on pull_request events. Requires pull-requests: write and github-token.'
     required: false
     default: 'true'
   working-directory:
-    description: Directory the scan is executed from. Defaults to the workspace root.
+    description: Directory to run the scan from. Defaults to the workspace root.
     required: false
     default: .
   github-token:
@@ -43,10 +43,10 @@ inputs:
 
 outputs:
   has-regressions:
-    description: Set to `true` when comparison detected at least one regression.
+    description: Set to true when comparison detects at least one regression.
     value: ${{ steps.run.outputs.has-regressions }}
   compare-markdown-path:
-    description: Filesystem path of the rendered comparison Markdown (empty when no comparison ran).
+    description: Path to the generated comparison Markdown file, or empty if comparison did not run.
     value: ${{ steps.run.outputs.compare-markdown-path }}
 
 runs:

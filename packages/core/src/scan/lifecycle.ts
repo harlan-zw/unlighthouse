@@ -74,7 +74,9 @@ export async function aggregatePersistedScanSummary(storage: Storage, scan: Scan
   }
 
   const failed = scan.summary?.failed ?? 0
-  const endedAt = scan.completedAt ? new Date(scan.completedAt).getTime() : Date.now()
+  const endedAt = scan.completedAt
+    ? new Date(scan.completedAt).getTime()
+    : Date.now()
   return {
     routes: Math.max(scan.summary?.routes ?? 0, audited.total + failed),
     completed: audited.total,
@@ -204,7 +206,11 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
     if (!current || TERMINAL_STATUSES.has(current.status))
       return
     const summary = await aggregatePersistedScanSummary(storage, current)
-    await storage.scans.update(scanId, { status: 'cancelled', completedAt: nowIso(), summary })
+    await storage.scans.update(scanId, {
+      status: 'cancelled',
+      completedAt: nowIso(),
+      summary,
+    })
     await emit('scan:cancelled', { scanId, reason })
   }
 
@@ -252,7 +258,10 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
     }).catch((updateError) => {
       logOperationalWarn('scan.lifecycle_error_persist_failed', updateError, { scanId }, logger)
     })
-    await emit('scan:error', { scanId, error: toStructuredError(error) })
+    await emit('scan:error', {
+      scanId,
+      error: toStructuredError(error),
+    })
   }
 
   return {

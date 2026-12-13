@@ -15,16 +15,39 @@ function makeMatrixReport(path: string, device: 'mobile' | 'desktop', perf: numb
     artifactPath: '',
     artifactUrl: '',
     reportId: `${path}-${device}`,
-    route: { id: path, url: `https://example.com${path}`, $url: new URL(`https://example.com${path}`), path, definition: { name: '_index', path } },
+    route: {
+      id: path,
+      url: `https://example.com${path}`,
+      $url: new URL(`https://example.com${path}`),
+      path,
+      definition: { name: '_index', path },
+    },
     device,
     report: {
       score: (perf + seo) / 2,
       categories: [
-        { key: 'performance', id: 'performance', title: 'Performance', score: perf },
-        { key: 'seo', id: 'seo', title: 'SEO', score: seo },
+        {
+          key: 'performance',
+          id: 'performance',
+          title: 'Performance',
+          score: perf,
+        },
+        {
+          key: 'seo',
+          id: 'seo',
+          title: 'SEO',
+          score: seo,
+        },
       ],
       audits: {
-        'largest-contentful-paint': { id: 'largest-contentful-paint', title: 'LCP', description: 'd', numericUnit: 'ms', numericValue: 1234, displayValue: '1.2 s' },
+        'largest-contentful-paint': {
+          id: 'largest-contentful-paint',
+          title: 'LCP',
+          description: 'd',
+          numericUnit: 'ms',
+          numericValue: 1234,
+          displayValue: '1.2 s',
+        },
       },
       computed: {
         imageIssues: { score: 0, displayValue: '' },

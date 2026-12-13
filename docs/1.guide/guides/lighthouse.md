@@ -40,7 +40,7 @@ For complete options, see the [Lighthouse Configuration docs](https://github.com
 
 Unlighthouse aims to minimise and simplify configuration, where possible.
 
-For this reason, a number of configurations aliases are provided for your convenience.
+For this reason, several configuration aliases are provided for your convenience.
 
 - [Switching device: mobile and desktop](/guide/guides/device)
 - [Toggle Throttling](/guide/guides/device#network-throttling)
@@ -59,7 +59,7 @@ The `agentic-browsing` category is new in Lighthouse 13 (see below).
 It can be useful to remove certain categories from being scanned to improve scan times. The Unlighthouse UI will adapt
 to any categories you select.
 
-**Only Performance**
+### Only Performance
 
 ```ts
 export default defineUnlighthouseConfig({
@@ -79,12 +79,12 @@ Unlike the traditional categories, agentic browsing is displayed as a fraction r
 
 The category rolls up these audits:
 
-- `agent-accessibility-tree` — is the page's accessibility tree usable by an agent?
-- `webmcp-registered-tools` — does the page register [WebMCP](https://github.com/webmachinelearning/webmcp) tools?
-- `webmcp-form-coverage` — how many forms are exposed as agent-callable tools?
-- `webmcp-schema-validity` — are the registered tool schemas valid?
-- `cumulative-layout-shift` — is the page stable enough for an agent to interact with it?
-- `llms-txt` — does an optional `llms.txt` file follow Lighthouse's recommendations?
+- `agent-accessibility-tree`: checks whether the page accessibility tree is usable by an agent.
+- `webmcp-registered-tools`: checks whether the page registers [WebMCP](https://github.com/webmachinelearning/webmcp) tools.
+- `webmcp-form-coverage`: measures how many forms are exposed as agent-callable tools.
+- `webmcp-schema-validity`: validates registered tool schemas.
+- `cumulative-layout-shift`: checks whether layout shifts interfere with agent interaction.
+- `llms-txt`: checks whether an optional `llms.txt` file follows Lighthouse recommendations.
 
 The built-in [`agentic-browsing` pack](/api-doc) reconciles these across every route into a single readiness report (WebMCP coverage, `llms.txt` presence, agent-accessibility pass rate). Drop the category to skip the work:
 
@@ -100,11 +100,12 @@ export default defineUnlighthouseConfig({
 
 | Auditor adapter | Agentic browsing support | Notes |
 | --- | --- | --- |
-| Local Lighthouse | Yes, with compatible Chrome | Unlighthouse launches Chrome with `DevToolsWebMCPSupport` enabled unless you explicitly disable that Chrome feature. Use Chrome 150+ for full category support. |
+| `riplh` (default) | Yes | Static analysis checks agentic-browsing rules directly; browser layer enables `DevToolsWebMCPSupport` when Chrome 150+ runs. |
+| Local Lighthouse (`local`) | Yes, with compatible Chrome | Unlighthouse launches Chrome with `DevToolsWebMCPSupport` enabled unless you explicitly disable that Chrome feature. Use Chrome 150+ for full category support. |
 | Cloudflare Lighthouse Container | Depends on Browser Run Chrome | The Worker passes Lighthouse flags and device through to the Container; the Container runs Lighthouse over CDP. WebMCP coverage depends on the remote Browser Run CDP surface. |
-| Remote Lighthouse | Configurable | The default Browserless-compatible transport still sends `{ url, config }`. Use a custom transport when your remote service accepts Lighthouse flags, and narrow `capabilities.categories` if the vendor is not on Lighthouse 13 or does not expose WebMCP. |
+| Remote Lighthouse | Configurable | The default Browserless-compatible transport sends `{ url, config }`. Use a custom transport when your remote service accepts Lighthouse flags, and narrow `capabilities.categories` if the vendor is not on Lighthouse 13 or does not expose WebMCP. |
 | PageSpeed Insights | No | PSI does not support `agentic-browsing`; Unlighthouse rejects that category before calling the API. |
-| Cloudflare Browser Rendering direct adapter | No | The Worker binding does not expose Chrome feature flags, so it should not be used for WebMCP-dependent agentic audits. |
+| Cloudflare Browser Rendering direct adapter | No | The Worker binding does not expose Chrome feature flags, so it cannot run WebMCP-dependent agentic audits. |
 
 ## Insight Audits
 

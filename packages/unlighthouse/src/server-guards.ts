@@ -20,7 +20,9 @@ function hostnameOf(hostHeader: string): string {
   if (h.startsWith('[')) {
     // `[::1]:5678` → `::1`
     const end = h.indexOf(']')
-    return end === -1 ? stripBrackets(h) : h.slice(1, end)
+    return end === -1
+      ? stripBrackets(h)
+      : h.slice(1, end)
   }
   // `localhost:5678` → `localhost`; a bare IPv6 (`::1`) has no port suffix.
   const colon = h.lastIndexOf(':')
@@ -138,7 +140,9 @@ export function checkApiOrigin(input: ApiOriginCheckInput): GuardDecision {
   // 1. Host-header validation — the real DNS-rebinding guard. A rebinding
   //    attack arrives with Host === Origin === attacker.example (both pointing
   //    at 127.0.0.1), which would sail through a naive same-origin check.
-  const hostName = host ? hostnameOf(host) : null
+  const hostName = host
+    ? hostnameOf(host)
+    : null
   const hostTrusted = exposed || isLoopbackHostname(hostName)
   if (!hostTrusted)
     return { _tag: 'reject', reason: `untrusted Host header: ${host ?? '(none)'}` }

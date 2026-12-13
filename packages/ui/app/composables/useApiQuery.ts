@@ -20,7 +20,10 @@ type ApiQueryResult<T>
 function settleApiQuery<T>(request: Promise<T>): Promise<ApiQueryResult<T>> {
   return request
     .then(data => ({ _tag: 'ok' as const, data }))
-    .catch(error => ({ _tag: 'err' as const, error: normalizeApiError(error) }))
+    .catch(error => ({
+      _tag: 'err' as const,
+      error: normalizeApiError(error),
+    }))
 }
 
 // "Parse, don't validate" at the read boundary. The server validates command
@@ -59,8 +62,11 @@ export interface UseApiQueryOptions {
  * structurally-equal inputs hash identically regardless of property order.
  */
 function stableInputKey(input: unknown): string {
-  if (input == null || typeof input !== 'object')
-    return input == null ? '' : String(input)
+  if (input == null || typeof input !== 'object') {
+    return input == null
+      ? ''
+      : String(input)
+  }
   const entries = Object.entries(input)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -82,7 +88,9 @@ export function useApiQuery<K extends NonStreamingCommandName>(
 ) {
   const api = useApi()
   const key = computed(() =>
-    opts.key != null ? toValue(opts.key) : `${command}:${stableInputKey(toValue(input))}`,
+    opts.key != null
+      ? toValue(opts.key)
+      : `${command}:${stableInputKey(toValue(input))}`,
   )
 
   const query = useNuxtAsyncQuery<ApiQueryResult<CommandOutput<CommandRegistry[K]>>>(
@@ -114,10 +122,14 @@ export function useApiQuery<K extends NonStreamingCommandName>(
   const error = computed<ApiError | null>(() => {
     if (query.displayData.value?._tag === 'err')
       return query.displayData.value.error
-    return query.error.value ? normalizeApiError(query.error.value) : null
+    return query.error.value
+      ? normalizeApiError(query.error.value)
+      : null
   })
   const data = computed<CommandOutput<CommandRegistry[K]> | undefined>(() =>
-    query.displayData.value?._tag === 'ok' ? query.displayData.value.data : undefined,
+    query.displayData.value?._tag === 'ok'
+      ? query.displayData.value.data
+      : undefined,
   )
 
   return {

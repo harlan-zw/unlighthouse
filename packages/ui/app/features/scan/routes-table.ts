@@ -83,7 +83,9 @@ export const COLUMN_LABELS: Record<string, string> = {
 function queryString(value: unknown): string {
   if (Array.isArray(value))
     return queryString(value[0])
-  return typeof value === 'string' ? value : ''
+  return typeof value === 'string'
+    ? value
+    : ''
 }
 
 function isRouteDeviceFilter(value: string): value is RouteDeviceFilter {
@@ -95,7 +97,12 @@ function isRouteQuickFilter(value: string): value is RouteQuickFilter {
 }
 
 export function overallRouteScore(row: Pick<RouteRow, 'scorePerformance' | 'scoreAccessibility' | 'scoreSeo' | 'scoreBestPractices'>): number | null {
-  const scores = [row.scorePerformance, row.scoreAccessibility, row.scoreSeo, row.scoreBestPractices].filter((score): score is number => score != null)
+  const scores = [
+    row.scorePerformance,
+    row.scoreAccessibility,
+    row.scoreSeo,
+    row.scoreBestPractices,
+  ].filter((score): score is number => score != null)
   if (!scores.length)
     return null
   return Math.round((scores.reduce((total, score) => total + score, 0) / scores.length) * 100)
@@ -121,15 +128,29 @@ export function formatRouteMetric(value: number | null, unit: 'ms' | '' = 'ms'):
 }
 
 function parseRouteSort(value?: string | null): SortingState {
-  if (!value)
-    return [{ id: 'scorePerformance', desc: false }]
+  if (!value) {
+    return [
+      { id: 'scorePerformance', desc: false },
+    ]
+  }
   const [id, dir] = value.split(':')
-  return id ? [{ id, desc: dir === 'desc' }] : [{ id: 'scorePerformance', desc: false }]
+  return id
+    ? [
+        { id, desc: dir === 'desc' },
+      ]
+    : [
+        { id: 'scorePerformance', desc: false },
+      ]
 }
 
 function passesQuickFilter(row: RouteRow, quick: RouteQuickFilter): boolean {
   if (quick === 'failing') {
-    return [row.scorePerformance, row.scoreAccessibility, row.scoreSeo, row.scoreBestPractices]
+    return [
+      row.scorePerformance,
+      row.scoreAccessibility,
+      row.scoreSeo,
+      row.scoreBestPractices,
+    ]
       .some((score) => {
         const band = scoreBand(score)
         return band != null && band !== 'good'
@@ -155,7 +176,9 @@ function filterRouteRows(rows: RouteRow[], filters: { q: string, device: RouteDe
 
 function summarizeRoutes(rows: RouteRow[]): RouteSummary {
   const overalls = rows.map(overallRouteScore).filter((score): score is number => score != null)
-  const avg = overalls.length ? Math.round(overalls.reduce((total, score) => total + score, 0) / overalls.length) : null
+  const avg = overalls.length
+    ? Math.round(overalls.reduce((total, score) => total + score, 0) / overalls.length)
+    : null
   let pass = 0
   let needs = 0
   let poor = 0
@@ -173,7 +196,9 @@ function summarizeRoutes(rows: RouteRow[]): RouteSummary {
     pass,
     needs,
     poor,
-    devices: [...new Set(rows.map(row => row.device))],
+    devices: [
+      ...new Set(rows.map(row => row.device)),
+    ],
   }
 }
 
@@ -205,7 +230,9 @@ export function useScanRoutesTable() {
   const store = useScanStore()
   const { scanId, scanBase } = useScanBase()
   const rawDevice = queryString(route.query.device)
-  const deviceFilter = ref<RouteDeviceFilter>(isRouteDeviceFilter(rawDevice) ? rawDevice : 'all')
+  const deviceFilter = ref<RouteDeviceFilter>(isRouteDeviceFilter(rawDevice)
+    ? rawDevice
+    : 'all')
 
   const { data: scanResults, error: resultsError, refresh } = useApiQuery(
     'scan.results',
@@ -223,11 +250,20 @@ export function useScanRoutesTable() {
         return null
       const history = await optionalApiRead('history.list', api['history.list']({ site: meta.site, page: 1, pageSize: 200 }))
       const current = history?.items.find(scan => scan.scanId === scanId.value)
-      const selectedDevice = requestedDevice === 'all' ? meta.device as Device : requestedDevice
-      const comparison = current && history ? comparisonForLoadedScan(current, history.items, selectedDevice) : null
+      const selectedDevice = requestedDevice === 'all'
+        ? meta.device as Device
+        : requestedDevice
+      const comparison = current && history
+        ? comparisonForLoadedScan(current, history.items, selectedDevice)
+        : null
       if (!comparison)
         return null
-      const res = await optionalApiRead('scan.results', api['scan.results']({ scanId: comparison.base.scanId, device: selectedDevice, page: 1, pageSize: ROUTES_PAGE_SIZE }))
+      const res = await optionalApiRead('scan.results', api['scan.results']({
+        scanId: comparison.base.scanId,
+        device: selectedDevice,
+        page: 1,
+        pageSize: ROUTES_PAGE_SIZE,
+      }))
       if (!res)
         return null
       const map = new Map<string, number>()
@@ -238,7 +274,9 @@ export function useScanRoutesTable() {
       }
       return { scores: map, device: selectedDevice }
     },
-    { key: () => `routes-prev:${scanId.value}:${deviceFilter.value}` },
+    {
+      key: () => `routes-prev:${scanId.value}:${deviceFilter.value}`,
+    },
   )
 
   const allRows = computed(() => (scanResults.value?.items ?? []) as RouteRow[])
@@ -254,7 +292,9 @@ export function useScanRoutesTable() {
 
   const q = ref(queryString(route.query.q))
   const rawQuick = queryString(route.query.f)
-  const quick = ref<RouteQuickFilter>(isRouteQuickFilter(rawQuick) ? rawQuick : 'all')
+  const quick = ref<RouteQuickFilter>(isRouteQuickFilter(rawQuick)
+    ? rawQuick
+    : 'all')
 
   const filtered = computed(() => filterRouteRows(allRows.value, {
     q: q.value,

@@ -95,7 +95,10 @@ function main() {
   const externalDeps = Object.fromEntries(
     Object.entries(pkg.dependencies ?? {})
       .filter(([k]) => !WORKSPACE_DEPS.includes(k))
-      .map(([k, v]) => [k, resolveCatalog(v, k, catalogs)]),
+      .map(([k, v]) => [
+        k,
+        resolveCatalog(v, k, catalogs),
+      ]),
   )
   const runtimePkg = {
     name: pkg.name,

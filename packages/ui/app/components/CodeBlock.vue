@@ -15,7 +15,9 @@ const {
   maxHeight?: string
 }>()
 
-const text = computed(() => code == null ? '' : String(code))
+const text = computed(() => code == null
+  ? ''
+  : String(code))
 </script>
 
 <template>

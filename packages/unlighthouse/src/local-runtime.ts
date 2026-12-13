@@ -46,7 +46,9 @@ function normaliseConfiguredUrls(urls: readonly string[], site?: string): string
     if (!url)
       return []
     try {
-      return [new URL(url, site).toString()]
+      return [
+        new URL(url, site).toString(),
+      ]
     }
     catch (_err) {
       // Leave malformed values intact so the crawler can surface a fatal,
@@ -54,20 +56,30 @@ function normaliseConfiguredUrls(urls: readonly string[], site?: string): string
       return [url]
     }
   })
-  return [...new Set(normalised)]
+  return [
+    ...new Set(normalised),
+  ]
 }
 
 export function configuredUrls(config: UnlighthouseConfig): string[] | (() => Promise<string[]>) {
-  const site = config.site && config.site !== 'http://localhost' ? config.site : undefined
+  const site = config.site && config.site !== 'http://localhost'
+    ? config.site
+    : undefined
   if (typeof config.urls === 'function') {
     const resolveUrls = config.urls
     return async () => {
       const urls = await resolveUrls()
-      const configured = Array.isArray(urls) ? urls.filter((url): url is string => typeof url === 'string') : []
+      const configured = Array.isArray(urls)
+        ? urls.filter((url): url is string => typeof url === 'string')
+        : []
       return normaliseConfiguredUrls(configured, site)
     }
   }
-  const configured = config.urls?.length ? config.urls : site ? [site] : []
+  const configured = config.urls?.length
+    ? config.urls
+    : site
+      ? [site]
+      : []
   return normaliseConfiguredUrls(configured, site)
 }
 
@@ -79,10 +91,12 @@ function resolveSeeds(
 ) {
   const site = config.site || ''
   const isDashboardPlaceholder = site === 'http://localhost'
-  const sources = [manualSeeds({
-    urls: configuredUrls(config),
-    logger: logger.withTag('seeds/manual'),
-  })]
+  const sources = [
+    manualSeeds({
+      urls: configuredUrls(config),
+      logger: logger.withTag('seeds/manual'),
+    }),
+  ]
 
   let routeMatcher: ((url: string) => string | null) | undefined
   if (config.routeDefinitions) {
@@ -114,7 +128,9 @@ function resolveSeeds(
           ? config
           : { userAgent: config.userAgent, lighthouseOptions: config.lighthouseOptions },
         siteUrl,
-        sitemaps: Array.isArray(config.scanner?.sitemap) ? config.scanner.sitemap : true,
+        sitemaps: Array.isArray(config.scanner?.sitemap)
+          ? config.scanner.sitemap
+          : true,
         robotsTxt: config.scanner?.robotsTxt !== false,
         onRobotsTxt,
         logger: logger.withTag('seeds/sitemap'),
@@ -125,7 +141,10 @@ function resolveSeeds(
     }
   }
 
-  return { seeds: fuseSeeds(sources), routeMatcher }
+  return {
+    seeds: fuseSeeds(sources),
+    routeMatcher,
+  }
 }
 
 /** Compose the complete Node-local runtime shared by host, CLI, and MCP. */
@@ -154,7 +173,9 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
 
   const chromeFlags = (opts.env.CHROME_FLAGS ?? '').split(/\s+/).filter(Boolean)
   const isRiplh = !opts.config.auditor || ('name' in opts.config.auditor && opts.config.auditor.name === 'riplh')
-  const prefetchCache = isRiplh ? createHtmlPrefetchCache() : undefined
+  const prefetchCache = isRiplh
+    ? createHtmlPrefetchCache()
+    : undefined
   const auditor = resolveAuditor({
     config: opts.config,
     logger: opts.logger,
@@ -166,8 +187,15 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
     if ('seedSiteFile' in auditor && typeof auditor.seedSiteFile === 'function')
       void auditor.seedSiteFile(origin, '/robots.txt', res)
   }
-  const environmentPacks = opts.env.CRUX_API_KEY ? [createCruxPack({ apiKey: opts.env.CRUX_API_KEY })] : []
-  const packs = [...environmentPacks, ...(opts.packs ?? [])]
+  const environmentPacks = opts.env.CRUX_API_KEY
+    ? [
+        createCruxPack({ apiKey: opts.env.CRUX_API_KEY }),
+      ]
+    : []
+  const packs = [
+    ...environmentPacks,
+    ...(opts.packs ?? []),
+  ]
   // The matcher only reads paths, so the boot config's is valid for every run.
   // Seeds are resolved per run: a dashboard or MCP scan.start can override
   // `site`, and that scan must seed from its own root and sitemap.
@@ -176,7 +204,9 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
   const crawler = htmlCrawler({
     concurrency: isRiplh ? 10 : 5,
     primeFirstSeed: isRiplh,
-    onHtmlFetched: prefetchCache ? doc => prefetchCache.set(doc) : undefined,
+    onHtmlFetched: prefetchCache
+      ? doc => prefetchCache.set(doc)
+      : undefined,
     logger: opts.logger.withTag('crawler/html'),
     fetchConfig: opts.config,
     site: opts.config.site,

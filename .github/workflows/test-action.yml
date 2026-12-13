@@ -38,7 +38,7 @@ jobs:
           #!/usr/bin/env node
           const { writeFileSync } = require('node:fs')
           const file = process.argv[process.argv.indexOf('--compare-output') + 1]
-          writeFileSync(file, '## ℹ️ Unlighthouse comparison\n\n- **Improved**: 0\n- **Regressed**: 0\n')
+          writeFileSync(file, '## Unlighthouse comparison\n\n**No significant change**\n\n- **Improved**: 0\n- **Regressed**: 0\n')
           process.exitCode = 1
           EOF
           chmod +x node_modules/.bin/unlighthouse-ci
@@ -48,13 +48,13 @@ jobs:
         uses: ./packages/github-action
         continue-on-error: true
         env:
-          npm_config_offline: "true"
+          npm_config_offline: 'true'
         with:
           site: https://example.com
           working-directory: ${{ runner.temp }}/fixture
           unlighthouse-version: 1.0.0
           compare-with: latest
-          comment-on-pr: "false"
+          comment-on-pr: 'false'
 
       - name: Check the scan failure and comparison independently
         env:

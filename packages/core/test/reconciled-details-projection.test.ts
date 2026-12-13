@@ -19,7 +19,12 @@ function lhrWithItems() {
     lighthouseVersion: '12.0.0',
     userAgent: 'test/1.0',
     categories: {
-      accessibility: { score: 0.8, auditRefs: [{ id: 'image-alt', weight: 10 }] },
+      accessibility: {
+        score: 0.8,
+        auditRefs: [
+          { id: 'image-alt', weight: 10 },
+        ],
+      },
     },
     audits: {
       // On-list audit — should get its items projected.
@@ -40,7 +45,11 @@ function lhrWithItems() {
         score: 0.5,
         scoreDisplayMode: 'numeric',
         title: 'Network Round Trip Times',
-        details: { items: [{ url: 'https://example.com/blocker.js' }] },
+        details: {
+          items: [
+            { url: 'https://example.com/blocker.js' },
+          ],
+        },
       },
     },
   } as never
@@ -100,7 +109,12 @@ describe('reconciled report details.items projection', () => {
         ...lhrWithItems(),
         categories: {
           ...((lhrWithItems() as { categories: Record<string, unknown> }).categories),
-          performance: { score: 0.9, auditRefs: [{ id: 'image-delivery-insight', weight: 0 }] },
+          performance: {
+            score: 0.9,
+            auditRefs: [
+              { id: 'image-delivery-insight', weight: 0 },
+            ],
+          },
         },
         audits: {
           ...((lhrWithItems() as { audits: Record<string, unknown> }).audits),
@@ -109,12 +123,18 @@ describe('reconciled report details.items projection', () => {
             scoreDisplayMode: 'numeric',
             title: 'Optimise image delivery',
             details: {
-              items: [{
-                url: 'https://example.com/hero.jpg',
-                wastedBytes: 50000,
-                totalBytes: 200000,
-                subItems: { items: [{ reason: 'Use modern image format (WebP).' }] },
-              }],
+              items: [
+                {
+                  url: 'https://example.com/hero.jpg',
+                  wastedBytes: 50000,
+                  totalBytes: 200000,
+                  subItems: {
+                    items: [
+                      { reason: 'Use modern image format (WebP).' },
+                    ],
+                  },
+                },
+              ],
             },
           },
         },
@@ -174,7 +194,12 @@ function reconciledForA11y(): ReconciledReport {
       si: 1500,
     },
     categories: {
-      accessibility: { score: 0.5, auditRefs: [{ id: 'color-contrast', weight: 7 }] },
+      accessibility: {
+        score: 0.5,
+        auditRefs: [
+          { id: 'color-contrast', weight: 7 },
+        ],
+      },
     },
     audits: {
       'color-contrast': {
@@ -187,11 +212,23 @@ function reconciledForA11y(): ReconciledReport {
         severity: 'fail',
         metricSavings: null,
         items: [
-          { url: null, type: null, totalBytes: null, wastedBytes: null, node: { selector: 'a.dim', snippet: '<a>click</a>', nodeLabel: 'click' }, snippet: null, reason: null },
+          {
+            url: null,
+            type: null,
+            totalBytes: null,
+            wastedBytes: null,
+            node: { selector: 'a.dim', snippet: '<a>click</a>', nodeLabel: 'click' },
+            snippet: null,
+            reason: null,
+          },
         ],
       },
     },
-    provenance: { lighthouseVersion: '12.0.0', userAgent: null, capturedAt: new Date().toISOString() },
+    provenance: {
+      lighthouseVersion: '12.0.0',
+      userAgent: null,
+      capturedAt: new Date().toISOString(),
+    },
   }
 }
 
@@ -202,7 +239,9 @@ describe('a11y-quick-wins reads from reconciled when available', () => {
 
     const report = await a11yQuickWinsPack.reconciler({
       scanId: 'scan-1' as never,
-      routes: [buildRoute('http://example.com/')],
+      routes: [
+        buildRoute('http://example.com/'),
+      ],
       getReconciled,
       getLhr,
     } as PackReconcileCtx)
@@ -219,20 +258,34 @@ describe('a11y-quick-wins reads from reconciled when available', () => {
   it('falls back to getLhr when reconciled returns null', async () => {
     const getReconciled = vi.fn(async () => null)
     const getLhr = vi.fn(async () => ({
-      categories: { accessibility: { auditRefs: [{ id: 'color-contrast', weight: 7 }] } },
+      categories: {
+        accessibility: {
+          auditRefs: [
+            { id: 'color-contrast', weight: 7 },
+          ],
+        },
+      },
       audits: {
         'color-contrast': {
           score: 0,
           scoreDisplayMode: 'binary',
           title: 'Contrast',
-          details: { items: [{ node: { selector: 'a.dim', snippet: '<a>x</a>', nodeLabel: 'x' } }] },
+          details: {
+            items: [
+              {
+                node: { selector: 'a.dim', snippet: '<a>x</a>', nodeLabel: 'x' },
+              },
+            ],
+          },
         },
       },
     }))
 
     const report = await a11yQuickWinsPack.reconciler({
       scanId: 'scan-1' as never,
-      routes: [buildRoute('http://example.com/')],
+      routes: [
+        buildRoute('http://example.com/'),
+      ],
       getReconciled,
       getLhr,
     } as PackReconcileCtx)
@@ -274,18 +327,32 @@ describe('images pack reads from reconciled when available', () => {
           severity: 'warn',
           metricSavings: { LCP: 150 },
           items: [
-            { url: 'https://cdn.example.com/hero.jpg', type: null, totalBytes: 200000, wastedBytes: 50000, node: null, snippet: null, reason: 'Convert to WebP' },
+            {
+              url: 'https://cdn.example.com/hero.jpg',
+              type: null,
+              totalBytes: 200000,
+              wastedBytes: 50000,
+              node: null,
+              snippet: null,
+              reason: 'Convert to WebP',
+            },
           ],
         },
       },
-      provenance: { lighthouseVersion: '12.0.0', userAgent: null, capturedAt: new Date().toISOString() },
+      provenance: {
+        lighthouseVersion: '12.0.0',
+        userAgent: null,
+        capturedAt: new Date().toISOString(),
+      },
     }
     const getReconciled = vi.fn(async () => reconciled)
     const getLhr = vi.fn(async () => null)
 
     const report = await imagesPack.reconciler({
       scanId: 'scan-1' as never,
-      routes: [buildRoute('http://example.com/')],
+      routes: [
+        buildRoute('http://example.com/'),
+      ],
       getReconciled,
       getLhr,
     } as PackReconcileCtx)

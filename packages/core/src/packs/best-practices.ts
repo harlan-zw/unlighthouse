@@ -38,26 +38,26 @@ function severityFromWeight(weight: number): BestPracticesFinding['severity'] {
 // Hand-written fix hints. Falls back to the audit's `description` field
 // when an audit id isn't covered.
 const FIX_HINTS: Record<string, string> = {
-  'is-on-https': 'Serve every resource over HTTPS — mixed content blocks modern APIs and browsers flag it as insecure.',
-  'redirects-http': 'Redirect HTTP → HTTPS at the edge (301) so the first request never round-trips over plaintext.',
-  'geolocation-on-start': 'Request `navigator.geolocation` from a user gesture, not on page load — unsolicited prompts get auto-denied.',
-  'notification-on-start': 'Request Notification permission from a user gesture, not on page load.',
-  'csp-xss': 'Add a `Content-Security-Policy` header that restricts script sources — mitigates XSS from injected scripts.',
-  'has-hsts': 'Add `Strict-Transport-Security` with a long `max-age` so browsers never downgrade to HTTP.',
-  'origin-isolation': 'Add `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` headers to isolate the origin.',
+  'is-on-https': 'Serve all resources over HTTPS. Mixed content blocks modern APIs and triggers browser warnings.',
+  'redirects-http': 'Redirect HTTP to HTTPS with a 301 status at the edge to avoid plaintext requests.',
+  'geolocation-on-start': 'Request `navigator.geolocation` only after a user gesture. Browsers deny prompts on page load.',
+  'notification-on-start': 'Request Notification permission only after a user gesture, not on page load.',
+  'csp-xss': 'Add a `Content-Security-Policy` header restricting script sources to mitigate XSS.',
+  'has-hsts': 'Add `Strict-Transport-Security` with a long `max-age` so browsers do not downgrade to HTTP.',
+  'origin-isolation': 'Add `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers to isolate the origin.',
   'clickjacking-mitigation': 'Add `X-Frame-Options` or a `frame-ancestors` CSP directive to prevent clickjacking.',
   'trusted-types-xss': 'Adopt a Trusted Types CSP policy to block DOM-XSS sinks at the browser level.',
-  'paste-preventing-inputs': 'Remove `onpaste` handlers that block pasting into password/input fields.',
-  'image-aspect-ratio': 'Set explicit `width`/`height` (or `aspect-ratio`) matching the natural image ratio to avoid a distorted render.',
-  'image-size-responsive': 'Serve images sized for their rendered dimensions — avoid shipping a much larger source than displayed.',
-  'doctype': 'Add `<!DOCTYPE html>` as the first line — its absence triggers quirks mode.',
+  'paste-preventing-inputs': 'Remove `onpaste` handlers that block pasting into password and input fields.',
+  'image-aspect-ratio': 'Set explicit `width`/`height` or `aspect-ratio` matching the natural image ratio.',
+  'image-size-responsive': 'Serve images sized to their rendered dimensions instead of oversized files.',
+  'doctype': 'Add `<!DOCTYPE html>` on the first line so browsers do not enter quirks mode.',
   'charset': 'Declare `<meta charset="utf-8">` within the first 1024 bytes of the document.',
-  'deprecations': 'Remove calls to deprecated / soon-to-be-removed browser APIs flagged in the console.',
-  'third-party-cookies': 'Migrate third-party cookie usage to the Storage Access API or a first-party alternative before browsers phase them out.',
-  'errors-in-console': 'Fix the errors logged to the console during page load — each one is a real runtime failure, not noise.',
-  'inspector-issues': 'Resolve the issues flagged in Chrome DevTools\' Issues panel (CORS, quirks-mode, deprecations, etc.).',
-  'js-libraries': 'Upgrade JS libraries with known vulnerabilities to a patched version.',
-  'valid-source-maps': 'Ship valid source maps for production JS so errors are debuggable without exposing broken maps.',
+  'deprecations': 'Remove calls to deprecated browser APIs flagged in the console.',
+  'third-party-cookies': 'Migrate third-party cookies to the Storage Access API or a first-party alternative.',
+  'errors-in-console': 'Fix runtime errors logged to the console during page load.',
+  'inspector-issues': 'Resolve issues flagged in the DevTools Issues panel (CORS, quirks mode, deprecations).',
+  'js-libraries': 'Upgrade JavaScript libraries with known vulnerabilities to patched versions.',
+  'valid-source-maps': 'Ship valid source maps for production JavaScript or omit broken map references.',
 }
 
 const CATEGORY = 'best-practices' as const
@@ -202,7 +202,9 @@ async function reconcile(ctx: PackReconcileCtx): Promise<BestPracticesReport> {
     }
   }
 
-  const result: BestPracticesFinding[] = [...findings.values()].map((f) => {
+  const result: BestPracticesFinding[] = [
+    ...findings.values(),
+  ].map((f) => {
     const routesArr = [...f.routes]
     return {
       auditId: f.auditId,
@@ -229,7 +231,12 @@ async function reconcile(ctx: PackReconcileCtx): Promise<BestPracticesReport> {
     return b.routeCount - a.routeCount
   })
 
-  const severityCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
+  const severityCounts = {
+    critical: 0,
+    serious: 0,
+    moderate: 0,
+    minor: 0,
+  }
   for (const f of result)
     severityCounts[f.severity]++
 
@@ -246,7 +253,7 @@ async function reconcile(ctx: PackReconcileCtx): Promise<BestPracticesReport> {
 
 export const bestPracticesPack: Pack<BestPracticesReport> = {
   name: 'best-practices',
-  description: 'Sitewide best-practices checklist: HTTPS/security headers, console errors, deprecated APIs, image sizing. Failing audits grouped by rule.',
+  description: 'Best Practices findings grouped by rule: HTTPS and security headers, console errors, deprecated APIs, and image sizing.',
   version: '2.0.0',
   auditors: [
     { kind: 'lh-category', id: 'best-practices', required: true },

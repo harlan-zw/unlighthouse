@@ -37,7 +37,7 @@ export class WS {
   broadcast(data: HookEvent) {
     const clientCount = this.wss.clients?.size ?? 0
     if (clientCount === 0) {
-      this.logger?.debug(`broadcast ${data.event} — no clients`)
+      this.logger?.debug(`broadcast ${data.event}: no clients`)
       return
     }
     const jsonData = JSON.stringify(data)

@@ -88,7 +88,9 @@ export function createLighthouseContainerServer(opts: CreateLighthouseContainerS
         logOperationalError('lighthouse_container.audit_failed', err, { url: body.url }, logger)
         return {
           error: 'audit_failed',
-          detail: err instanceof Error ? err.message : String(err),
+          detail: err instanceof Error
+            ? err.message
+            : String(err),
         }
       }
     }),

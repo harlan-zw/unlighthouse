@@ -25,7 +25,12 @@ describe('resolveScanPreview', () => {
       inspectHomepage,
     })
 
-    expect(result).toMatchObject({ status: 'ready', urlCount: 3, source: 'sitemap', confidence: 'high' })
+    expect(result).toMatchObject({
+      status: 'ready',
+      urlCount: 3,
+      source: 'sitemap',
+      confidence: 'high',
+    })
     expect(inspectHomepage).not.toHaveBeenCalled()
   })
 
@@ -35,7 +40,12 @@ describe('resolveScanPreview', () => {
       inspectHomepage: async () => urls([site, `${site}about`, `${site}pricing`]),
     })
 
-    expect(result).toMatchObject({ status: 'ready', urlCount: 3, source: 'homepage', confidence: 'low' })
+    expect(result).toMatchObject({
+      status: 'ready',
+      urlCount: 3,
+      source: 'homepage',
+      confidence: 'low',
+    })
   })
 
   it('surfaces rate limits without performing another probe', async () => {
@@ -55,7 +65,11 @@ describe('resolveScanPreview', () => {
       inspectHomepage: async () => urls([site, `${site}about`], 3),
     })
 
-    expect(result).toMatchObject({ status: 'ready', urlCount: 2, warnings: ['cloudflare-trap-links'] })
+    expect(result).toMatchObject({
+      status: 'ready',
+      urlCount: 2,
+      warnings: ['cloudflare-trap-links'],
+    })
   })
 
   it('returns an advisory unavailable result when both checks fail', async () => {

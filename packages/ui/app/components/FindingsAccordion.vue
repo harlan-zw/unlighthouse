@@ -45,10 +45,18 @@ function severityVariant(severity: string): SemanticStatus {
   return 'neutral'
 }
 
+function cleanAuditTitle(raw?: string | null, fallback?: string): string {
+  return (raw || fallback || '').replace(/`([^`]+)`/g, '$1')
+}
+
 // Preserve the index signature through the UAccordion item slot.
 type AccordionItem = Finding & { value: string, label: string }
 const accordionItems = computed<AccordionItem[]>(() =>
-  props.findings.map(f => ({ ...f, value: f.auditId, label: f.title || f.auditId })),
+  props.findings.map(f => ({
+    ...f,
+    value: f.auditId,
+    label: cleanAuditTitle(f.title, f.auditId),
+  })),
 )
 </script>
 
@@ -72,7 +80,7 @@ const accordionItems = computed<AccordionItem[]>(() =>
           <UiChip purpose="status" :status="severityVariant(finding.severity)" class="shrink-0 capitalize">
             {{ finding.severity }}
           </UiChip>
-          <span class="truncate">{{ finding.title || finding.auditId }}</span>
+          <span class="truncate">{{ cleanAuditTitle(finding.title, finding.auditId) }}</span>
           <span v-if="finding.routeCount != null" class="text-xs text-muted shrink-0 ml-auto">
             {{ finding.routeCount }} route{{ finding.routeCount === 1 ? '' : 's' }}
           </span>

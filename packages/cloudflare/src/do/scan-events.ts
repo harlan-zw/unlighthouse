@@ -69,7 +69,9 @@ type WebSocketResponseConstructor = new (
 
 function parseFilter(raw: string | ArrayBuffer): SubscriberFilter | null {
   try {
-    const text = typeof raw === 'string' ? raw : new TextDecoder().decode(raw)
+    const text = typeof raw === 'string'
+      ? raw
+      : new TextDecoder().decode(raw)
     const parsed: unknown = JSON.parse(text)
     return subscriberFilter(parsed)
   }

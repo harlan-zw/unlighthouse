@@ -1,6 +1,6 @@
 ---
 title: "Generating Static Reports"
-description: "Generating Static Reports for the Unlighthouse v1 beta."
+description: "Export a standalone static Unlighthouse dashboard from the CI runner or host API."
 navigation:
   title: "Static Reports"
 relatedPages:
@@ -31,8 +31,8 @@ const host = await createUnlighthouseHost({
   userConfig: { site: 'https://example.com' },
   behavior: { ws: null },
 })
-const session = await host.start()
-await session.done
+const crawl = await host.start()
+await crawl.done
 await host.generateClient({ static: true })
 ```
 

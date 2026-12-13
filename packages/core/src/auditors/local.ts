@@ -80,7 +80,9 @@ const WORKER_FILE = (() => {
 /** Read `onlyCategories` off a lighthouse-flags bag as a string list, if present. */
 function readOnlyCategories(flags: Record<string, unknown> | undefined): string[] | undefined {
   const oc = flags?.onlyCategories
-  return Array.isArray(oc) ? oc.map(String) : undefined
+  return Array.isArray(oc)
+    ? oc.map(String)
+    : undefined
 }
 
 /**
@@ -146,9 +148,15 @@ export function createLocalAuditor(opts: LocalAuditorOptions = {}): Auditor {
       }
       const options = {
         ...opts.defaults,
-        ...(Object.keys(lighthouseFlags).length ? { lighthouseFlags } : {}),
-        ...(_opts?.lighthouseConfig ? { lighthouseConfig: _opts.lighthouseConfig } : {}),
-        ...(_opts?.device ? { emulatedFormFactor: _opts.device } : {}),
+        ...(Object.keys(lighthouseFlags).length
+          ? { lighthouseFlags }
+          : {}),
+        ...(_opts?.lighthouseConfig
+          ? { lighthouseConfig: _opts.lighthouseConfig }
+          : {}),
+        ...(_opts?.device
+          ? { emulatedFormFactor: _opts.device }
+          : {}),
       }
 
       // D-042 serial perf lane: when the pool is multi-worker and we are NOT in
@@ -161,9 +169,17 @@ export function createLocalAuditor(opts: LocalAuditorOptions = {}): Auditor {
       const effectiveConcurrency = serialize ? 1 : maxThreads
 
       const dispatch = async () => {
-        const runtime = opts.runLighthouseTask ? undefined : await opts.loadRuntime?.(_opts?.signal)
+        const runtime = opts.runLighthouseTask
+          ? undefined
+          : await opts.loadRuntime?.(_opts?.signal)
         _opts?.signal?.throwIfAborted()
-        return runLighthouse({ url, options, ...(runtime ? { runtime } : {}) })
+        return runLighthouse({
+          url,
+          options,
+          ...(runtime
+            ? { runtime }
+            : {}),
+        })
       }
       const report = serialize
         ? await perfLane.run(dispatch, {

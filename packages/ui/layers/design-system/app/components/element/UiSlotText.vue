@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SlotTextOptions } from '../../utils/slot-text'
 import { useReducedMotion } from 'motion-v'
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 const { text, options } = defineProps<{
   text: string
@@ -9,6 +9,18 @@ const { text, options } = defineProps<{
 }>()
 
 const reduced = useReducedMotion()
+// SSR and the first hydrated frame stay plain text. Character-slot markup only
+// appears for a real post-mount update, after the global animation CSS is ready.
+// This prevents a slow stylesheet/hydration path from exposing split glyphs.
+const mounted = ref(false)
+const animateUpdates = ref(false)
+onMounted(() => {
+  mounted.value = true
+})
+watch(() => text, (next, previous) => {
+  if (mounted.value && next !== previous)
+    animateUpdates.value = true
+})
 
 const resolvedOptions = computed<SlotTextOptions>(() => ({
   direction: 'up',
@@ -19,10 +31,14 @@ const resolvedOptions = computed<SlotTextOptions>(() => ({
 }))
 
 const chars = computed(() => Array.from(text))
-const directionClass = computed(() => resolvedOptions.value.direction === 'down' ? 'ui-slot-text--down' : 'ui-slot-text--up')
+const directionClass = computed(() => resolvedOptions.value.direction === 'down'
+  ? 'ui-slot-text--down'
+  : 'ui-slot-text--up')
 
 function glyph(char: string) {
-  return char === ' ' ? '\u00A0' : char
+  return char === ' '
+    ? '\u00A0'
+    : char
 }
 
 function slotStyle(index: number) {
@@ -35,9 +51,8 @@ function slotStyle(index: number) {
 </script>
 
 <template>
-  <span v-if="reduced" class="ui-slot-text-host">{{ text }}</span>
-  <span v-else class="ui-slot-text-host ui-slot-text" :class="directionClass">
-    <span class="sr-only">{{ text }}</span>
+  <span v-if="reduced || !animateUpdates" class="ui-slot-text-host">{{ text }}</span>
+  <span v-else class="ui-slot-text-host ui-slot-text" :class="directionClass" :aria-label="text">
     <span
       v-for="(char, index) in chars"
       :key="index"

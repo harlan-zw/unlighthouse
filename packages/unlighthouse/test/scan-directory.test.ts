@@ -40,10 +40,18 @@ function createScanDirectory(root: string, hostname: string, name: string, count
 describe('resolveScanDirectory', () => {
   it('returns a deterministic config fallback without creating it', async () => {
     const root = await tempRoot()
-    const config = { site: 'https://example.com', scanner: { device: 'mobile' } }
+    const config = {
+      site: 'https://example.com',
+      scanner: { device: 'mobile' },
+    }
     const version = '1.2.3'
 
-    const selected = resolveScanDirectory({ outputRoot: root, site: config.site, config, version })
+    const selected = resolveScanDirectory({
+      outputRoot: root,
+      site: config.site,
+      config,
+      version,
+    })
 
     expect(selected).toMatchObject({ reason: 'config-fallback' })
     expect(selected.path).toBe(join(root, 'example.com', computeConfigCacheKey(config, version)))
@@ -55,7 +63,12 @@ describe('resolveScanDirectory', () => {
     createScanDirectory(root, 'example.com', 'older', 2, 1000)
     const expected = createScanDirectory(root, 'example.com', 'busier', 5, 500)
 
-    const selected = resolveScanDirectory({ outputRoot: root, site: 'https://example.com', config: {}, version: '1' })
+    const selected = resolveScanDirectory({
+      outputRoot: root,
+      site: 'https://example.com',
+      config: {},
+      version: '1',
+    })
 
     expect(selected.path).toBe(expected)
     expect(selected.reason).toBe('existing-site')
@@ -68,10 +81,20 @@ describe('resolveScanDirectory', () => {
     createScanDirectory(root, 'example.com', 'a', 2, 1000)
     const newer = createScanDirectory(root, 'example.com', 'z', 2, 2000)
 
-    expect(resolveScanDirectory({ outputRoot: root, site: 'https://example.com', config: {}, version: '1' }).path).toBe(newer)
+    expect(resolveScanDirectory({
+      outputRoot: root,
+      site: 'https://example.com',
+      config: {},
+      version: '1',
+    }).path).toBe(newer)
 
     utimesSync(join(root, 'example.com', 'a'), new Date(2000), new Date(2000))
-    expect(resolveScanDirectory({ outputRoot: root, site: 'https://example.com', config: {}, version: '1' }).path)
+    expect(resolveScanDirectory({
+      outputRoot: root,
+      site: 'https://example.com',
+      config: {},
+      version: '1',
+    }).path)
       .toBe(join(root, 'example.com', 'a'))
   })
 
@@ -81,7 +104,12 @@ describe('resolveScanDirectory', () => {
     mkdirSync(bad, { recursive: true })
     writeFileSync(join(bad, 'db.sqlite'), 'not sqlite')
 
-    const selected = resolveScanDirectory({ outputRoot: root, site: 'https://example.com', config: {}, version: '1' })
+    const selected = resolveScanDirectory({
+      outputRoot: root,
+      site: 'https://example.com',
+      config: {},
+      version: '1',
+    })
 
     expect(selected.reason).toBe('config-fallback')
     expect(selected.diagnostics.some(message => message.includes('ignored unreadable scan database'))).toBe(true)

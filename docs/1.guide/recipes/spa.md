@@ -1,6 +1,6 @@
 ---
 title: "Scanning Single Page Applications"
-description: "Scanning Single Page Applications for the Unlighthouse v1 beta."
+description: "Scan single-page applications using sitemaps or explicit URL lists."
 navigation:
   title: "SPAs"
 relatedPages:

@@ -22,7 +22,9 @@ export function extractInsights(result: Result): UnlighthouseInsights {
   }
 
   return {
-    score: categoryCount > 0 ? totalScore / categoryCount : 0,
+    score: categoryCount > 0
+      ? totalScore / categoryCount
+      : 0,
     categories,
     coreWebVitals: {
       lcp: result.audits['largest-contentful-paint']?.numericValue || 0,

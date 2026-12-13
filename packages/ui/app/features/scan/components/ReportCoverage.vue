@@ -7,11 +7,12 @@ const summary = computed(() => categoryCoverageSummary(props.coverage, props.fin
 </script>
 
 <template>
-  <div class="space-y-2 text-sm text-muted">
-    <p>{{ summary.scope }}</p>
-    <p v-if="summary.missing">
-      {{ summary.missing }}
-    </p>
+  <div class="space-y-2 text-xs text-muted">
     <UiEmptyState v-if="summary.title" icon="search" :title="summary.title" compact />
+    <p v-if="coverage.missing > 0">
+      {{ summary.scope }}<template v-if="summary.missing">
+        · {{ summary.missing }}
+      </template>
+    </p>
   </div>
 </template>

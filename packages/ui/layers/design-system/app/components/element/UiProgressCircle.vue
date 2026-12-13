@@ -12,11 +12,15 @@ interface Props {
   size?: number | string
   strokeSize?: number | string
   lighter?: boolean
+  /** Use rounded stroke caps for score gauges. */
+  rounded?: boolean
+  /** Optional semantic CSS stroke color (defaults to `stroke-primary-300`). */
+  color?: string
   /** Accessible name for the progressbar (e.g. "Indexing progress"). */
   label?: string
 }
 
-const { percent = 0, size = 36, strokeSize = 4, lighter, label } = defineProps<Props>()
+const { percent = 0, size = 36, strokeSize = 4, lighter, rounded = false, color, label } = defineProps<Props>()
 
 const style = computed(() => ({
   width: `${size}px`,
@@ -61,8 +65,6 @@ const bg = computed(() => {
   >
     <svg
       v-bind="svg"
-      aria-hidden="true"
-      focusable="false"
       :class="bg"
       class="absolute inset-0 w-full h-full"
     >
@@ -70,12 +72,12 @@ const bg = computed(() => {
     </svg>
     <svg
       v-bind="svg"
-      aria-hidden="true"
-      focusable="false"
       :stroke-dashoffset="offset"
       :stroke-dasharray="100"
-      stroke-linecap="butt"
-      class="absolute inset-0 w-full h-full -rotate-90 stroke-primary-300"
+      :stroke-linecap="rounded ? 'round' : 'butt'"
+      class="absolute inset-0 w-full h-full -rotate-90"
+      :class="color ? '' : 'stroke-primary-300'"
+      :style="color ? { stroke: color } : undefined"
     >
       <circle v-bind="circle" pathLength="100" />
     </svg>

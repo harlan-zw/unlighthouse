@@ -8,7 +8,9 @@
 const colorMode = useColorMode()
 
 function toggleColorMode() {
-  colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
+  colorMode.preference = colorMode.value === 'dark'
+    ? 'light'
+    : 'dark'
 }
 
 const { healthy } = useBackendHealth()

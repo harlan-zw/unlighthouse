@@ -1,97 +1,62 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import type { ErrorStateSource } from '../../shared/error-state'
+import { computed } from 'vue'
+import { readFailureCopy } from '../../composables/design-system-config'
+import { resolveErrorState } from '../../shared/error-state'
 
-interface RateLimitInfo {
-  isRateLimited?: boolean
-  tier?: string
-  retryAfter?: number
-  resetAt?: Date
-}
-
-interface ErrorLike {
-  message: string
-  rateLimitInfo?: RateLimitInfo
-}
-
-const props = defineProps<{
-  error: string | ErrorLike | null
-  /** Optional retry handler. When set (and no #action slot), renders a "Try again" button. */
+const { error } = defineProps<{
+  /**
+   * Why the region failed, and where the words come from.
+   *
+   * Build it with `wireError(caught)` for a caught value, `errorCopy(...)` for
+   * a sentence a person wrote, or `rateLimited(...)` for a parsed quota
+   * refusal. A caught error has no renderable string here: `wireError` types it
+   * `unknown`, so the template reads only its HTTP status code and states copy
+   * this component owns. The old `string | { message: string }` prop rendered
+   * the caught message, which quotes the request URL.
+   */
+  error: ErrorStateSource | null
+  /** Optional retry handler. When set (and no #action slot), renders a retry button ("Try again" unless app.config rewords it). */
   onRetry?: () => void
 }>()
 
-// Generic next-step for ordinary errors, which otherwise surfaced only the raw
-// message with no guidance. Rate-limit errors carry their own `resetInfo`.
-const NEXT_STEP = 'Try again in a moment. If it keeps happening, contact support.'
-const now = ref<number | null>(null)
+defineSlots<{
+  /** Replaces the retry button and the generic next-step line. */
+  action?: () => unknown
+}>()
 
-onMounted(() => {
-  now.value = Date.now()
-})
-
-const isRateLimited = computed(() => {
-  if (!props.error || typeof props.error === 'string')
-    return false
-  return props.error.rateLimitInfo?.isRateLimited ?? false
-})
-
-const displayMessage = computed(() => {
-  if (!props.error)
-    return ''
-  if (typeof props.error === 'string')
-    return props.error
-  return props.error.message
-})
-
-const resetInfo = computed(() => {
-  if (!props.error || typeof props.error === 'string')
-    return null
-
-  const info = props.error.rateLimitInfo
-  if (!info)
-    return null
-
-  if (info.retryAfter)
-    return `Try again in ${info.retryAfter} seconds`
-
-  if (info.resetAt && now.value != null) {
-    const diff = info.resetAt.getTime() - now.value
-    if (diff > 0) {
-      if (diff < 60000)
-        return `Resets in ${Math.ceil(diff / 1000)} seconds`
-      if (diff < 3600000)
-        return `Resets in ${Math.ceil(diff / 60000)} minutes`
-      return 'Resets at midnight UTC'
-    }
-  }
-
-  return null
-})
+// `Date.now()` is read once per resolve, the same as the old inline reset
+// maths. The reset hint counts down only when something else re-renders.
+const copy = readFailureCopy()
+const view = computed(() => error
+  ? resolveErrorState(error, Date.now(), copy)
+  : null)
 </script>
 
 <template>
   <UiAlert
-    v-if="error"
-    :status="isRateLimited ? 'warning' : 'error'"
-    :icon="isRateLimited ? 'clock' : 'caution'"
-    :title="isRateLimited ? 'Rate Limit Reached' : displayMessage"
+    v-if="view"
+    :status="view.tone"
+    :icon="view.icon"
+    :title="view.title"
     class="mb-8"
   >
-    <p v-if="isRateLimited" class="mt-1">
-      {{ displayMessage }}
+    <p v-if="view.detail" class="mt-1">
+      {{ view.detail }}
     </p>
-    <p v-if="resetInfo" class="text-muted/80 mt-1">
-      {{ resetInfo }}
+    <p
+      v-if="view.nextStep && (view.nextStep._tag === 'timing' || !$slots.action)"
+      class="text-muted/80 mt-1"
+    >
+      {{ view.nextStep.text }}
     </p>
-    <p v-else-if="!isRateLimited && !$slots.action" class="text-muted/80 mt-1">
-      {{ NEXT_STEP }}
-    </p>
-    <slot name="action" :error="error" :is-rate-limited="isRateLimited" />
+    <slot name="action" />
     <UiButton
-      v-if="onRetry && !$slots.action"
+      v-if="onRetry && view.retryable && !$slots.action"
       purpose="secondary"
       size="xs"
       icon="refresh"
-      label="Try again"
+      :label="copy.errorStateRetryLabel"
       class="mt-2"
       @click="onRetry()"
     />

@@ -85,25 +85,36 @@ function parseMarkdownLinks(text: string): RichTextPart[] {
   let cursor = 0
   for (const match of text.matchAll(linkPattern)) {
     const index = match.index ?? 0
-    if (index > cursor)
-      parts.push({ text: text.slice(cursor, index) })
+    if (index > cursor) {
+      parts.push({
+        text: text.slice(cursor, index),
+      })
+    }
 
     const label = match[1] ?? ''
     const rawHref = match[2] ?? ''
     try {
       const url = new URL(rawHref)
-      if (url.protocol === 'http:' || url.protocol === 'https:')
-        parts.push({ text: label, href: url.toString() })
-      else
+      if (url.protocol === 'http:' || url.protocol === 'https:') {
+        parts.push({
+          text: label,
+          href: url.toString(),
+        })
+      }
+      else {
         parts.push({ text: match[0] })
+      }
     }
     catch {
       parts.push({ text: match[0] })
     }
     cursor = index + match[0].length
   }
-  if (cursor < text.length)
-    parts.push({ text: text.slice(cursor) })
+  if (cursor < text.length) {
+    parts.push({
+      text: text.slice(cursor),
+    })
+  }
   return parts
 }
 
@@ -112,7 +123,9 @@ function hasVisibleAuditItem(item: AuditItem): boolean {
 }
 
 function hasNonZeroSavings(savings: NonNullable<AuditEntry['metricSavings']>): boolean {
-  return Object.values(savings).some(value => typeof value === 'number' ? value > 0 : !!value)
+  return Object.values(savings).some(value => typeof value === 'number'
+    ? value > 0
+    : !!value)
 }
 
 export function useRouteDetail() {
@@ -128,11 +141,19 @@ export function useRouteDetail() {
 
   const screenshotVisible = ref(true)
   const screenshotExpanded = ref(false)
-  const initialDevice = typeof route.query.device === 'string' ? route.query.device : ''
-  const deviceFilter = ref<DeviceFilter>(initialDevice === 'mobile' || initialDevice === 'desktop' ? initialDevice : '')
-  watch(deviceFilter, device => router.replace({ query: { ...route.query, device: device || undefined } }))
+  const initialDevice = typeof route.query.device === 'string'
+    ? route.query.device
+    : ''
+  const deviceFilter = ref<DeviceFilter>(initialDevice === 'mobile' || initialDevice === 'desktop'
+    ? initialDevice
+    : '')
+  watch(deviceFilter, device => router.replace({
+    query: { ...route.query, device: device || undefined },
+  }))
   watch(() => route.query.device, (device) => {
-    const next = device === 'mobile' || device === 'desktop' ? device : ''
+    const next = device === 'mobile' || device === 'desktop'
+      ? device
+      : ''
     if (deviceFilter.value !== next)
       deviceFilter.value = next
   })
@@ -158,7 +179,9 @@ export function useRouteDetail() {
   const { data: routeData, status, error: routeError, refresh: refreshRoute } = useApiQuery(
     'route.get',
     () => ({ scanId, url: fullUrl.value, device: deviceFilter.value || undefined }),
-    { enabled: () => !!fullUrl.value },
+    {
+      enabled: () => !!fullUrl.value,
+    },
   )
 
   const rescan = useApiMutation('route.rescan')
@@ -180,7 +203,9 @@ export function useRouteDetail() {
     if (!routeRow?.lhrBlobKey)
       return ''
     const path = encodeURIComponent(routeRow.path || routePath)
-    const device = deviceFilter.value ? `?device=${deviceFilter.value}` : ''
+    const device = deviceFilter.value
+      ? `?device=${deviceFilter.value}`
+      : ''
     return `${baseUrl}/dashboard/lhr/${scanId}/${path}${device}`
   })
 
@@ -215,19 +240,58 @@ export function useRouteDetail() {
     if (!routeRow)
       return []
     const categories: RouteScoreSummary[] = [
-      { id: 'performance', label: 'Performance', score: routeRow.scorePerformance, categoryScoreDisplayMode: 'gauge', auditCount: 0, passingCount: 0 },
-      { id: 'accessibility', label: 'Accessibility', score: routeRow.scoreAccessibility, categoryScoreDisplayMode: 'gauge', auditCount: 0, passingCount: 0 },
-      { id: 'seo', label: 'SEO', score: routeRow.scoreSeo, categoryScoreDisplayMode: 'gauge', auditCount: 0, passingCount: 0 },
-      { id: 'best-practices', label: 'Best Practices', score: routeRow.scoreBestPractices, categoryScoreDisplayMode: 'gauge', auditCount: 0, passingCount: 0 },
+      {
+        id: 'performance',
+        label: 'Performance',
+        score: routeRow.scorePerformance,
+        categoryScoreDisplayMode: 'gauge',
+        auditCount: 0,
+        passingCount: 0,
+      },
+      {
+        id: 'accessibility',
+        label: 'Accessibility',
+        score: routeRow.scoreAccessibility,
+        categoryScoreDisplayMode: 'gauge',
+        auditCount: 0,
+        passingCount: 0,
+      },
+      {
+        id: 'seo',
+        label: 'SEO',
+        score: routeRow.scoreSeo,
+        categoryScoreDisplayMode: 'gauge',
+        auditCount: 0,
+        passingCount: 0,
+      },
+      {
+        id: 'best-practices',
+        label: 'Best Practices',
+        score: routeRow.scoreBestPractices,
+        categoryScoreDisplayMode: 'gauge',
+        auditCount: 0,
+        passingCount: 0,
+      },
     ]
-    if (routeRow.scoreAgenticBrowsing != null)
-      categories.push({ id: 'agentic-browsing', label: 'Agentic Browsing', score: routeRow.scoreAgenticBrowsing, categoryScoreDisplayMode: 'fraction', auditCount: 0, passingCount: 0 })
+    if (routeRow.scoreAgenticBrowsing != null) {
+      categories.push({
+        id: 'agentic-browsing',
+        label: 'Agentic Browsing',
+        score: routeRow.scoreAgenticBrowsing,
+        categoryScoreDisplayMode: 'fraction',
+        auditCount: 0,
+        passingCount: 0,
+      })
+    }
     return categories.filter(category => category.score != null)
   })
 
   function categoryScoreLabel(category: RouteScoreSummary): string | number {
-    if (category.categoryScoreDisplayMode === 'fraction')
-      return category.auditCount > 0 ? `${category.passingCount}/${category.auditCount}` : 'Unavailable'
+    if (category.categoryScoreDisplayMode === 'fraction') {
+      return category.auditCount > 0
+        ? `${category.passingCount}/${category.auditCount}`
+        : 'Unavailable'
+    }
     return scoreToLabel(category.score)
   }
 
@@ -236,13 +300,48 @@ export function useRouteDetail() {
     if (!routeRow)
       return []
     return [
-      { label: 'LCP', value: routeRow.lcp, unit: 'ms', description: 'Largest Contentful Paint' },
-      { label: 'CLS', value: routeRow.cls, unit: '', description: 'Cumulative Layout Shift' },
-      { label: 'TBT', value: routeRow.tbt, unit: 'ms', description: 'Total Blocking Time' },
-      { label: 'FCP', value: routeRow.fcp, unit: 'ms', description: 'First Contentful Paint' },
-      { label: 'SI', value: routeRow.si, unit: 'ms', description: 'Speed Index' },
-      { label: 'TTFB', value: routeRow.ttfb, unit: 'ms', description: 'Time to First Byte' },
-      { label: 'INP', value: routeRow.inp, unit: 'ms', description: 'Interaction to Next Paint' },
+      {
+        label: 'LCP',
+        value: routeRow.lcp,
+        unit: 'ms',
+        description: 'Largest Contentful Paint',
+      },
+      {
+        label: 'CLS',
+        value: routeRow.cls,
+        unit: '',
+        description: 'Cumulative Layout Shift',
+      },
+      {
+        label: 'TBT',
+        value: routeRow.tbt,
+        unit: 'ms',
+        description: 'Total Blocking Time',
+      },
+      {
+        label: 'FCP',
+        value: routeRow.fcp,
+        unit: 'ms',
+        description: 'First Contentful Paint',
+      },
+      {
+        label: 'SI',
+        value: routeRow.si,
+        unit: 'ms',
+        description: 'Speed Index',
+      },
+      {
+        label: 'TTFB',
+        value: routeRow.ttfb,
+        unit: 'ms',
+        description: 'Time to First Byte',
+      },
+      {
+        label: 'INP',
+        value: routeRow.inp,
+        unit: 'ms',
+        description: 'Interaction to Next Paint',
+      },
     ]
   })
 

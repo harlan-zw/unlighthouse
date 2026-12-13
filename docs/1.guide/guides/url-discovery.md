@@ -1,6 +1,6 @@
 ---
 title: "URL Discovery"
-description: "URL Discovery for the Unlighthouse v1 beta."
+description: "Discover site URLs using sitemaps, explicit route lists, route definitions, and HTML link crawling."
 navigation:
   title: "URL Discovery"
 relatedPages:

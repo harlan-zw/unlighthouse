@@ -30,16 +30,49 @@ describe('overview diagnostics', () => {
       routesAnalysed: 8,
       metrics: [],
       topFixes: [
-        { insight: 'blocking', title: 'Remove blocking', metric: 'lcp', maxImpactMs: 700, routeCount: 4, routes: [] },
-        { insight: 'blocking', title: 'Remove blocking', metric: 'fcp', maxImpactMs: 500, routeCount: 3, routes: [] },
-        { insight: 'images', title: 'Resize images', metric: 'lcp', maxImpactMs: 400, routeCount: 2, routes: [] },
-        { insight: 'fonts', title: 'Load fonts', metric: 'fcp', maxImpactMs: 200, routeCount: 1, routes: [] },
+        {
+          insight: 'blocking',
+          title: 'Remove blocking',
+          metric: 'lcp',
+          maxImpactMs: 700,
+          routeCount: 4,
+          routes: [],
+        },
+        {
+          insight: 'blocking',
+          title: 'Remove blocking',
+          metric: 'fcp',
+          maxImpactMs: 500,
+          routeCount: 3,
+          routes: [],
+        },
+        {
+          insight: 'images',
+          title: 'Resize images',
+          metric: 'lcp',
+          maxImpactMs: 400,
+          routeCount: 2,
+          routes: [],
+        },
+        {
+          insight: 'fonts',
+          title: 'Load fonts',
+          metric: 'fcp',
+          maxImpactMs: 200,
+          routeCount: 1,
+          routes: [],
+        },
       ],
     })
     expect(result._tag).toBe('Ready')
     if (result._tag !== 'Ready')
       throw new Error('Expected parsed CWV fixes')
-    expect(result.fixes.map(fix => [fix.insight, fix.metric, fix.maxImpactMs, fix.routeCount])).toEqual([
+    expect(result.fixes.map(fix => [
+      fix.insight,
+      fix.metric,
+      fix.maxImpactMs,
+      fix.routeCount,
+    ])).toEqual([
       ['blocking', 'lcp', 700, 4],
       ['blocking', 'fcp', 500, 3],
       ['images', 'lcp', 400, 2],
@@ -47,7 +80,12 @@ describe('overview diagnostics', () => {
   })
 
   it('distinguishes no measured routes from measured routes with no estimated fixes', () => {
-    const report = { scanId: 'test', routesAnalysed: 0, metrics: [], topFixes: [] }
+    const report = {
+      scanId: 'test',
+      routesAnalysed: 0,
+      metrics: [],
+      topFixes: [],
+    }
     expect(parseOverviewFixes(report)).toEqual({ _tag: 'Unavailable' })
     expect(parseOverviewFixes({ ...report, routesAnalysed: 1 })).toEqual({ _tag: 'Ready', fixes: [] })
   })

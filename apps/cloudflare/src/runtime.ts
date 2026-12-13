@@ -122,7 +122,9 @@ function createWorkersLogger(tag = 'unlighthouse'): Logger {
       timestamp: new Date().toISOString(),
       tag,
       level,
-      message: typeof args[0] === 'string' ? args[0] : undefined,
+      message: typeof args[0] === 'string'
+        ? args[0]
+        : undefined,
       data: args.map(serializableLogValue),
     }
     if (level === 'error') {
@@ -273,14 +275,18 @@ function buildHandlerCtx(env: CloudflareEnv, opts: CreateCloudflareAppOptions, p
     manualSeeds({
       urls: () => {
         const s = siteFor()
-        return s ? [s] : []
+        return s
+          ? [s]
+          : []
       },
     }),
   ]
   if (sitemapConfig !== false) {
     seedSources.push(workerSitemapSeeds({
       site: siteFor,
-      sitemaps: Array.isArray(sitemapConfig) ? sitemapConfig : true,
+      sitemaps: Array.isArray(sitemapConfig)
+        ? sitemapConfig
+        : true,
       logger: logger.withTag('seeds/sitemap'),
     }))
   }
@@ -334,7 +340,11 @@ function isApiPath(pathname: string): boolean {
 // Normalise a scan.start `device` input (single | array | absent) into a
 // deduped device matrix, defaulting to ['mobile'].
 function resolveDevices(input: unknown): DeviceMatrix {
-  const raw = Array.isArray(input) ? input : input != null ? [input] : []
+  const raw = Array.isArray(input)
+    ? input
+    : input != null
+      ? [input]
+      : []
   return normaliseDeviceMatrix(raw.filter(isDevice))
 }
 
@@ -342,7 +352,10 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
   const logger = createWorkersLogger('unlighthouse/fetch')
   const pendingSeed: PendingSeed = { site: null }
   const ctx = buildHandlerCtx(env, opts, pendingSeed)
-  const router = createHttpRouter({ handlers: createHandlers(), ctx })
+  const router = createHttpRouter({
+    handlers: createHandlers(),
+    ctx,
+  })
 
   const app = createApp()
   app.use(router)
@@ -361,7 +374,13 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
     let failed = 0
     for (const device of resolveDevices(input.devices)) {
       const { ok } = await auditRoute(
-        { auditor: ctx.auditor, storage: ctx.storage, config: ctx.config, logger: undefined, emit: NOOP_EMIT },
+        {
+          auditor: ctx.auditor,
+          storage: ctx.storage,
+          config: ctx.config,
+          logger: undefined,
+          emit: NOOP_EMIT,
+        },
         { scanId: parsedScanId, url: input.url, device },
       )
       if (ok)
@@ -417,7 +436,9 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
 
       // Health remains available to deployment probes. Every other route,
       // including the dashboard, is host-authenticated.
-      const auth = url.pathname === '/health' ? { principal: 'health-probe' } : await opts.authenticate(req)
+      const auth = url.pathname === '/health'
+        ? { principal: 'health-probe' }
+        : await opts.authenticate(req)
       if (!auth) {
         return new Response(JSON.stringify({ error: 'unauthorized' }), {
           status: 401,
@@ -482,7 +503,10 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
           logOperationalWarn('cloudflare.scan_target_rejected', null, { target }, logger)
           return new Response(
             JSON.stringify({ error: 'forbidden', message: 'Scan target not allowed by host policy.' }),
-            { status: 403, headers: { 'cache-control': 'no-store', 'content-type': 'application/json' } },
+            {
+              status: 403,
+              headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+            },
           )
         }
 
@@ -522,7 +546,9 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
           scanId: crypto.randomUUID(),
           site,
           devices: resolveDevices(startBody?.device),
-          mode: startBody?.mode === 'page' ? 'page' : 'site',
+          mode: startBody?.mode === 'page'
+            ? 'page'
+            : 'site',
           config: ctx.config,
           startedAt: new Date(startedAtMs).toISOString(),
           startedAtMs,
@@ -550,7 +576,10 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
             mode: params.mode,
             startedAt: params.startedAt,
           }),
-          { status: 200, headers: { 'cache-control': 'no-store', 'content-type': 'application/json' } },
+          {
+            status: 200,
+            headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+          },
         )
       }
 
@@ -610,10 +639,17 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
                 retryable: true,
               }))
         }
-        const nextStatus = action === 'cancel' ? 'cancelled' : action === 'pause' ? 'paused' : 'scanning'
+        const nextStatus = action === 'cancel'
+          ? 'cancelled'
+          : action === 'pause'
+            ? 'paused'
+            : 'scanning'
         return new Response(
           JSON.stringify({ scanId, status: nextStatus }),
-          { status: 200, headers: { 'cache-control': 'no-store', 'content-type': 'application/json' } },
+          {
+            status: 200,
+            headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+          },
         )
       }
 

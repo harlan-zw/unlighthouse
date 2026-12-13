@@ -44,7 +44,9 @@ const emptySeeds: SeedSource = {
 
 function recordingLogger(entries: string[]): Logger {
   const record = (...args: unknown[]) => {
-    const match = typeof args[0] === 'string' ? /^\[([^\]]+)\]/.exec(args[0]) : null
+    const match = typeof args[0] === 'string'
+      ? /^\[([^\]]+)\]/.exec(args[0])
+      : null
     if (match?.[1])
       entries.push(match[1])
   }
@@ -214,7 +216,12 @@ describe('createUnlighthouseCore orchestration', () => {
     const list = await storage.routes.listForScan(session.scanId)
     expect(list.items.length).toBe(3)
 
-    expect(session.stats()).toEqual({ discovered: 3, scanned: 3, failed: 0, total: 3 })
+    expect(session.stats()).toEqual({
+      discovered: 3,
+      scanned: 3,
+      failed: 0,
+      total: 3,
+    })
     expect(session.state()).toBe('complete')
   })
 
@@ -238,7 +245,10 @@ describe('createUnlighthouseCore orchestration', () => {
     }
     // Two consumers started before the scan finishes. Previously they shared a
     // single queue and stole events from each other; now each gets its own.
-    const [a, b] = await Promise.all([collect(), collect()])
+    const [a, b] = await Promise.all([
+      collect(),
+      collect(),
+    ])
 
     // Both terminate (the scan-end close fans out to every live iterator)...
     expect(a.at(-1)).toBe('scan:complete')
@@ -281,7 +291,12 @@ describe('createUnlighthouseCore orchestration', () => {
     ]
     const storage: Storage = memoryStorage()
     const core = createUnlighthouseCore({
-      config: { ...baseConfig, scanner: { include: ['/products/**'] } },
+      config: {
+        ...baseConfig,
+        scanner: {
+          include: ['/products/**'],
+        },
+      },
       auditor: passingAuditor(),
       seeds: emptySeeds,
       crawler: discoveryCrawler(urls),
@@ -298,7 +313,12 @@ describe('createUnlighthouseCore orchestration', () => {
     const urls = ['https://example.com/', 'https://example.com/admin/x', 'https://example.com/blog']
     const storage: Storage = memoryStorage()
     const core = createUnlighthouseCore({
-      config: { ...baseConfig, scanner: { exclude: ['/admin/**'] } },
+      config: {
+        ...baseConfig,
+        scanner: {
+          exclude: ['/admin/**'],
+        },
+      },
       auditor: passingAuditor(),
       seeds: emptySeeds,
       crawler: discoveryCrawler(urls),
@@ -337,7 +357,10 @@ describe('createUnlighthouseCore orchestration', () => {
     }
     await run('page', { site: 'https://example.com/', mode: 'page' })
     await run('site', { site: 'https://example.com/' })
-    await run('disabled', { site: 'https://example.com/' }, { ...baseConfig, scanner: { crawler: false } })
+    await run('disabled', { site: 'https://example.com/' }, {
+      ...baseConfig,
+      scanner: { crawler: false },
+    })
 
     expect(captured.page).toBe(true)
     expect(captured.site).toBeFalsy()
@@ -355,7 +378,10 @@ describe('createUnlighthouseCore orchestration', () => {
       },
     }
     const core = createUnlighthouseCore({
-      config: { ...baseConfig, urls: async () => ['https://example.com/about'] },
+      config: {
+        ...baseConfig,
+        urls: async () => ['https://example.com/about'],
+      },
       auditor: passingAuditor(),
       seeds: emptySeeds,
       crawler,
@@ -624,7 +650,10 @@ describe('createUnlighthouseCore orchestration', () => {
   it('run({ overrides }): site/device/ciBuild are persisted onto the scans row', async () => {
     const storage = memoryStorage()
     const core = createUnlighthouseCore({
-      config: { site: 'https://default.example', scanner: { device: 'mobile' } },
+      config: {
+        site: 'https://default.example',
+        scanner: { device: 'mobile' },
+      },
       auditor: passingAuditor(),
       seeds: emptySeeds,
       crawler: discoveryCrawler(['https://override.example/a']),
@@ -654,7 +683,10 @@ describe('createUnlighthouseCore orchestration', () => {
       seededSites.push(config.site)
       return {
         async* seeds() {
-          yield { url: new URL('/from-sitemap', config.site).toString(), source: 'sitemap' }
+          yield {
+            url: new URL('/from-sitemap', config.site).toString(),
+            source: 'sitemap',
+          }
         },
       }
     }
@@ -678,7 +710,9 @@ describe('createUnlighthouseCore orchestration', () => {
       storage: memoryStorage(),
     })
 
-    await core.run({ overrides: { site: 'https://override.example' } }).done
+    await core.run({
+      overrides: { site: 'https://override.example' },
+    }).done
     await core.run().done
 
     expect(seededSites).toEqual(['https://override.example', 'https://boot.example'])
@@ -874,7 +908,12 @@ describe('reapStaleScans', () => {
     const reaped = await reapStaleScans(storage)
     expect(reaped).toBe(4)
     // Zombies flipped to error + got a completedAt.
-    for (const id of ['zombie-start', 'zombie-discovering', 'zombie-scanning', 'zombie-paused']) {
+    for (const id of [
+      'zombie-start',
+      'zombie-discovering',
+      'zombie-scanning',
+      'zombie-paused',
+    ]) {
       const row = await storage.scans.get(id as never)
       expect(row?.status).toBe('error')
       expect(row?.completedAt).not.toBeNull()

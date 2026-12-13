@@ -73,7 +73,9 @@ export async function resolveScanPreview(
         urlCount: countUniqueUrls(result.urls),
         source: 'sitemap',
         confidence: 'high',
-        warnings: result.cloudflareTrapLinks > 0 ? ['cloudflare-trap-links'] : [],
+        warnings: result.cloudflareTrapLinks > 0
+          ? ['cloudflare-trap-links']
+          : [],
       }
     }
   }
@@ -100,7 +102,9 @@ export async function resolveScanPreview(
         urlCount: countUniqueUrls(result.urls),
         source: 'homepage',
         confidence: 'low',
-        warnings: result.cloudflareTrapLinks > 0 ? ['cloudflare-trap-links'] : [],
+        warnings: result.cloudflareTrapLinks > 0
+          ? ['cloudflare-trap-links']
+          : [],
       }
     }
   }

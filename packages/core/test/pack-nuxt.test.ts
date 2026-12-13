@@ -11,7 +11,9 @@ const SCAN_ID = 'nuxt-pack-scan' as ScanId
 
 function finding(overrides: Partial<AuditFinding> & Pick<AuditFinding, 'id' | 'severity'>): AuditFinding {
   return {
-    score: overrides.severity === 'fail' ? 0.2 : 0.6,
+    score: overrides.severity === 'fail'
+      ? 0.2
+      : 0.6,
     scoreDisplayMode: 'numeric',
     displayValue: null,
     title: `${overrides.id} title`,
@@ -51,7 +53,16 @@ function makeReport(url: string, opts: { audits: AuditFinding[], nuxt?: boolean 
       warnings: [],
       runtimeError: null,
     },
-    stackPacks: opts.nuxt ? [{ id: 'nuxt', title: 'Nuxt.js', iconDataURL: null, descriptions: {} }] : null,
+    stackPacks: opts.nuxt
+      ? [
+          {
+            id: 'nuxt',
+            title: 'Nuxt.js',
+            iconDataURL: null,
+            descriptions: {},
+          },
+        ]
+      : null,
     entities: null,
   }
 }
@@ -92,7 +103,9 @@ describe('@unlighthouse/core/packs/nuxt', () => {
   it('maps a failing image audit to the @nuxt/image fix', async () => {
     const report = await nuxtPack.reconciler(ctxFor({
       'https://a.com/': makeReport('https://a.com/', {
-        audits: [finding({ id: 'modern-image-formats', severity: 'fail' })],
+        audits: [
+          finding({ id: 'modern-image-formats', severity: 'fail' }),
+        ],
       }),
     }))
     const f = report.findings.find(x => x.auditId === 'modern-image-formats')
@@ -103,10 +116,18 @@ describe('@unlighthouse/core/packs/nuxt', () => {
   })
 
   it('aggregates the same audit across routes into one finding', async () => {
-    const audit = finding({ id: 'modern-image-formats', severity: 'warn', metricSavings: { LCP: 300 } })
+    const audit = finding({
+      id: 'modern-image-formats',
+      severity: 'warn',
+      metricSavings: { LCP: 300 },
+    })
     const report = await nuxtPack.reconciler(ctxFor({
-      'https://a.com/': makeReport('https://a.com/', { audits: [audit] }),
-      'https://a.com/blog': makeReport('https://a.com/blog', { audits: [audit] }),
+      'https://a.com/': makeReport('https://a.com/', {
+        audits: [audit],
+      }),
+      'https://a.com/blog': makeReport('https://a.com/blog', {
+        audits: [audit],
+      }),
     }))
     const f = report.findings.find(x => x.auditId === 'modern-image-formats')!
     expect(f.routeCount).toBe(2)
@@ -128,12 +149,21 @@ describe('@unlighthouse/core/packs/nuxt', () => {
 
   it('detects Nuxt from a stack pack', async () => {
     const withNuxt = await nuxtPack.reconciler(ctxFor({
-      'https://a.com/': makeReport('https://a.com/', { audits: [finding({ id: 'unused-javascript', severity: 'fail' })], nuxt: true }),
+      'https://a.com/': makeReport('https://a.com/', {
+        audits: [
+          finding({ id: 'unused-javascript', severity: 'fail' }),
+        ],
+        nuxt: true,
+      }),
     }))
     expect(withNuxt.nuxtDetected).toBe(true)
 
     const withoutNuxt = await nuxtPack.reconciler(ctxFor({
-      'https://a.com/': makeReport('https://a.com/', { audits: [finding({ id: 'unused-javascript', severity: 'fail' })] }),
+      'https://a.com/': makeReport('https://a.com/', {
+        audits: [
+          finding({ id: 'unused-javascript', severity: 'fail' }),
+        ],
+      }),
     }))
     expect(withoutNuxt.nuxtDetected).toBe(false)
   })

@@ -165,7 +165,13 @@ describe('seo-basics pack prefers reconciled report', () => {
     const getLhr = vi.fn(async () => ({
       audits: {
         'document-title': {
-          details: { items: [{ node: { selector: 'title', snippet: '<title></title>', nodeLabel: '' } }] },
+          details: {
+            items: [
+              {
+                node: { selector: 'title', snippet: '<title></title>', nodeLabel: '' },
+              },
+            ],
+          },
         },
       },
     }))
@@ -200,8 +206,16 @@ describe('seo-basics pack prefers reconciled report', () => {
   it('still works with only LHR available (reconciled fetcher absent)', async () => {
     const route = buildRoute('http://example.com/')
     const getLhr = vi.fn(async () => ({
-      categories: { seo: { auditRefs: [{ id: 'is-crawlable', weight: 4 }] } },
-      audits: { 'is-crawlable': { score: 1, title: 'Crawlable', description: 'x' } },
+      categories: {
+        seo: {
+          auditRefs: [
+            { id: 'is-crawlable', weight: 4 },
+          ],
+        },
+      },
+      audits: {
+        'is-crawlable': { score: 1, title: 'Crawlable', description: 'x' },
+      },
     }))
 
     const report = await seoBasicsPack.reconciler({

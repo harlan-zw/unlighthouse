@@ -10,7 +10,9 @@ export const assertEvaluate: Handler<typeof AssertEvaluate> = {
   command: AssertEvaluate,
   async run(input, ctx) {
     const routes = await loadScanRoutes(ctx.storage, input.scanId)
-    const baseRoutes = input.baselineScanId ? await loadScanRoutes(ctx.storage, input.baselineScanId) : []
+    const baseRoutes = input.baselineScanId
+      ? await loadScanRoutes(ctx.storage, input.baselineScanId)
+      : []
     const results = evaluateAssertions(routes, input.assertions, baseRoutes)
     if (ctx.core.hooks) {
       for (const result of results) {

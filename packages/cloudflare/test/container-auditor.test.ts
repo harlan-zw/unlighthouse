@@ -31,7 +31,9 @@ describe('container Lighthouse auditor', () => {
     await expect(auditor.audit('https://example.com/', undefined, {
       device: 'desktop',
       lighthouseConfig: { extends: 'lighthouse:default' },
-      lighthouseFlags: { onlyCategories: ['seo'] },
+      lighthouseFlags: {
+        onlyCategories: ['seo'],
+      },
     })).rejects.toMatchObject({
       code: 'INFRA_RETRYABLE',
       details: { status: 503, body: 'container unavailable' },
@@ -47,7 +49,9 @@ describe('container Lighthouse auditor', () => {
       body: JSON.stringify({
         url: 'https://example.com/',
         config: { extends: 'lighthouse:default' },
-        flags: { onlyCategories: ['seo'] },
+        flags: {
+          onlyCategories: ['seo'],
+        },
         device: 'desktop',
       }),
     }))

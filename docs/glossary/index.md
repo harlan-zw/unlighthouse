@@ -31,15 +31,15 @@ Google's three key metrics that affect search rankings:
 
 ::card-group
   ::card{title="LCP" to="/glossary/lcp"}
-  **Largest Contentful Paint** - Measures loading performance. How quickly does the main content appear?
+  **Largest Contentful Paint**: Measures loading performance. How quickly does the main content appear?
   ::
 
   ::card{title="CLS" to="/glossary/cls"}
-  **Cumulative Layout Shift** - Measures visual stability. Does content jump around unexpectedly?
+  **Cumulative Layout Shift**: Measures visual stability. Does content jump around unexpectedly?
   ::
 
   ::card{title="INP" to="/glossary/inp"}
-  **Interaction to Next Paint** - Measures responsiveness. How quickly does the page respond to clicks?
+  **Interaction to Next Paint**: Measures responsiveness. How quickly does the page respond to clicks?
   ::
 ::
 
@@ -49,19 +49,19 @@ Additional metrics reported by Lighthouse that contribute to your performance sc
 
 ::card-group
   ::card{title="FCP" to="/glossary/fcp"}
-  **First Contentful Paint** - When the first content renders. Is anything happening?
+  **First Contentful Paint**: When the first content renders. Is anything happening?
   ::
 
   ::card{title="TTFB" to="/glossary/ttfb"}
-  **Time to First Byte** - Server response time. How fast is your backend?
+  **Time to First Byte**: Server response time. How fast is your backend?
   ::
 
   ::card{title="TBT" to="/glossary/tbt"}
-  **Total Blocking Time** - Main thread blocking during load. 30% of Lighthouse score.
+  **Total Blocking Time**: Main thread blocking during load. 30% of Lighthouse score.
   ::
 
   ::card{title="Speed Index" to="/glossary/speed-index"}
-  **Speed Index** - Visual loading progress. How quickly does content fill the viewport?
+  **Speed Index**: Visual loading progress. How quickly does content fill the viewport?
   ::
 ::
 
@@ -77,13 +77,14 @@ Additional metrics reported by Lighthouse that contribute to your performance sc
 
 ### Deprecated Metrics
 
-- [TTI (Time to Interactive)](/glossary/tti) - Removed in Lighthouse 10. Use [TBT](/glossary/tbt) or [INP](/glossary/inp) instead.
+- [TTI (Time to Interactive)](/glossary/tti): Removed in Lighthouse 10. Use [TBT](/glossary/tbt) or [INP](/glossary/inp) instead.
 
 ## Core Web Vitals and SEO
 
 Since 2021, Core Web Vitals have been a Google ranking factor. Sites with good Core Web Vitals may rank higher in search results and appear in Google's "Top Stories" carousel.
 
 Google measures Core Web Vitals from real user data (Chrome User Experience Report). Improving these metrics:
+
 - Boosts search rankings
 - Improves user engagement
 - Reduces bounce rates

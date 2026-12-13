@@ -11,8 +11,20 @@ import type { ArgsDef, CommandDef } from 'citty'
 import { commandEntries, isAsyncIterable } from '@unlighthouse/contracts/commands'
 import { z } from 'zod'
 
-const WRAPPER_TYPES = new Set(['optional', 'nullable', 'default', 'nullish', 'readonly', 'catch'])
-const OPTIONAL_WRAPPERS = new Set(['optional', 'nullish', 'default', 'catch'])
+const WRAPPER_TYPES = new Set([
+  'optional',
+  'nullable',
+  'default',
+  'nullish',
+  'readonly',
+  'catch',
+])
+const OPTIONAL_WRAPPERS = new Set([
+  'optional',
+  'nullish',
+  'default',
+  'catch',
+])
 
 interface ZodInternal { def?: { type?: string, innerType?: ZodInternal }, description?: string }
 
@@ -49,7 +61,9 @@ export function cittyFlagsFor(input: z.ZodType): ArgsDef {
     const { base, required } = unwrap(field)
     const kind = base?.def?.type
     const description = descriptionOf(field)
-    const arg: Record<string, unknown> = kind === 'boolean' ? { type: 'boolean' } : { type: 'string' }
+    const arg: Record<string, unknown> = kind === 'boolean'
+      ? { type: 'boolean' }
+      : { type: 'string' }
     if (description)
       arg.description = description
     if (required)
@@ -70,10 +84,14 @@ export function argsToInput(input: z.ZodType, args: Record<string, unknown>): Re
     if (value === undefined)
       continue
     const kind = unwrap(field).base?.def?.type
-    if (kind === 'number' && typeof value === 'string')
-      value = value.trim() === '' ? value : Number(value)
-    else if (kind === 'array' && typeof value === 'string')
+    if (kind === 'number' && typeof value === 'string') {
+      value = value.trim() === ''
+        ? value
+        : Number(value)
+    }
+    else if (kind === 'array' && typeof value === 'string') {
       value = value.split(',').map(s => s.trim()).filter(Boolean)
+    }
     out[key] = value
   }
   return out
@@ -107,7 +125,9 @@ function leafCommand(name: CommandName, cmd: Command, flags: ArgsDef, opts: CliP
     async run({ args }) {
       try {
         const { createCommandExecutor } = await import('@unlighthouse/core/api/handlers')
-        const handlers = typeof opts.handlers === 'function' ? await opts.handlers() : opts.handlers
+        const handlers = typeof opts.handlers === 'function'
+          ? await opts.handlers()
+          : opts.handlers
         const executor = createCommandExecutor({ handlers })
         const raw = argsToInput(cmd.input, args as Record<string, unknown>)
         const result = await executor.execute(name, raw, opts.createCtx)

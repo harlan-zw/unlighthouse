@@ -17,14 +17,16 @@ export type Site = z.infer<typeof SiteSchema>
 
 export const SitesList = defineCommand({
   name: 'sites.list',
-  description: 'List the persisted sites managed by this host.',
+  description: 'List stored sites managed by this host.',
   input: z.object({}),
-  output: z.object({ sites: z.array(SiteSchema) }),
+  output: z.object({
+    sites: z.array(SiteSchema),
+  }),
 })
 
 export const SitesCreate = defineCommand({
   name: 'sites.create',
-  description: 'Create (or upsert by id) a site.',
+  description: 'Create or update a site by id.',
   input: z.object({
     name: z.string().optional(),
     url: UrlSchema,
@@ -39,8 +41,13 @@ export const SitesCreate = defineCommand({
 export const SitesDelete = defineCommand({
   name: 'sites.delete',
   description: 'Delete a site by id.',
-  input: z.object({ id: z.string() }),
-  output: z.object({ id: z.string(), deleted: z.literal(true) }),
+  input: z.object({
+    id: z.string(),
+  }),
+  output: z.object({
+    id: z.string(),
+    deleted: z.literal(true),
+  }),
   exitCodes: { SITE_NOT_FOUND: 64 },
   // Destructive — pairs with history.delete in the "agent has no business
   // deleting user data" category.

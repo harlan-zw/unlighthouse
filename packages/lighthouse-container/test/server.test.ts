@@ -8,7 +8,9 @@ function createAuditor() {
     requestedUrl: 'https://example.com/',
     finalUrl: 'https://example.com/',
     lighthouseVersion: '13.4.0',
-    categories: { performance: { score: 1 } },
+    categories: {
+      performance: { score: 1 },
+    },
     audits: {},
   } satisfies AuditorReport
   const audit = vi.fn(async () => report)
@@ -84,7 +86,9 @@ describe('lighthouse container server', () => {
         url: 'https://example.com/',
         device: 'desktop',
         config: { extends: 'lighthouse:default' },
-        flags: { onlyCategories: ['performance'] },
+        flags: {
+          onlyCategories: ['performance'],
+        },
       }),
     }))
 
@@ -94,7 +98,9 @@ describe('lighthouse container server', () => {
     expect(audit).toHaveBeenCalledWith('https://example.com/', undefined, {
       device: 'desktop',
       lighthouseConfig: { extends: 'lighthouse:default' },
-      lighthouseFlags: { onlyCategories: ['performance'] },
+      lighthouseFlags: {
+        onlyCategories: ['performance'],
+      },
     })
   })
 

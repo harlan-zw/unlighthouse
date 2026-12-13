@@ -33,7 +33,9 @@ function syntheticLhr() {
       },
       'accessibility': {
         score: 0.92,
-        auditRefs: [{ id: 'image-alt', weight: 10 }],
+        auditRefs: [
+          { id: 'image-alt', weight: 10 },
+        ],
       },
       'best-practices': { score: null, auditRefs: [] },
       'seo': { score: 1.0, auditRefs: [] },
@@ -172,7 +174,9 @@ describe('scan ingest persists reconciled contract blob', () => {
     const core = createUnlighthouseCore({
       config: { site: 'http://example.com' } as never,
       auditor,
-      seeds: manualSeeds({ urls: ['http://example.com/'] }),
+      seeds: manualSeeds({
+        urls: ['http://example.com/'],
+      }),
       crawler: parallelMapCrawler({ concurrency: 1 }),
       storage,
     })

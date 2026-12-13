@@ -12,7 +12,9 @@ export function recommendPageLimit(
     return current
   return {
     _tag: 'Automatic',
-    value: discoveredUrlCount > RECOMMENDED_PAGE_LIMIT ? RECOMMENDED_PAGE_LIMIT : null,
+    value: discoveredUrlCount > RECOMMENDED_PAGE_LIMIT
+      ? RECOMMENDED_PAGE_LIMIT
+      : null,
   }
 }
 

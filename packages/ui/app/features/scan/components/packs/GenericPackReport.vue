@@ -30,7 +30,9 @@ interface GenericFinding {
 }
 
 const reportObj = computed<Record<string, unknown> | null>(() =>
-  isRecord(props.report) ? props.report : null,
+  isRecord(props.report)
+    ? props.report
+    : null,
 )
 
 const severityCounts = computed<Record<string, number> | null>(() => {
@@ -38,7 +40,9 @@ const severityCounts = computed<Record<string, number> | null>(() => {
   if (!isRecord(sc))
     return null
   const entries = Object.entries(sc).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
-  return entries.length ? Object.fromEntries(entries) : null
+  return entries.length
+    ? Object.fromEntries(entries)
+    : null
 })
 
 type GenericFindingSource = Record<string, unknown> & { severity: string } & ({ auditId: string } | { id: string })
@@ -54,7 +58,9 @@ const findings = computed<GenericFinding[] | null>(() => {
   if (!Array.isArray(list) || !list.length || !list.every(isFindingShaped))
     return null
   return list.map((item) => {
-    const auditId = typeof item.auditId === 'string' ? item.auditId : item.id
+    const auditId = typeof item.auditId === 'string'
+      ? item.auditId
+      : item.id
     if (typeof auditId !== 'string')
       throw new TypeError('Expected a generic finding to have an audit id.')
     return { ...item, auditId, severity: item.severity }
@@ -73,10 +79,23 @@ watchEffect(() => {
 
 function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' | 'neutral' {
   const k = key.toLowerCase()
-  if (['critical', 'serious', 'poor', 'fail', 'error'].includes(k))
+  if ([
+    'critical',
+    'serious',
+    'poor',
+    'fail',
+    'error',
+  ].includes(k)) {
     return 'error'
-  if (['moderate', 'needsimprovement', 'warn', 'warning'].includes(k))
+  }
+  if ([
+    'moderate',
+    'needsimprovement',
+    'warn',
+    'warning',
+  ].includes(k)) {
     return 'warning'
+  }
   if (['good', 'pass', 'success'].includes(k))
     return 'success'
   if (['info', 'minor'].includes(k))
@@ -99,9 +118,9 @@ function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' |
       <FindingsAccordion v-if="findings" :findings="findings" title="Findings" />
 
       <UiCard size="sm">
-        <Disclosure v-model:open="rawOpen" label="Raw report JSON">
+        <UiDisclosure v-model:open="rawOpen" label="Raw report JSON">
           <CodeBlock v-if="rawOpen" :code="rawJson" class="mt-2" />
-        </Disclosure>
+        </UiDisclosure>
       </UiCard>
     </template>
   </div>

@@ -39,14 +39,14 @@ The metric starts when the page begins loading and ends when the largest element
 | Score | Rating |
 |-------|--------|
 | ≤ 2.5s | Good |
-| 2.5s - 4.0s | Needs Improvement |
+| 2.5s to 4.0s | Needs Improvement |
 | > 4.0s | Poor |
 
 [Google recommends](https://web.dev/articles/lcp) achieving an LCP of 2.5 seconds or less for at least 75% of page visits.
 
 ## Why LCP Matters
 
-LCP directly correlates with perceived load speed. Users don't care about technical metrics—they care about seeing content. A fast LCP means:
+LCP directly correlates with perceived load speed. Users notice when main content appears on screen. A fast LCP means:
 
 - Better user experience
 - Lower bounce rates
@@ -55,17 +55,17 @@ LCP directly correlates with perceived load speed. Users don't care about techni
 
 ## Common LCP Issues
 
-**Slow server response** - Time to First Byte (TTFB) delays everything downstream.
+**Slow server response**: Time to First Byte (TTFB) delays everything downstream.
 
-**Render-blocking resources** - CSS and JavaScript that block the main thread delay LCP elements.
+**Render-blocking resources**: CSS and JavaScript that block the main thread delay LCP elements.
 
-**Unoptimized images** - Large, uncompressed images take longer to download and render.
+**Unoptimized images**: Large, uncompressed images take longer to download and render.
 
-**Client-side rendering** - SPAs that render content via JavaScript often have poor LCP.
+**Client-side rendering**: SPAs that render content via JavaScript often have poor LCP.
 
 ## How to Measure LCP
 
-Use [Unlighthouse](/guide/getting-started/unlighthouse-cli) to measure LCP across your entire site at once, rather than checking pages individually.
+Use [Unlighthouse](/guide/getting-started/unlighthouse-cli) to measure LCP across your entire site at once instead of checking pages individually.
 
 For individual page testing:
 
@@ -116,11 +116,11 @@ observer.observe({ type: 'largest-contentful-paint', buffered: true })
 
 Key optimization strategies:
 
-1. **Optimize your server** - Use caching, CDNs, and efficient backend code
-2. **Preload critical resources** - Use `<link rel="preload">` for LCP images
-3. **Compress images** - Use modern formats (WebP, AVIF) and proper sizing
-4. **Remove render-blocking resources** - Defer non-critical CSS/JS
-5. **Use SSR or SSG** - Avoid client-side rendering for above-the-fold content
+1. **Optimize your server**: Use caching, CDNs, and efficient backend code
+2. **Preload critical resources**: Use `<link rel="preload">` for LCP images
+3. **Compress images**: Use modern formats (WebP, AVIF) and proper sizing
+4. **Remove render-blocking resources**: Defer non-critical CSS/JS
+5. **Use SSR or SSG**: Avoid client-side rendering for above-the-fold content
 
 ::note
 LCP is measured in the field (real users) and lab (synthetic tests). Field data from CrUX is what Google uses for rankings.

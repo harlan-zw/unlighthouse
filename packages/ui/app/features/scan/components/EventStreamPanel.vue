@@ -105,10 +105,10 @@ onMounted(startStream)
           </p>
           <p class="text-muted mt-1 max-w-md mx-auto">
             <template v-if="connected">
-              Connected: route lifecycle, progress and completion events will appear here as the scan runs.
+              Connected. Events appear here as the scan runs.
             </template>
             <template v-else>
-              Waiting to connect to the scan host. The feed stays open and reconnects on its own; start (or wait for) a scan and events will stream in. Hit Stop any time.
+              Reconnecting to scan host…
             </template>
           </p>
           <p v-if="streamError" class="text-dimmed text-xs mt-2">
@@ -125,7 +125,7 @@ onMounted(startStream)
             Live scan events
           </p>
           <p class="mt-1 max-w-md mx-auto">
-            Subscribing to this scan's activity feed: route lifecycle, progress, completion, and error events arrive here as they happen. The feed stays open and reconnects until you stop it, so it'll catch a scan that starts later too.
+            Route lifecycle, progress, completion, and error events stream here.
           </p>
         </template>
         <template v-else>

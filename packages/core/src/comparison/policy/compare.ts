@@ -23,7 +23,13 @@ export const DEFAULT_THRESHOLDS: CompareThresholds = {
   'agentic-browsing': 0.05,
 }
 
-export const CATEGORY_ORDER: Category[] = ['performance', 'accessibility', 'best-practices', 'seo', 'agentic-browsing']
+export const CATEGORY_ORDER: Category[] = [
+  'performance',
+  'accessibility',
+  'best-practices',
+  'seo',
+  'agentic-browsing',
+]
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   'performance': 'Performance',
@@ -121,7 +127,10 @@ export interface DetailFilter {
 }
 
 export function resolveThresholds(thresholds?: CompareThresholds): CompareThresholds {
-  const resolved = { ...DEFAULT_THRESHOLDS, ...(thresholds ?? {}) }
+  const resolved = {
+    ...DEFAULT_THRESHOLDS,
+    ...(thresholds ?? {}),
+  }
   const legacyBestPractices = thresholds?.bestPractices ?? thresholds?.bestpractices
   if (thresholds?.['best-practices'] == null && legacyBestPractices != null)
     resolved['best-practices'] = legacyBestPractices
@@ -135,7 +144,9 @@ export function categoryDeltasFromSummaries(
   return CATEGORY_ORDER.map((category) => {
     const baseScore = base?.[category] ?? null
     const currentScore = current?.[category] ?? null
-    const delta = baseScore != null && currentScore != null ? currentScore - baseScore : null
+    const delta = baseScore != null && currentScore != null
+      ? currentScore - baseScore
+      : null
     return {
       category,
       label: CATEGORY_LABEL[category],
@@ -148,9 +159,18 @@ export function categoryDeltasFromSummaries(
 
 export function compareRoutes(input: CompareRoutesInput): RouteComparison {
   const thresholds = resolveThresholds(input.thresholds)
-  const baseByKey = new Map(input.baseRoutes.map(route => [routeIdentityKey(route), route]))
-  const currentByKey = new Map(input.currentRoutes.map(route => [routeIdentityKey(route), route]))
-  const allKeys = new Set([...baseByKey.keys(), ...currentByKey.keys()])
+  const baseByKey = new Map(input.baseRoutes.map(route => [
+    routeIdentityKey(route),
+    route,
+  ]))
+  const currentByKey = new Map(input.currentRoutes.map(route => [
+    routeIdentityKey(route),
+    route,
+  ]))
+  const allKeys = new Set([
+    ...baseByKey.keys(),
+    ...currentByKey.keys(),
+  ])
 
   const regressions: RouteDiff[] = []
   const improvements: RouteDiff[] = []
@@ -173,8 +193,12 @@ export function compareRoutes(input: CompareRoutesInput): RouteComparison {
     if (!route)
       continue
 
-    const baseMetrics = baseRoute ? extractMetrics(baseRoute) : null
-    const currentMetrics = currentRoute ? extractMetrics(currentRoute) : null
+    const baseMetrics = baseRoute
+      ? extractMetrics(baseRoute)
+      : null
+    const currentMetrics = currentRoute
+      ? extractMetrics(currentRoute)
+      : null
     const deltas = computeDeltas(baseMetrics, currentMetrics)
     const status = classifyRow(deltas, baseMetrics, currentMetrics, thresholds)
     rows.push({
@@ -214,8 +238,12 @@ export function compareRoutes(input: CompareRoutesInput): RouteComparison {
       const delta = currentVal - baseVal
       const threshold = thresholds[metric] ?? 0
       const isScore = isRouteCategory(metric)
-      const regressed = isScore ? -delta > threshold : delta > threshold
-      const improved = isScore ? delta > threshold : -delta > threshold
+      const regressed = isScore
+        ? -delta > threshold
+        : delta > threshold
+      const improved = isScore
+        ? delta > threshold
+        : -delta > threshold
 
       if (regressed || improved) {
         const diff: RouteDiff = {
@@ -272,7 +300,9 @@ function sortDetailRows(rows: CompareRouteRow[], sort: string): CompareRouteRow[
     sorted.sort((a, b) => {
       const av = a.deltas[metricKey] ?? 0
       const bv = b.deltas[metricKey] ?? 0
-      return sortDir === 'asc' ? av - bv : bv - av
+      return sortDir === 'asc'
+        ? av - bv
+        : bv - av
     })
     return sorted
   }
@@ -315,9 +345,15 @@ function routePresenceDiff(route: ScanRoute, state: 'added' | 'removed'): RouteD
       url: route.url,
       device: route.device,
       metric,
-      base: state === 'removed' ? value : null,
-      current: state === 'added' ? value : null,
-      delta: state === 'removed' ? -value : value,
+      base: state === 'removed'
+        ? value
+        : null,
+      current: state === 'added'
+        ? value
+        : null,
+      delta: state === 'removed'
+        ? -value
+        : value,
       regressed: false,
     }
   }
@@ -333,7 +369,9 @@ function computeDeltas(base: DetailMetrics | null, current: DetailMetrics | null
   return mapDetailMetrics((key) => {
     const baseValue = base?.[key]
     const currentValue = current?.[key]
-    return baseValue != null && currentValue != null ? currentValue - baseValue : null
+    return baseValue != null && currentValue != null
+      ? currentValue - baseValue
+      : null
   })
 }
 
@@ -375,10 +413,16 @@ function classifyRow(
 
     const isScore = SCORE_KEYS.has(key)
     const threshold = thresholds[THRESHOLD_KEY[key]] ?? (isScore ? 0.01 : 50)
-    if (isScore ? -delta > threshold : delta > threshold)
+    if (isScore
+      ? -delta > threshold
+      : delta > threshold) {
       hasRegression = true
-    if (isScore ? delta > threshold : -delta > threshold)
+    }
+    if (isScore
+      ? delta > threshold
+      : -delta > threshold) {
       hasImprovement = true
+    }
   }
 
   if (hasRegression)

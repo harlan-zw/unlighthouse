@@ -1,7 +1,6 @@
 <script lang="ts" setup>
-import type { UiIcon } from '../../shared/ui-icons'
+import type { UiIcon as UiIconName } from '../../shared/ui-icons'
 import { computed } from 'vue'
-
 /**
  * Nav icon container used in sidebar navigation and status rows.
  * Default is primary-tinted. Semantic variants (success/warning/error/info)
@@ -25,7 +24,7 @@ import { computed } from 'vue'
 type Variant = 'default' | 'neutral' | 'success' | 'warning' | 'error' | 'info' | 'experimental'
 
 const { icon, locked = false, loading = false, active = false, variant = 'default', size = 'md' } = defineProps<{
-  icon: UiIcon
+  icon: UiIconName
   locked?: boolean
   /** Swap the glyph for a spinner — e.g. a nav item whose data is syncing. */
   loading?: boolean
@@ -36,8 +35,16 @@ const { icon, locked = false, loading = false, active = false, variant = 'defaul
   size?: 'xs' | 'sm' | 'md'
 }>()
 
-const boxSize = size === 'xs' ? 'size-4' : size === 'sm' ? 'size-5' : 'size-6'
-const glyphSize = size === 'xs' ? 'size-2.5' : size === 'sm' ? 'size-3' : 'size-3.5'
+const boxSize = size === 'xs'
+  ? 'size-4'
+  : size === 'sm'
+    ? 'size-5'
+    : 'size-6'
+const glyphSize = size === 'xs'
+  ? 'size-2.5'
+  : size === 'sm'
+    ? 'size-3'
+    : 'size-3.5'
 
 const variantBoxClasses: Record<Variant, string> = {
   neutral: 'border border-default bg-elevated',
@@ -77,8 +84,24 @@ const iconClass = computed(() => {
 </script>
 
 <template>
-  <div
-    class="flex items-center justify-center rounded-md transition-[transform,background-color,border-color,box-shadow] duration-200 ease-[var(--ease-spring)]"
+  <!--
+    `<span>`, not `<div>`. Callers place this glyph tile INLINE — riding next
+    to a category label inside a `<p>` (`UiIssueRow`'s "full" type line) or
+    beside text in a nav row. A `<div>` is flow content and cannot legally sit
+    inside `<p>`'s phrasing-content model: the browser's HTML parser force-
+    closes the `<p>` (and everything open inside it) the instant it meets the
+    div start tag, silently hoisting this tile OUT to become a sibling of the
+    paragraph instead of its child. That reshapes the server-rendered DOM into
+    something Vue's client vdom never expected — a REAL SSR/hydration
+    mismatch (not a dev-only artefact; it's an HTML parsing rule, identical in
+    production), cascading into 6-7 "Hydration node/children mismatch"
+    warnings per row, on every `UiIssueRow` (site board + portfolio queue).
+    `inline-flex` keeps the exact same internal flex layout; as a flex ITEM
+    inside a parent flexbox, `span`/`div` behave identically either way, so
+    this is a pure content-model fix with no visual change.
+  -->
+  <span
+    class="inline-flex items-center justify-center rounded-md transition-[transform,background-color,border-color,box-shadow] duration-200 ease-[var(--ease-spring)]"
     :class="[boxSize, boxClass]"
   >
     <UiIcon
@@ -87,5 +110,5 @@ const iconClass = computed(() => {
       :class="[glyphSize, iconClass, { 'animate-spin': loading }]"
       aria-hidden="true"
     />
-  </div>
+  </span>
 </template>

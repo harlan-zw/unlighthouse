@@ -118,7 +118,15 @@ export function mergeRobotsTxtConfig(config: ResolvedUserConfig, { groups, sitem
   }).flatMap(group => group._rules)
   if (config.scanner.sitemap !== false && sitemaps.length) {
     // allow overriding the robots.txt sitemaps with your own
-    if (!Array.isArray(config.scanner.sitemap) || !config.scanner.sitemap.length)
-      config.scanner.sitemap = [...new Set([...(Array.isArray(config.scanner.sitemap) ? config.scanner.sitemap : []), ...sitemaps])]
+    if (!Array.isArray(config.scanner.sitemap) || !config.scanner.sitemap.length) {
+      config.scanner.sitemap = [
+        ...new Set([
+          ...(Array.isArray(config.scanner.sitemap)
+            ? config.scanner.sitemap
+            : []),
+          ...sitemaps,
+        ]),
+      ]
+    }
   }
 }

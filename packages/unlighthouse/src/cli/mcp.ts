@@ -58,7 +58,9 @@ export function parseMcpFlags(argv: string[]): McpFlags {
 // genuinely needs an absolute path elsewhere, they can pass one — we honour
 // absolutes verbatim but refuse relatives that escape CWD.
 function sanitiseRoot(raw: string): string {
-  const abs = isAbsolute(raw) ? raw : resolve(process.cwd(), raw)
+  const abs = isAbsolute(raw)
+    ? raw
+    : resolve(process.cwd(), raw)
   const cwd = process.cwd()
   if (!isAbsolute(raw) && !abs.startsWith(`${cwd}/`) && abs !== cwd)
     throw new McpUsageError(`--root resolves outside CWD: ${abs}`)
@@ -72,9 +74,13 @@ export async function runMcp(argv: string[] = process.argv.slice(2), env: NodeJS
     if (debugMode)
       process.stderr.write(message)
   }
-  const rootDir = flags.root ? sanitiseRoot(flags.root) : undefined
+  const rootDir = flags.root
+    ? sanitiseRoot(flags.root)
+    : undefined
   const { config, packs: configPacks } = await resolveConfig({
-    overrides: flags.site ? { site: flags.site } : undefined,
+    overrides: flags.site
+      ? { site: flags.site }
+      : undefined,
     cwd: rootDir,
     env,
   })
@@ -83,7 +89,11 @@ export async function runMcp(argv: string[] = process.argv.slice(2), env: NodeJS
   // adapter. MCP routes consola → stderr only (stdout is the JSON-RPC channel).
   // --debug raises consola to verbose so the user sees migration / drizzle /
   // storage chatter alongside the discover diagnostics.
-  const logger = createConsola({ level: debugMode ? 4 : 1, stdout: process.stderr, stderr: process.stderr }).withTag('unlighthouse-mcp')
+  const logger = createConsola({
+    level: debugMode ? 4 : 1,
+    stdout: process.stderr,
+    stderr: process.stderr,
+  }).withTag('unlighthouse-mcp')
 
   const output = resolveScanDirectory({
     outputRoot: config.outputPath as string,
@@ -124,6 +134,8 @@ export async function runMcp(argv: string[] = process.argv.slice(2), env: NodeJS
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('unlighthouse-mcp.mjs')) {
   runMcp().catch((err) => {
     process.stderr.write(`[unlighthouse-mcp] ${err?.message ?? err}\n`)
-    process.exit(err instanceof McpUsageError ? err.exitCode : 1)
+    process.exit(err instanceof McpUsageError
+      ? err.exitCode
+      : 1)
   })
 }

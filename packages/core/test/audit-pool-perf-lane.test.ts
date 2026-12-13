@@ -35,7 +35,9 @@ function trackingRunner(delayMs = 20) {
         requestedUrl: _payload.url,
         finalUrl: _payload.url,
         lighthouseVersion: '13.4.0',
-        categories: { performance: { score: 0.9 } },
+        categories: {
+          performance: { score: 0.9 },
+        },
         audits: {},
       } satisfies AuditorReport
       return {
@@ -43,8 +45,16 @@ function trackingRunner(delayMs = 20) {
         fetchTime: new Date().toISOString(),
         insights: {
           score: 0.9,
-          categories: { performance: { id: 'performance', title: 'Performance', score: 0.9 } },
-          coreWebVitals: { lcp: 0, cls: 0, fcp: 0, tbt: 0, si: 0 },
+          categories: {
+            performance: { id: 'performance', title: 'Performance', score: 0.9 },
+          },
+          coreWebVitals: {
+            lcp: 0,
+            cls: 0,
+            fcp: 0,
+            tbt: 0,
+            si: 0,
+          },
         },
         raw,
       }
@@ -56,8 +66,16 @@ function trackingRunner(delayMs = 20) {
   return { state, run }
 }
 
-const PERF = { lighthouseFlags: { onlyCategories: ['performance'] } }
-const NON_PERF = { lighthouseFlags: { onlyCategories: ['accessibility', 'seo'] } }
+const PERF = {
+  lighthouseFlags: {
+    onlyCategories: ['performance'],
+  },
+}
+const NON_PERF = {
+  lighthouseFlags: {
+    onlyCategories: ['accessibility', 'seo'],
+  },
+}
 
 describe('d-042 serial perf lane', () => {
   it('serializes perf-category audits by default on a multi-worker pool', async () => {

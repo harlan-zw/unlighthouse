@@ -90,7 +90,15 @@ const inputTypes = [
   { label: 'Checkbox', value: 'checkbox' },
   { label: 'Switch', value: 'switch' },
 ]
-const textLikeTypes = ['text', 'email', 'password', 'number', 'search', 'url', 'date']
+const textLikeTypes = [
+  'text',
+  'email',
+  'password',
+  'number',
+  'search',
+  'url',
+  'date',
+]
 const isTextLike = computed(() => textLikeTypes.includes(inputType.value))
 const activeTypeLabel = computed(() => inputTypes.find(t => t.value === inputType.value)?.label ?? 'Input')
 const placeholderByType: Record<string, string> = {

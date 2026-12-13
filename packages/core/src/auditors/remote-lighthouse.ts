@@ -59,7 +59,9 @@ function resolveCapabilities(overrides?: Partial<AuditorCapabilities>): AuditorC
   return {
     ...REMOTE_LIGHTHOUSE_CAPABILITIES,
     ...overrides,
-    categories: overrides?.categories ? [...overrides.categories] : [...REMOTE_LIGHTHOUSE_CAPABILITIES.categories],
+    categories: overrides?.categories
+      ? [...overrides.categories]
+      : [...REMOTE_LIGHTHOUSE_CAPABILITIES.categories],
   }
 }
 
@@ -71,7 +73,9 @@ async function defaultTransport(req: RemoteLighthouseRequest): Promise<AuditorRe
   const response: unknown = await ofetch(req.endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...req.headers },
-    query: req.token ? { token: req.token } : undefined,
+    query: req.token
+      ? { token: req.token }
+      : undefined,
     body: {
       url: req.url,
       config: req.lighthouseConfig,
@@ -86,8 +90,12 @@ async function defaultTransport(req: RemoteLighthouseRequest): Promise<AuditorRe
   // requested URL is already authoritative at this transport boundary.
   return assertLighthouseResult({
     ...response,
-    requestedUrl: typeof response.requestedUrl === 'string' ? response.requestedUrl : req.url,
-    finalUrl: typeof response.finalUrl === 'string' ? response.finalUrl : req.url,
+    requestedUrl: typeof response.requestedUrl === 'string'
+      ? response.requestedUrl
+      : req.url,
+    finalUrl: typeof response.finalUrl === 'string'
+      ? response.finalUrl
+      : req.url,
   })
 }
 

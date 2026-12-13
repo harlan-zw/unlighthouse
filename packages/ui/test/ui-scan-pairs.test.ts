@@ -23,8 +23,14 @@ const matrixScan = {
     durationMs: 60_000,
     devices: ['mobile', 'desktop'],
     scoresByDevice: {
-      mobile: { scoreAverage: 0.7, scoresByCategory: { performance: 0.7 } },
-      desktop: { scoreAverage: 0.9, scoresByCategory: { performance: 0.9 } },
+      mobile: {
+        scoreAverage: 0.7,
+        scoresByCategory: { performance: 0.7 },
+      },
+      desktop: {
+        scoreAverage: 0.9,
+        scoresByCategory: { performance: 0.9 },
+      },
     },
   },
 } satisfies Scan
@@ -51,6 +57,14 @@ describe('uI scan history device pairs', () => {
 
   it('keeps device controls available when a filtered response only contains one device', () => {
     expect(hasMultipleDevicesForScans([matrixScan])).toBe(true)
-    expect(hasMultipleDevicesForScans([{ ...matrixScan, summary: { ...matrixScan.summary, devices: ['desktop'] } }])).toBe(false)
+    expect(hasMultipleDevicesForScans([
+      {
+        ...matrixScan,
+        summary: {
+          ...matrixScan.summary,
+          devices: ['desktop'],
+        },
+      },
+    ])).toBe(false)
   })
 })

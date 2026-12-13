@@ -10,7 +10,9 @@ export interface ManualSeedsOptions {
 export function manualSeeds({ urls }: ManualSeedsOptions): SeedSource {
   return {
     async* seeds() {
-      const list = typeof urls === 'function' ? await urls() : urls
+      const list = typeof urls === 'function'
+        ? await urls()
+        : urls
       for (const url of list)
         yield { url, source: 'manual' }
     },

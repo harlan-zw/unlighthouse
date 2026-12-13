@@ -12,7 +12,9 @@ export function createNativeSqliteDriver(db: DatabaseSync) {
       return { rows: [] }
     }
     statement.setReturnArrays(true)
-    const rows = method === 'get' ? statement.get(...params) : statement.all(...params)
+    const rows = method === 'get'
+      ? statement.get(...params)
+      : statement.all(...params)
     // Drizzle expects a flat row or undefined for get, despite its array-only callback type.
     return { rows: rows as unknown as unknown[] }
   }
@@ -20,5 +22,7 @@ export function createNativeSqliteDriver(db: DatabaseSync) {
     async (sql, params, method) => execute(sql, params, method),
     async queries => runSqliteTransaction(db, () => queries.map(query => execute(query.sql, query.params, query.method))),
   )
-  return Object.assign(driver, { close: () => db.close() })
+  return Object.assign(driver, {
+    close: () => db.close(),
+  })
 }

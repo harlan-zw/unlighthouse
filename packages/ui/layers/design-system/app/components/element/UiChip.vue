@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SemanticStatus } from '../../composables/semanticColors'
-import type { UiIcon } from '../../shared/ui-icons'
+import type { UiIcon as UiIconName } from '../../shared/ui-icons'
 import { computed } from 'vue'
 import { semanticColors } from '../../composables/semanticColors'
 
@@ -11,7 +11,7 @@ import { semanticColors } from '../../composables/semanticColors'
  * intent reads consistently everywhere.
  *
  *   - `status`  semantic state (health, sync, validation). Colour comes from
- *               the data-bound `status` prop, rendered as a subtle tint.
+ *               the data-bound `status` prop on an AA-safe neutral surface.
  *   - `count`   quantity / category metadata — neutral outline.
  *   - `tag`     low-emphasis label / removable filter — muted fill.
  *   - `accent`  standout marker (e.g. NEW) — inverted neutral.
@@ -36,8 +36,8 @@ const {
   purpose?: 'status' | 'count' | 'tag' | 'accent' | 'brand'
   /** Semantic status — only honoured when purpose='status'. */
   status?: SemanticStatus
-  size?: 'xs' | 'sm'
-  icon?: UiIcon
+  size?: 'xs' | 'sm' | 'md'
+  icon?: UiIconName
   removable?: boolean
   mono?: boolean
   tabular?: boolean
@@ -53,6 +53,7 @@ const emit = defineEmits<{
 const sizeClass = {
   xs: 'text-mini px-2 py-0.5 rounded-md gap-1',
   sm: 'text-xs px-2.5 py-1 rounded-md gap-1.5',
+  md: 'text-sm px-2.5 py-1 rounded-md gap-1.5',
 } as const
 
 const colorClass = computed(() => {
@@ -68,14 +69,7 @@ const colorClass = computed(() => {
     case 'status':
     default: {
       const c = semanticColors[status]
-      const text = {
-        success: 'text-[var(--ui-color-success-800)] dark:text-success',
-        error: 'text-[var(--ui-color-error-700)] dark:text-error',
-        warning: 'text-[var(--ui-color-warning-800)] dark:text-warning',
-        info: 'text-[var(--ui-color-info-700)] dark:text-info',
-        neutral: c.text,
-      }[status]
-      return `${c.bg} ${text}`
+      return `border bg-default ${c.border} ${c.text}`
     }
   }
 })
@@ -91,16 +85,16 @@ const colorClass = computed(() => {
       tabular && 'tabular-nums',
     ]"
   >
-    <UiIcon v-if="icon" :name="icon" class="size-3 shrink-0" />
+    <UiIcon v-if="icon" :name="icon" class="size-3 shrink-0" aria-hidden="true" />
     <slot />
     <button
       v-if="removable"
       type="button"
-      class="-mr-1 inline-flex size-6 items-center justify-center rounded-sm opacity-60 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      class="-mr-0.5 inline-flex cursor-pointer items-center justify-center rounded-sm opacity-60 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :aria-label="label ? `Remove ${label}` : 'Remove'"
       @click.stop="emit('remove')"
     >
-      <UiIcon name="close" class="size-3" />
+      <UiIcon name="close" class="size-3" aria-hidden="true" />
     </button>
   </span>
 </template>

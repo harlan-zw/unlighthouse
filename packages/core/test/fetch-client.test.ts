@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 function config(username: string, cookie: string): ResolvedUserConfig {
   return {
     auth: { username, password: 'secret' },
-    cookies: [{ name: 'session', value: cookie }],
+    cookies: [
+      { name: 'session', value: cookie },
+    ],
     extraHeaders: { 'X-Client': username },
     lighthouseOptions: {},
   } as ResolvedUserConfig
@@ -14,13 +16,41 @@ function config(username: string, cookie: string): ResolvedUserConfig {
 describe('createFetchClient', () => {
   it.each([
     ['https://example.com', 'https://example.com/', {}],
-    ['https://example.com/', 'https://example.com/?token=value', { defaultQueryParams: { token: 'value' } }],
-    ['https://example.com', 'https://example.com/?token=value', { defaultQueryParams: { token: 'value' } }],
-    ['https://example.com/about', 'https://example.com/about/?token=value', { defaultQueryParams: { token: 'value' } }],
+    [
+      'https://example.com/',
+      'https://example.com/?token=value',
+      {
+        defaultQueryParams: { token: 'value' },
+      },
+    ],
+    [
+      'https://example.com',
+      'https://example.com/?token=value',
+      {
+        defaultQueryParams: { token: 'value' },
+      },
+    ],
+    [
+      'https://example.com/about',
+      'https://example.com/about/?token=value',
+      {
+        defaultQueryParams: { token: 'value' },
+      },
+    ],
   ])('does not treat URL normalization as a redirect: %s', async (url, responseUrl, config) => {
-    const result = await fetchUrlRaw(url, config, { client: {
-      get: async () => ({ status: 200, data: 'ok', headers: new Headers(), url: responseUrl, request: { res: { responseUrl } } }),
-    } })
+    const result = await fetchUrlRaw(url, config, {
+      client: {
+        get: async () => ({
+          status: 200,
+          data: 'ok',
+          headers: new Headers(),
+          url: responseUrl,
+          request: {
+            res: { responseUrl },
+          },
+        }),
+      },
+    })
     expect(result.valid).toBe(true)
     expect(result.redirected).toBe(false)
   })
@@ -30,15 +60,28 @@ describe('createFetchClient', () => {
       requests.push(new Headers(init?.headers))
       return new Response('ok')
     }))
-    await createFetchClient({ ...config('alice', 'a'), extraHeaders: { authorization: 'Bearer token', cookie: 'session=explicit' } }).get('https://example.com')
+    await createFetchClient({
+      ...config('alice', 'a'),
+      extraHeaders: { authorization: 'Bearer token', cookie: 'session=explicit' },
+    }).get('https://example.com')
     expect(requests[0]?.get('authorization')).toBe('Bearer token')
     expect(requests[0]?.get('cookie')).toBe('session=explicit')
   })
 
   it('rejects a redirect that ends in an HTTP error', async () => {
-    const result = await fetchUrlRaw('https://example.com', {}, { client: {
-      get: async () => ({ status: 404, data: '', headers: new Headers(), url: 'https://example.com/missing', request: { res: { responseUrl: 'https://example.com/missing' } } }),
-    } })
+    const result = await fetchUrlRaw('https://example.com', {}, {
+      client: {
+        get: async () => ({
+          status: 404,
+          data: '',
+          headers: new Headers(),
+          url: 'https://example.com/missing',
+          request: {
+            res: { responseUrl: 'https://example.com/missing' },
+          },
+        }),
+      },
+    })
     expect(result.valid).toBe(false)
   })
 
@@ -49,7 +92,9 @@ describe('createFetchClient', () => {
   it('keeps credentials scoped to each client instance', async () => {
     const requests: Headers[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      requests.push(new Headers(input instanceof Request ? input.headers : init?.headers))
+      requests.push(new Headers(input instanceof Request
+        ? input.headers
+        : init?.headers))
       return new Response('ok', { status: 200 })
     }))
 

@@ -12,7 +12,9 @@ function memoryDriver() {
     setItem: (key: string, value: unknown) => { data.set(key, value) },
     setItemRaw: (key: string, value: unknown) => { data.set(key, value) },
     removeItem: (key: string) => { data.delete(key) },
-    getKeys: () => [...data.keys()],
+    getKeys: () => [
+      ...data.keys(),
+    ],
   }
 }
 
@@ -23,14 +25,20 @@ describe('unstorage BlobStore adapter', () => {
 
   it('preserves raw ArrayBuffer bytes returned by S3 drivers', async () => {
     const bytes = new Uint8Array([31, 139, 0, 255])
-    const driver = { ...memoryDriver(), getItemRaw: () => bytes.buffer }
+    const driver = {
+      ...memoryDriver(),
+      getItemRaw: () => bytes.buffer,
+    }
     const blobs = unstorageBlobs({ driver })
     expect(await blobs.get('reports/a.json.gz')).toEqual(bytes)
   })
 
   it('preserves only the visible bytes of a raw buffer view', async () => {
     const bytes = new Uint8Array([99, 31, 139, 0, 255, 88])
-    const driver = { ...memoryDriver(), getItemRaw: () => new DataView(bytes.buffer, 1, 4) }
+    const driver = {
+      ...memoryDriver(),
+      getItemRaw: () => new DataView(bytes.buffer, 1, 4),
+    }
     const blobs = unstorageBlobs({ driver })
     expect(await blobs.get('reports/a.json.gz')).toEqual(new Uint8Array([31, 139, 0, 255]))
   })
@@ -57,7 +65,9 @@ describe('unstorage BlobStore adapter', () => {
 
   it('enforces ttl on get/has and removes expired data', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
-    const blobs = unstorageBlobs({ driver: memoryDriver() })
+    const blobs = unstorageBlobs({
+      driver: memoryDriver(),
+    })
     await blobs.put('short-lived', new Uint8Array([1, 2, 3]), { ttl: 1 })
     expect(await blobs.has('short-lived')).toBe(true)
 
@@ -68,7 +78,9 @@ describe('unstorage BlobStore adapter', () => {
 
   it('clears prior ttl metadata when an object is overwritten without options', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
-    const blobs = unstorageBlobs({ driver: memoryDriver() })
+    const blobs = unstorageBlobs({
+      driver: memoryDriver(),
+    })
     await blobs.put('overwrite', new Uint8Array([1]), { ttl: 1 })
     await blobs.put('overwrite', new Uint8Array([2]))
 

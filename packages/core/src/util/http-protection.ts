@@ -18,7 +18,9 @@ function retryAfterSeconds(value: string | null): number | null {
   if (Number.isFinite(seconds))
     return Math.max(0, Math.ceil(seconds))
   const date = Date.parse(value)
-  return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - Date.now()) / 1_000))
+  return Number.isNaN(date)
+    ? null
+    : Math.max(0, Math.ceil((date - Date.now()) / 1_000))
 }
 
 /** Detect fetch refusal signals before HTML is trusted as a real site page. */

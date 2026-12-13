@@ -1,7 +1,6 @@
-<script setup lang="ts" generic="T = unknown">
-import { useEventListener } from '@vueuse/core'
-import { nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
-
+<script setup lang="ts" generic="T = unknown, R extends number | string = number">
+import { defaultWindow, useEventListener, useMounted, useMutationObserver } from '@vueuse/core'
+import { nextTick, ref, shallowRef, useId, useTemplateRef, watch, watchPostEffect } from 'vue'
 /**
  * UiTooltipGrid
  *
@@ -14,7 +13,7 @@ import { nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
  * element repositioned to whichever cell is under the cursor.
  *
  * Cells inside the slot must carry data attributes:
- *   data-tooltip-row="0"
+ *   data-tooltip-row="0"                (or a string id, e.g. "site|clicks")
  *   data-tooltip-col="3"
  *   data-tooltip-value="42"            (optional, forwarded to resolve())
  *
@@ -35,8 +34,11 @@ interface ResolvedTooltip {
 }
 
 interface Props {
-  /** Called per cell to compute tooltip content. Return null/undefined to hide. */
-  resolve: (cell: { row: number, col: number, value: T, el: HTMLElement }) => ResolvedTooltip | null | undefined
+  /**
+   * Called per cell to compute tooltip content. Return null/undefined to hide.
+   * `row` is a number when `data-tooltip-row` is numeric, else the string id.
+   */
+  resolve: (cell: { row: R, col: number, value: T, el: HTMLElement }) => ResolvedTooltip | null | undefined
   /** Selector identifying a cell inside the wrapper. */
   selector?: string
   side?: 'top' | 'bottom' | 'left' | 'right'
@@ -53,17 +55,34 @@ const {
   maxWidth = '250px',
 } = defineProps<Props>()
 
+const wrapperEl = useTemplateRef<HTMLElement>('wrapperEl')
 const tooltipEl = useTemplateRef<HTMLElement>('tooltipEl')
+const mounted = useMounted()
+const tooltipId = useId()
 const data = shallowRef<ResolvedTooltip | null>(null)
 const open = ref(false)
 
-// Hot-path state kept off Vue's reactivity system. Updating these on every
-// pointermove does NOT trigger renders — we only flip Vue state when the
-// resolved data (i.e. cell identity) actually changes.
-let currentTarget: HTMLElement | null = null
+// The hovered cell is reactive so a refresh can re-resolve or close it. Hot
+// pointer state below stays off Vue's reactivity system: a pointermove onto
+// the same cell triggers no render.
+const currentTarget = shallowRef<HTMLElement | null>(null)
 let tipWidth = 0
 let tipHeight = 0
 let rafPending = false
+
+function addDescription(target: HTMLElement) {
+  const descriptions = new Set(target.getAttribute('aria-describedby')?.split(/\s+/).filter(Boolean) ?? [])
+  descriptions.add(tooltipId)
+  target.setAttribute('aria-describedby', [...descriptions].join(' '))
+}
+
+function removeDescription(target: HTMLElement) {
+  const descriptions = target.getAttribute('aria-describedby')?.split(/\s+/).filter(id => id && id !== tooltipId) ?? []
+  if (descriptions.length)
+    target.setAttribute('aria-describedby', descriptions.join(' '))
+  else
+    target.removeAttribute('aria-describedby')
+}
 
 function applyTransform(refRect: DOMRect) {
   if (!tooltipEl.value || !tipWidth || !tipHeight)
@@ -124,16 +143,27 @@ function scheduleReposition() {
   rafPending = true
   requestAnimationFrame(() => {
     rafPending = false
-    if (!currentTarget)
+    if (!currentTarget.value)
       return
-    applyTransform(currentTarget.getBoundingClientRect())
+    applyTransform(currentTarget.value.getBoundingClientRect())
   })
 }
 
+// A row attribute that `Number()` reads is a row index, as it always was.
+// Anything else is a string row id, e.g. "site|clicks".
+function parseRow(raw: string | undefined): number | string | undefined {
+  if (raw === undefined)
+    return undefined
+  const n = Number(raw)
+  return Number.isNaN(n)
+    ? raw
+    : n
+}
+
 function activate(target: HTMLElement) {
-  const row = Number(target.dataset.tooltipRow)
+  const row = parseRow(target.dataset.tooltipRow)
   const col = Number(target.dataset.tooltipCol)
-  if (Number.isNaN(row) || Number.isNaN(col))
+  if (row === undefined || Number.isNaN(col))
     return false
   const raw = target.dataset.tooltipValue
   let value: unknown
@@ -142,19 +172,29 @@ function activate(target: HTMLElement) {
   }
   else {
     const n = Number(raw)
-    value = (Number.isFinite(n) && raw.trim() !== '') ? n : raw
+    value = (Number.isFinite(n) && raw.trim() !== '')
+      ? n
+      : raw
   }
-  const resolved = resolve({ row, col, value: value as T, el: target })
+  const resolved = resolve({
+    row: row as R,
+    col,
+    value: value as T,
+    el: target,
+  })
   if (!resolved)
     return false
 
   const wasOpen = open.value
   // Stamp active state on the new cell, clear it on the previous one.
-  if (currentTarget && currentTarget !== target)
-    currentTarget.removeAttribute('data-tooltip-active')
+  if (currentTarget.value && currentTarget.value !== target) {
+    currentTarget.value.removeAttribute('data-tooltip-active')
+    removeDescription(currentTarget.value)
+  }
   target.setAttribute('data-tooltip-active', 'true')
+  addDescription(target)
 
-  currentTarget = target
+  currentTarget.value = target
   data.value = resolved
   if (!wasOpen) {
     // Suppress the transform transition on the very first show so the
@@ -168,8 +208,8 @@ function activate(target: HTMLElement) {
   nextTick(() => {
     if (!wasOpen)
       measureTip()
-    if (currentTarget)
-      applyTransform(currentTarget.getBoundingClientRect())
+    if (currentTarget.value)
+      applyTransform(currentTarget.value.getBoundingClientRect())
     if (!wasOpen) {
       // Re-enable transform transition on the next frame so subsequent
       // cell-to-cell swaps glide smoothly.
@@ -182,12 +222,14 @@ function activate(target: HTMLElement) {
 }
 
 function deactivate() {
-  if (!open.value && !currentTarget)
+  if (!open.value && !currentTarget.value)
     return
   open.value = false
-  if (currentTarget)
-    currentTarget.removeAttribute('data-tooltip-active')
-  currentTarget = null
+  if (currentTarget.value) {
+    currentTarget.value.removeAttribute('data-tooltip-active')
+    removeDescription(currentTarget.value)
+  }
+  currentTarget.value = null
 }
 
 function handlePointerMove(e: PointerEvent) {
@@ -196,7 +238,7 @@ function handlePointerMove(e: PointerEvent) {
     deactivate()
     return
   }
-  if (target === currentTarget)
+  if (target === currentTarget.value)
     return
   if (!activate(target))
     deactivate()
@@ -224,7 +266,7 @@ function handleKey(e: KeyboardEvent) {
 
 // Keep glued on scroll/resize while open. rAF-batched.
 function onScrollOrResize() {
-  if (currentTarget)
+  if (currentTarget.value)
     scheduleReposition()
 }
 
@@ -234,17 +276,38 @@ watch(data, () => {
     return
   nextTick(() => {
     measureTip()
-    if (currentTarget)
-      applyTransform(currentTarget.getBoundingClientRect())
+    if (currentTarget.value)
+      applyTransform(currentTarget.value.getBoundingClientRect())
   })
 })
 
-useEventListener(window, 'scroll', onScrollOrResize, { passive: true, capture: true })
-useEventListener(window, 'resize', onScrollOrResize, { passive: true })
+function refreshActive() {
+  const target = currentTarget.value
+  if (target && (target.isConnected === false || !activate(target)))
+    deactivate()
+}
+
+// A refresh can remove a cell while its resolver still returns content.
+useMutationObserver(wrapperEl, () => {
+  const target = currentTarget.value
+  if (target && (target.isConnected === false || !wrapperEl.value?.contains(target)))
+    deactivate()
+}, { childList: true, subtree: true })
+
+// Refresh resolved content when its reactive inputs or the active cell change.
+watchPostEffect(refreshActive)
+useMutationObserver(currentTarget, refreshActive, {
+  attributes: true,
+  attributeFilter: ['data-tooltip-row', 'data-tooltip-col', 'data-tooltip-value'],
+})
+
+useEventListener(defaultWindow, 'scroll', onScrollOrResize, { passive: true, capture: true })
+useEventListener(defaultWindow, 'resize', onScrollOrResize, { passive: true })
 </script>
 
 <template>
   <div
+    ref="wrapperEl"
     class="contents"
     @pointermove="handlePointerMove"
     @pointerleave="handlePointerLeave"
@@ -253,9 +316,10 @@ useEventListener(window, 'resize', onScrollOrResize, { passive: true })
     @keydown="handleKey"
   >
     <slot />
-    <Teleport to="body">
+    <Teleport v-if="mounted" to="body">
       <div
         v-show="open && data"
+        :id="tooltipId"
         ref="tooltipEl"
         role="tooltip"
         class="ui-tooltip-grid-content"
@@ -275,7 +339,7 @@ useEventListener(window, 'resize', onScrollOrResize, { passive: true })
             <!-- Header: status dot + uppercase title -->
             <div v-if="data.title" class="flex items-center gap-1.5 mb-1.5">
               <span class="ui-tooltip-grid-dot" aria-hidden="true" />
-              <span class="text-label text-dimmed">
+              <span class="text-label">
                 {{ data.title }}
               </span>
             </div>
@@ -290,7 +354,7 @@ useEventListener(window, 'resize', onScrollOrResize, { passive: true })
                     'text-warning': data.details[0]!.color === 'warning',
                   }"
                 >{{ data.details[0]!.value ?? '—' }}</span>
-                <span class="text-label text-dimmed">{{ data.details[0]!.label }}</span>
+                <span class="text-label">{{ data.details[0]!.label }}</span>
               </div>
               <!-- Secondary rows: stacked key/value -->
               <div v-if="data.details.length > 1" class="mt-2 pt-2 border-t border-default space-y-0.5">

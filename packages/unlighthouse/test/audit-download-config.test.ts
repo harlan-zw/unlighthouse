@@ -8,8 +8,14 @@ it('reports the build command when a source runtime manifest is missing', async 
   const root = await mkdtemp(join(tmpdir(), 'unlighthouse-pin-'))
   try {
     expect(() => readAuditArtifactPin(join(root, 'manifest.json'))).toThrow('pnpm --filter @unlighthouse/lighthouse-runtime build')
-    await writeFile(join(root, 'manifest.json'), JSON.stringify({ version: '1.0.0', sha256: 'a'.repeat(64) }))
-    expect(readAuditArtifactPin(join(root, 'manifest.json'))).toEqual({ version: '1.0.0', sha256: 'a'.repeat(64) })
+    await writeFile(join(root, 'manifest.json'), JSON.stringify({
+      version: '1.0.0',
+      sha256: 'a'.repeat(64),
+    }))
+    expect(readAuditArtifactPin(join(root, 'manifest.json'))).toEqual({
+      version: '1.0.0',
+      sha256: 'a'.repeat(64),
+    })
     await writeFile(join(root, 'manifest.json'), 'null')
     expect(() => readAuditArtifactPin(join(root, 'manifest.json'))).toThrow('Invalid audit runtime pin')
   }
@@ -18,7 +24,12 @@ it('reports the build command when a source runtime manifest is missing', async 
 
 it('preserves global npm configuration from Windows APPDATA and explicit prefixes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'unlighthouse-npm-config-'))
-  const context = { cwd: root, home: root, execPath: join(root, 'node/node.exe'), platform: 'win32' as const }
+  const context = {
+    cwd: root,
+    home: root,
+    execPath: join(root, 'node/node.exe'),
+    platform: 'win32' as const,
+  }
   try {
     await writeFile(join(root, 'package.json'), '{}')
     const appData = join(root, 'AppData/Roaming')

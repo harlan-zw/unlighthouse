@@ -87,7 +87,9 @@ export function thresholdPayload(thresholds: Record<string, string>): CompareThr
     if (!Number.isNaN(n) && v.trim() !== '')
       out[k] = n
   }
-  return Object.keys(out).length ? out : undefined
+  return Object.keys(out).length
+    ? out
+    : undefined
 }
 
 export function useCompareWorkflow() {
@@ -119,11 +121,17 @@ export function useCompareWorkflow() {
       ...route.query,
       current: currentScanId.value || undefined,
       base: baseScanId.value || undefined,
-      status: statusFilter.value === 'all' ? undefined : statusFilter.value,
+      status: statusFilter.value === 'all'
+        ? undefined
+        : statusFilter.value,
       device: deviceFilter.value || undefined,
       q: urlFilter.value || undefined,
-      page: page.value === 1 ? undefined : String(page.value),
-      sort: sortKey.value === 'delta-perf-desc' ? undefined : sortKey.value,
+      page: page.value === 1
+        ? undefined
+        : String(page.value),
+      sort: sortKey.value === 'delta-perf-desc'
+        ? undefined
+        : sortKey.value,
     }
   }
 
@@ -131,8 +139,18 @@ export function useCompareWorkflow() {
   // separately would race (each `router.replace` reads the still-stale
   // `route.query` before the previous one resolves) and could drop one of
   // the two writes.
-  watch([currentScanId, baseScanId, statusFilter, deviceFilter, urlFilter, page, sortKey], () => {
-    void router.replace({ query: compareQuery() })
+  watch([
+    currentScanId,
+    baseScanId,
+    statusFilter,
+    deviceFilter,
+    urlFilter,
+    page,
+    sortKey,
+  ], () => {
+    void router.replace({
+      query: compareQuery(),
+    })
   })
 
   // Inbound: Vue Router reuses this component across query-only navigations
@@ -159,13 +177,17 @@ export function useCompareWorkflow() {
   const { data: currentMeta, error: currentMetaError, status: currentMetaStatus, refresh: refreshCurrentMeta } = useApiQuery(
     'scan.meta',
     () => ({ scanId: currentScanId.value }),
-    { enabled: () => !!currentScanId.value },
+    {
+      enabled: () => !!currentScanId.value,
+    },
   )
 
   const { data: baseMeta, error: baseMetaError, status: baseMetaStatus, refresh: refreshBaseMeta } = useApiQuery(
     'scan.meta',
     () => ({ scanId: baseScanId.value }),
-    { enabled: () => !!baseScanId.value },
+    {
+      enabled: () => !!baseScanId.value,
+    },
   )
 
   // History is loaded with a generous page size so users with many scans can
@@ -185,7 +207,9 @@ export function useCompareWorkflow() {
   // sites, which is the bug this derivation exists to avoid.
   const slugOrigin = computed(() => {
     const fromHistory = history.value?.items?.find(s => siteSlug(s.site) === siteId.value)
-    return fromHistory ? (originOf(fromHistory.site) ?? fromHistory.site) : null
+    return fromHistory
+      ? (originOf(fromHistory.site) ?? fromHistory.site)
+      : null
   })
 
   // The pool's real origin is the *current* scan's own `site` string once it
@@ -193,7 +217,9 @@ export function useCompareWorkflow() {
   // slugOrigin only until a `currentScanId` exists to resolve.
   const currentOrigin = computed(() => {
     const site = currentMeta.value?.site
-    return site ? (originOf(site) ?? site) : slugOrigin.value
+    return site
+      ? (originOf(site) ?? site)
+      : slugOrigin.value
   })
 
   // Every complete scan of this site — the base pool for both the default
@@ -282,7 +308,9 @@ export function useCompareWorkflow() {
   const showLegacyMetrics = ref(false)
   const showPackDetails = ref(false)
   const comparing = computed(() => requestState.value._tag === 'loading')
-  const compareError = computed(() => requestState.value._tag === 'error' ? requestState.value.error : null)
+  const compareError = computed(() => requestState.value._tag === 'error'
+    ? requestState.value.error
+    : null)
 
   const pairCompatibility = computed(() => comparePairCompatibility({
     baseScanId: baseScanId.value,
@@ -309,7 +337,9 @@ export function useCompareWorkflow() {
         toast.success(res.hasRegressions ? 'Markdown copied: regressions present' : 'Comparison markdown copied')
       })
       .catch((err) => {
-        toast.error('Copy markdown failed', { description: `${err instanceof Error ? err.message : String(err)}. Allow clipboard access and retry.` })
+        toast.error('Copy markdown failed', { description: `${err instanceof Error
+          ? err.message
+          : String(err)}. Allow clipboard access and retry.` })
       })
       .finally(() => {
         copyingMarkdown.value = false
@@ -318,11 +348,16 @@ export function useCompareWorkflow() {
 
   async function copyLink() {
     copyingLink.value = true
-    const href = new URL(router.resolve({ path: route.path, query: compareQuery() }).href, requestUrl.origin).toString()
+    const href = new URL(router.resolve({
+      path: route.path,
+      query: compareQuery(),
+    }).href, requestUrl.origin).toString()
     await copy(href)
       .then(() => toast.success('Comparison link copied'))
       .catch((err) => {
-        toast.error('Copy link failed', { description: `${err instanceof Error ? err.message : String(err)}. Allow clipboard access and retry.` })
+        toast.error('Copy link failed', { description: `${err instanceof Error
+          ? err.message
+          : String(err)}. Allow clipboard access and retry.` })
       })
       .finally(() => {
         copyingLink.value = false
@@ -352,7 +387,10 @@ export function useCompareWorkflow() {
       thresholds: currentThresholdPayload(),
     })
       .then(data => ({ _tag: 'ok' as const, data }))
-      .catch(error => ({ _tag: 'err' as const, error: normalizeApiError(error) }))
+      .catch(error => ({
+        _tag: 'err' as const,
+        error: normalizeApiError(error),
+      }))
   }
 
   async function fetchPacks(): Promise<CompareResult<CompareReport>> {
@@ -372,7 +410,10 @@ export function useCompareWorkflow() {
       .then(data => ({ _tag: 'ok' as const, data }))
       .catch((error) => {
         logOperationalWarn('ui.optional_api_read_failed', error, { command: 'compare.run', feature: 'compare-workflow-packs' }, console)
-        return { _tag: 'err' as const, error: normalizeApiError(error) }
+        return {
+          _tag: 'err' as const,
+          error: normalizeApiError(error),
+        }
       })
   }
 
@@ -389,8 +430,18 @@ export function useCompareWorkflow() {
     const baseMetrics = (diff.base as CwvPackData | null)?.metrics ?? []
     const currentMetrics = (diff.current as CwvPackData | null)?.metrics ?? []
     const byMetric = new Map<string, { base?: CwvPackMetric, current?: CwvPackMetric }>()
-    for (const m of baseMetrics) byMetric.set(m.metric, { ...(byMetric.get(m.metric) || {}), base: m })
-    for (const m of currentMetrics) byMetric.set(m.metric, { ...(byMetric.get(m.metric) || {}), current: m })
+    for (const m of baseMetrics) {
+      byMetric.set(m.metric, {
+        ...(byMetric.get(m.metric) || {}),
+        base: m,
+      })
+    }
+    for (const m of currentMetrics) {
+      byMetric.set(m.metric, {
+        ...(byMetric.get(m.metric) || {}),
+        current: m,
+      })
+    }
     const order = ['lcp', 'cls', 'inp']
     return order
       .filter(m => byMetric.has(m))
@@ -398,7 +449,9 @@ export function useCompareWorkflow() {
         const { base, current } = byMetric.get(m)!
         const baseP75 = base?.p75 ?? null
         const currentP75 = current?.p75 ?? null
-        const delta = baseP75 != null && currentP75 != null ? currentP75 - baseP75 : null
+        const delta = baseP75 != null && currentP75 != null
+          ? currentP75 - baseP75
+          : null
         return {
           metric: m,
           label: m.toUpperCase(),
@@ -429,7 +482,9 @@ export function useCompareWorkflow() {
     requestState.value = { _tag: 'loading', hasPreviousReport: report.value !== null }
     const [detailResult, packResult] = await Promise.all([
       fetchPage(),
-      includePacks ? fetchPacks() : Promise.resolve(null),
+      includePacks
+        ? fetchPacks()
+        : Promise.resolve(null),
     ])
     if (version !== requestVersion)
       return
@@ -442,8 +497,11 @@ export function useCompareWorkflow() {
     report.value = detailResult.data
     const visibleRows = detailResult.data.routes.items
     const selectedStillVisible = visibleRows.some(row => compareRowKey(row) === selectedRowKey.value)
-    if (!selectedStillVisible)
-      selectedRowKey.value = visibleRows[0] ? compareRowKey(visibleRows[0]) : null
+    if (!selectedStillVisible) {
+      selectedRowKey.value = visibleRows[0]
+        ? compareRowKey(visibleRows[0])
+        : null
+    }
 
     if (packResult?._tag === 'ok') {
       packReport.value = packResult.data
@@ -503,7 +561,12 @@ export function useCompareWorkflow() {
     }
     void runComparison(false)
   }
-  watchDebounced([urlFilter, statusFilter, deviceFilter, sortKey], resetPageAndFetch, { debounce: 300, maxWait: 600 })
+  watchDebounced([
+    urlFilter,
+    statusFilter,
+    deviceFilter,
+    sortKey,
+  ], resetPageAndFetch, { debounce: 300, maxWait: 600 })
   watch(page, () => {
     const includePacks = includePacksOnNextPageChange
     includePacksOnNextPageChange = false
@@ -535,10 +598,16 @@ export function useCompareWorkflow() {
     if (!report.value)
       return null
     const s = report.value.summary
-    if (s.regressedRoutes > 0)
-      return { tone: 'destructive', text: `${s.regressedRoutes} route${s.regressedRoutes === 1 ? '' : 's'} regressed` }
-    if (s.improvedRoutes > 0)
-      return { tone: 'default', text: `${s.improvedRoutes} route${s.improvedRoutes === 1 ? '' : 's'} improved` }
+    if (s.regressedRoutes > 0) {
+      return { tone: 'destructive', text: `${s.regressedRoutes} route${s.regressedRoutes === 1
+        ? ''
+        : 's'} regressed` }
+    }
+    if (s.improvedRoutes > 0) {
+      return { tone: 'default', text: `${s.improvedRoutes} route${s.improvedRoutes === 1
+        ? ''
+        : 's'} improved` }
+    }
     if (s.addedRoutes > 0 || s.removedRoutes > 0)
       return { tone: 'secondary', text: 'Route set changed' }
     return { tone: 'outline', text: 'No significant change' }
@@ -547,7 +616,9 @@ export function useCompareWorkflow() {
   watch([baseScanId, currentScanId, pairCompatibility], ([base, current, compatibility], previous) => {
     const [previousBase, previousCurrent] = previous ?? []
     if (didComparePairChange(
-      previous?.length >= 2 ? [previousBase, previousCurrent] : undefined,
+      previous?.length >= 2
+        ? [previousBase, previousCurrent]
+        : undefined,
       [base, current],
     )) {
       report.value = null

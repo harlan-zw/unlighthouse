@@ -1,13 +1,7 @@
 <script setup lang="ts">
-import {
-  TooltipContent,
-  TooltipPortal,
-  TooltipProvider,
-  TooltipRoot,
-  TooltipTrigger,
-} from 'reka-ui'
-import { computed, useSlots } from 'vue'
-
+import type { VNodeChild } from 'vue'
+import { TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTrigger } from 'reka-ui'
+import { computed, nextTick, onMounted, onUpdated, ref, shallowRef, useSlots, watch } from 'vue'
 /**
  * UiTooltip
  *
@@ -20,8 +14,11 @@ import { computed, useSlots } from 'vue'
  * via `skipDelayDuration` automatically.
  *
  * Defaults match tooltip semantics:
- * - `disableHoverableContent: false` — users can move the pointer into the
- *   tooltip without dismissing it, as required by WCAG 1.4.13.
+ * - `disableHoverableContent: true` — the content layer cannot be hovered,
+ *   eliminating the "safe-polygon" cursor traversal flicker between
+ *   tightly-packed triggers.
+ * - `pointer-events: none` on the content node — defence in depth so the
+ *   tooltip never steals events from underlying interactive content.
  */
 
 interface Props {
@@ -31,6 +28,8 @@ interface Props {
   title?: string
   /** Secondary body text. */
   description?: string
+  /** Raw HTML body — only rendered when title/description/text/#text are all absent. */
+  html?: string
   /** Renders a label with a (?) trigger icon; tooltip mounts on the icon only. */
   label?: string
   size?: keyof typeof sizes
@@ -44,46 +43,142 @@ interface Props {
   disableHoverableContent?: boolean
   disabled?: boolean
   /**
-   * Default-variant trigger element. `'child'` forwards tooltip behavior to
-   * the single slotted interactive element. `'button'` wraps non-interactive
-   * content in a keyboard-reachable button. `'span'` remains for visual-only
-   * hover hints whose information is already exposed another way.
+   * Default-variant trigger element. `'span'` (default) wraps the slot in a
+   * span. Keyboard focus on any focusable element inside opens the tooltip and
+   * describes that element; when the slot holds nothing focusable, the span
+   * itself becomes the Tab stop, so every tooltip stays keyboard-reachable.
+   * `'button'` wraps it in a focusable button so a non-interactive trigger
+   * (e.g. a bare info icon) stays keyboard- and screen-reader-reachable.
+   * `'child'` makes the slot's single root element the trigger directly — use
+   * it for full-width links/rows where an extra inline wrapper would alter
+   * layout or truncate the hit area.
    */
-  triggerAs?: 'child' | 'span' | 'button'
+  triggerAs?: 'span' | 'button' | 'child'
 }
 
 const {
   text,
   title,
   description,
+  html,
   side = 'top',
   align = 'center',
   sideOffset = 6,
-  disableHoverableContent = false,
+  disableHoverableContent = true,
   disabled = false,
   size = 'md',
   triggerAs = 'span',
 } = defineProps<Props>()
 
 defineSlots<{
-  default?: () => unknown
-  text?: () => unknown
+  default?: () => VNodeChild
+  text?: () => VNodeChild
 }>()
 
 const slots = useSlots()
+const childTriggerElement = shallowRef<HTMLElement>()
+
+// Reka's as-child ref can stop at a Vue component instance. NuxtLink and other
+// component triggers then leave Floating UI with no measurable anchor, so the
+// tooltip falls back to viewport 0,0. Event listeners still reach the rendered
+// DOM root, which gives us the concrete anchor without adding a layout wrapper.
+function captureChildTrigger(event: Event): void {
+  if (event.currentTarget instanceof HTMLElement)
+    childTriggerElement.value = event.currentTarget
+}
+
+// One object, not two `@` listeners: gscdump.com's TypeScript 7.1 native
+// typecheck rejected `@pointermove` and `@focus` on reka's `TooltipTrigger`.
+// Listeners bound through `v-bind` fall through to the rendered root the same
+// way.
+const childTriggerListeners = { onPointermove: captureChildTrigger, onFocus: captureChildTrigger }
+
+// Span trigger. Reka listens for `focus` on the trigger itself, and focus does
+// not bubble, so a focusable child (a button, a link, a tabindex cell) never
+// opened the tooltip and the description landed on the span. Listen for
+// `focusin` instead, open on keyboard focus, and move the description onto the
+// focused element. A span with nothing focusable inside takes the Tab stop.
+// A trigger inside an `aria-hidden` or `inert` subtree (a position-only plot
+// whose data a table carries) never takes a Tab stop: focus there is unnamed.
+// Nor does a trigger inside a link or button: that ancestor is already the
+// focus target, and a second Tab stop nested in it is invalid. The slot then
+// names itself through the ancestor, such as a nav row's status mark.
+const open = ref(false)
+const spanTrigger = shallowRef<HTMLElement>()
+const spanTabStop = ref(false)
+const focusedChild = shallowRef<HTMLElement>()
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
+
+function syncSpanTabStop(): void {
+  const span = spanTrigger.value
+  if (!span)
+    return
+  spanTabStop.value = !disabled && hasContent.value
+    && !span.querySelector(FOCUSABLE)
+    && !span.closest('[aria-hidden="true"], [inert]')
+    && !span.parentElement?.closest('a[href], button')
+}
+onMounted(syncSpanTabStop)
+onUpdated(syncSpanTabStop)
+
+function onSpanFocusIn(event: FocusEvent): void {
+  const target = event.target
+  if (!(target instanceof HTMLElement) || target === spanTrigger.value)
+    return
+  if (disabled || !hasContent.value || !target.matches(':focus-visible'))
+    return
+  focusedChild.value = target
+  open.value = true
+}
+
+function onSpanFocusOut(event: FocusEvent): void {
+  if (event.target === spanTrigger.value)
+    return
+  if (event.relatedTarget instanceof Node && spanTrigger.value?.contains(event.relatedTarget))
+    return
+  open.value = false
+}
+
+// Reka sets `aria-describedby` on the span while open; add it to the focused
+// child, which is what a screen reader announces, and restore it on close.
+let childDescribedBy: string | null = null
+watch(open, async (isOpen) => {
+  const child = focusedChild.value
+  if (!child)
+    return
+  if (!isOpen) {
+    if (childDescribedBy)
+      child.setAttribute('aria-describedby', childDescribedBy)
+    else
+      child.removeAttribute('aria-describedby')
+    focusedChild.value = undefined
+    return
+  }
+  await nextTick()
+  const id = spanTrigger.value?.getAttribute('aria-describedby')
+  if (!id)
+    return
+  childDescribedBy = child.getAttribute('aria-describedby')
+  child.setAttribute('aria-describedby', childDescribedBy
+    ? `${childDescribedBy} ${id}`
+    : id)
+})
 
 const hasContent = computed(() =>
-  !!(text || title || description || slots.text),
+  !!(text || title || description || html || slots.text),
+)
+const tooltipMaxWidth = computed(() =>
+  `min(${sizes[size]}px, calc(100vw - 2.5rem), var(--reka-tooltip-content-available-width, 100vw))`,
 )
 </script>
 
 <script lang="ts">
 export const sizes = {
-  xs: 'max-w-[80px]',
-  sm: 'max-w-[160px]',
-  md: 'max-w-[250px]',
-  lg: 'max-w-[440px]',
-  xl: 'max-w-[640px]',
+  xs: 80,
+  sm: 160,
+  md: 250,
+  lg: 440,
+  xl: 640,
 }
 </script>
 
@@ -98,9 +193,8 @@ export const sizes = {
         :disabled="disabled || !hasContent"
       >
         <TooltipTrigger
-          type="button"
           :aria-label="`More information: ${label}`"
-          class="inline-flex size-6 items-center justify-center rounded-full text-dimmed hover:text-muted transition-colors cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="-m-1.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full text-dimmed hover:text-muted transition-colors cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <UiIcon name="life-buoy" class="size-3" aria-hidden="true" />
         </TooltipTrigger>
@@ -111,8 +205,9 @@ export const sizes = {
             :side-offset="sideOffset"
             :collision-padding="8"
             class="ui-tooltip-content"
+            role="tooltip"
           >
-            <div class="text-xs text-left font-normal leading-normal space-y-2 w-max" :class="sizes[size]" data-ui="UiTooltip">
+            <div class="w-max space-y-2 text-left text-xs font-normal leading-normal [overflow-wrap:anywhere]" :style="{ maxWidth: tooltipMaxWidth }" data-ui="UiTooltip">
               <template v-if="title">
                 <div class="font-semibold">
                   {{ title }}
@@ -139,22 +234,39 @@ export const sizes = {
     :disable-hoverable-content="disableHoverableContent"
   >
     <TooltipRoot
+      v-model:open="open"
       :delay-duration="delayDuration"
       :disable-hoverable-content="disableHoverableContent"
       :disabled="disabled || !hasContent"
     >
-      <TooltipTrigger v-if="$slots.default && triggerAs === 'child'" as-child>
+      <TooltipTrigger
+        v-if="$slots.default && triggerAs === 'child'"
+        :reference="childTriggerElement"
+        as-child
+        v-bind="childTriggerListeners"
+      >
         <slot />
       </TooltipTrigger>
       <TooltipTrigger v-else as-child>
-        <span v-if="$slots.default && triggerAs === 'span'" class="inline-block">
+        <!-- `max-w-full`: a trigger never outgrows its container. Without it a
+             truncating child (a long query in a table cell) set the span's
+             width and spilled over the next column at phone width. -->
+        <span
+          v-if="$slots.default && triggerAs === 'span'"
+          ref="spanTrigger"
+          class="inline-block max-w-full"
+          :class="spanTabStop ? 'rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary' : undefined"
+          :tabindex="spanTabStop ? 0 : undefined"
+          @focusin="onSpanFocusIn"
+          @focusout="onSpanFocusOut"
+        >
           <slot />
         </span>
         <button
           v-else-if="$slots.default"
           type="button"
           :aria-label="text || title || description"
-          class="inline-flex min-h-6 min-w-6 cursor-help items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="-m-0.5 inline-flex min-h-6 min-w-6 items-center justify-center cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <slot />
         </button>
@@ -162,9 +274,9 @@ export const sizes = {
           v-else
           type="button"
           aria-label="More information"
-          class="inline-flex size-6 cursor-help items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="-m-0.5 inline-flex min-h-6 min-w-6 items-center justify-center cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <UiIcon name="life-buoy" color="primary" :size="iconSize || 'md'" aria-hidden="true" />
+          <UiIcon name="life-buoy" class="text-primary" :class="({ xs: 'size-3', sm: 'size-3.5', md: 'size-4', lg: 'size-5', xl: 'size-6' })[iconSize || 'md']" aria-hidden="true" />
         </button>
       </TooltipTrigger>
       <TooltipPortal>
@@ -174,8 +286,9 @@ export const sizes = {
           :side-offset="sideOffset"
           :collision-padding="8"
           class="ui-tooltip-content"
+          role="tooltip"
         >
-          <div class="text-xs text-left font-normal leading-normal space-y-2 w-max" :class="sizes[size]" data-ui="UiTooltip">
+          <div class="w-max space-y-2 text-left text-xs font-normal leading-normal [overflow-wrap:anywhere]" :style="{ maxWidth: tooltipMaxWidth }" data-ui="UiTooltip">
             <slot v-if="$slots.text" name="text" />
             <template v-else-if="title">
               <div class="font-semibold">
@@ -188,6 +301,7 @@ export const sizes = {
             <div v-else-if="text">
               {{ text }}
             </div>
+            <div v-else-if="html" v-html="html" />
           </div>
         </TooltipContent>
       </TooltipPortal>
@@ -206,7 +320,7 @@ export const sizes = {
   border: 1px solid var(--ui-border);
   border-radius: 0.5rem;
   padding: 0.625rem 0.75rem;
-  pointer-events: auto;
+  pointer-events: none;
   z-index: 50;
   will-change: transform, opacity;
   transform-origin: var(--reka-tooltip-content-transform-origin, center);

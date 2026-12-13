@@ -44,7 +44,9 @@ describe('manifest output self-description (D-037)', () => {
     return testHandlerCtx(memoryStorage(), {
       version: '0.0.0-test',
       auditors: {
-        list: () => [{ name: 'mock', ok: true }],
+        list: () => [
+          { name: 'mock', ok: true },
+        ],
         test: async (name: string) => ({ name, ok: true }),
       },
     })

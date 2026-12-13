@@ -22,8 +22,12 @@ const {
 
 const isNullish = computed(() => value == null || display === null)
 
+// Color rides the failure, never the pass. A table of green "good" values spends
+// the page's color budget on non-events, so the one failing row can't stand out
+// (DESIGN — Color budget). `good` reads as a plain numeral; the aria-label still
+// carries the word for anyone who can't see the hue at all.
 const statusClass: Record<Status, string> = {
-  good: 'text-success',
+  good: '',
   ni: 'text-warning',
   poor: 'text-error',
   neutral: '',
@@ -36,7 +40,11 @@ const statusLabel: Record<Status, string | undefined> = {
   neutral: undefined,
 }
 
-const alignClass = computed(() => align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start')
+const alignClass = computed(() => align === 'right'
+  ? 'justify-end'
+  : align === 'center'
+    ? 'justify-center'
+    : 'justify-start')
 
 const ariaLabel = computed(() => {
   const label = statusLabel[status]
@@ -48,13 +56,13 @@ const ariaLabel = computed(() => {
 
 <template>
   <div
-    class="flex items-center gap-2"
-    :class="[$slots.trend ? 'flex-col items-stretch gap-1' : '', alignClass]"
+    class="flex"
+    :class="[$slots.trend ? 'flex-col items-stretch gap-1' : 'items-center gap-2', alignClass]"
   >
     <UiTableDash v-if="isNullish" />
     <span
       v-else
-      class="font-mono text-sm tabular-nums"
+      class="numerals-display text-sm"
       :class="[
         statusClass[status],
         muted && status === 'neutral' ? 'text-muted' : 'font-medium',

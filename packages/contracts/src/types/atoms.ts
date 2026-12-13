@@ -24,7 +24,11 @@ export function isDevice(value: unknown): value is Device {
 }
 
 export function normaliseDeviceMatrix(input: Device | readonly Device[] | null | undefined, fallback: Device = 'mobile'): DeviceMatrix {
-  const raw = Array.isArray(input) ? input : input ? [input] : [fallback]
+  const raw = Array.isArray(input)
+    ? input
+    : input
+      ? [input]
+      : [fallback]
   const seen = new Set<Device>()
   const out: Device[] = []
   for (const device of raw) {
@@ -34,7 +38,12 @@ export function normaliseDeviceMatrix(input: Device | readonly Device[] | null |
     }
   }
   const first = out[0]
-  return first === undefined ? [fallback] : [first, ...out.slice(1)]
+  return first === undefined
+    ? [fallback]
+    : [
+        first,
+        ...out.slice(1),
+      ]
 }
 
 export function parseScanId(value: string): ScanId {
@@ -46,7 +55,13 @@ export function parseUrl(value: string): Url {
 }
 
 // Lighthouse audit categories. Includes agentic-browsing added in LH 13.
-const CategorySchema = z.enum(['performance', 'accessibility', 'seo', 'best-practices', 'agentic-browsing'])
+const CategorySchema = z.enum([
+  'performance',
+  'accessibility',
+  'seo',
+  'best-practices',
+  'agentic-browsing',
+])
 export type Category = z.infer<typeof CategorySchema>
 
 const CategoryScoreDisplayModeSchema = z.enum(['gauge', 'fraction'])
@@ -58,7 +73,15 @@ export type ScanMode = z.infer<typeof ScanModeSchema>
 
 // Core Web Vitals + perf metrics (lab and field).
 // LCP/INP/FCP/TTFB/TBT/SI in milliseconds. CLS is dimensionless float.
-const MetricNameSchema = z.enum(['lcp', 'cls', 'inp', 'fcp', 'ttfb', 'tbt', 'si'])
+const MetricNameSchema = z.enum([
+  'lcp',
+  'cls',
+  'inp',
+  'fcp',
+  'ttfb',
+  'tbt',
+  'si',
+])
 export type MetricName = z.infer<typeof MetricNameSchema>
 
 // Lifecycle states surfaced by the CrawlSession.
@@ -79,7 +102,12 @@ const StructuredErrorSchema = z.object({
   code: z.string(),
   message: z.string(),
   statusCode: z.number().int().min(100).max(599).optional(),
-  category: z.enum(['fatal', 'route-failed', 'retryable', 'validation']).optional(),
+  category: z.enum([
+    'fatal',
+    'route-failed',
+    'retryable',
+    'validation',
+  ]).optional(),
   retryable: z.boolean().optional(),
   suggestion: z.string().optional(),
   docsUrl: z.url().optional(),
@@ -240,7 +268,16 @@ const AuditFindingSchema = z.object({
   id: z.string(),
   // 0..1 score. `null` for manual / notApplicable audits.
   score: z.number().nullable(),
-  scoreDisplayMode: z.enum(['numeric', 'binary', 'metricSavings', 'informative', 'manual', 'notApplicable', 'error', 'unknown']),
+  scoreDisplayMode: z.enum([
+    'numeric',
+    'binary',
+    'metricSavings',
+    'informative',
+    'manual',
+    'notApplicable',
+    'error',
+    'unknown',
+  ]),
   errorMessage: z.string().nullish(),
   // D-034: raw numeric value for `numeric` audits (ms for timing audits, bytes,
   // etc.). Version-stable — it is the measurement, not a derived score — so it
@@ -278,18 +315,39 @@ export type AuditFinding = z.infer<typeof AuditFindingSchema>
 
 export function isAuditEligible(audit: { scoreDisplayMode?: string } | null | undefined, ref?: { group?: string | null }): boolean {
   return !!audit && ref?.group !== 'hidden'
-    && ['numeric', 'binary', 'metricSavings', 'error'].includes(audit.scoreDisplayMode ?? 'unknown')
+    && [
+      'numeric',
+      'binary',
+      'metricSavings',
+      'error',
+    ].includes(audit.scoreDisplayMode ?? 'unknown')
 }
 
 export function isAuditPassed(audit: { score: number | null, scoreDisplayMode?: string } | null | undefined): boolean {
   return isAuditEligible(audit) && audit?.scoreDisplayMode !== 'error' && typeof audit?.score === 'number' && audit.score >= 0.9
 }
 
-export const CollectionPeriodSchema = z.object({ firstDate: z.string(), lastDate: z.string() })
+export const CollectionPeriodSchema = z.object({
+  firstDate: z.string(),
+  lastDate: z.string(),
+})
 export const PerformanceSourceSchema = z.discriminatedUnion('_tag', [
-  z.object({ _tag: z.literal('lab'), auditor: z.string().nullable(), capturedAt: z.string() }),
-  z.object({ _tag: z.literal('field'), auditor: z.string().nullable(), scope: z.enum(['url', 'origin']), scopeUrl: z.string(), collectionPeriod: CollectionPeriodSchema.nullable() }),
-  z.object({ _tag: z.literal('unavailable'), reason: z.string() }),
+  z.object({
+    _tag: z.literal('lab'),
+    auditor: z.string().nullable(),
+    capturedAt: z.string(),
+  }),
+  z.object({
+    _tag: z.literal('field'),
+    auditor: z.string().nullable(),
+    scope: z.enum(['url', 'origin']),
+    scopeUrl: z.string(),
+    collectionPeriod: CollectionPeriodSchema.nullable(),
+  }),
+  z.object({
+    _tag: z.literal('unavailable'),
+    reason: z.string(),
+  }),
 ])
 export type PerformanceSource = z.infer<typeof PerformanceSourceSchema>
 
@@ -346,7 +404,10 @@ const ReconciledReportSchema = z.object({
     benchmarkIndex: z.number().nullable(),
     timingTotal: z.number().nullable(),
     warnings: z.array(z.string()),
-    runtimeError: z.object({ code: z.string(), message: z.string() }).nullable(),
+    runtimeError: z.object({
+      code: z.string(),
+      message: z.string(),
+    }).nullable(),
     // D-040: the single backend that produced this report (or `split`).
     auditor: z.string().nullish(),
     // D-041: per-category backend when a split composer fanned categories to

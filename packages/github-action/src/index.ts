@@ -21,9 +21,11 @@ export interface ActionOutputs {
 
 export function comparisonHasRegressions(markdown: string): boolean {
   // Only read the opening summary. Route data can contain Markdown too.
-  const [heading, blank, improved, regressed] = markdown.split(/\r?\n/, 4)
-  return heading === '## ❌ Unlighthouse comparison'
+  const [heading, blank, status, summaryBlank, improved, regressed] = markdown.split(/\r?\n/, 6)
+  return heading === '## Unlighthouse comparison'
     && blank === ''
+    && status === '**Regressions detected**'
+    && summaryBlank === ''
     && /^- \*\*Improved\*\*: \d+$/.test(improved ?? '')
     && /^- \*\*Regressed\*\*: [1-9]\d*$/.test(regressed ?? '')
 }
@@ -75,7 +77,13 @@ export function buildCliArgs(inputs: ActionInputs, compareOutputPath: string | n
 
 export function buildNpxArgs(unlighthouseVersion: string | undefined, cliArgs: string[]): string[] {
   const version = unlighthouseVersion?.trim() || 'latest'
-  return ['--yes', '--package', `unlighthouse@${version}`, 'unlighthouse-ci', ...cliArgs]
+  return [
+    '--yes',
+    '--package',
+    `unlighthouse@${version}`,
+    'unlighthouse-ci',
+    ...cliArgs,
+  ]
 }
 
 /**
@@ -124,5 +132,7 @@ export function extractPrNumber(eventName: string | undefined, payload: unknown)
     : 'number' in payload
       ? payload.number
       : undefined
-  return typeof n === 'number' ? n : null
+  return typeof n === 'number'
+    ? n
+    : null
 }

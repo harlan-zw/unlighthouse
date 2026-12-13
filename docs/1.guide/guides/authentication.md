@@ -1,6 +1,6 @@
 ---
 title: "Authentication"
-description: "Authentication for the Unlighthouse v1 beta."
+description: "Audit authenticated pages using basic auth, request headers, localStorage, sessionStorage, and IndexedDB."
 navigation:
   title: "Authentication"
 relatedPages:

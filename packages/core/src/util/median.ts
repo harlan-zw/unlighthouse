@@ -23,7 +23,10 @@ export function computeMedianRun<T>(runs: T[], scoreOf: (run: T) => number | nul
     return runs[0]!
 
   const scored = runs
-    .map((run, index) => ({ score: scoreOf(run), index }))
+    .map((run, index) => ({
+      score: scoreOf(run),
+      index,
+    }))
     .filter((x): x is { score: number, index: number } => typeof x.score === 'number')
 
   if (scored.length === 0)

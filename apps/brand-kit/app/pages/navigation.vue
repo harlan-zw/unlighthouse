@@ -4,8 +4,18 @@ import type { UiStaticTerminalLine } from '#design-system/app/shared/static-term
 
 const mode = ref('browse')
 const modes = [
-  { label: 'Browse', value: 'browse', tabId: 'browse-tab', panelId: 'navigation-preview' },
-  { label: 'Agents', value: 'agents', tabId: 'agents-tab', panelId: 'navigation-preview' },
+  {
+    label: 'Browse',
+    value: 'browse',
+    tabId: 'browse-tab',
+    panelId: 'navigation-preview',
+  },
+  {
+    label: 'Agents',
+    value: 'agents',
+    tabId: 'agents-tab',
+    panelId: 'navigation-preview',
+  },
 ]
 const browseLinks: UiNavLink[] = [
   { label: 'Overview', to: '/navigation', icon: 'i-lucide-layout-dashboard' },
@@ -13,7 +23,12 @@ const browseLinks: UiNavLink[] = [
   { label: 'Charts', to: '/charts', icon: 'i-lucide-chart-line' },
 ]
 const agentLinks: UiNavLink[] = [
-  { label: 'Agent setup', to: '/navigation', icon: 'terminal', setup: { verb: 'Connect', tooltip: 'Connect an agent' } },
+  {
+    label: 'Agent setup',
+    to: '/navigation',
+    icon: 'terminal',
+    setup: { verb: 'Connect', tooltip: 'Connect an agent' },
+  },
 ]
 const lines: UiStaticTerminalLine[] = [
   { command: 'unlighthouse --help', note: 'Read the available commands' },

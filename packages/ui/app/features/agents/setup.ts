@@ -18,19 +18,37 @@ export function parseAgentSetup(input: { root: string, site: string }): AgentSet
     return { _tag: 'InvalidRoot' }
   if (site && (!URL.canParse(site) || !/^https?:\/\//i.test(site)))
     return { _tag: 'InvalidSite' }
-  return { _tag: 'Ready', setup: { root, ...(site ? { site } : {}) } }
+  return {
+    _tag: 'Ready',
+    setup: {
+      root,
+      ...(site
+        ? { site }
+        : {}),
+    },
+  }
 }
 
 export function agentShell(setup: AgentSetup): 'PowerShell' | 'POSIX shell' {
-  return /^(?:[a-z]:[\\/]|\\\\)/i.test(setup.root) ? 'PowerShell' : 'POSIX shell'
+  return /^(?:[a-z]:[\\/]|\\\\)/i.test(setup.root)
+    ? 'PowerShell'
+    : 'POSIX shell'
 }
 
 function shellQuote(value: string, shell: ReturnType<typeof agentShell>): string {
-  return `'${value.replaceAll('\'', shell === 'PowerShell' ? '\'\'' : '\'\\\'\'')}'`
+  return `'${value.replaceAll('\'', shell === 'PowerShell'
+    ? '\'\''
+    : '\'\\\'\'')}'`
 }
 
 export function buildMcpArgs(setup: AgentSetup): string[] {
-  return ['--root', setup.root, ...(setup.site ? ['--site', setup.site] : [])]
+  return [
+    '--root',
+    setup.root,
+    ...(setup.site
+      ? ['--site', setup.site]
+      : []),
+  ]
 }
 
 export function buildClaudeCommand(setup: AgentSetup): string {
@@ -72,7 +90,9 @@ If a scan is already active, poll its status rather than starting another scan.
 `
 
 export function buildAgentPrompt(setup: AgentSetup): string {
-  return `Set up Unlighthouse MCP, then read the existing scan history${setup.site ? ` for ${setup.site}` : ''}.
+  return `Set up Unlighthouse MCP, then read the existing scan history${setup.site
+    ? ` for ${setup.site}`
+    : ''}.
 
 Use the v1 Unlighthouse installation that provides the unlighthouse-mcp executable.
 Check that this executable is available to the MCP client. If it is missing, stop and report that requirement.

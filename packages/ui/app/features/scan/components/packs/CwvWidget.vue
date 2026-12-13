@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import type { SegmentedBarItem } from '#layers/design-system/app/components/data/UiSegmentedBar.vue'
 import { CwvReportSchema } from '@unlighthouse/contracts/packs'
-import MeasurementSources from '~/features/scan/components/MeasurementSources.vue'
-import { formatInsightSavings, formatRouteCount, performanceSourceLabel } from '~/features/scan/pack-presentation'
+import { formatInsightSavings, formatRouteCount, performanceSourceDetails, performanceSourceLabel } from '~/features/scan/pack-presentation'
 
 const props = defineProps<{ report: unknown, scanBase: string }>()
 
@@ -18,57 +18,74 @@ function verdictColor(verdict: string | null) {
     return 'text-muted'
   return 'text-error'
 }
+
+function metricTooltip(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][number]): string {
+  const parts = [
+    `p75 across ${m.coverage.analysed} of ${m.coverage.eligible} entries`,
+    performanceSourceLabel(m.source),
+  ]
+  const details = m.sources.map(s => performanceSourceDetails(s).join(' · '))
+  if (details.length)
+    parts.push(...new Set(details))
+  return parts.join('. ')
+}
+
+function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][number]): SegmentedBarItem[] {
+  return [
+    {
+      key: 'good',
+      label: 'Good',
+      value: m.distribution?.good ?? 0,
+      color: semanticColors.success.color,
+    },
+    {
+      key: 'needs',
+      label: 'Needs improvement',
+      value: m.distribution?.needsImprovement ?? 0,
+      color: semanticColors.warning.color,
+    },
+    {
+      key: 'poor',
+      label: 'Poor',
+      value: m.distribution?.poor ?? 0,
+      color: semanticColors.error.color,
+    },
+  ]
+}
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-end">
-      <UiButton purpose="link" size="sm" icon="list" :to="`${scanBase}/routes?sort=scorePerformance:asc`">
-        View routes
-      </UiButton>
-    </div>
-
     <div v-if="report.metrics?.length" class="grid gap-4 grid-cols-2 lg:grid-cols-4">
-      <div v-for="m in report.metrics" :key="m.metric" class="rounded-lg border border-default bg-[var(--ui-bg-elevated)]/35 p-4 text-center">
-        <div class="text-xs text-muted mb-1">
-          {{ m.metric?.toUpperCase() }}
+      <UiCard v-for="m in report.metrics" :key="m.metric" size="sm">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <UiHelpLabel :text="m.metric?.toUpperCase() || ''" :tooltip="metricTooltip(m)" />
+            <span class="text-xs text-muted tabular-nums">{{ m.coverage.analysed }}/{{ m.coverage.eligible }}</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span class="numerals-display text-2xl" :class="verdictColor(m.verdict)">
+              {{ m.metric === 'cls' ? formatMetricValue(m.p75, '') : fmtMs(m.p75) }}
+            </span>
+            <span class="text-xs text-muted">p75</span>
+          </div>
+          <UiSegmentedBar
+            :segments="metricSegments(m)"
+            height="xs"
+            :show-legend="false"
+            :label="`${m.metric?.toUpperCase()} distribution`"
+            empty-title="No data"
+          />
+          <div v-if="m.coverage.analysed > 0" class="flex items-center justify-between text-xs text-muted tabular-nums">
+            <span>{{ m.distribution?.good ?? 0 }} good</span>
+            <span v-if="(m.distribution?.needsImprovement ?? 0) > 0" class="text-warning">{{ m.distribution?.needsImprovement }} warn</span>
+            <span v-if="(m.distribution?.poor ?? 0) > 0" class="text-error">{{ m.distribution?.poor }} poor</span>
+          </div>
         </div>
-        <div class="numerals-display text-2xl" :class="verdictColor(m.verdict)">
-          {{ m.metric === 'cls' ? formatMetricValue(m.p75, '') : fmtMs(m.p75) }}
-        </div>
-        <div class="text-xs text-muted mt-1">
-          p75 across {{ m.coverage.analysed }} measured URLs
-        </div>
-        <div class="text-xs text-muted mt-1">
-          {{ performanceSourceLabel(m.source) }}
-        </div>
-        <div class="text-xs text-muted mt-1">
-          Measurements available for {{ m.coverage.analysed }} of {{ m.coverage.eligible }} entries
-        </div>
-        <div v-if="m.coverage.missing > 0" class="text-xs text-muted mt-1">
-          {{ m.coverage.missing }} measurements unavailable
-        </div>
-        <MeasurementSources :sources="m.sources" />
-        <div class="flex flex-wrap justify-center gap-1 mt-2">
-          <UiChip purpose="status" status="success">
-            {{ m.distribution?.good ?? 0 }} good
-          </UiChip>
-          <UiChip purpose="status" status="warning">
-            {{ m.distribution?.needsImprovement ?? 0 }} Needs improvement
-          </UiChip>
-          <UiChip purpose="status" status="error">
-            {{ m.distribution?.poor ?? 0 }} poor
-          </UiChip>
-        </div>
-      </div>
+      </UiCard>
     </div>
 
-    <UiCard v-if="report.topFixes?.length" size="sm">
-      <template #header>
-        <h2 class="text-label text-muted">
-          Lighthouse insights
-        </h2>
-      </template>
+    <UiCard v-if="report.topFixes?.length" size="sm" title="Lighthouse insights">
       <div class="space-y-3">
         <div v-for="fix in report.topFixes.slice(0, 10)" :key="`${fix.insight}:${fix.metric}`" class="flex items-start gap-3 p-3 border border-default rounded-lg">
           <div class="flex-1">
@@ -79,11 +96,9 @@ function verdictColor(verdict: string | null) {
               {{ formatRouteCount(fix.routeCount) }} affected · {{ fix.metric.toUpperCase() }}
             </div>
           </div>
-          <div class="flex gap-1 flex-wrap justify-end">
-            <UiChip purpose="count">
-              {{ formatInsightSavings(fix.metric, fix.maxImpactMs) }} max impact
-            </UiChip>
-          </div>
+          <UiChip purpose="count">
+            {{ formatInsightSavings(fix.metric, fix.maxImpactMs) }} max impact
+          </UiChip>
         </div>
       </div>
     </UiCard>

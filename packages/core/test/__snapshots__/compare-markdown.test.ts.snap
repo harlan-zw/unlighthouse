@@ -3,7 +3,7 @@
 exports[`compare.markdown PR-comment renderer > renders header, category table, top regressions/improvements, and footer 1`] = `
 "## Unlighthouse comparison
 
-**Regressions detected** — overall score 94 → 89 − (-5)
+**Regressions detected**: overall score 94 → 89 − (-5)
 
 Comparing base \`scan-fix\` → current \`scan-fix\` · 2 regressions, 1 improvement.
 
@@ -15,7 +15,7 @@ Comparing base \`scan-fix\` → current \`scan-fix\` · 2 regressions, 1 improve
 | Accessibility | 90 | 93 | − +3 |
 | Best Practices | 92 | 92 | − 0 |
 | SEO | 100 | 100 | − 0 |
-| Agentic Browsing | — | — | − 0 |
+| Agentic Browsing | - | - | − 0 |
 
 ### Worst regressions (top 2)
 

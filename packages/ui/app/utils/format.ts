@@ -15,5 +15,7 @@ export function formatMs(value: number | null | undefined): string {
 export function formatMetricValue(value: number | null | undefined, unit: 'ms' | '' = 'ms'): string {
   if (value == null)
     return '—'
-  return unit === 'ms' ? formatMs(value) : value.toFixed(3)
+  return unit === 'ms'
+    ? formatMs(value)
+    : value.toFixed(3)
 }

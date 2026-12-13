@@ -52,27 +52,69 @@ describe('resolveConfig', () => {
   })
 
   it('preserves explicit expanded CSV columns through config parsing', async () => {
-    const columns = { performance: [{ key: 'report.audits.first-contentful-paint', label: 'Custom FCP' }] }
-    const { config } = await resolveConfig({ cwd: freshCwd(), overrides: { ci: { reporterConfig: { columns } } } })
+    const columns = {
+      performance: [
+        { key: 'report.audits.first-contentful-paint', label: 'Custom FCP' },
+      ],
+    }
+    const { config } = await resolveConfig({
+      cwd: freshCwd(),
+      overrides: {
+        ci: {
+          reporterConfig: { columns },
+        },
+      },
+    })
     expect(config.ci?.reporterConfig?.columns).toEqual(columns)
   })
   it('rejects legacy hooks instead of silently discarding callbacks', async () => {
-    await expect(resolveConfig({ cwd: freshCwd(), overrides: { hooks: { 'resolved-config': () => {} } } }))
+    await expect(resolveConfig({
+      cwd: freshCwd(),
+      overrides: {
+        hooks: {
+          'resolved-config': () => {},
+        },
+      },
+    }))
       .rejects
-      .toMatchObject({ code: 'CONFIG_INVALID', message: expect.stringContaining('host.hooks') })
+      .toMatchObject({
+        code: 'CONFIG_INVALID',
+        message: expect.stringContaining('host.hooks'),
+      })
   })
   it('preserves an explicit custom throttling profile', async () => {
-    const { config } = await resolveConfig({ cwd: freshCwd(), env: {}, overrides: { site: 'https://example.com', scanner: { throttle: true }, lighthouseOptions: { throttling: { cpuSlowdownMultiplier: 2 } } } })
+    const { config } = await resolveConfig({
+      cwd: freshCwd(),
+      env: {},
+      overrides: {
+        site: 'https://example.com',
+        scanner: { throttle: true },
+        lighthouseOptions: {
+          throttling: { cpuSlowdownMultiplier: 2 },
+        },
+      },
+    })
     expect(config.scanner?.throttle).toBe(true)
     expect(config.lighthouseOptions?.throttling).toEqual({ cpuSlowdownMultiplier: 2 })
   })
   it.each(['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000'])('honors explicit throttling for %s', async (site) => {
-    const { config } = await resolveConfig({ cwd: freshCwd(), env: {}, overrides: { site, scanner: { throttle: true } } })
+    const { config } = await resolveConfig({
+      cwd: freshCwd(),
+      env: {},
+      overrides: {
+        site,
+        scanner: { throttle: true },
+      },
+    })
     expect(config.lighthouseOptions?.throttlingMethod).toBe('simulate')
   })
 
   it('does not treat a remote hostname containing localhost as local', async () => {
-    const { config } = await resolveConfig({ cwd: freshCwd(), env: {}, overrides: { site: 'https://localhost.example.com' } })
+    const { config } = await resolveConfig({
+      cwd: freshCwd(),
+      env: {},
+      overrides: { site: 'https://localhost.example.com' },
+    })
     expect(config.lighthouseOptions?.throttlingMethod).toBe('simulate')
   })
 
@@ -98,14 +140,20 @@ describe('resolveConfig', () => {
 
   it('site = "example.com" → normalised to https://example.com', async () => {
     const cwd = freshCwd()
-    const { config } = await resolveConfig({ cwd, overrides: { site: 'example.com' } })
+    const { config } = await resolveConfig({
+      cwd,
+      overrides: { site: 'example.com' },
+    })
     expect(config.site).toBe('https://example.com')
   })
 
   it('cI=true env → throttle off', async () => {
     vi.stubEnv('CI', 'true')
     const cwd = freshCwd()
-    const { config } = await resolveConfig({ cwd, overrides: { site: 'https://example.com' } })
+    const { config } = await resolveConfig({
+      cwd,
+      overrides: { site: 'https://example.com' },
+    })
     expect(config.scanner?.throttle).toBe(false)
   })
 
@@ -121,7 +169,10 @@ describe('resolveConfig', () => {
     }
     const { config, packs } = await resolveConfig({
       cwd,
-      overrides: { site: 'https://example.com', packs: [fakePack] } as UserConfig,
+      overrides: {
+        site: 'https://example.com',
+        packs: [fakePack],
+      } as UserConfig,
     })
     // Surfaced separately for the host to merge into the pack registry.
     expect(packs).toEqual([fakePack])
@@ -162,7 +213,9 @@ describe('userConfig.packs type surface (D-046)', () => {
       reportSchema: z.object({}),
       reconciler: async () => ({}),
     }
-    const cfg: UserConfig = { packs: [full] }
+    const cfg: UserConfig = {
+      packs: [full],
+    }
     expect(cfg.packs).toHaveLength(1)
   })
 })

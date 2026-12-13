@@ -193,7 +193,12 @@ describe('d1R2Storage — Worker host command-surface parity (D-035)', () => {
   })
 
   it('pack.run drill-in returns a cached pack report from the D1 pack_runs repo', async () => {
-    const report = { schemaVersion: 1, findings: [{ id: 'x', title: 'demo' }] }
+    const report = {
+      schemaVersion: 1,
+      findings: [
+        { id: 'x', title: 'demo' },
+      ],
+    }
     await storage.packRuns.put({
       scanId: currentScanId,
       packName: 'overview',
@@ -234,7 +239,11 @@ describe('d1R2Storage — Worker host command-surface parity (D-035)', () => {
       scanId: currentId,
       hostname: 'example.com',
       formFactor: 'PHONE',
-      seriesJson: JSON.stringify({ lcp: [1], inp: [], cls: [] }),
+      seriesJson: JSON.stringify({
+        lcp: [1],
+        inp: [],
+        cls: [],
+      }),
       fetchedAt: new Date(),
     })
     const rows = await storage.reports.crux.list(currentScanId) as Array<{ hostname: string }>

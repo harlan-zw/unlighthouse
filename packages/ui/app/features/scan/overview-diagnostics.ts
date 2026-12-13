@@ -8,14 +8,19 @@ export function overviewDistributionRows(total: number, distribution: OverviewRe
     { band: 'passing' as const, count: distribution.passing },
     { band: 'needsWork' as const, count: distribution.needsWork },
     { band: 'poor' as const, count: distribution.poor },
-    { band: 'unscored' as const, count: Math.max(0, total - classified) },
+    {
+      band: 'unscored' as const,
+      count: Math.max(0, total - classified),
+    },
   ].filter(row => row.count > 0).map(row => ({ ...row, pct: row.count / denominator * 100 }))
 }
 
 /** Match the persisted audited path, including hash-based SPA routes. */
 export function overviewRoutePath(url: string): string {
   const parsed = new URL(url)
-  return `${parsed.pathname}${parsed.hash.startsWith('#/') ? parsed.hash : ''}${parsed.search}`
+  return `${parsed.pathname}${parsed.hash.startsWith('#/')
+    ? parsed.hash
+    : ''}${parsed.search}`
 }
 
 export type OverviewFixes
@@ -32,5 +37,8 @@ export function parseOverviewFixes(report: unknown): OverviewFixes {
     return { _tag: 'Invalid' }
   if (parsed.data.routesAnalysed === 0)
     return { _tag: 'Unavailable' }
-  return { _tag: 'Ready', fixes: parsed.data.topFixes.slice(0, 3) }
+  return {
+    _tag: 'Ready',
+    fixes: parsed.data.topFixes.slice(0, 3),
+  }
 }

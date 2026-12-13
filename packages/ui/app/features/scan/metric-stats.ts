@@ -12,7 +12,9 @@ function percentile(sortedAsc: number[], p: number): number | null {
   const b = sortedAsc[hi]
   if (a == null || b == null)
     return null
-  return lo === hi ? a : a + (b - a) * (pos - lo)
+  return lo === hi
+    ? a
+    : a + (b - a) * (pos - lo)
 }
 
 interface MetricStats {

@@ -11,21 +11,37 @@
  * Every consumer gates motion behind `useReducedMotion()` — see `entranceProps()`
  * and the `UiButton` `lift` computed for the pattern.
  *
- * SSR note: a motion-v entrance renders its `initial` (hidden) state on the
- * server and animates to `animate` on client mount. Content is therefore
- * briefly hidden until hydration; acceptable for app surfaces, and reduced
- * motion skips the hide entirely.
+ * SSR note: a motion-v entrance bound on the server ships its hidden `initial`
+ * frame, and Vue keeps that style through hydration. Under reduced motion
+ * nothing moves it out, so the content stays invisible. Components bind
+ * entrances through `useEntranceMotion()`, which binds nothing on the server
+ * or during hydration.
  */
 
 /* ─── Springs ─────────────────────────────────────────────────────────────
    Named motion-v `transition` configs. Reuse rather than hand-tuning. */
 export const springs = {
   /** Quick, minimal overshoot — toggles, small reveals. */
-  snappy: { type: 'spring', stiffness: 380, damping: 26, mass: 0.6 },
+  snappy: {
+    type: 'spring',
+    stiffness: 380,
+    damping: 26,
+    mass: 0.6,
+  },
   /** Balanced, unhurried — the default for entrances and content shifts. */
-  smooth: { type: 'spring', stiffness: 210, damping: 26, mass: 0.9 },
+  smooth: {
+    type: 'spring',
+    stiffness: 210,
+    damping: 26,
+    mass: 0.9,
+  },
   /** Soft, slow settle — large surfaces, drawers. */
-  gentle: { type: 'spring', stiffness: 180, damping: 24, mass: 1 },
+  gentle: {
+    type: 'spring',
+    stiffness: 180,
+    damping: 24,
+    mass: 1,
+  },
 } as const
 
 /* ─── Lift ────────────────────────────────────────────────────────────────
@@ -44,25 +60,40 @@ export const liftPresets: Record<LiftIntensity, LiftPreset> = {
   subtle: {
     hover: { scale: 1.012, y: -1 },
     tap: { scale: 0.99, y: 0 },
-    transition: { type: 'spring', stiffness: 420, damping: 30, mass: 0.5 },
+    transition: {
+      type: 'spring',
+      stiffness: 420,
+      damping: 30,
+      mass: 0.5,
+    },
   },
-  /** Clear lift with a touch of spring — the standard. */
+  /** Restrained lift with a touch of spring: the standard. */
   default: {
-    hover: { scale: 1.03, y: -3 },
-    tap: { scale: 0.97, y: 0 },
-    transition: { type: 'spring', stiffness: 320, damping: 21, mass: 0.8 },
+    hover: { scale: 1.025, y: -2 },
+    tap: { scale: 0.98, y: 0 },
+    transition: {
+      type: 'spring',
+      stiffness: 320,
+      damping: 21,
+      mass: 0.8,
+    },
   },
-  /** Bold, bouncy lift — visible overshoot (low damping), slow settle. */
+  /** Emphatic lift: visible overshoot with a controlled settle. */
   cta: {
-    hover: { scale: 1.055, y: -5 },
-    tap: { scale: 0.95, y: 0 },
-    transition: { type: 'spring', stiffness: 240, damping: 13, mass: 1.1 },
+    hover: { scale: 1.045, y: -4 },
+    tap: { scale: 0.96, y: 0 },
+    transition: {
+      type: 'spring',
+      stiffness: 240,
+      damping: 15,
+      mass: 1.1,
+    },
   },
 }
 
 /* ─── Entrance ────────────────────────────────────────────────────────────
-   Mount reveals for `<m.*>` elements. Bind with `entranceProps()` so reduced
-   motion is handled:  <m.div v-bind="entranceProps(entrancePresets.fadeUp, reduced)"> */
+   Mount reveals for `<m.*>` elements. Components bind them with `useEntranceMotion()`,
+   which handles reduced motion and server rendering. */
 export type EntranceName = 'fade' | 'fadeUp' | 'pop'
 
 export interface EntrancePreset {
@@ -108,7 +139,11 @@ export function entranceProps(preset: EntrancePreset, reduced?: boolean) {
 export const staggerContainer = {
   initial: 'initial',
   animate: 'animate',
-  variants: { animate: { transition: { staggerChildren: 0.05 } } },
+  variants: {
+    animate: {
+      transition: { staggerChildren: 0.05 },
+    },
+  },
 } as const
 
 export const staggerChild = {

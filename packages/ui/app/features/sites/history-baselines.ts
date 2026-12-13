@@ -36,10 +36,17 @@ export function comparisonForLoadedScan(current: Scan, history: readonly Scan[],
   if (!base)
     return null
   const query = new URLSearchParams({ current: current.scanId, base: base.scanId, device })
-  return { base, current, device, to: `/sites/${siteSlug(current.site)}/compare?${query}` }
+  return {
+    base,
+    current,
+    device,
+    to: `/sites/${siteSlug(current.site)}/compare?${query}`,
+  }
 }
 
 export function latestLoadedComparison(history: readonly Scan[], device: Device): LoadedComparison | null {
   const current = history.filter(scan => eligible(scan, device)).sort(newestFirst)[0]
-  return current ? comparisonForLoadedScan(current, history, device) : null
+  return current
+    ? comparisonForLoadedScan(current, history, device)
+    : null
 }

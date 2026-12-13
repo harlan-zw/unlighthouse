@@ -24,14 +24,14 @@ export interface CiEntryOptions {
 /** Build the CI parser without parsing arguments or starting a scan. */
 export function createCiCli() {
   return createCiBaseCli()
-    .option('--budget <budget>', 'Budget (1-100), the minimum score required for each page to pass.')
-    .option('--build-static', 'Build a static version of the Unlighthouse report.')
-    .option('--reporter <reporter>', 'The reporter to use. Options: csvExpanded, csv, json, jsonExpanded. Set to false to disable.')
+    .option('--budget <budget>', 'Minimum score (1-100) required for each page to pass.')
+    .option('--build-static', 'Build a static offline dashboard report.')
+    .option('--reporter <reporter>', 'Report format: csvExpanded, csv, json, jsonExpanded, or false to disable.')
     .option('--lhci-host <host>', 'Lighthouse CI server URL.')
     .option('--lhci-build-token <token>', 'Lighthouse CI server build token.')
-    .option('--no-assert', 'Disable CI assertions. On by default in CI mode.')
-    .option('--compare [target]', 'Compare this scan against a previous one. Values: "latest" (default) | <scanId> | <branch>. Regressions cause non-zero exit.')
-    .option('--compare-output <path>', 'When using --compare, write a Markdown summary of the diff to this path (suitable for PR comments).')
+    .option('--no-assert', 'Disable CI assertions. Enabled by default in CI mode.')
+    .option('--compare [target]', 'Compare against a prior scan: latest (default), <scanId>, or <branch>. Exits non-zero on regression.')
+    .option('--compare-output <path>', 'Write the --compare Markdown summary to this file path.')
 }
 
 function reportRouteFor(row: { path: string, url: string }): UnlighthouseRouteReport['route'] {

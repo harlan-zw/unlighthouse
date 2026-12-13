@@ -10,14 +10,27 @@ defineOptions({ inheritAttrs: false })
 const {
   type = 'text',
   lines = 1,
+  count = 1,
   index = 0,
   base = 160,
   range = 80,
 } = defineProps<{
-  /** Skeleton shape: horizontal text bar, vertical chart bar, or circle */
-  type?: 'text' | 'bar' | 'circle'
+  /**
+   * Skeleton shape. `text`/`bar`/`circle` size themselves from `base`/`index`;
+   * `block` sets no width or height of its own, so the caller's utility classes
+   * decide the box — use it whenever the placeholder must match a known layout
+   * (a `w-full` row, a fixed-width label). The self-sizing types write an inline
+   * `width`/`height`, which silently beats any `w-*`/`h-*` class passed in.
+   *
+   * The presets draw a whole page-level loading shape: `table-row` (a name
+   * column and three value columns), `stat` (stat blocks in a grid), `chart`
+   * (16 bars), and `card` (two-column cards). `count` sets how many.
+   */
+  type?: 'text' | 'bar' | 'circle' | 'block' | 'table-row' | 'stat' | 'chart' | 'card'
   /** Number of skeleton lines (text type only) */
   lines?: number
+  /** Number of rows, stat blocks, or cards (presets only). The chart always draws 16 bars. */
+  count?: number
   /** Seed index for deterministic width/height variation */
   index?: number
   /** Base size in px — text: width, bar: height percent, circle: diameter */
@@ -45,11 +58,11 @@ function barHeight(i: number): string {
 
 <template>
   <!-- Text rows (multiple lines = fragment, wrapped in div for class inheritance) -->
-  <div v-if="type === 'text' && lines > 1" v-bind="attrs" class="flex flex-col gap-2">
+  <div v-if="type === 'text' && lines > 1" aria-hidden="true" v-bind="attrs" class="flex flex-col gap-2">
     <div
       v-for="i in lines"
       :key="i"
-      class="ui-skeleton rounded h-3"
+      class="ui-skeleton rounded h-3 max-w-full"
       :style="{ width: textWidth(i) }"
     />
   </div>
@@ -57,26 +70,79 @@ function barHeight(i: number): string {
   <!-- Single text row -->
   <div
     v-else-if="type === 'text'"
+    aria-hidden="true"
     v-bind="attrs"
-    class="ui-skeleton rounded h-3"
+    class="ui-skeleton rounded h-3 max-w-full"
     :style="{ width: textWidth(1) }"
   />
 
   <!-- Vertical chart bars -->
   <div
     v-else-if="type === 'bar'"
+    aria-hidden="true"
     v-bind="attrs"
     class="ui-skeleton rounded-t w-full mt-auto"
     :style="{ height: barHeight(index) }"
   />
 
+  <!-- Caller-sized box: no inline width/height, so `w-*`/`h-*` classes win -->
+  <div
+    v-else-if="type === 'block'"
+    aria-hidden="true"
+    v-bind="attrs"
+    class="ui-skeleton rounded"
+  />
+
   <!-- Circle -->
   <div
     v-else-if="type === 'circle'"
+    aria-hidden="true"
     v-bind="attrs"
     class="ui-skeleton rounded-full"
     :style="{ width: `${base}px`, height: `${base}px` }"
   />
+
+  <!-- Preset: table rows, a name column then three value columns -->
+  <div v-else-if="type === 'table-row'" aria-hidden="true" v-bind="attrs" class="space-y-2">
+    <div
+      v-for="i in count"
+      :key="i"
+      class="grid grid-cols-[minmax(120px,2fr)_repeat(3,minmax(56px,1fr))] items-center gap-3"
+    >
+      <div class="ui-skeleton rounded h-3 max-w-full" :style="{ width: textWidth(i) }" />
+      <div class="ui-skeleton rounded h-3 w-full" />
+      <div class="ui-skeleton rounded h-3 w-2/3 justify-self-end" />
+      <div class="ui-skeleton rounded h-3 w-1/2 justify-self-end" />
+    </div>
+  </div>
+
+  <!-- Preset: stat blocks -->
+  <div v-else-if="type === 'stat'" aria-hidden="true" v-bind="attrs" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div v-for="i in count" :key="i" class="space-y-2 rounded-lg border border-default bg-muted p-3">
+      <div class="ui-skeleton rounded h-3 w-20" />
+      <div class="ui-skeleton rounded h-6 max-w-full" :style="{ width: textWidth(i + 10) }" />
+      <div class="ui-skeleton rounded h-3 w-24" />
+    </div>
+  </div>
+
+  <!-- Preset: a bar chart -->
+  <div v-else-if="type === 'chart'" aria-hidden="true" v-bind="attrs" class="flex h-56 items-end gap-2">
+    <div
+      v-for="i in 16"
+      :key="i"
+      class="ui-skeleton rounded flex-1"
+      :style="{ height: barHeight(i) }"
+    />
+  </div>
+
+  <!-- Preset: cards -->
+  <div v-else-if="type === 'card'" aria-hidden="true" v-bind="attrs" class="grid gap-3 sm:grid-cols-2">
+    <div v-for="i in count" :key="i" class="space-y-3 rounded-lg border border-default bg-muted p-4">
+      <div class="ui-skeleton rounded h-4 max-w-full" :style="{ width: textWidth(i) }" />
+      <div class="ui-skeleton rounded h-3 w-full" />
+      <div class="ui-skeleton rounded h-3 w-2/3" />
+    </div>
+  </div>
 </template>
 
 <!--
@@ -120,12 +186,9 @@ function barHeight(i: number): string {
 
 @media (prefers-reduced-motion: reduce) {
   .ui-skeleton {
-    animation: ui-skel-pulse 1.6s ease-in-out infinite;
+    animation: none;
     background: var(--ui-bg-accented);
-  }
-  @keyframes ui-skel-pulse {
-    0%, 100% { opacity: 0.6; }
-    50% { opacity: 1; }
+    opacity: 0.78;
   }
 }
 </style>

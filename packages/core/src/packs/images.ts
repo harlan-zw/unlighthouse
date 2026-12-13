@@ -67,13 +67,17 @@ function readNumber(v: unknown): number | null {
     return v
   if (typeof v === 'string') {
     const n = Number(v)
-    return Number.isFinite(n) ? n : null
+    return Number.isFinite(n)
+      ? n
+      : null
   }
   return null
 }
 
 function readString(v: unknown): string | null {
-  return typeof v === 'string' ? v : null
+  return typeof v === 'string'
+    ? v
+    : null
 }
 
 // ── Per-route extractors ────────────────────────────────────────────────────
@@ -250,14 +254,21 @@ async function loadRouteAuditsAsLhrLike(url: string, device: Device, ctx: PackRe
           }
           if (it.snippet != null)
             out.snippet = it.snippet
-          if (it.reason != null)
-            out.subItems = { items: [{ reason: it.reason }] }
+          if (it.reason != null) {
+            out.subItems = {
+              items: [
+                { reason: it.reason },
+              ],
+            }
+          }
           return out
         })
         audits[id] = {
           score: a.score,
           metricSavings: a.metricSavings ?? undefined,
-          details: items.length ? { items } : undefined,
+          details: items.length
+            ? { items }
+            : undefined,
         }
       }
       return { audits }
@@ -293,7 +304,9 @@ async function reconcile(ctx: PackReconcileCtx): Promise<ImagesReport> {
 
   // Materialise + prioritise. Severity-then-byte-savings ordering surfaces
   // the actionable critical/serious issues first.
-  const findings: ImageFinding[] = [...sink.values()].map((f) => {
+  const findings: ImageFinding[] = [
+    ...sink.values(),
+  ].map((f) => {
     const severity = severityFor(f)
     const routesArr = [...f.routes]
     return {
@@ -325,7 +338,12 @@ async function reconcile(ctx: PackReconcileCtx): Promise<ImagesReport> {
     .filter(f => f.kind === 'unoptimized' && typeof f.wastedBytes === 'number')
     .reduce((sum, f) => sum + (f.wastedBytes ?? 0), 0)
 
-  const severityCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
+  const severityCounts = {
+    critical: 0,
+    serious: 0,
+    moderate: 0,
+    minor: 0,
+  }
   for (const f of findings)
     severityCounts[f.severity]++
 
@@ -342,7 +360,7 @@ async function reconcile(ctx: PackReconcileCtx): Promise<ImagesReport> {
 
 export const imagesPack: Pack<ImagesReport> = {
   name: 'images',
-  description: 'Image-optimisation fix list: compression, modern formats, LCP image preload, explicit sizing, missing alt. Sitewide.',
+  description: 'Image optimization findings: compression, modern formats, LCP preloading, explicit dimensions, and missing alt attributes.',
   version: '1.0.0',
   auditors: [
     { kind: 'lh-audit', id: 'image-delivery-insight', required: false },

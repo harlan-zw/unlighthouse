@@ -14,12 +14,25 @@ export function useAffectedRouteLinks(base?: MaybeRefOrGetter<string | undefined
     : undefined))
   const { data, status, error, refresh } = useApiQuery(
     'scan.results',
-    () => ({ scanId: parseScanId(rawScanId.value ?? 'unavailable'), page: 1, pageSize: 500 }),
-    { enabled: () => !!rawScanId.value && !!scanBase.value },
+    () => ({
+      scanId: parseScanId(rawScanId.value ?? 'unavailable'),
+      page: 1,
+      pageSize: 500,
+    }),
+    {
+      enabled: () => !!rawScanId.value && !!scanBase.value,
+    },
   )
   function affectedRouteLink(affected: string): string | undefined {
-    const device = route.query.device === 'mobile' || route.query.device === 'desktop' ? route.query.device : undefined
+    const device = route.query.device === 'mobile' || route.query.device === 'desktop'
+      ? route.query.device
+      : undefined
     return resolveAffectedRouteLink(scanBase.value, affected, data.value?.items ?? [], device)
   }
-  return { affectedRouteLink, linksPending: computed(() => status.value === 'pending'), linksError: error, refreshLinks: refresh }
+  return {
+    affectedRouteLink,
+    linksPending: computed(() => status.value === 'pending'),
+    linksError: error,
+    refreshLinks: refresh,
+  }
 }

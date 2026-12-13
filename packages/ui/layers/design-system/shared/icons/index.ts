@@ -27,12 +27,16 @@ export const ACTIVE_ICON_SET: IconSet = 'lucide'
 
 /** A curated role name (autocompleted) or a raw `i-*` id (escape hatch). */
 export type UiIcon = IconRole | (string & {})
+export type SemanticUiIcon = IconRole | keyof typeof ICON_ALIASES
 
 function idFor(role: RoleMap, set: IconSet): string | undefined {
   if (role.fixed)
     return role.fixed
   // active set first, then fall back through the remaining sets in priority order
-  const order = [set, ...ICON_SETS.filter(s => s !== set)]
+  const order = [
+    set,
+    ...ICON_SETS.filter(s => s !== set),
+  ]
   for (const s of order) {
     const bare = role[s]
     if (bare)
@@ -64,13 +68,20 @@ export function iconMapFor(set: IconSet = ACTIVE_ICON_SET): Record<IconRole, str
 }
 
 // Collections that contain a hyphen, so `i-<collection>-<name>` can't be split naively.
-const HYPHEN_COLLECTIONS = ['simple-icons', 'svg-spinners', 'circle-flags', 'vscode-icons']
+const HYPHEN_COLLECTIONS = [
+  'simple-icons',
+  'svg-spinners',
+  'circle-flags',
+  'vscode-icons',
+]
 
 /** `i-lucide-arrow-right` → `lucide:arrow-right` (handles multi-hyphen collections). */
 function toPrefixName(id: string): string {
   const body = id.replace(/^i-/, '')
   const coll = HYPHEN_COLLECTIONS.find(c => body.startsWith(`${c}-`))
-  return coll ? `${coll}:${body.slice(coll.length + 1)}` : body.replace('-', ':')
+  return coll
+    ? `${coll}:${body.slice(coll.length + 1)}`
+    : body.replace('-', ':')
 }
 
 // Nuxt UI injects a few raw Lucide defaults that do not map through our role aliases.
@@ -90,10 +101,12 @@ const NUXT_UI_ICON_BUNDLE = [
  * (plus the fixed brand/loading marks), never all four candidate sets.
  */
 export function iconBundleList(set: IconSet = ACTIVE_ICON_SET): string[] {
-  return [...new Set([
-    ...Object.values(iconMapFor(set)).map(toPrefixName),
-    ...NUXT_UI_ICON_BUNDLE,
-  ])]
+  return [
+    ...new Set([
+      ...Object.values(iconMapFor(set)).map(toPrefixName),
+      ...NUXT_UI_ICON_BUNDLE,
+    ]),
+  ]
 }
 
 /**

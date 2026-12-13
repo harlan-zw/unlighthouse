@@ -27,7 +27,10 @@ const fakePack: Pack<{ ok: boolean, marker: string }> = {
   name: 'test-pack',
   description: 'A fixture third-party pack.',
   version: '1.0.0',
-  reportSchema: z.object({ ok: z.boolean(), marker: z.string() }),
+  reportSchema: z.object({
+    ok: z.boolean(),
+    marker: z.string(),
+  }),
   reconciler: async ctx => ({ ok: true, marker: ctx.scanId }),
   ui: { tab: 'Test Pack' },
 }

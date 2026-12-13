@@ -33,7 +33,9 @@ describe('ensureSchema', () => {
     expect(has(db, 'scan_routes', 'score_agentic_browsing')).toBe(false)
 
     const added: string[] = []
-    const stillMissing = ensureSchema(db, { onAdd: c => added.push(c) })
+    const stillMissing = ensureSchema(db, {
+      onAdd: c => added.push(c),
+    })
 
     expect(stillMissing).toEqual([])
     expect(has(db, 'scan_routes', 'score_agentic_browsing')).toBe(true)
@@ -49,7 +51,9 @@ describe('ensureSchema', () => {
     oldSchema(db)
     ensureSchema(db) // first pass heals
     const added: string[] = []
-    const stillMissing = ensureSchema(db, { onAdd: c => added.push(c) })
+    const stillMissing = ensureSchema(db, {
+      onAdd: c => added.push(c),
+    })
     expect(stillMissing).toEqual([])
     expect(added).toEqual([])
   })

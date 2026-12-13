@@ -13,12 +13,16 @@ export async function runAssertions(
   if (failures.length > 0) {
     logger.error(`${failures.length} assertion(s) failed:`)
     for (const f of failures) {
-      const label = ('category' in f.assertion ? f.assertion.category : undefined)
-        || ('metric' in f.assertion ? f.assertion.metric : undefined)
-        || f.assertion.type
+      const label = ('category' in f.assertion
+        ? f.assertion.category
+        : undefined)
+      || ('metric' in f.assertion
+        ? f.assertion.metric
+        : undefined)
+      || f.assertion.type
       logger.error(`  ${f.assertion.type} ${label}: expected ${f.assertion.value}, got ${f.actual}`)
       if (f.url)
-        logger.error(`    - ${f.url}`)
+        logger.error(`    URL: ${f.url}`)
     }
     return { passed: false, results }
   }

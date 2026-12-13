@@ -11,10 +11,18 @@ describe('agent setup', () => {
   })
 
   it.each(['/srv/project', 'C:\\Users\\someone\\project', '\\\\server\\share'])('accepts an absolute root: %s', (root) => {
-    expect(parseAgentSetup({ root, site: '' })).toEqual({ _tag: 'Ready', setup: { root } })
+    expect(parseAgentSetup({ root, site: '' })).toEqual({
+      _tag: 'Ready',
+      setup: { root },
+    })
   })
 
-  it.each(['example.com', 'ftp://example.com', 'https://', 'javascript:alert(1)'])('rejects an invalid scan URL: %s', (site) => {
+  it.each([
+    'example.com',
+    'ftp://example.com',
+    'https://',
+    'javascript:alert(1)',
+  ])('rejects an invalid scan URL: %s', (site) => {
     expect(parseAgentSetup({ root: '/srv/project', site })).toEqual({ _tag: 'InvalidSite' })
   })
 
@@ -35,7 +43,12 @@ describe('agent setup', () => {
     const result = JSON.parse(buildMcpConfig({ root: 'C:\\Users\\A\'s project', site: 'http://localhost:3000' }))
     expect(result.mcpServers.unlighthouse).toEqual({
       command: 'unlighthouse-mcp',
-      args: ['--root', 'C:\\Users\\A\'s project', '--site', 'http://localhost:3000'],
+      args: [
+        '--root',
+        'C:\\Users\\A\'s project',
+        '--site',
+        'http://localhost:3000',
+      ],
     })
   })
 })

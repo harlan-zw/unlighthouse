@@ -25,7 +25,9 @@ function isPrivateIpv4(hostname: string): boolean {
   if (address === null)
     return false
   return PRIVATE_IPV4_RANGES.some(([network, prefix]) => {
-    const mask = prefix === 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) >>> 0
+    const mask = prefix === 0
+      ? 0
+      : (0xFFFFFFFF << (32 - prefix)) >>> 0
     return (address & mask) === (network & mask)
   })
 }

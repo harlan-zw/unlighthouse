@@ -1,30 +1,19 @@
 <script setup lang="ts">
-import type { DistributionSegment } from '~/components/DistributionBar.vue'
+import type { SegmentedBarItem } from '#layers/design-system/app/components/data/UiSegmentedBar.vue'
 import { metricStats } from '~/features/scan/metric-stats'
 import { formatRouteCount } from '~/features/scan/pack-presentation'
-
-// Expo-Observe-style metric card: a headline p75, a threshold-coloured
-// distribution bar across the scan's routes, and a Median/Avg/Min/Max/P75/P95
-// stat row. Pure presentational — pass the raw per-route values.
-//
-// D-051: the per-bin histogram (18 continuous bins) re-platforms onto the
-// shared DistributionBar — a coarser 3-band good/needs-improvement/poor
-// summary instead of a fine-grained bar chart, consolidating with the scan
-// overview strip's identical band-bar pattern.
 
 const props = defineProps<{
   label: string
   hint?: string
   values: Array<number | null | undefined>
-  // [good, poor] thresholds — colours the headline + distribution bands.
-  // Callers can pass shared PERFORMANCE_THRESHOLDS tuples directly.
   thresholds: readonly [number, number]
   format: (v: number) => string
 }>()
 
 const stats = computed(() => metricStats(props.values))
 
-const distributionSegments = computed<DistributionSegment[]>(() => {
+const distributionSegments = computed<SegmentedBarItem[]>(() => {
   const counts = { good: 0, average: 0, poor: 0 }
   for (const v of props.values) {
     const band = bandFromBounds(v ?? null, props.thresholds[0], props.thresholds[1])
@@ -32,9 +21,24 @@ const distributionSegments = computed<DistributionSegment[]>(() => {
       counts[band]++
   }
   return [
-    { label: 'Good', count: counts.good, status: 'success' },
-    { label: 'Needs improvement', count: counts.average, status: 'warning' },
-    { label: 'Poor', count: counts.poor, status: 'error' },
+    {
+      key: 'good',
+      label: 'Good',
+      value: counts.good,
+      color: semanticColors.success.color,
+    },
+    {
+      key: 'needs',
+      label: 'Needs improvement',
+      value: counts.average,
+      color: semanticColors.warning.color,
+    },
+    {
+      key: 'poor',
+      label: 'Poor',
+      value: counts.poor,
+      color: semanticColors.error.color,
+    },
   ]
 })
 
@@ -52,12 +56,30 @@ const statCols = computed(() => {
   if (!s)
     return []
   return [
-    { label: 'Median', val: props.format(s.median) },
-    { label: 'Avg', val: props.format(s.avg) },
-    { label: 'Min', val: props.format(s.min) },
-    { label: 'Max', val: props.format(s.max) },
-    { label: 'P75', val: props.format(s.p75) },
-    { label: 'P95', val: props.format(s.p95) },
+    {
+      label: 'Median',
+      val: props.format(s.median),
+    },
+    {
+      label: 'Avg',
+      val: props.format(s.avg),
+    },
+    {
+      label: 'Min',
+      val: props.format(s.min),
+    },
+    {
+      label: 'Max',
+      val: props.format(s.max),
+    },
+    {
+      label: 'P75',
+      val: props.format(s.p75),
+    },
+    {
+      label: 'P95',
+      val: props.format(s.p95),
+    },
   ]
 })
 </script>
@@ -75,10 +97,8 @@ const statCols = computed(() => {
         <span class="text-label text-muted">p75</span>
       </div>
 
-      <!-- Distribution — good/needs-improvement/poor bands -->
-      <DistributionBar class="mt-3" :segments="distributionSegments" />
+      <UiSegmentedBar class="mt-3" height="xs" :segments="distributionSegments" :label="`${label} distribution`" />
 
-      <!-- Percentile stat row -->
       <div class="mt-3 grid grid-cols-3 gap-2 border-t border-default pt-2 @min-[24rem]:grid-cols-6">
         <div v-for="c in statCols" :key="c.label" class="min-w-0 text-center">
           <div class="text-xs text-muted">

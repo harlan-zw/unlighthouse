@@ -29,35 +29,62 @@ export type ComparePairCompatibility
     | { _tag: 'no-shared-device', baseDevices: Device[], currentDevices: Device[] }
     | { _tag: 'ready', sharedDevices: Device[], baseOnlyDevices: Device[], currentOnlyDevices: Device[] }
 
-const COMPARE_STATUS_FILTERS = new Set<CompareStatusFilter>(['all', 'changed', 'regressed', 'improved', 'added', 'removed'])
+const COMPARE_STATUS_FILTERS = new Set<CompareStatusFilter>([
+  'all',
+  'changed',
+  'regressed',
+  'improved',
+  'added',
+  'removed',
+])
 const COMPARE_SORTS = new Set(SORT_OPTIONS.map(option => option.value))
 const DEVICE_ORDER: Device[] = ['mobile', 'desktop']
 
 function queryString(value: unknown): string {
-  return typeof value === 'string' ? value : ''
+  return typeof value === 'string'
+    ? value
+    : ''
 }
 
 function orderedDevices(scan: CompareScanLike): Device[] {
-  const devices = scan.summary?.devices?.length ? scan.summary.devices : [scan.device]
+  const devices = scan.summary?.devices?.length
+    ? scan.summary.devices
+    : [scan.device]
   const unique = new Set(devices)
   return DEVICE_ORDER.filter(device => unique.has(device))
 }
 
 function scanOrigin(site: string): string {
-  return URL.canParse(site) ? new URL(site).origin : site
+  return URL.canParse(site)
+    ? new URL(site).origin
+    : site
 }
 
 export function parseCompareQueryState(query: Record<string, unknown>): CompareQueryState {
   const statusCandidate = queryString(query.status) as CompareStatusFilter
-  const status = COMPARE_STATUS_FILTERS.has(statusCandidate) ? statusCandidate : 'all'
+  const status = COMPARE_STATUS_FILTERS.has(statusCandidate)
+    ? statusCandidate
+    : 'all'
   const deviceCandidate = queryString(query.device)
-  const device = deviceCandidate === 'mobile' || deviceCandidate === 'desktop' ? deviceCandidate : ''
+  const device = deviceCandidate === 'mobile' || deviceCandidate === 'desktop'
+    ? deviceCandidate
+    : ''
   const parsedPage = Number.parseInt(queryString(query.page), 10)
-  const page = Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1
+  const page = Number.isInteger(parsedPage) && parsedPage > 0
+    ? parsedPage
+    : 1
   const sortCandidate = queryString(query.sort)
-  const sort = COMPARE_SORTS.has(sortCandidate) ? sortCandidate : 'delta-perf-desc'
+  const sort = COMPARE_SORTS.has(sortCandidate)
+    ? sortCandidate
+    : 'delta-perf-desc'
 
-  return { status, device, q: queryString(query.q), page, sort }
+  return {
+    status,
+    device,
+    q: queryString(query.q),
+    page,
+    sort,
+  }
 }
 
 export function didComparePairChange(previous: ComparePairIds | undefined, current: ComparePairIds): boolean {

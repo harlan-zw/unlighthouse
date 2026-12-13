@@ -74,7 +74,7 @@ export const Manifest = defineCommand({
 // ── health ──────────────────────────────────────────────────────────────────
 export const Health = defineCommand({
   name: 'health',
-  description: 'Liveness probe + storage / auditor reachability snapshot.',
+  description: 'Check server health and storage reachability.',
   input: z.object({}),
   output: z.object({
     ok: z.boolean(),
@@ -90,7 +90,7 @@ export const Health = defineCommand({
 
 export const Ready = defineCommand({
   name: 'ready',
-  description: 'Readiness probe. Mirrors health so deploy probes can use /api/ready.',
+  description: 'Check server readiness for deploy probes.',
   input: z.object({}),
   output: Health.output,
 })
@@ -99,7 +99,7 @@ export const Ready = defineCommand({
 // Hidden in CLI per v1.md line 14 — info also surfaces in `manifest`.
 export const AuditorsList = defineCommand({
   name: 'auditors.list',
-  description: 'List auditors registered by the host preset with their capabilities.',
+  description: 'List registered auditors and their capabilities.',
   input: z.object({}),
   output: z.object({
     auditors: z.array(

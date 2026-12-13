@@ -49,16 +49,24 @@ export function statusForPair(pair: DevicePair): PairStatus {
 const PAIR_WINDOW_MS = 5 * 60_000
 
 export function devicesForScan(scan: ScanRow): Device[] {
-  return scan.summary?.devices?.length ? [...scan.summary.devices] : [scan.device]
+  return scan.summary?.devices?.length
+    ? [...scan.summary.devices]
+    : [scan.device]
 }
 
 export function hasMultipleDevicesForScans(scans: Array<{ device: Device, summary?: { devices?: Device[] } | null } | null | undefined>): boolean {
-  const devices = new Set(scans.flatMap(scan => scan ? (scan.summary?.devices?.length ? scan.summary.devices : [scan.device]) : []))
+  const devices = new Set(scans.flatMap(scan => scan
+    ? (scan.summary?.devices?.length
+        ? scan.summary.devices
+        : [scan.device])
+    : []))
   return devices.size > 1
 }
 
 export function deviceLabelForScan(scan: { device: Device, summary?: { devices?: Device[] } | null }): Device | 'both' {
-  return (scan.summary?.devices?.length ?? 0) > 1 ? 'both' : scan.device
+  return (scan.summary?.devices?.length ?? 0) > 1
+    ? 'both'
+    : scan.device
 }
 
 export function scoreSummaryForDevice(scan: ScanRow, device: Device): Pick<ScanSummary, 'scoreAverage' | 'scoresByCategory' | 'categoryScoreDisplayModes'> | null {
@@ -67,7 +75,9 @@ export function scoreSummaryForDevice(scan: ScanRow, device: Device): Pick<ScanS
     return byDevice
   // Summaries written before per-device rollups are only safe to attribute to
   // the scan row's primary device. Do not duplicate an aggregate matrix score.
-  return scan.device === device ? scan.summary : null
+  return scan.device === device
+    ? scan.summary
+    : null
 }
 
 /**
@@ -94,13 +104,19 @@ export function pairScans(scans: ScanRow[]): DevicePair[] {
         startedAt: scan.startedAt,
         routes: scan.summary?.routes ?? 0,
         completed: scan.summary?.completed ?? 0,
-        mobile: devices.includes('mobile') ? scan : null,
-        desktop: devices.includes('desktop') ? scan : null,
+        mobile: devices.includes('mobile')
+          ? scan
+          : null,
+        desktop: devices.includes('desktop')
+          ? scan
+          : null,
       })
       continue
     }
 
-    const otherDevice = scan.device === 'mobile' ? 'desktop' : 'mobile'
+    const otherDevice = scan.device === 'mobile'
+      ? 'desktop'
+      : 'mobile'
     const tsScan = new Date(scan.startedAt).getTime()
     const sibling = sorted.find((s) => {
       if (used.has(s.scanId))
@@ -115,11 +131,21 @@ export function pairScans(scans: ScanRow[]): DevicePair[] {
       used.add(sibling.scanId)
 
     pairs.push({
-      startedAt: scan.startedAt > (sibling?.startedAt ?? '') ? scan.startedAt : (sibling?.startedAt ?? scan.startedAt),
+      startedAt: scan.startedAt > (sibling?.startedAt ?? '')
+        ? scan.startedAt
+        : (sibling?.startedAt ?? scan.startedAt),
       routes: Math.max(scan.summary?.routes ?? 0, sibling?.summary?.routes ?? 0),
       completed: Math.max(scan.summary?.completed ?? 0, sibling?.summary?.completed ?? 0),
-      mobile: scan.device === 'mobile' ? scan : (sibling?.device === 'mobile' ? sibling : null),
-      desktop: scan.device === 'desktop' ? scan : (sibling?.device === 'desktop' ? sibling : null),
+      mobile: scan.device === 'mobile'
+        ? scan
+        : (sibling?.device === 'mobile'
+            ? sibling
+            : null),
+      desktop: scan.device === 'desktop'
+        ? scan
+        : (sibling?.device === 'desktop'
+            ? sibling
+            : null),
     })
   }
 

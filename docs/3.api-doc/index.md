@@ -1,6 +1,6 @@
 ---
 title: "API Reference"
-description: "API Reference for the Unlighthouse v1 beta."
+description: "Programmatic Node.js API reference for createUnlighthouseHost, CrawlSession controls, and host hooks."
 navigation:
   title: "API Reference"
 relatedPages:
@@ -51,15 +51,15 @@ const host = await createUnlighthouseHost({
 ## Start and await a scan
 
 ```ts
-const session = await host.start()
-const { scanId, summary } = await session.done
+const crawl = await host.start()
+const { scanId, summary } = await crawl.done
 console.log(scanId, summary.completed, summary.failed)
 ```
 
-`start()` returns the started session.
-Await `session.done` for completion and scan failures.
+`start()` returns a `CrawlSession` handle for the scan.
+Await `crawl.done` for completion and scan failures.
 
-| Session member | Purpose |
+| `CrawlSession` member | Purpose |
 | --- | --- |
 | `stats()` | Read discovered, scanned, failed, and total counts. |
 | `state()` | Read scan status. |
@@ -85,7 +85,7 @@ host.hooks.hook('scan:complete', ({ scanId, summary }) => {
 ```
 
 Hook payloads contain typed scan data.
-`scan:route-complete` contains metrics, rather than the full Lighthouse result.
+`scan:route-complete` contains extracted metrics instead of the full Lighthouse result.
 Config-file `hooks` and Puppeteer page hooks are unsupported.
 
 ## Read reports and export the dashboard
@@ -93,7 +93,7 @@ Config-file `hooks` and Puppeteer page hooks are unsupported.
 After initializing the host, read scan records through storage:
 
 ```ts
-const { items } = await host.handlerCtx.storage.routes.listForScan(session.scanId)
+const { items } = await host.handlerCtx.storage.routes.listForScan(crawl.scanId)
 console.log(items)
 await host.generateClient({ static: true })
 ```

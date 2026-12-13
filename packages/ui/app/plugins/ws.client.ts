@@ -90,10 +90,15 @@ function createBrowserWsBus(url: string): ScanEventBus {
   }
 }
 
-export default defineNuxtPlugin({ name: 'ws', setup() {
-  const bus = createBrowserWsBus(getRuntimeWebsocketUrl())
+export default defineNuxtPlugin({
+  name: 'ws',
+  setup() {
+    const bus = createBrowserWsBus(getRuntimeWebsocketUrl())
 
-  window.addEventListener('beforeunload', () => bus.dispose())
+    window.addEventListener('beforeunload', () => bus.dispose())
 
-  return { provide: { ws: bus } }
-} })
+    return {
+      provide: { ws: bus },
+    }
+  },
+})

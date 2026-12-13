@@ -149,7 +149,9 @@ export function parallelMapCrawler(opts: ParallelMapCrawlerOptions = {}): Crawle
               emit({ type: 'url-completed', url })
             })
             .catch((err: unknown) => {
-              const error = err instanceof Error ? err : new Error(String(err))
+              const error = err instanceof Error
+                ? err
+                : new Error(String(err))
               emit({ type: 'url-failed', url, error })
             })
             .finally(() => {

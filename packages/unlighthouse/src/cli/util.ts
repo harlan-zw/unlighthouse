@@ -138,7 +138,7 @@ export async function validateHost(resolvedConfig: ResolvedUserConfig, logger?: 
   // site will not be set from integrations yet
   if (site) {
     // test HTTP response from site
-    logger?.debug(`Testing Site \`${site}\` is valid.`)
+    logger?.debug(`Checking site ${site}.`)
     const { valid, response, error, redirected, redirectUrl } = await fetchUrlRaw(site, resolvedConfig, { logger })
     if (!valid) {
       // something is wrong with the site, bail
@@ -146,16 +146,16 @@ export async function validateHost(resolvedConfig: ResolvedUserConfig, logger?: 
         site,
         status: response?.status ?? null,
       }, logger)
-      logger?.error('Site check failed. will attempt to proceed but may fail.')
+      logger?.error('Site check failed. Proceeding; scan may fail.')
     }
     else if (response) {
       // change the URL to the redirect one, make sure it's not to a file (i.e /index.php)
       if (redirected && redirectUrl && !new URL(redirectUrl).pathname.split('/').pop()?.includes('.')) {
-        logger?.success(`Request to site \`${site}\` redirected to \`${redirectUrl}\`, using that as the site.`)
+        logger?.success(`Site ${site} redirected to ${redirectUrl}. Using ${redirectUrl}.`)
         resolvedConfig.site = normaliseHost(redirectUrl).toString()
       }
       else {
-        logger?.success(`Successfully connected to \`${site}\`. (Status: \`${response.status}\`).`)
+        logger?.success(`Connected to ${site} (HTTP ${response.status}).`)
       }
     }
   }
@@ -176,20 +176,20 @@ export function validateOptions(resolvedOptions: UserConfig) {
   if (!resolvedOptions.site && Array.isArray(resolvedOptions.urls) && resolvedOptions.urls.length)
     resolvedOptions.site = resolvedOptions.urls[0]
   if (!resolvedOptions.configFile && !resolvedOptions.site)
-    return handleError('Please provide a site to scan with --site <url>.')
+    return handleError('Missing site URL. Pass --site <url> or set site in your config file.')
 
   if (resolvedOptions.site && !isValidUrl(resolvedOptions.site))
-    return handleError('Please provide a valid site URL.')
+    return handleError('Invalid site URL. Pass a valid URL with --site <url>.')
 
   if (resolvedOptions?.ci?.reporter === 'lighthouseServer') {
     if (!resolvedOptions?.ci?.reporterConfig?.lhciBuildToken) {
       handleError(
-        'Please provide the lighthouse server build token with --lhci-build-token.',
+        'Missing Lighthouse CI build token. Pass --lhci-build-token <token>.',
       )
     }
     if (!resolvedOptions?.ci?.reporterConfig?.lhciHost) {
       handleError(
-        'Please provide the lighthouse server build token with --lhci-host.',
+        'Missing Lighthouse CI host URL. Pass --lhci-host <url>.',
       )
     }
   }

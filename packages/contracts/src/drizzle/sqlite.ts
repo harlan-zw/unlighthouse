@@ -96,7 +96,9 @@ export const scanRoutes = sqliteTable(
     screenshotBlobKey: text('screenshot_blob_key'),
   },
   table => [
-    primaryKey({ columns: [table.scanId, table.url, table.device] }),
+    primaryKey({
+      columns: [table.scanId, table.url, table.device],
+    }),
     index('idx_scan_routes_scan_id').on(table.scanId),
     index('idx_scan_routes_scan_path_device').on(table.scanId, table.path, table.device),
   ],
@@ -116,7 +118,9 @@ export const packRuns = sqliteTable(
     reportBlobKey: text('report_blob_key'),
   },
   table => [
-    primaryKey({ columns: [table.scanId, table.packName, table.packVersion] }),
+    primaryKey({
+      columns: [table.scanId, table.packName, table.packVersion],
+    }),
     index('idx_pack_runs_scan_id').on(table.scanId),
   ],
 )
@@ -151,7 +155,9 @@ export const comparisonDiffs = sqliteTable(
     comparisonId: integer('comparison_id').references(() => comparisons.id, { onDelete: 'cascade' }),
     path: text('path').notNull(),
     url: text('url').notNull(),
-    device: text('device', { enum: ['mobile', 'desktop'] }).notNull().default('mobile'),
+    device: text('device', {
+      enum: ['mobile', 'desktop'],
+    }).notNull().default('mobile'),
     metricDiffs: text('metric_diffs').notNull(),
     severity: text('severity').notNull(),
   },
@@ -182,7 +188,9 @@ export const scanCrux = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     scanId: text('scan_id').notNull().references(() => scans.scanId, { onDelete: 'cascade' }),
     hostname: text('hostname').notNull(),
-    formFactor: text('form_factor', { enum: ['PHONE', 'DESKTOP'] }).notNull(),
+    formFactor: text('form_factor', {
+      enum: ['PHONE', 'DESKTOP'],
+    }).notNull(),
     seriesJson: text('series_json').notNull(),
     fetchedAt: integer('fetched_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   },

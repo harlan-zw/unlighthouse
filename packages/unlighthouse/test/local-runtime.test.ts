@@ -46,13 +46,23 @@ async function serveSite(pages: (origin: string) => Record<string, string>) {
     const path = request.url ?? '/'
     requests.push({ path, token: request.headers['x-private-token'] })
     const body = sitePages[path]
-    const contentType = path.endsWith('.xml') ? 'application/xml' : 'text/html'
-    response.writeHead(body === undefined ? 404 : 200, {
-      'content-type': path === '/robots.txt' ? 'text/plain' : contentType,
+    const contentType = path.endsWith('.xml')
+      ? 'application/xml'
+      : 'text/html'
+    response.writeHead(body === undefined
+      ? 404
+      : 200, {
+      'content-type': path === '/robots.txt'
+        ? 'text/plain'
+        : contentType,
     })
     response.end(body)
   })
-  return { origin, requests, [Symbol.asyncDispose]: () => server[Symbol.asyncDispose]() }
+  return {
+    origin,
+    requests,
+    [Symbol.asyncDispose]: () => server[Symbol.asyncDispose](),
+  }
 }
 
 function sitemap(url: string): string {
@@ -97,7 +107,9 @@ describe('createLocalRuntime interface', () => {
     },
     {
       label: 'uses an explicitly configured sitemap without fetching robots.txt',
-      scanner: { sitemap: ['/configured.xml'] },
+      scanner: {
+        sitemap: ['/configured.xml'],
+      },
       declaredSitemap: '/pages.xml',
       expectedRoute: '/configured-only',
       requestsRobots: false,
@@ -112,9 +124,13 @@ describe('createLocalRuntime interface', () => {
       '/': '<h1>Selected site</h1>',
       '/robots.txt': [
         `Sitemap: ${boot.origin}/sitemap.xml`,
-        ...(declaredSitemap ? [
-          lowercaseDirective ? `sitemap: ${origin}${declaredSitemap} # primary` : `Sitemap: ${origin}${declaredSitemap}`,
-        ] : []),
+        ...(declaredSitemap
+          ? [
+              lowercaseDirective
+                ? `sitemap: ${origin}${declaredSitemap} # primary`
+                : `Sitemap: ${origin}${declaredSitemap}`,
+            ]
+          : []),
       ].join('\n'),
       '/sitemap.xml': sitemap(`${origin}/default-only`),
       '/pages.xml': sitemap(`${origin}/selected-only`),
@@ -130,7 +146,9 @@ describe('createLocalRuntime interface', () => {
         scanner,
         extraHeaders: { 'x-private-token': 'only-for-boot-site' },
       }),
-      output: { path: tempOutput() },
+      output: {
+        path: tempOutput(),
+      },
       logger: createLogger({ level: 0 }),
       env: {},
     })
@@ -157,7 +175,12 @@ describe('createLocalRuntime interface', () => {
     const outputPath = tempOutput()
     const sentinel = join(outputPath, 'keep.txt')
     writeFileSync(sentinel, 'keep')
-    await expect(createLocalRuntime({ config: config(), output: { path: outputPath, mode: 'reset' }, logger: createLogger({ level: 0 }), env: {} })).rejects.toThrow('Refusing to clear')
+    await expect(createLocalRuntime({
+      config: config(),
+      output: { path: outputPath, mode: 'reset' },
+      logger: createLogger({ level: 0 }),
+      env: {},
+    })).rejects.toThrow('Refusing to clear')
     expect(existsSync(sentinel)).toBe(true)
   })
 
@@ -182,7 +205,12 @@ describe('createLocalRuntime interface', () => {
 
   it('resets only when requested and applies supplied packs after environment packs', async () => {
     const outputPath = tempOutput()
-    const initial = await createLocalRuntime({ config: config(), output: { path: outputPath }, logger: createLogger({ level: 0 }), env: {} })
+    const initial = await createLocalRuntime({
+      config: config(),
+      output: { path: outputPath },
+      logger: createLogger({ level: 0 }),
+      env: {},
+    })
     closeRuntime(initial)
     const sentinel = join(outputPath, 'remove.txt')
     writeFileSync(sentinel, 'remove', { encoding: 'utf8', flag: 'w' })
@@ -190,7 +218,9 @@ describe('createLocalRuntime interface', () => {
       name: 'crux',
       description: 'test override',
       version: 'test',
-      reportSchema: z.object({ source: z.literal('test') }),
+      reportSchema: z.object({
+        source: z.literal('test'),
+      }),
       reconciler: async () => ({ source: 'test' as const }),
       ui: { tab: 'test' },
     }

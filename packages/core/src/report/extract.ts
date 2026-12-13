@@ -155,7 +155,9 @@ export function reconcileRoute(args: {
   const ext = args.extracted ?? extractRouteMetrics(lhr)
 
   const categories = Object.entries(lhr.categories ?? {}).map(([key, c]) => {
-    const categoryScoreDisplayMode: 'gauge' | 'fraction' = c?.categoryScoreDisplayMode === 'fraction' ? 'fraction' : 'gauge'
+    const categoryScoreDisplayMode: 'gauge' | 'fraction' = c?.categoryScoreDisplayMode === 'fraction'
+      ? 'fraction'
+      : 'gauge'
     return {
       key,
       id: c?.id ?? key,
@@ -401,30 +403,62 @@ function contractScoreDisplayMode(value: string | undefined): ContractScoreDispl
 }
 
 function projectDetailItem(raw: unknown): ContractAuditDetailItem {
-  const r = isRecord(raw) ? raw : {}
-  const rawNode = isRecord(r.node) ? r.node : undefined
+  const r = isRecord(raw)
+    ? raw
+    : {}
+  const rawNode = isRecord(r.node)
+    ? r.node
+    : undefined
   const node = rawNode
     ? {
-        selector: typeof rawNode.selector === 'string' ? rawNode.selector : null,
-        snippet: typeof rawNode.snippet === 'string' ? rawNode.snippet : null,
-        nodeLabel: typeof rawNode.nodeLabel === 'string' ? rawNode.nodeLabel : null,
+        selector: typeof rawNode.selector === 'string'
+          ? rawNode.selector
+          : null,
+        snippet: typeof rawNode.snippet === 'string'
+          ? rawNode.snippet
+          : null,
+        nodeLabel: typeof rawNode.nodeLabel === 'string'
+          ? rawNode.nodeLabel
+          : null,
       }
     : null
-  const subItems = isRecord(r.subItems) && Array.isArray(r.subItems.items) ? r.subItems.items : undefined
+  const subItems = isRecord(r.subItems) && Array.isArray(r.subItems.items)
+    ? r.subItems.items
+    : undefined
   const firstSubItem = subItems?.[0]
-  const reason = isRecord(firstSubItem) && typeof firstSubItem.reason === 'string' ? firstSubItem.reason : null
+  const reason = isRecord(firstSubItem) && typeof firstSubItem.reason === 'string'
+    ? firstSubItem.reason
+    : null
   return {
-    url: typeof r.url === 'string' ? r.url : null,
-    type: typeof r.type === 'string' ? r.type : null,
-    totalBytes: typeof r.totalBytes === 'number' ? r.totalBytes : null,
-    wastedBytes: typeof r.wastedBytes === 'number' ? r.wastedBytes : null,
+    url: typeof r.url === 'string'
+      ? r.url
+      : null,
+    type: typeof r.type === 'string'
+      ? r.type
+      : null,
+    totalBytes: typeof r.totalBytes === 'number'
+      ? r.totalBytes
+      : null,
+    wastedBytes: typeof r.wastedBytes === 'number'
+      ? r.wastedBytes
+      : null,
     node,
-    snippet: typeof r.snippet === 'string' ? r.snippet : null,
+    snippet: typeof r.snippet === 'string'
+      ? r.snippet
+      : null,
     reason,
-    entity: typeof r.entity === 'string' ? r.entity : null,
-    blockingTime: typeof r.blockingTime === 'number' ? r.blockingTime : null,
-    transferSize: typeof r.transferSize === 'number' ? r.transferSize : null,
-    wastedMs: typeof r.wastedMs === 'number' ? r.wastedMs : null,
+    entity: typeof r.entity === 'string'
+      ? r.entity
+      : null,
+    blockingTime: typeof r.blockingTime === 'number'
+      ? r.blockingTime
+      : null,
+    transferSize: typeof r.transferSize === 'number'
+      ? r.transferSize
+      : null,
+    wastedMs: typeof r.wastedMs === 'number'
+      ? r.wastedMs
+      : null,
   }
 }
 
@@ -449,14 +483,20 @@ export function reconcileToContract(args: {
   for (const [key, c] of Object.entries(lhr.categories ?? {})) {
     categories[key] = {
       score: c?.score ?? null,
-      categoryScoreDisplayMode: c?.categoryScoreDisplayMode === 'fraction' ? 'fraction' : 'gauge',
+      categoryScoreDisplayMode: c?.categoryScoreDisplayMode === 'fraction'
+        ? 'fraction'
+        : 'gauge',
       auditRefs: (c?.auditRefs ?? []).map(r => ({
         id: r.id,
-        ...(r.group ? { group: r.group } : {}),
+        ...(r.group
+          ? { group: r.group }
+          : {}),
         // LHR usually carries a weight on every auditRef. Defensive default of
         // 0 — a non-existent weight shouldn't crash pack severity rules; they
         // already cap at "minor" when weight rounds down to 0.
-        weight: typeof r.weight === 'number' && r.weight >= 0 ? r.weight : 0,
+        weight: typeof r.weight === 'number' && r.weight >= 0
+          ? r.weight
+          : 0,
       })),
     }
   }
@@ -506,7 +546,9 @@ export function reconcileToContract(args: {
   const stackPacks = rawStackPacks?.length
     ? rawStackPacks.map(sp => ({
         id: sp.id,
-        title: typeof sp.title === 'string' ? sp.title : sp.id,
+        title: typeof sp.title === 'string'
+          ? sp.title
+          : sp.id,
         iconDataURL: sp.iconDataURL ?? null,
         descriptions: sp.descriptions ?? {},
       }))
@@ -553,8 +595,12 @@ export function reconcileToContract(args: {
       capturedAt: lhr.fetchTime ?? args.capturedAt ?? new Date().toISOString(),
       benchmarkIndex: lhr.environment?.benchmarkIndex ?? null,
       timingTotal: timing?.total ?? null,
-      warnings: Array.isArray(runWarnings) ? runWarnings.filter((w): w is string => typeof w === 'string') : [],
-      runtimeError: runtimeError?.code ? { code: runtimeError.code, message: runtimeError.message ?? '' } : null,
+      warnings: Array.isArray(runWarnings)
+        ? runWarnings.filter((w): w is string => typeof w === 'string')
+        : [],
+      runtimeError: runtimeError?.code
+        ? { code: runtimeError.code, message: runtimeError.message ?? '' }
+        : null,
       auditor: args.auditor ?? null,
       auditors: args.auditors ?? null,
       concurrency: args.concurrency ?? null,
@@ -569,8 +615,15 @@ function deriveSeverity(
   score: number | null,
   mode: ContractScoreDisplayMode,
 ): 'pass' | 'warn' | 'fail' | null {
-  if (['manual', 'notApplicable', 'informative', 'error', 'unknown'].includes(mode))
+  if ([
+    'manual',
+    'notApplicable',
+    'informative',
+    'error',
+    'unknown',
+  ].includes(mode)) {
     return null
+  }
   if (score == null)
     return 'fail'
   if (score >= 0.9)
@@ -584,7 +637,15 @@ function resolvePerformanceSource(lhr: LighthouseResult, auditor: string | null,
   const supplied = PerformanceSourceSchema.safeParse(lhr.performanceSource)
   if (supplied.success)
     return supplied.data
-  const labAuditors = ['riplh', 'local', 'psi', 'remote-lighthouse', 'cdp-connect', 'dataforseo', 'container-lighthouse']
+  const labAuditors = [
+    'riplh',
+    'local',
+    'psi',
+    'remote-lighthouse',
+    'cdp-connect',
+    'dataforseo',
+    'container-lighthouse',
+  ]
   if (labAuditors.includes(auditor ?? ''))
     return { _tag: 'lab', auditor, capturedAt: lhr.fetchTime ?? capturedAt ?? new Date().toISOString() }
   return { _tag: 'unavailable', reason: 'The report does not identify its performance measurement source.' }

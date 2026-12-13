@@ -26,7 +26,9 @@ export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
     if (!ttlEnabled)
       return false
     const meta = await store.getMeta(key)
-    const expiresAt = typeof meta.expiresAt === 'number' ? meta.expiresAt : null
+    const expiresAt = typeof meta.expiresAt === 'number'
+      ? meta.expiresAt
+      : null
     if (expiresAt == null)
       return false
     keysWithMeta.add(key)
@@ -43,8 +45,12 @@ export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
       await store.setItemRaw(key, data)
       if (putOptions?.ttl !== undefined || putOptions?.contentType !== undefined) {
         await store.setMeta(key, {
-          ...(putOptions.ttl !== undefined ? { ttl: putOptions.ttl, expiresAt: Date.now() + putOptions.ttl * 1000 } : {}),
-          ...(putOptions.contentType !== undefined ? { contentType: putOptions.contentType } : {}),
+          ...(putOptions.ttl !== undefined
+            ? { ttl: putOptions.ttl, expiresAt: Date.now() + putOptions.ttl * 1000 }
+            : {}),
+          ...(putOptions.contentType !== undefined
+            ? { contentType: putOptions.contentType }
+            : {}),
         }).catch(async (error) => {
           // Do not leave an object whose requested retention/metadata contract
           // was silently dropped.
@@ -88,7 +94,9 @@ export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
     },
     async delete(key: string): Promise<void> {
       const hadMeta = keysWithMeta.delete(key)
-      await store.removeItem(key, hadMeta ? { removeMeta: true } : undefined)
+      await store.removeItem(key, hadMeta
+        ? { removeMeta: true }
+        : undefined)
     },
     async list(prefix: string): Promise<string[]> {
       // getKeys returns keys under the base; pass the prefix so drivers that

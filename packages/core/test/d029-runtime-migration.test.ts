@@ -77,7 +77,9 @@ describe('d-029 runtime migration', () => {
     expect(cols(db, 'scan_routes')).not.toContain('device')
 
     const applied: string[] = []
-    applyMigrations(db, { onApply: id => applied.push(id) })
+    applyMigrations(db, {
+      onApply: id => applied.push(id),
+    })
 
     expect(applied).toEqual(['d029-scan-routes-device-column'])
     expect(cols(db, 'scan_routes')).toContain('device')
@@ -98,8 +100,18 @@ describe('d-029 runtime migration', () => {
 
     const rows = db.prepare(`SELECT scan_id, url, device, score_performance FROM scan_routes ORDER BY url`).all()
     expect(rows).toEqual([
-      { scan_id: 's1', url: 'http://x/a', device: 'mobile', score_performance: 0.9 },
-      { scan_id: 's1', url: 'http://x/b', device: 'mobile', score_performance: 0.8 },
+      {
+        scan_id: 's1',
+        url: 'http://x/a',
+        device: 'mobile',
+        score_performance: 0.9,
+      },
+      {
+        scan_id: 's1',
+        url: 'http://x/b',
+        device: 'mobile',
+        score_performance: 0.8,
+      },
     ])
   })
 
@@ -107,7 +119,9 @@ describe('d-029 runtime migration', () => {
     const db = makeLegacyDb()
     applyMigrations(db) // first run upgrades
     const applied: string[] = []
-    applyMigrations(db, { onApply: id => applied.push(id) }) // second run = no-op
+    applyMigrations(db, {
+      onApply: id => applied.push(id),
+    }) // second run = no-op
     expect(applied).toEqual([])
   })
 
@@ -153,7 +167,9 @@ describe('d-029 runtime migration', () => {
       );
     `)
     const applied: string[] = []
-    applyMigrations(db, { onApply: id => applied.push(id) })
+    applyMigrations(db, {
+      onApply: id => applied.push(id),
+    })
     expect(applied).toEqual([])
   })
 

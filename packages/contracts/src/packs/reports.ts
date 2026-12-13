@@ -50,7 +50,15 @@ export type OverviewReport = z.infer<typeof OverviewReportSchema>
 // ── cwv ──────────────────────────────────────────────────────────────────────
 // MetricKeySchema renamed CwvMetricKeySchema (collision with crux's MetricKeySchema)
 
-const CwvMetricKeySchema = z.enum(['lcp', 'cls', 'inp', 'fcp', 'ttfb', 'tbt', 'si'])
+const CwvMetricKeySchema = z.enum([
+  'lcp',
+  'cls',
+  'inp',
+  'fcp',
+  'ttfb',
+  'tbt',
+  'si',
+])
 const VerdictSchema = z.enum(['good', 'needsImprovement', 'poor'])
 
 const MetricSnapshotSchema = z.object({
@@ -102,9 +110,19 @@ export type CwvReport = z.infer<typeof CwvReportSchema>
 // MetricKeySchema renamed CruxMetricKeySchema (collision with cwv's MetricKeySchema)
 // SeveritySchema keeps its name here (different values from images/a11y/js-bundle/seo)
 
-const FormFactorSchema = z.enum(['PHONE', 'DESKTOP', 'TABLET', 'ALL_FORM_FACTORS'])
+const FormFactorSchema = z.enum([
+  'PHONE',
+  'DESKTOP',
+  'TABLET',
+  'ALL_FORM_FACTORS',
+])
 const SourceSchema = z.enum(['url', 'origin', 'none'])
-const SeveritySchema = z.enum(['good', 'needsImprovement', 'poor', 'unknown'])
+const SeveritySchema = z.enum([
+  'good',
+  'needsImprovement',
+  'poor',
+  'unknown',
+])
 
 const CruxFindingSchema = z.object({
   url: z.string(),
@@ -195,7 +213,12 @@ export type GapAnalysis = z.infer<typeof GapAnalysisSchema>
 // SeveritySchema renamed ImagesSeveritySchema (collision with a11y/js-bundle/seo)
 // FindingKindSchema renamed ImagesFindingKindSchema (collision with js-bundle)
 
-const ImagesSeveritySchema = z.enum(['critical', 'serious', 'moderate', 'minor'])
+const ImagesSeveritySchema = z.enum([
+  'critical',
+  'serious',
+  'moderate',
+  'minor',
+])
 const ImagesFindingKindSchema = z.enum([
   'unoptimized',
   'lcp-blocking',
@@ -245,7 +268,12 @@ export type ImagesReport = z.infer<typeof ImagesReportSchema>
 // ── a11y-quick-wins ──────────────────────────────────────────────────────────
 // SeveritySchema renamed A11ySeveritySchema (collision with images/js-bundle/seo)
 
-const A11ySeveritySchema = z.enum(['critical', 'serious', 'moderate', 'minor'])
+const A11ySeveritySchema = z.enum([
+  'critical',
+  'serious',
+  'moderate',
+  'minor',
+])
 
 const AffectedElementSchema = z.object({
   selector: z.string(),
@@ -309,7 +337,12 @@ const BundleFindingKindSchema = z.enum([
   'legacy-js',
   'duplicated-js',
 ])
-const BundleSeveritySchema = z.enum(['critical', 'serious', 'moderate', 'minor'])
+const BundleSeveritySchema = z.enum([
+  'critical',
+  'serious',
+  'moderate',
+  'minor',
+])
 
 const BundleFindingSchema = z.object({
   kind: BundleFindingKindSchema,
@@ -357,7 +390,12 @@ export type BundleReport = z.infer<typeof BundleReportSchema>
 // ── seo-basics ───────────────────────────────────────────────────────────────
 // SeveritySchema renamed SeoSeveritySchema (collision with images/a11y/js-bundle)
 
-const SeoSeveritySchema = z.enum(['critical', 'serious', 'moderate', 'minor'])
+const SeoSeveritySchema = z.enum([
+  'critical',
+  'serious',
+  'moderate',
+  'minor',
+])
 
 const RouteCheckSchema = z.object({
   url: z.string(),
@@ -413,7 +451,12 @@ export type SeoReport = z.infer<typeof SeoReportSchema>
 // ── best-practices ───────────────────────────────────────────────────────────
 // SeveritySchema renamed BestPracticesSeveritySchema (collision with images/a11y/js-bundle/seo)
 
-const BestPracticesSeveritySchema = z.enum(['critical', 'serious', 'moderate', 'minor'])
+const BestPracticesSeveritySchema = z.enum([
+  'critical',
+  'serious',
+  'moderate',
+  'minor',
+])
 
 const BestPracticesFindingSchema = z.object({
   auditId: z.string(),
@@ -467,7 +510,10 @@ const InsightFindingSchema = z.object({
   routeCount: z.number().int(),
   totalSavings: SavingsSchema,
   maxSingleRouteSavings: SavingsSchema,
-  worstRoutesByMetric: z.partialRecord(z.enum(['LCP', 'FCP', 'INP', 'CLS', 'TBT']), z.array(z.object({ url: z.string(), savings: z.number() }))),
+  worstRoutesByMetric: z.partialRecord(z.enum(['LCP', 'FCP', 'INP', 'CLS', 'TBT']), z.array(z.object({
+    url: z.string(),
+    savings: z.number(),
+  }))),
 })
 
 export const InsightsReportSchema = z.object({
@@ -509,7 +555,13 @@ export const AgenticBrowsingReportSchema = z.object({
   }),
   hasLlmsTxt: z.boolean(),
   llmsTxt: z.object({
-    status: z.enum(['present', 'missing', 'invalid', 'fetch-failed', 'unknown']),
+    status: z.enum([
+      'present',
+      'missing',
+      'invalid',
+      'fetch-failed',
+      'unknown',
+    ]),
     validRoutes: z.number().int().nonnegative(),
     invalidRoutes: z.number().int().nonnegative(),
     missingRoutes: z.number().int().nonnegative(),

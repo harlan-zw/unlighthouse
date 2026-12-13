@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Category } from '@unlighthouse/contracts'
-import type { UiTableColumn } from '#layers/design-system/app/utils/ui-table'
+import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import type { SiteHomeRow } from '~/features/sites/home'
 import { h } from 'vue'
 import { useSitesHome } from '~/features/sites/home'
@@ -56,20 +56,22 @@ function retryLoad() {
 
 const { scoreToRingColor } = createScoreColorHelpers()
 function score100Color(v: number | null): string {
-  return scoreToRingColor(v == null ? null : v / 100)
+  return scoreToRingColor(v == null
+    ? null
+    : v / 100)
 }
 
 function statusWord(score: number | null): string {
   switch (scoreBand(score)) {
     case 'good': return 'passing'
-    case 'average': return 'Needs improvement'
+    case 'average': return 'needs improvement'
     case 'poor': return 'poor'
-    default: return 'no data'
+    default: return '—'
   }
 }
 
 // ── Sites table ──────────────────────────────────────────────────────────────
-const CAT_COLS: Array<{ key: Category, label: string }> = [
+const baseCatCols: Array<{ key: Category, label: string }> = [
   { key: 'performance', label: 'Perf' },
   { key: 'accessibility', label: 'A11y' },
   { key: 'seo', label: 'SEO' },
@@ -77,86 +79,105 @@ const CAT_COLS: Array<{ key: Category, label: string }> = [
   { key: 'agentic-browsing', label: 'Agentic' },
 ]
 
-const columns: UiTableColumn<SiteHomeRow>[] = [
-  {
-    accessorKey: 'name',
-    header: 'Site',
-    cell: ({ row }) => h('div', { class: 'flex items-center gap-2.5 min-w-0' }, [
-      h(FaviconC, { domain: row.original.slug, size: 24, alt: `${row.original.name} favicon` }),
-      h('div', { class: 'min-w-0' }, [
-        h('div', { class: 'flex items-center gap-1.5 min-w-0' }, [
-          h('span', { class: 'text-sm font-medium truncate' }, row.original.name),
-          !row.original.registered && h(TooltipC, {
-            title: 'Unregistered',
-            description: 'Scan history exists for this origin, but it isn\'t in the registry.',
-            triggerAs: 'button',
-          }, {
-            default: () => h(ChipC, { purpose: 'tag', size: 'xs' }, { default: () => 'Unregistered' }),
-          }),
+const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
+  const activeCatCols = baseCatCols.filter(c =>
+    c.key !== 'agentic-browsing' || rows.value.some(r => r.cats[c.key] != null),
+  )
+  return [
+    {
+      accessorKey: 'name',
+      header: 'Site',
+      cell: ({ row }) => h('div', { class: 'flex items-center gap-2.5 min-w-0' }, [
+        h(FaviconC, { domain: row.original.slug, size: 24, alt: `${row.original.name} favicon` }),
+        h('div', { class: 'min-w-0' }, [
+          h('div', { class: 'flex items-center gap-1.5 min-w-0' }, [
+            h('span', { class: 'text-sm font-medium truncate' }, row.original.name),
+            !row.original.registered && h(TooltipC, {
+              title: 'Unregistered',
+              description: 'Scan history exists for this origin, but it isn\'t in the registry.',
+              triggerAs: 'button',
+            }, {
+              default: () => h(ChipC, { purpose: 'tag', size: 'xs' }, {
+                default: () => 'Unregistered',
+              }),
+            }),
+          ]),
+          h('span', {
+            'class': 'text-sm text-muted font-mono truncate',
+            'aria-label': `Site ${row.original.url}`,
+          }, row.original.url),
         ]),
-        h('span', {
-          'class': 'text-sm text-muted font-mono truncate',
-          'aria-label': `Site ${row.original.url}`,
-        }, row.original.url),
       ]),
-    ]),
-  },
-  {
-    id: 'group',
-    accessorFn: (r: SiteHomeRow) => r.group ?? '',
-    header: 'Group',
-    meta: { align: 'left' },
-    cell: ({ row }) => {
-      const group = row.original.group
-      return group
-        ? h(ChipC, { purpose: 'count' }, { default: () => group })
-        : h('span', { class: 'text-xs text-dimmed' }, '—')
     },
-  },
-  {
-    id: 'avg',
-    accessorFn: (r: SiteHomeRow) => r.avg ?? undefined,
-    header: 'Score',
-    sortUndefined: 'last',
-    meta: { align: 'center' },
-    cell: ({ row }) => h('span', { class: 'inline-flex items-baseline gap-1.5' }, [
-      h('span', { class: `text-sm font-bold tabular-nums ${scoreToColor(row.original.avg)}` }, scoreToLabel(row.original.avg)),
-      h('span', { class: 'text-xs text-muted' }, statusWord(row.original.avg)),
-    ]),
-  },
-  ...CAT_COLS.map((c): UiTableColumn<SiteHomeRow> => ({
-    id: c.key,
-    accessorFn: (r: SiteHomeRow) => r.cats[c.key] ?? undefined,
-    header: c.label,
-    sortUndefined: 'last' as const,
-    meta: { align: 'center' as const },
-    cell: ({ row }) => {
-      const v = row.original.cats[c.key]
-      return h('span', { class: `text-xs font-semibold tabular-nums ${scoreToColor(v ?? null)}` }, scoreToLabel(v ?? null))
+    {
+      id: 'group',
+      accessorFn: (r: SiteHomeRow) => r.group ?? '',
+      header: 'Group',
+      align: 'left',
+      cell: ({ row }) => {
+        const group = row.original.group
+        return group
+          ? h(ChipC, { purpose: 'count' }, {
+              default: () => group,
+            })
+          : h('span', { class: 'text-xs text-dimmed' }, '—')
+      },
     },
-  })),
-  {
-    id: 'trend',
-    header: 'Trend',
-    enableSorting: false,
-    meta: { align: 'left' },
-    cell: ({ row }) => row.original.series.length >= 2
-      ? h(SparklineC, { data: row.original.series, color: score100Color(row.original.avg != null ? row.original.avg * 100 : null), width: '100%', height: 28, preserveAspectRatio: 'none' })
-      : h('span', { class: 'text-xs text-muted whitespace-nowrap' }, 'Need 2 scans'),
-  },
-  {
-    id: 'last',
-    accessorFn: (r: SiteHomeRow) => r.lastAt ?? '',
-    header: 'Last scan',
-    meta: { align: 'right' },
-    cell: ({ row }) => h('span', { class: 'text-xs text-muted tabular-nums' }, row.original.lastAt ? fmtRelTime(row.original.lastAt) : '—'),
-  },
-]
+    {
+      id: 'avg',
+      accessorFn: (r: SiteHomeRow) => r.avg ?? undefined,
+      header: 'Score',
+      sortUndefined: 'last',
+      align: 'center',
+      cell: ({ row }) => h('span', { class: 'inline-flex items-baseline gap-1.5' }, [
+        h('span', { class: `text-sm font-bold tabular-nums ${scoreToColor(row.original.avg)}` }, scoreToLabel(row.original.avg)),
+        h('span', { class: 'text-xs text-muted' }, statusWord(row.original.avg)),
+      ]),
+    },
+    ...activeCatCols.map((c): UiTableColumn<SiteHomeRow> => ({
+      id: c.key,
+      accessorFn: (r: SiteHomeRow) => r.cats[c.key] ?? undefined,
+      header: c.label,
+      sortUndefined: 'last' as const,
+      align: 'center',
+      cell: ({ row }) => {
+        const v = row.original.cats[c.key]
+        return h('span', { class: `text-xs font-semibold tabular-nums ${scoreToColor(v ?? null)}` }, scoreToLabel(v ?? null))
+      },
+    })),
+    {
+      id: 'trend',
+      header: 'Trend',
+      enableSorting: false,
+      align: 'left',
+      cell: ({ row }) => row.original.series.length >= 2
+        ? h(SparklineC, {
+            data: row.original.series,
+            color: score100Color(row.original.avg != null
+              ? row.original.avg * 100
+              : null),
+            width: '100%',
+            height: 28,
+            preserveAspectRatio: 'none',
+          })
+        : h('span', { class: 'text-xs text-muted whitespace-nowrap' }, '—'),
+    },
+    {
+      id: 'last',
+      accessorFn: (r: SiteHomeRow) => r.lastAt ?? '',
+      header: 'Last scan',
+      align: 'right',
+      cell: ({ row }) => h('span', { class: 'text-xs text-muted tabular-nums' }, row.original.lastAt
+        ? fmtRelTime(row.original.lastAt)
+        : '—'),
+    },
+  ]
+})
 </script>
 
 <template>
   <div class="space-y-6">
-    <UiPageHeader title="Sites" description="Every site you scan, registered or not." flush>
+    <UiPageHeader title="Sites" flush>
       <template v-if="!isStatic" #actions>
         <UModal v-model:open="formOpen" :title="editing ? 'Edit site' : 'Add site'" :ui="{ content: 'sm:max-w-md' }">
           <UiButton purpose="secondary" icon="add" label="Add site" @click="openAdd" />

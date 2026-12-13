@@ -25,13 +25,27 @@ function summarisePackReport(report: unknown): PackSummary {
   const record = report as Record<string, unknown>
   const severityCounts = (record.severityCounts as Record<string, number> | undefined) ?? {}
   return {
-    findings: Array.isArray(record.findings) ? record.findings.length : null,
-    routesAnalysed: typeof record.routesAnalysed === 'number' ? record.routesAnalysed : null,
-    totalBytesSavable: typeof record.totalBytesSavable === 'number' ? record.totalBytesSavable : null,
-    critical: typeof severityCounts.critical === 'number' ? severityCounts.critical : null,
-    serious: typeof severityCounts.serious === 'number' ? severityCounts.serious : null,
-    moderate: typeof severityCounts.moderate === 'number' ? severityCounts.moderate : null,
-    minor: typeof severityCounts.minor === 'number' ? severityCounts.minor : null,
+    findings: Array.isArray(record.findings)
+      ? record.findings.length
+      : null,
+    routesAnalysed: typeof record.routesAnalysed === 'number'
+      ? record.routesAnalysed
+      : null,
+    totalBytesSavable: typeof record.totalBytesSavable === 'number'
+      ? record.totalBytesSavable
+      : null,
+    critical: typeof severityCounts.critical === 'number'
+      ? severityCounts.critical
+      : null,
+    serious: typeof severityCounts.serious === 'number'
+      ? severityCounts.serious
+      : null,
+    moderate: typeof severityCounts.moderate === 'number'
+      ? severityCounts.moderate
+      : null,
+    minor: typeof severityCounts.minor === 'number'
+      ? severityCounts.minor
+      : null,
   }
 }
 
@@ -49,7 +63,10 @@ function canonicalReportValue(value: unknown, root = false): unknown {
     Object.entries(value as Record<string, unknown>)
       .filter(([key]) => !(root && key === 'scanId'))
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, child]) => [key, canonicalReportValue(child)]),
+      .map(([key, child]) => [
+        key,
+        canonicalReportValue(child),
+      ]),
   )
 }
 
@@ -79,7 +96,11 @@ function selectPackRuns(runs: PackRun[], preferredDevice?: 'mobile' | 'desktop')
   const selected = new Map<string, { priority: number, run: PackRun }>()
   for (const run of runs) {
     const identity = publicPackIdentity(run.packName)
-    const priority = identity.device == null ? 0 : identity.device === preferredDevice ? 1 : 2
+    const priority = identity.device == null
+      ? 0
+      : identity.device === preferredDevice
+        ? 1
+        : 2
     const previous = selected.get(identity.packName)
     if (!previous || priority < previous.priority)
       selected.set(identity.packName, { priority, run })
@@ -142,7 +163,10 @@ export async function computePackDiffs(ctx: HandlerCtx, baseScanId: ScanId, curr
 
   const baseByName = selectPackRuns(baseRuns, baseScan?.device)
   const currentByName = selectPackRuns(currentRuns, currentScan?.device)
-  const allPacks = new Set([...baseByName.keys(), ...currentByName.keys()])
+  const allPacks = new Set([
+    ...baseByName.keys(),
+    ...currentByName.keys(),
+  ])
 
   return Promise.all(Array.from(allPacks).sort().map(async (packName) => {
     const [baseLoaded, currentLoaded] = await Promise.all([
@@ -155,8 +179,12 @@ export async function computePackDiffs(ctx: HandlerCtx, baseScanId: ScanId, curr
       packName,
       base,
       current,
-      baseSummary: base ? summarisePackReport(base) : null,
-      currentSummary: current ? summarisePackReport(current) : null,
+      baseSummary: base
+        ? summarisePackReport(base)
+        : null,
+      currentSummary: current
+        ? summarisePackReport(current)
+        : null,
       // An unreadable cache entry is not positive evidence of equality. Mark
       // it changed so consumers never receive a false "unchanged" result.
       hasChanges: !baseLoaded.readable || !currentLoaded.readable || !deepEqual(base, current),

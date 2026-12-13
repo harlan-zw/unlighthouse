@@ -3,7 +3,11 @@ import { siteSwitchDestination } from '../app/features/navigation/site-switch'
 
 describe('site switching', () => {
   it('keeps site history filters when switching between site pages', () => {
-    expect(siteSwitchDestination({ path: '/sites/old.test', query: { device: 'mobile' }, hash: '#history' }, 'new.test')).toEqual({
+    expect(siteSwitchDestination({
+      path: '/sites/old.test',
+      query: { device: 'mobile' },
+      hash: '#history',
+    }, 'new.test')).toEqual({
       path: '/sites/new.test',
       query: { device: 'mobile' },
       hash: '#history',
@@ -11,7 +15,11 @@ describe('site switching', () => {
   })
 
   it('opens the same scan section on the destination scan', () => {
-    expect(siteSwitchDestination({ path: '/sites/old.test/scans/old-id/packs/cwv', query: { route: 'old-route' }, hash: '#old-route' }, 'new.test', 'new-id')).toEqual({
+    expect(siteSwitchDestination({
+      path: '/sites/old.test/scans/old-id/packs/cwv',
+      query: { route: 'old-route' },
+      hash: '#old-route',
+    }, 'new.test', 'new-id')).toEqual({
       path: '/sites/new.test/scans/new-id/packs/cwv',
     })
   })
@@ -27,6 +35,9 @@ describe('site switching', () => {
   })
 
   it('clears comparison IDs when switching sites', () => {
-    expect(siteSwitchDestination({ path: '/sites/old.test/compare', query: { current: 'old-id', baseline: 'older-id' } }, 'new.test')).toEqual({ path: '/sites/new.test/compare' })
+    expect(siteSwitchDestination({
+      path: '/sites/old.test/compare',
+      query: { current: 'old-id', baseline: 'older-id' },
+    }, 'new.test')).toEqual({ path: '/sites/new.test/compare' })
   })
 })

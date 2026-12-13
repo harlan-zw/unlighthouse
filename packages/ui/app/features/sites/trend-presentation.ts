@@ -17,9 +17,16 @@ export function hasMeaningfulTrendSeries(series: TrendObservationSeries[]): bool
   return series.some(item => hasMeaningfulTrend(item.points))
 }
 export function performanceTrendSeries(label: string, color: string, observations: Array<TrendObservation & { source: string }>) {
-  return [...new Set(observations.filter(point => point.v !== null).map(point => point.source))].map(source => ({
+  return [
+    ...new Set(observations.filter(point => point.v !== null).map(point => point.source)),
+  ].map(source => ({
     label: `${label} · ${performanceSourceLabel(source)}`,
     color,
-    points: observations.map(point => ({ t: point.t, v: point.source === source ? point.v : null })),
+    points: observations.map(point => ({
+      t: point.t,
+      v: point.source === source
+        ? point.v
+        : null,
+    })),
   }))
 }

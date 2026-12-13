@@ -32,7 +32,7 @@ import { loadRouteContract, routeContractBlobKey } from '../report/route-contrac
 import { memoryStorage } from '../storage/memory'
 import { createCommandExecutor, createHandlers } from './handlers'
 
-const WRITE_REJECT_MESSAGE = 'This is a static report — live actions are unavailable offline.'
+const WRITE_REJECT_MESSAGE = 'This is a static report; live actions are unavailable offline.'
 
 /** Packs the dashboard renders — pre-run at build time so offline pack.run hits the cache. */
 export const STATIC_SNAPSHOT_PACKS = [
@@ -110,7 +110,9 @@ export async function buildStaticSnapshot(opts: {
   // This changes the export only. Historical storage remains untouched.
   for (const route of routes) {
     const key = routeContractBlobKey(route)
-    const contract = key ? await loadRouteContract(storage.blobs, route) : null
+    const contract = key
+      ? await loadRouteContract(storage.blobs, route)
+      : null
     if (key && contract)
       blobs[key] = JSON.stringify(contract)
   }
@@ -118,7 +120,9 @@ export async function buildStaticSnapshot(opts: {
   const sites = await storage.sites.list()
 
   return {
-    scans: scan ? [scan] : [],
+    scans: scan
+      ? [scan]
+      : [],
     routes,
     blobs,
     packRuns,
@@ -194,7 +198,13 @@ function createStaticHandlerCtx(storage: Storage, config: UnlighthouseConfig, ve
       reliablePerfScores: false,
       reliableFieldData: false,
       supportsThrottling: false,
-      categories: ['performance', 'accessibility', 'seo', 'best-practices', 'agentic-browsing'],
+      categories: [
+        'performance',
+        'accessibility',
+        'seo',
+        'best-practices',
+        'agentic-browsing',
+      ],
     },
     audit: async () => {
       throw new Error(WRITE_REJECT_MESSAGE)

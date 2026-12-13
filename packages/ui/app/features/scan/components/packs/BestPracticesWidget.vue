@@ -7,10 +7,6 @@ const props = defineProps<{ report: unknown, scanBase: string }>()
 
 const report = computed(() => BestPracticesReportSchema.parse(props.report))
 
-// FindingsAccordion's shared finding shape only names the fields common to
-// every pack (auditId/severity/title/…); `sampleElements` is best-practices-
-// specific, so it flows through the finding-body slot via Finding's index
-// signature as `unknown`. Narrow it here rather than in the template.
 type SampleElement = BestPracticesReport['findings'][number]['sampleElements'][number]
 function isSampleElement(value: unknown): value is SampleElement {
   if (!value || typeof value !== 'object')
@@ -24,27 +20,21 @@ function isSampleElement(value: unknown): value is SampleElement {
 }
 
 function sampleElementsOf(finding: Record<string, unknown>): SampleElement[] {
-  return Array.isArray(finding.sampleElements) ? finding.sampleElements.filter(isSampleElement) : []
+  return Array.isArray(finding.sampleElements)
+    ? finding.sampleElements.filter(isSampleElement)
+    : []
 }
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-end">
-      <UiButton purpose="link" size="sm" icon="list" :to="`${scanBase}/routes?sort=scoreBestPractices:asc`">
-        View routes
-      </UiButton>
-    </div>
-
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <UiStat card title="Critical" :value="report.severityCounts.critical" :value-class="report.severityCounts.critical > 0 ? 'text-error' : 'text-success'" :animated-value="false" />
-      <UiStat card title="Serious" :value="report.severityCounts.serious" :value-class="report.severityCounts.serious > 0 ? 'text-error' : 'text-success'" :animated-value="false" />
-      <UiStat card title="Moderate" :value="report.severityCounts.moderate" :value-class="report.severityCounts.moderate > 0 ? 'text-warning' : 'text-success'" :animated-value="false" />
+      <UiStat card title="Critical" :value="report.severityCounts.critical" :value-class="report.severityCounts.critical > 0 ? 'text-error' : undefined" :animated-value="false" />
+      <UiStat card title="Serious" :value="report.severityCounts.serious" :value-class="report.severityCounts.serious > 0 ? 'text-error' : undefined" :animated-value="false" />
+      <UiStat card title="Moderate" :value="report.severityCounts.moderate" :value-class="report.severityCounts.moderate > 0 ? 'text-warning' : undefined" :animated-value="false" />
       <UiStat card title="Minor" :value="report.severityCounts.minor" :animated-value="false" />
     </div>
 
-    <!-- Findings via the shared accordion — sampleElements gets the same
-         element-preview body slot a11y/seo use. -->
     <FindingsAccordion :findings="report.findings" title="Best Practices Issues">
       <template #finding-body="{ finding }">
         <p v-if="finding.description" class="text-muted text-xs">

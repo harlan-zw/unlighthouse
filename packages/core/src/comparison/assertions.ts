@@ -64,7 +64,11 @@ export async function evaluateAndStoreAssertions(
       actual: result.actual ?? 0,
       // Kept in the legacy column for storage compatibility; the canonical
       // result identifies only the worst route.
-      failingRoutes: result.url ? JSON.stringify([{ url: result.url }]) : null,
+      failingRoutes: result.url
+        ? JSON.stringify([
+            { url: result.url },
+          ])
+        : null,
     }
   })
 

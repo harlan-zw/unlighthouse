@@ -56,12 +56,19 @@ const lighthouseTask = defineTask<LocalLighthouseTaskPayload, UnlighthouseReport
   const { lighthouse, puppeteer } = await loadLighthouseRuntime(runtime)
   let chrome
   const flagPort = options.lighthouseFlags?.port
-  let port = options.port || (typeof flagPort === 'number' ? flagPort : undefined)
+  let port = options.port || (typeof flagPort === 'number'
+    ? flagPort
+    : undefined)
 
   if (!port) {
-    const chromeFlags = withWebMcpChromeFlag(['--headless', ...(options.launchOptions?.chromeFlags || [])])
+    const chromeFlags = withWebMcpChromeFlag([
+      '--headless',
+      ...(options.launchOptions?.chromeFlags || []),
+    ])
     chrome = await launch({
-      ...(runtime?.chromePath ? { chromePath: runtime.chromePath } : {}),
+      ...(runtime?.chromePath
+        ? { chromePath: runtime.chromePath }
+        : {}),
       ...options.launchOptions,
       chromeFlags,
     })

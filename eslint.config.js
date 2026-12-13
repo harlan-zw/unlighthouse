@@ -10,7 +10,12 @@ const pnpmCatalogConflictConfig = (await pnpm({ json: false, sort: false }))
         name: 'unlighthouse/pnpm/catalog-conflicts',
         rules: {
           ...config.rules,
-          'pnpm/yaml-no-duplicate-catalog-item': ['error', { allow: ['vite'] }],
+          'pnpm/yaml-no-duplicate-catalog-item': [
+            'error',
+            {
+              allow: ['vite'],
+            },
+          ],
         },
       }
     : config)
@@ -50,14 +55,17 @@ export default typegen(antfu({
     'style/max-statements-per-line': 'off',
     'ts/no-use-before-define': 'off',
     'ts/prefer-ts-expect-error': 'off',
-    'unused-imports/no-unused-vars': ['error', {
-      args: 'after-used',
-      argsIgnorePattern: '^_',
-      caughtErrors: 'all',
-      caughtErrorsIgnorePattern: '^_',
-      vars: 'all',
-      varsIgnorePattern: '^_',
-    }],
+    'unused-imports/no-unused-vars': [
+      'error',
+      {
+        args: 'after-used',
+        argsIgnorePattern: '^_',
+        caughtErrors: 'all',
+        caughtErrorsIgnorePattern: '^_',
+        vars: 'all',
+        varsIgnorePattern: '^_',
+      },
+    ],
   },
   ignores: [
     '.codex/**',
@@ -109,14 +117,19 @@ export default typegen(antfu({
   name: 'unlighthouse/ui-core-import-boundary',
   files: ['packages/ui/**/*.{ts,vue}'],
   rules: {
-    'no-restricted-imports': ['error', {
-      patterns: [{
-        // Any @unlighthouse/core specifier EXCEPT the browser-portable
-        // api/static-client read slice.
-        regex: '^@unlighthouse/core(?!/api/static-client$)',
-        message: 'The UI may only import @unlighthouse/core via api/static-client (D-032). Use @unlighthouse/contracts/* for everything else.',
-      }],
-    }],
+    'no-restricted-imports': [
+      'error',
+      {
+        patterns: [
+          {
+            // Any @unlighthouse/core specifier EXCEPT the browser-portable
+            // api/static-client read slice.
+            regex: '^@unlighthouse/core(?!/api/static-client$)',
+            message: 'The UI may only import @unlighthouse/core via api/static-client (D-032). Use @unlighthouse/contracts/* for everything else.',
+          },
+        ],
+      },
+    ],
   },
 }), {
   dtsPath: fileURLToPath(new URL('eslint-typegen.d.ts', import.meta.url)),

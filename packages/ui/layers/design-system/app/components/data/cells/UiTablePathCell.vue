@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { safeHttpHref, splitPageLabelTail } from '../../../../shared/utils/urls'
 
 const {
   url,
@@ -25,38 +26,53 @@ const display = computed(() => {
     const u = new URL(url)
     return u.pathname + u.search
   }
-  catch (_err) {
-    // Table cells may receive already-formatted paths.
+  catch {
     return url
   }
 })
+
+// Rows in one column share a long prefix. The lead shrinks first, so the
+// ellipsis lands before the last segment and that segment stays readable.
+const parts = computed(() => splitPageLabelTail(display.value))
+
+// `url` is stored data (Search Console pages, sitemap entries). An unfiltered
+// `href` would run a `javascript:` value on click, so only http(s) reaches the
+// anchor and anything else renders as inert text.
+const safeHref = computed(() => safeHttpHref(url))
 </script>
 
 <template>
-  <div class="group/path inline-flex items-center gap-1.5 min-w-0">
-    <UiTooltip v-if="to" :text="url" trigger-as="child">
+  <!-- One tooltip holds the absolute URL. A native `title` on the link drew a
+       second one on top of it. -->
+  <UiTooltip :text="url">
+    <div class="group/path inline-flex items-center gap-1.5 min-w-0">
       <NuxtLink
+        v-if="to"
         :to="to"
-        class="font-sans text-xs text-default hover:text-primary focus-visible:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded transition-colors truncate"
+        class="flex min-w-0 items-baseline font-sans text-xs text-default hover:text-primary focus-visible:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded transition-colors"
         :style="{ maxWidth }"
       >
-        {{ display }}
+        <span class="truncate text-muted">{{ parts.lead }}</span><span class="max-w-[70%] shrink-0 truncate">{{ parts.tail }}</span>
       </NuxtLink>
-    </UiTooltip>
-    <UiTooltip v-else :text="url" trigger-as="child">
       <a
-        :href="url"
+        v-else-if="safeHref"
+        :href="safeHref"
         target="_blank"
         rel="noopener noreferrer"
-        class="font-sans text-xs text-default hover:text-primary focus-visible:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded transition-colors truncate"
+        class="flex min-w-0 items-baseline font-sans text-xs text-default hover:text-primary focus-visible:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded transition-colors"
         :style="{ maxWidth }"
-      >{{ display }}</a>
-    </UiTooltip>
-    <UiIcon
-      v-if="external && !to"
-      name="arrow-up-right"
-      class="size-3 text-dimmed opacity-0 group-hover/path:opacity-100 group-focus-within/path:opacity-100 transition-opacity shrink-0"
-      aria-hidden="true"
-    />
-  </div>
+      ><span class="truncate text-muted">{{ parts.lead }}</span><span class="max-w-[70%] shrink-0 truncate">{{ parts.tail }}</span></a>
+      <span
+        v-else
+        class="flex min-w-0 items-baseline font-sans text-xs text-default"
+        :style="{ maxWidth }"
+      ><span class="truncate text-muted">{{ parts.lead }}</span><span class="max-w-[70%] shrink-0 truncate">{{ parts.tail }}</span></span>
+      <UiIcon
+        v-if="external && !to && safeHref"
+        name="arrow-up-right"
+        class="size-3 text-dimmed opacity-0 group-hover/path:opacity-100 group-focus-within/path:opacity-100 transition-opacity shrink-0"
+        aria-hidden="true"
+      />
+    </div>
+  </UiTooltip>
 </template>

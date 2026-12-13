@@ -1,9 +1,39 @@
 <script setup lang="ts">
 const scales = ['neutral', 'primary'] as const
-const steps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const
-const semanticText = ['default', 'muted', 'dimmed', 'toned', 'highlighted', 'inverted']
-const semanticBg = ['default', 'muted', 'elevated', 'accented', 'inverted']
-const semanticBorder = ['default', 'muted', 'accented', 'inverted']
+const steps = [
+  50,
+  100,
+  200,
+  300,
+  400,
+  500,
+  600,
+  700,
+  800,
+  900,
+  950,
+] as const
+const semanticText = [
+  'default',
+  'muted',
+  'dimmed',
+  'toned',
+  'highlighted',
+  'inverted',
+]
+const semanticBg = [
+  'default',
+  'muted',
+  'elevated',
+  'accented',
+  'inverted',
+]
+const semanticBorder = [
+  'default',
+  'muted',
+  'accented',
+  'inverted',
+]
 
 // ─── Neutral bleed candidates ────────────────────────────────────────────
 // The live primary palette is shown by the `primary` scale above. This block
@@ -11,14 +41,62 @@ const semanticBorder = ['default', 'muted', 'accented', 'inverted']
 const HUE = 292
 const swatch = (l: number, c: number) => `oklch(${l}% ${c} ${HUE})`
 
-const neutralL = [98.4, 96.8, 92.9, 86.9, 70.4, 55.4, 44.6, 32, 22, 16, 11] as const
+const neutralL = [
+  98.4,
+  96.8,
+  92.9,
+  86.9,
+  70.4,
+  55.4,
+  44.6,
+  32,
+  22,
+  16,
+  11,
+] as const
 const neutralVariants = {
   // ~1.6x chroma — currently applied in global.css
-  'Light bleed': [0.003, 0.006, 0.013, 0.022, 0.035, 0.038, 0.037, 0.033, 0.029, 0.024, 0.019],
+  'Light bleed': [
+    0.003,
+    0.006,
+    0.013,
+    0.022,
+    0.035,
+    0.038,
+    0.037,
+    0.033,
+    0.029,
+    0.024,
+    0.019,
+  ],
   // ~2.4x chroma — visibly violet-grey
-  'Noticeable bleed': [0.005, 0.009, 0.020, 0.033, 0.052, 0.058, 0.056, 0.050, 0.044, 0.036, 0.029],
+  'Noticeable bleed': [
+    0.005,
+    0.009,
+    0.020,
+    0.033,
+    0.052,
+    0.058,
+    0.056,
+    0.050,
+    0.044,
+    0.036,
+    0.029,
+  ],
   // hue shift only, original low chroma kept
-  'Hue-align only': [0.002, 0.004, 0.008, 0.014, 0.022, 0.024, 0.023, 0.021, 0.018, 0.015, 0.012],
+  'Hue-align only': [
+    0.002,
+    0.004,
+    0.008,
+    0.014,
+    0.022,
+    0.024,
+    0.023,
+    0.021,
+    0.018,
+    0.015,
+    0.012,
+  ],
 } as const
 
 const APPLIED = { neutral: 'Noticeable bleed' }

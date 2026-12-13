@@ -58,14 +58,22 @@ function errorChain(error: Error): Error[] {
   while (current && !seen.has(current) && chain.length < 4) {
     chain.push(current)
     seen.add(current)
-    current = current.cause instanceof Error ? current.cause : undefined
+    current = current.cause instanceof Error
+      ? current.cause
+      : undefined
   }
   return chain
 }
 
 export function normalizeApiError(err: unknown): ApiError {
   if (!(err instanceof Error)) {
-    return { _tag: 'unknown', code: 'ERROR', title: 'Something went wrong', message: String(err), retryable: false }
+    return {
+      _tag: 'unknown',
+      code: 'ERROR',
+      title: 'Something went wrong',
+      message: String(err),
+      retryable: false,
+    }
   }
 
   const chain = errorChain(err)
@@ -91,10 +99,16 @@ export function normalizeApiError(err: unknown): ApiError {
   const statusSource = chain.find(candidate => typeof (candidate as ErrorWithMetadata).statusCode === 'number') as ErrorWithMetadata | undefined
   const status = typeof typed.statusCode === 'number'
     ? typed.statusCode
-    : typeof statusSource?.statusCode === 'number' ? statusSource.statusCode : undefined
+    : typeof statusSource?.statusCode === 'number'
+      ? statusSource.statusCode
+      : undefined
   const typedCode = typeof typed.code === 'string'
     ? typed.code
-    : typed.name.startsWith('HTTP_') ? typed.name : status != null ? `HTTP_${status}` : undefined
+    : typed.name.startsWith('HTTP_')
+      ? typed.name
+      : status != null
+        ? `HTTP_${status}`
+        : undefined
 
   if (typedCode) {
     return {

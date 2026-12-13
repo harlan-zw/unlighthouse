@@ -35,7 +35,9 @@ describe('normalizeApiError', () => {
   })
 
   it('recognizes a wrapped browser network failure', () => {
-    const wrapped = new Error('Request failed', { cause: new TypeError('Failed to fetch') })
+    const wrapped = new Error('Request failed', {
+      cause: new TypeError('Failed to fetch'),
+    })
 
     expect(normalizeApiError(wrapped)).toMatchObject({
       _tag: 'offline',

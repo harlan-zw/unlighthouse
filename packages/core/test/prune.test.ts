@@ -30,7 +30,13 @@ function scanInsert(id: string, startedAt: string): ScanInsert {
 }
 
 // scan ids ordered oldest → newest.
-const IDS = ['scan_0', 'scan_1', 'scan_2', 'scan_3', 'scan_4']
+const IDS = [
+  'scan_0',
+  'scan_1',
+  'scan_2',
+  'scan_3',
+  'scan_4',
+]
 
 async function seed(storage: Storage): Promise<void> {
   for (let i = 0; i < IDS.length; i++) {
@@ -118,7 +124,11 @@ describe('pruneScans (D-044)', () => {
       comparisons: {
         ...base.comparisons,
         async list(q) {
-          return q?.baseScanId === 'scan_0' ? [{ id: 1 }] : []
+          return q?.baseScanId === 'scan_0'
+            ? [
+                { id: 1 },
+              ]
+            : []
         },
       },
     }

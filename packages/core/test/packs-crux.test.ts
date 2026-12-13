@@ -58,9 +58,15 @@ function buildRoute(url: string, overrides: BuildRouteOverrides = {}): ScanRoute
     scoreAccessibility: 0.95,
     scoreSeo: 0.85,
     scoreBestPractices: 0.9,
-    lcp: overrides.lcp === undefined ? 1200 : overrides.lcp,
-    cls: overrides.cls === undefined ? 0.01 : overrides.cls,
-    inp: overrides.inp === undefined ? 100 : overrides.inp,
+    lcp: overrides.lcp === undefined
+      ? 1200
+      : overrides.lcp,
+    cls: overrides.cls === undefined
+      ? 0.01
+      : overrides.cls,
+    inp: overrides.inp === undefined
+      ? 100
+      : overrides.inp,
     fcp: 1000,
     ttfb: 200,
     tbt: 50,
@@ -76,12 +82,19 @@ function ctxFor(routes: ScanRoute[]): PackReconcileCtx {
   return {
     scanId: routes[0]?.scanId ?? ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' as never),
     routes,
-    getReconciled: async (url, device) => ({ provenance: { performanceSource: { _tag: 'lab', auditor: 'local', capturedAt: routes.find(route => route.url === url && route.device === device)!.capturedAt } } }) as never,
+    getReconciled: async (url, device) => ({
+      provenance: {
+        performanceSource: { _tag: 'lab', auditor: 'local', capturedAt: routes.find(route => route.url === url && route.device === device)!.capturedAt },
+      },
+    }) as never,
   }
 }
 
 function labSources(routes: ScanRoute[]): Map<string, PerformanceSource> {
-  return new Map(routes.map(route => [`${route.device}|${route.url}`, { _tag: 'lab', auditor: 'local', capturedAt: route.capturedAt }]))
+  return new Map(routes.map(route => [
+    `${route.device}|${route.url}`,
+    { _tag: 'lab', auditor: 'local', capturedAt: route.capturedAt },
+  ]))
 }
 
 interface CruxMetrics {
@@ -96,14 +109,22 @@ function cruxRecord(metrics: CruxMetrics, key: { url?: string, origin?: string }
       key: { formFactor: 'PHONE' as const, ...key },
       metrics: {
         ...(metrics.lcp != null && {
-          largest_contentful_paint: { percentiles: { p75: metrics.lcp } },
+          largest_contentful_paint: {
+            percentiles: { p75: metrics.lcp },
+          },
         }),
         ...(metrics.cls != null && {
           // CrUX serialises CLS as a stringified float — the client parses it.
-          cumulative_layout_shift: { percentiles: { p75: String(metrics.cls) } },
+          cumulative_layout_shift: {
+            percentiles: {
+              p75: String(metrics.cls),
+            },
+          },
         }),
         ...(metrics.inp != null && {
-          interaction_to_next_paint: { percentiles: { p75: metrics.inp } },
+          interaction_to_next_paint: {
+            percentiles: { p75: metrics.inp },
+          },
         }),
       },
     },
@@ -119,7 +140,14 @@ describe('queryCrux', () => {
     ) as never
 
     const result = await queryCrux('https://example.com/', 'PHONE', 'fake-key')
-    expect(result).toEqual({ source: 'url', scopeUrl: 'https://example.com/', collectionPeriod: null, lcp_p75: 1800, cls_p75: 0.05, inp_p75: 150 })
+    expect(result).toEqual({
+      source: 'url',
+      scopeUrl: 'https://example.com/',
+      collectionPeriod: null,
+      lcp_p75: 1800,
+      cls_p75: 0.05,
+      inp_p75: 150,
+    })
     expect(globalThis.fetch).toHaveBeenCalledTimes(1)
   })
 
@@ -130,7 +158,9 @@ describe('queryCrux', () => {
       const body = JSON.parse(init?.body as string) as { url?: string, origin?: string }
       if (call === 1) {
         expect(body.url).toBe('https://example.com/missing')
-        return new Response(JSON.stringify({ error: { code: 404, message: 'not found' } }), { status: 404 })
+        return new Response(JSON.stringify({
+          error: { code: 404, message: 'not found' },
+        }), { status: 404 })
       }
       expect(body.origin).toBe('https://example.com')
       expect(body.url).toBeUndefined()
@@ -138,22 +168,40 @@ describe('queryCrux', () => {
     }) as never
 
     const result = await queryCrux('https://example.com/missing', 'PHONE', 'fake-key')
-    expect(result).toEqual({ source: 'origin', scopeUrl: 'https://example.com', collectionPeriod: null, lcp_p75: 2200, cls_p75: 0.08, inp_p75: 180 })
+    expect(result).toEqual({
+      source: 'origin',
+      scopeUrl: 'https://example.com',
+      collectionPeriod: null,
+      lcp_p75: 2200,
+      cls_p75: 0.08,
+      inp_p75: 180,
+    })
     expect(call).toBe(2)
   })
 
   it('returns source=none when both URL and origin miss', async () => {
     globalThis.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 }),
+      new Response(JSON.stringify({
+        error: { code: 404 },
+      }), { status: 404 }),
     ) as never
 
     const result = await queryCrux('https://unknown.example/', 'PHONE', 'fake-key')
-    expect(result).toEqual({ source: 'none', scopeUrl: null, collectionPeriod: null, lcp_p75: null, cls_p75: null, inp_p75: null })
+    expect(result).toEqual({
+      source: 'none',
+      scopeUrl: null,
+      collectionPeriod: null,
+      lcp_p75: null,
+      cls_p75: null,
+      inp_p75: null,
+    })
   })
 
   it('treats a 400 (origin not in dataset) as a soft miss, not a throw', async () => {
     globalThis.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ error: { code: 400, message: 'chrome ux report data not found' } }), { status: 400 }),
+      new Response(JSON.stringify({
+        error: { code: 400, message: 'chrome ux report data not found' },
+      }), { status: 400 }),
     ) as never
 
     const result = await queryCrux('https://obscure.example/', 'PHONE', 'fake-key')
@@ -179,7 +227,9 @@ describe('cruxPack reconciler', () => {
   it('emits stub findings (source=none) when no API key is configured', async () => {
     const fetchSpy = vi.fn()
     globalThis.fetch = fetchSpy as never
-    const routes = [buildRoute('https://example.com/')]
+    const routes = [
+      buildRoute('https://example.com/'),
+    ]
     const report = await cruxPack.reconciler(ctxFor(routes))
 
     expect(report.routesAnalysed).toBe(1)
@@ -198,7 +248,9 @@ describe('cruxPack reconciler', () => {
     )
     globalThis.fetch = fetchSpy as never
 
-    const report = await cruxPack.reconciler(ctxFor([buildRoute('https://example.com/')]))
+    const report = await cruxPack.reconciler(ctxFor([
+      buildRoute('https://example.com/'),
+    ]))
     expect(report.totalRoutesQueried).toBe(0)
     expect(report.findings[0]?.source).toBe('none')
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -210,7 +262,9 @@ describe('cruxPack reconciler', () => {
     ) as never
 
     const pack = createCruxPack({ apiKey: 'host-key' })
-    const report = await pack.reconciler(ctxFor([buildRoute('https://example.com/')]))
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('https://example.com/'),
+    ]))
     expect(report.totalRoutesQueried).toBe(1)
     expect(report.findings[0]?.source).toBe('url')
   })
@@ -244,7 +298,12 @@ describe('cruxPack reconciler', () => {
     expect(byUrl['https://example.com/good']?.severity).toBe('good')
     expect(byUrl['https://example.com/ni']?.severity).toBe('needsImprovement')
     expect(byUrl['https://example.com/poor']?.severity).toBe('poor')
-    expect(report.severityCounts).toMatchObject({ good: 1, needsImprovement: 1, poor: 1, unknown: 0 })
+    expect(report.severityCounts).toMatchObject({
+      good: 1,
+      needsImprovement: 1,
+      poor: 1,
+      unknown: 0,
+    })
   })
 
   it('records hasOriginFallback when at least one route falls back', async () => {
@@ -279,7 +338,9 @@ describe('cruxPack reconciler', () => {
   it('marks routes as source=none when both CrUX endpoints miss', async () => {
     globalThis.fetch = vi.fn(async () => new Response('{}', { status: 404 })) as never
     const pack = createCruxPack({ apiKey: 'fake' })
-    const report = await pack.reconciler(ctxFor([buildRoute('https://example.com/missing')]))
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('https://example.com/missing'),
+    ]))
     expect(report.hasOriginFallback).toBe(false)
     expect(report.findings[0]?.source).toBe('none')
     expect(report.findings[0]?.severity).toBe('unknown')
@@ -301,8 +362,16 @@ describe('cruxPack reconciler', () => {
     const warns: string[] = []
     const pack = createCruxPack({ apiKey: 'fake' })
     const report = await pack.reconciler({
-      ...ctxFor([buildRoute('https://example.com/boom'), buildRoute('https://example.com/ok')]),
-      logger: { info: () => {}, warn: (m: string) => warns.push(m), error: () => {}, debug: () => {} } as never,
+      ...ctxFor([
+        buildRoute('https://example.com/boom'),
+        buildRoute('https://example.com/ok'),
+      ]),
+      logger: {
+        info: () => {},
+        warn: (m: string) => warns.push(m),
+        error: () => {},
+        debug: () => {},
+      } as never,
     })
     expect(report.findings).toHaveLength(2)
     expect(report.findings.find(f => f.url === 'https://example.com/boom')?.source).toBe('none')
@@ -316,7 +385,9 @@ describe('cruxPack reconciler', () => {
       jsonResponse(cruxRecord({ lcp: 1500, cls: 0.05, inp: 150 }, { url: 'https://example.com/' })),
     ) as never
     const pack = createCruxPack({ apiKey: 'fake' })
-    const report = await pack.reconciler(ctxFor([buildRoute('https://example.com/')]))
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('https://example.com/'),
+    ]))
     const parsed = pack.reportSchema.safeParse(report)
     expect(parsed.success).toBe(true)
   })
@@ -343,13 +414,17 @@ describe('analyzeLabVsField', () => {
 
   it('flags goodLabPoorField when lab passes but field reports poor', async () => {
     // Lab LCP 1200 (good) on /slow-in-the-wild, CrUX p75 5200 (poor).
-    const routes = [buildRoute('https://example.com/slow-in-the-wild', { lcp: 1200 })]
-    const findings = [finding({
-      url: 'https://example.com/slow-in-the-wild',
-      lcp_p75: 5200,
-      cls_p75: 0.05, // both 'good' — aligned
-      inp_p75: 150,
-    })]
+    const routes = [
+      buildRoute('https://example.com/slow-in-the-wild', { lcp: 1200 }),
+    ]
+    const findings = [
+      finding({
+        url: 'https://example.com/slow-in-the-wild',
+        lcp_p75: 5200,
+        cls_p75: 0.05, // both 'good' — aligned
+        inp_p75: 150,
+      }),
+    ]
 
     const gap = analyzeLabVsField(routes, findings, labSources(routes))
     expect(gap.goodLabPoorField).toHaveLength(1)
@@ -369,13 +444,17 @@ describe('analyzeLabVsField', () => {
 
   it('flags poorLabGoodField when lab is pessimistic but real users are fine', async () => {
     // Lab CLS 0.30 (poor — e.g. a flaky single-run measure), field CLS 0.05 (good).
-    const routes = [buildRoute('https://example.com/lab-flaky', { lcp: 1200, cls: 0.30, inp: 100 })]
-    const findings = [finding({
-      url: 'https://example.com/lab-flaky',
-      lcp_p75: 1500,
-      cls_p75: 0.05,
-      inp_p75: 100,
-    })]
+    const routes = [
+      buildRoute('https://example.com/lab-flaky', { lcp: 1200, cls: 0.30, inp: 100 }),
+    ]
+    const findings = [
+      finding({
+        url: 'https://example.com/lab-flaky',
+        lcp_p75: 1500,
+        cls_p75: 0.05,
+        inp_p75: 100,
+      }),
+    ]
 
     const gap = analyzeLabVsField(routes, findings, labSources(routes))
     expect(gap.poorLabGoodField).toHaveLength(1)
@@ -390,15 +469,19 @@ describe('analyzeLabVsField', () => {
   })
 
   it('skips findings with no field data (source=none)', async () => {
-    const routes = [buildRoute('https://example.com/no-field', { lcp: 1200 })]
-    const findings = [finding({
-      url: 'https://example.com/no-field',
-      lcp_p75: null,
-      cls_p75: null,
-      inp_p75: null,
-      source: 'none',
-      severity: 'unknown',
-    })]
+    const routes = [
+      buildRoute('https://example.com/no-field', { lcp: 1200 }),
+    ]
+    const findings = [
+      finding({
+        url: 'https://example.com/no-field',
+        lcp_p75: null,
+        cls_p75: null,
+        inp_p75: null,
+        source: 'none',
+        severity: 'unknown',
+      }),
+    ]
 
     const gap = analyzeLabVsField(routes, findings, labSources(routes))
     expect(gap.goodLabPoorField).toHaveLength(0)
@@ -408,12 +491,16 @@ describe('analyzeLabVsField', () => {
 
   it('skips findings with no matching lab route (e.g. URL not scanned on this device)', async () => {
     // Lab data only for mobile, CrUX finding only for DESKTOP → no overlap.
-    const routes = [buildRoute('https://example.com/only-mobile', { device: 'mobile', lcp: 1200 })]
-    const findings = [finding({
-      url: 'https://example.com/only-mobile',
-      formFactor: 'DESKTOP',
-      lcp_p75: 1500,
-    })]
+    const routes = [
+      buildRoute('https://example.com/only-mobile', { device: 'mobile', lcp: 1200 }),
+    ]
+    const findings = [
+      finding({
+        url: 'https://example.com/only-mobile',
+        formFactor: 'DESKTOP',
+        lcp_p75: 1500,
+      }),
+    ]
 
     const gap = analyzeLabVsField(routes, findings, labSources(routes))
     expect(gap.aligned).toHaveLength(0)
@@ -441,8 +528,12 @@ describe('analyzeLabVsField', () => {
   })
 
   it('skips TABLET findings (no lab counterpart in this codebase)', async () => {
-    const routes = [buildRoute('https://example.com/', { device: 'mobile', lcp: 1200 })]
-    const findings = [finding({ url: 'https://example.com/', formFactor: 'TABLET', lcp_p75: 5200 })]
+    const routes = [
+      buildRoute('https://example.com/', { device: 'mobile', lcp: 1200 }),
+    ]
+    const findings = [
+      finding({ url: 'https://example.com/', formFactor: 'TABLET', lcp_p75: 5200 }),
+    ]
     const gap = analyzeLabVsField(routes, findings, labSources(routes))
     expect(gap.goodLabPoorField).toHaveLength(0)
     expect(gap.aligned).toHaveLength(0)
@@ -450,13 +541,17 @@ describe('analyzeLabVsField', () => {
 
   it('handles partial metric coverage (e.g. INP missing from CrUX) without skipping the row', async () => {
     // LCP & CLS comparable, INP missing on field side → only 2 entries possible.
-    const routes = [buildRoute('https://example.com/', { lcp: 1200, cls: 0.05, inp: 100 })]
-    const findings = [finding({
-      url: 'https://example.com/',
-      lcp_p75: 1500,
-      cls_p75: 0.08,
-      inp_p75: null,
-    })]
+    const routes = [
+      buildRoute('https://example.com/', { lcp: 1200, cls: 0.05, inp: 100 }),
+    ]
+    const findings = [
+      finding({
+        url: 'https://example.com/',
+        lcp_p75: 1500,
+        cls_p75: 0.08,
+        inp_p75: null,
+      }),
+    ]
 
     const gap = analyzeLabVsField(routes, findings, labSources(routes))
     const totalEntries
@@ -476,7 +571,9 @@ describe('cruxPack gapAnalysis integration', () => {
 
   it('produces empty buckets when no API key is set (stub path)', async () => {
     globalThis.fetch = vi.fn() as never
-    const report = await cruxPack.reconciler(ctxFor([buildRoute('https://example.com/')]))
+    const report = await cruxPack.reconciler(ctxFor([
+      buildRoute('https://example.com/'),
+    ]))
     expect(report.gapAnalysis).toEqual({
       goodLabPoorField: [],
       poorLabGoodField: [],
@@ -491,7 +588,9 @@ describe('cruxPack gapAnalysis integration', () => {
     ) as never
 
     const pack = createCruxPack({ apiKey: 'fake' })
-    const report = await pack.reconciler(ctxFor([buildRoute('https://example.com/', { lcp: 1200 })]))
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('https://example.com/', { lcp: 1200 }),
+    ]))
 
     expect(report.gapAnalysis.goodLabPoorField).toHaveLength(1)
     expect(report.gapAnalysis.goodLabPoorField[0]).toMatchObject({

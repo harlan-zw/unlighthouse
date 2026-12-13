@@ -54,7 +54,9 @@ export async function runTask<TResult = unknown, TPayload = unknown>(
         return await exec()
       }
       catch (err) {
-        lastErr = err instanceof Error ? err : new Error(String(err))
+        lastErr = err instanceof Error
+          ? err
+          : new Error(String(err))
         const willRetry = attempt < attempts - 1
         await pool.hooks.callHook('task:error', taskName, payload, lastErr, willRetry)
         if (!willRetry) {

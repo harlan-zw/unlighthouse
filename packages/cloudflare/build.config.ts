@@ -29,7 +29,9 @@ export default defineBuildConfig({
     {
       type: 'bundle',
       input: ['./src/auditors/container.ts'],
-      rolldown: { external: [...externals, '@unlighthouse/core/auditors/remote-lighthouse'] },
+      rolldown: {
+        external: [...externals, '@unlighthouse/core/auditors/remote-lighthouse'],
+      },
     },
     // Worker-native two-layer riplh auditor (`riplh/edge` WASM + `riplh/browser`).
     {

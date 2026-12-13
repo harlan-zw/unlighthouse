@@ -47,7 +47,10 @@ interface NpmConfigContext {
 }
 
 export function npmProjectConfig(env: NodeJS.ProcessEnv, cwd = process.cwd()): string | undefined {
-  const config = Object.fromEntries(Object.entries(env).map(([name, value]) => [name.toLowerCase(), value]))
+  const config = Object.fromEntries(Object.entries(env).map(([name, value]) => [
+    name.toLowerCase(),
+    value,
+  ]))
   for (const root of [config.npm_config_local_prefix, env.INIT_CWD, cwd].filter((path): path is string => !!path)) {
     let directory = root
     while (true) {
@@ -66,14 +69,32 @@ export function npmProjectConfig(env: NodeJS.ProcessEnv, cwd = process.cwd()): s
 }
 
 /** Preserve npm's registry, credentials, proxy, and certificate handling when configured. */
-export function hasNpmDownloadConfig(env: NodeJS.ProcessEnv, context: NpmConfigContext = { cwd: process.cwd(), home: homedir(), execPath: process.execPath, platform: process.platform }): boolean {
-  const config = Object.fromEntries(Object.entries(env).map(([name, value]) => [name.toLowerCase(), value]))
-  if (['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'].some(name => env[name]))
+export function hasNpmDownloadConfig(env: NodeJS.ProcessEnv, context: NpmConfigContext = {
+  cwd: process.cwd(),
+  home: homedir(),
+  execPath: process.execPath,
+  platform: process.platform,
+}): boolean {
+  const config = Object.fromEntries(Object.entries(env).map(([name, value]) => [
+    name.toLowerCase(),
+    value,
+  ]))
+  if ([
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'ALL_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'all_proxy',
+  ].some(name => env[name])) {
     return true
+  }
   if (Object.entries(config).some(([name, value]) => value && /^npm_config_.*(?:registry|proxy|ca|cafile|cert|strict_ssl|auth|token|key)$/i.test(name)))
     return true
   const prefix = config.npm_config_prefix ?? (context.platform === 'win32'
-    ? config.appdata ? join(config.appdata, 'npm') : dirname(context.execPath)
+    ? config.appdata
+      ? join(config.appdata, 'npm')
+      : dirname(context.execPath)
     : dirname(dirname(context.execPath)))
   if (existsSync(config.npm_config_userconfig ?? join(context.home, '.npmrc')) || existsSync(config.npm_config_globalconfig ?? join(prefix, 'etc/npmrc')))
     return true

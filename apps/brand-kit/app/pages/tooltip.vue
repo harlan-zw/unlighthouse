@@ -28,9 +28,20 @@ function resolveCell(c: { row: number, col: number, value: number }) {
     level,
     title: `R${c.row + 1} · C${c.col + 1}`,
     details: [
-      { label: 'requests', value: c.value.toLocaleString() },
+      {
+        label: 'requests',
+        value: c.value.toLocaleString(),
+      },
       { label: 'p95 latency', value: `${(40 + c.value * 1.3).toFixed(0)}ms` },
-      { label: 'errors', value: c.value > 75 ? `${Math.floor(c.value / 20)}` : '0', color: c.value > 75 ? 'error' as const : 'muted' as const },
+      {
+        label: 'errors',
+        value: c.value > 75
+          ? `${Math.floor(c.value / 20)}`
+          : '0',
+        color: c.value > 75
+          ? 'error' as const
+          : 'muted' as const,
+      },
     ],
   }
 }

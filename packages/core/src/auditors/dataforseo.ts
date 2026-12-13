@@ -16,18 +16,27 @@ const DATAFORSEO_CAPABILITIES: AuditorCapabilities = {
   reliablePerfScores: true,
   reliableFieldData: false,
   supportsThrottling: false,
-  categories: ['performance', 'accessibility', 'seo', 'best-practices'],
+  categories: [
+    'performance',
+    'accessibility',
+    'seo',
+    'best-practices',
+  ],
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unknown error'
+  return error instanceof Error
+    ? error.message
+    : 'Unknown error'
 }
 
 export function createDataForSeoProvider(providerOptions: DataForSeoOptions): UnlighthouseProvider {
   return async (url: string, options: UnlighthouseOptions = {}): Promise<UnlighthouseReport> => {
     const username = providerOptions.username
     const password = providerOptions.password
-    const strategy = options.emulatedFormFactor === 'desktop' ? 'desktop' : 'mobile'
+    const strategy = options.emulatedFormFactor === 'desktop'
+      ? 'desktop'
+      : 'mobile'
 
     if (!username || !password) {
       throw new Error('DataForSEO username and password are required.')

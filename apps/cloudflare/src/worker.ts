@@ -69,7 +69,9 @@ function createAuditor(env: AppEnv) {
 }
 
 function deploymentVersion(metadata: WorkerVersionMetadata): string {
-  return metadata.tag ? `${metadata.tag}@${metadata.id}` : metadata.id
+  return metadata.tag
+    ? `${metadata.tag}@${metadata.id}`
+    : metadata.id
 }
 
 function createApp(
@@ -106,7 +108,9 @@ export default {
       catch (error) {
         console.error(JSON.stringify({
           event: 'cloudflare.auth_configuration_invalid',
-          message: error instanceof Error ? error.message : String(error),
+          message: error instanceof Error
+            ? error.message
+            : String(error),
         }))
         return new Response(JSON.stringify({ error: 'service_unavailable' }), {
           status: 503,
@@ -123,7 +127,9 @@ export default {
     catch (error) {
       console.error(JSON.stringify({
         event: 'cloudflare.fetch_failed',
-        message: error instanceof Error ? error.message : String(error),
+        message: error instanceof Error
+          ? error.message
+          : String(error),
       }))
       return new Response(JSON.stringify({ error: 'service_unavailable' }), {
         status: 503,

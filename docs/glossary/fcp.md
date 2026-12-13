@@ -39,7 +39,7 @@ The timer starts when the user initiates navigation and stops at the first conte
 | Score | Rating |
 |-------|--------|
 | ≤ 1.8s | Good |
-| 1.8s - 3.0s | Needs Improvement |
+| 1.8s to 3.0s | Needs Improvement |
 | > 3.0s | Poor |
 
 [Google recommends](https://web.dev/articles/fcp) an FCP of 1.8 seconds or less for at least 75% of page visits.
@@ -68,15 +68,15 @@ A fast FCP:
 
 ## Common FCP Issues
 
-**Slow server response** - High [TTFB](/glossary/ttfb) delays everything, including FCP.
+**Slow server response**: High [TTFB](/glossary/ttfb) delays everything, including FCP.
 
-**Render-blocking resources** - CSS and synchronous JavaScript in `<head>` block first paint.
+**Render-blocking resources**: CSS and synchronous JavaScript in `<head>` block first paint.
 
-**Large CSS files** - Browser must parse all CSS before rendering any content.
+**Large CSS files**: Browser must parse all CSS before rendering any content.
 
-**Web font loading** - Text may be invisible until fonts download if using `font-display: block`.
+**Web font loading**: Text may be invisible until fonts download if using `font-display: block`.
 
-**Too many redirects** - Each redirect adds network round-trips before content can load.
+**Too many redirects**: Each redirect adds network round-trips before content can load.
 
 ## How to Measure FCP
 
@@ -116,12 +116,12 @@ observer.observe({ type: 'paint', buffered: true })
 
 Key optimization strategies:
 
-1. **Reduce server response time** - Optimize [TTFB](/glossary/ttfb) with caching and CDNs
-2. **Eliminate render-blocking resources** - Defer non-critical CSS/JS, inline critical CSS
-3. **Minify CSS** - Remove unused styles and compress what remains
-4. **Preconnect to origins** - Use `<link rel="preconnect">` for third-party domains
-5. **Avoid redirects** - Each redirect adds latency
-6. **Optimize font loading** - Use `font-display: swap` or `optional`
+1. **Reduce server response time**: Optimize [TTFB](/glossary/ttfb) with caching and CDNs
+2. **Eliminate render-blocking resources**: Defer non-critical CSS/JS, inline critical CSS
+3. **Minify CSS**: Remove unused styles and compress what remains
+4. **Preconnect to origins**: Use `<link rel="preconnect">` for third-party domains
+5. **Avoid redirects**: Each redirect adds latency
+6. **Optimize font loading**: Use `font-display: swap` or `optional`
 
 ::note
 FCP is a Lighthouse lab metric, not a Core Web Vital. However, improving FCP typically improves [LCP](/glossary/lcp), which is a Core Web Vital and ranking factor.

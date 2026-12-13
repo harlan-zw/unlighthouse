@@ -53,13 +53,22 @@ const props = withDefaults(defineProps<{
   label: 'Trend data',
 })
 
-const fmt = (v: number) => (props.format ? props.format(v) : String(Math.round(v)))
+function fmt(v: number) {
+  return props.format
+    ? props.format(v)
+    : String(Math.round(v))
+}
 const { fmtTimestamp } = createFormatters()
 
 const wrap = ref<HTMLElement | null>(null)
 const { width } = useElementSize(wrap)
 
-const PAD = { top: 10, right: 10, bottom: 22, left: 40 }
+const PAD = {
+  top: 10,
+  right: 10,
+  bottom: 22,
+  left: 40,
+}
 
 const allPoints = computed(() => props.series.flatMap(s => s.points))
 const valid = computed(() => allPoints.value.filter((p): p is TrendPoint & { v: number } => p.v != null))
@@ -71,7 +80,9 @@ const yLo = computed(() => {
   if (props.yMin != null)
     return props.yMin
   const vs = valid.value.map(p => p.v)
-  return vs.length ? Math.min(...vs) : 0
+  return vs.length
+    ? Math.min(...vs)
+    : 0
 })
 const yHi = computed(() => {
   if (props.yMax != null)
@@ -81,7 +92,9 @@ const yHi = computed(() => {
     return 1
   const max = Math.max(...vs)
   // pad the top 10% so the peak line isn't glued to the frame
-  return max === yLo.value ? max + 1 : max + (max - yLo.value) * 0.1
+  return max === yLo.value
+    ? max + 1
+    : max + (max - yLo.value) * 0.1
 })
 
 const innerW = computed(() => Math.max(0, width.value - PAD.left - PAD.right))
@@ -130,7 +143,10 @@ const yTicks = computed(() => {
   const out: Array<{ y: number, label: string }> = []
   for (let i = 0; i <= n; i++) {
     const v = yLo.value + (yHi.value - yLo.value) * (i / n)
-    out.push({ y: yFor(v), label: fmt(v) })
+    out.push({
+      y: yFor(v),
+      label: fmt(v),
+    })
   }
   return out
 })
@@ -168,7 +184,11 @@ const xTicks = computed(() => {
       return {
         x: xFor(t),
         label: tickPlan.value.format(new Date(t), i, firstTickYear.value),
-        anchor: i === 0 ? 'start' as const : i === indices.length - 1 ? 'end' as const : 'middle' as const,
+        anchor: i === 0
+          ? 'start' as const
+          : i === indices.length - 1
+            ? 'end' as const
+            : 'middle' as const,
       }
     })
     .filter((t): t is { x: number, label: string, anchor: 'start' | 'end' | 'middle' } => t != null)
@@ -178,7 +198,9 @@ const xTicks = computed(() => {
 const annotations = computed<ChartAnnotation[]>(() =>
   (props.markers ?? []).map(m => ({ x: m.t, label: m.title ?? m.label, tone: 'neutral' as const })),
 )
-const xDomain = computed<[number, number]>(() => hasData.value ? [tMin.value, tMax.value] : [0, 1])
+const xDomain = computed<[number, number]>(() => hasData.value
+  ? [tMin.value, tMax.value]
+  : [0, 1])
 
 // ── Hover crosshair + tooltip (useChartHover) ──────────────────────────────
 interface HoverDatum {
@@ -201,29 +223,42 @@ const tooltipVisible = computed(() => tooltipData.value != null)
 const hoverPoints = computed(() => tooltipData.value?.points ?? [])
 const hoverDate = computed(() => tooltipData.value?.dateLabel ?? '')
 const hoverT = computed(() => tooltipData.value?.t ?? null)
-const hoverX = computed(() => (hoverT.value == null ? null : xFor(hoverT.value)))
+const hoverX = computed(() => (hoverT.value == null
+  ? null
+  : xFor(hoverT.value)))
 
 function onMove(e: PointerEvent) {
   if (!wrap.value || !columns.value.length)
     return
-  onChartMove(e, ({ cursorX }) => {
-    let best = columns.value[0]!
-    let bd = Infinity
-    for (const t of columns.value) {
-      const d = Math.abs(xFor(t) - cursorX)
-      if (d < bd) {
-        bd = d
-        best = t
-      }
+  onChartMove(e)
+  const cursorX = e.clientX - wrap.value.getBoundingClientRect().left
+  let best = columns.value[0]!
+  let bd = Infinity
+  for (const t of columns.value) {
+    const d = Math.abs(xFor(t) - cursorX)
+    if (d < bd) {
+      bd = d
+      best = t
     }
-    const points = props.series
-      .map((s) => {
-        const p = s.points.find(pp => pp.t === best && pp.v != null)
-        return p ? { label: s.label, color: s.color, text: fmt(p.v as number), y: yFor(p.v as number) } : null
-      })
-      .filter((x): x is { label: string, color: string, text: string, y: number } => !!x)
-    onTooltip({ t: best, dateLabel: fmtTimestamp(best, 'short'), points }, null)
-  })
+  }
+  const points = props.series
+    .map((s) => {
+      const p = s.points.find(pp => pp.t === best && pp.v != null)
+      return p
+        ? {
+            label: s.label,
+            color: s.color,
+            text: fmt(p.v as number),
+            y: yFor(p.v as number),
+          }
+        : null
+    })
+    .filter((x): x is { label: string, color: string, text: string, y: number } => !!x)
+  onTooltip({
+    t: best,
+    dateLabel: fmtTimestamp(best, 'short'),
+    points,
+  }, null)
 }
 function onLeave() {
   clear()

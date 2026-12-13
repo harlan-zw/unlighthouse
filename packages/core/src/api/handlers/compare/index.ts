@@ -55,7 +55,9 @@ export const compareRun: Handler<typeof CompareRun> = {
       summary: {
         totalRegressions: report.regressions.length,
         totalImprovements: report.improvements.length,
-        avgScoreDelta: baseAvg != null && currentAvg != null ? currentAvg - baseAvg : null,
+        avgScoreDelta: baseAvg != null && currentAvg != null
+          ? currentAvg - baseAvg
+          : null,
         categoryDeltas,
       },
       packDiffs,
@@ -106,7 +108,9 @@ export const compareDetail: Handler<typeof CompareDetail> = {
         improvedRoutes: comparison.counts.improved,
         addedRoutes: comparison.counts.added,
         removedRoutes: comparison.counts.removed,
-        avgScoreDelta: baseAvg != null && currentAvg != null ? currentAvg - baseAvg : null,
+        avgScoreDelta: baseAvg != null && currentAvg != null
+          ? currentAvg - baseAvg
+          : null,
         categoryDeltas,
       },
       routes: { items, total, page, pageSize },
@@ -161,5 +165,10 @@ export const compareFindPrevious: Handler<typeof CompareFindPrevious> = {
 }
 
 async function emitCompareComplete(ctx: HandlerCtx, baseScanId: ScanId, currentScanId: ScanId, regressions: number, improvements: number) {
-  await ctx.core.hooks?.callHook('compare:complete', { baseScanId, currentScanId, regressions, improvements })
+  await ctx.core.hooks?.callHook('compare:complete', {
+    baseScanId,
+    currentScanId,
+    regressions,
+    improvements,
+  })
 }

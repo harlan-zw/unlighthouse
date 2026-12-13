@@ -7,7 +7,13 @@ import { expect, it, vi } from 'vitest'
 it('registers completion hooks before the first scan', async () => {
   const root = mkdtempSync(join(tmpdir(), 'unl-host-hooks-'))
   const host = await createUnlighthouseHost({
-    userConfig: { root, site: 'https://example.com', urls: ['/'], auditor: { name: 'mock' }, scanner: { sitemap: false, robotsTxt: false } },
+    userConfig: {
+      root,
+      site: 'https://example.com',
+      urls: ['/'],
+      auditor: { name: 'mock' },
+      scanner: { sitemap: false, robotsTxt: false },
+    },
     behavior: { ws: null },
     env: {},
   })

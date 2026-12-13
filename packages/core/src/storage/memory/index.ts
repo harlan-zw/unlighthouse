@@ -26,7 +26,13 @@ import type {
 import { ScanRouteSchema, ScanSchema } from '@unlighthouse/contracts/types/atoms'
 import { routeArtifactKeys } from '../artifact-keys'
 
-const SCORE_FILTER_KEYS = ['performance', 'accessibility', 'seo', 'best-practices', 'agentic-browsing'] as const satisfies readonly Category[]
+const SCORE_FILTER_KEYS = [
+  'performance',
+  'accessibility',
+  'seo',
+  'best-practices',
+  'agentic-browsing',
+] as const satisfies readonly Category[]
 const SCORE_FILTER_COLUMNS = {
   'performance': 'scorePerformance',
   'accessibility': 'scoreAccessibility',
@@ -35,7 +41,15 @@ const SCORE_FILTER_COLUMNS = {
   'agentic-browsing': 'scoreAgenticBrowsing',
 } as const satisfies Record<Category, keyof ScanRoute>
 
-const METRIC_FILTER_KEYS = ['lcp', 'cls', 'inp', 'fcp', 'ttfb', 'tbt', 'si'] as const satisfies readonly MetricName[]
+const METRIC_FILTER_KEYS = [
+  'lcp',
+  'cls',
+  'inp',
+  'fcp',
+  'ttfb',
+  'tbt',
+  'si',
+] as const satisfies readonly MetricName[]
 const METRIC_FILTER_COLUMNS = {
   lcp: 'lcp',
   cls: 'cls',
@@ -48,7 +62,9 @@ const METRIC_FILTER_COLUMNS = {
 
 function numericRouteValue(route: ScanRoute, column: keyof ScanRoute): number | null {
   const value = route[column]
-  return typeof value === 'number' ? value : null
+  return typeof value === 'number'
+    ? value
+    : null
 }
 
 /**
@@ -91,7 +107,9 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
       scanId,
       device,
       lhrBlobKey: m.lhrBlobKey ?? keys.lhr,
-      reportBlobKey: m.reportBlobKey === undefined ? keys.report : m.reportBlobKey,
+      reportBlobKey: m.reportBlobKey === undefined
+        ? keys.report
+        : m.reportBlobKey,
       screenshotBlobKey: m.screenshotBlobKey ?? null,
     })
   }
@@ -107,7 +125,10 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
         completedAt: scan.completedAt ?? null,
         summary: scan.summary ?? null,
       })
-      scansMap.set(full.scanId, { ...full, _createdAtMs: Date.now() })
+      scansMap.set(full.scanId, {
+        ...full,
+        _createdAtMs: Date.now(),
+      })
       return clone(full)
     },
     async get(scanId) {
@@ -121,7 +142,10 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
       if (!cur)
         throw new Error(`Scan not found: ${scanId}`)
       const next = {
-        ...ScanSchema.parse({ ...cur, ...clone(patch) }),
+        ...ScanSchema.parse({
+          ...cur,
+          ...clone(patch),
+        }),
         _createdAtMs: cur._createdAtMs,
       }
       scansMap.set(scanId, next)
@@ -132,7 +156,11 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
         .filter(s => s.site === q.site && s.device === q.device && s.status === 'complete')
         .filter(s => q.branch === undefined || s.ciBranch === q.branch)
         .filter(s => q.excludeScanId === undefined || s.scanId !== q.excludeScanId)
-        .sort((a, b) => (b.startedAt > a.startedAt ? 1 : b.startedAt < a.startedAt ? -1 : b._createdAtMs - a._createdAtMs))
+        .sort((a, b) => (b.startedAt > a.startedAt
+          ? 1
+          : b.startedAt < a.startedAt
+            ? -1
+            : b._createdAtMs - a._createdAtMs))
       if (!matches[0])
         return null
       return clone(fromStoredScan(matches[0]))
@@ -150,7 +178,11 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
         if (q.status && s.status !== q.status)
           return false
         return true
-      }).sort((a, b) => (b.startedAt > a.startedAt ? 1 : b.startedAt < a.startedAt ? -1 : b._createdAtMs - a._createdAtMs))
+      }).sort((a, b) => (b.startedAt > a.startedAt
+        ? 1
+        : b.startedAt < a.startedAt
+          ? -1
+          : b._createdAtMs - a._createdAtMs))
       const total = filtered.length
       const items = filtered
         .slice((page - 1) * pageSize, page * pageSize)
@@ -244,7 +276,9 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
     },
     async get(scanId, url, device) {
       const r = routesMap.get(scanId)?.get(routeKey(url, device))
-      return r ? clone(r) : null
+      return r
+        ? clone(r)
+        : null
     },
     async delete(scanId, url, device) {
       if (url == null) {
@@ -272,7 +306,9 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
     },
     async get(key) {
       const v = blobsMap.get(key)
-      return v ? new Uint8Array(v) : null
+      return v
+        ? new Uint8Array(v)
+        : null
     },
     async getStream(key) {
       const v = blobsMap.get(key)
@@ -300,7 +336,9 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
   // Report-side aggregations have no in-memory implementation. Stub empty so
   // cloudflare/test environments degrade to "no dashboard data" instead of
   // crashing handlers.
-  const emptyList = { list: async () => [] }
+  const emptyList = {
+    list: async () => [],
+  }
   const reportRepos: Storage['reports'] = {
     crux: emptyList,
   }
@@ -315,7 +353,9 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
   const packRunsRepo: Storage['packRuns'] = {
     async get(scanId, name, version) {
       const r = packRunsMap.get(packRunKey(scanId, name, version))
-      return r ? clone(r) : null
+      return r
+        ? clone(r)
+        : null
     },
     async put(run) {
       packRunsMap.set(packRunKey(run.scanId, run.packName, run.packVersion), clone(run))
@@ -327,8 +367,12 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
         .map(([, v]) => clone(v))
     },
     async delete(scanId, name) {
-      const prefix = name ? `${scanId}::${name}::` : `${scanId}::`
-      for (const k of [...packRunsMap.keys()]) {
+      const prefix = name
+        ? `${scanId}::${name}::`
+        : `${scanId}::`
+      for (const k of [
+        ...packRunsMap.keys(),
+      ]) {
         if (k.startsWith(prefix))
           packRunsMap.delete(k)
       }
@@ -339,11 +383,15 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
     async list() { return Array.from(sitesMap.values()).map(clone) },
     async get(id) {
       const s = sitesMap.get(id)
-      return s ? clone(s) : null
+      return s
+        ? clone(s)
+        : null
     },
     async getByUrl(url) {
       const s = Array.from(sitesMap.values()).find(s => s.url === url)
-      return s ? clone(s) : null
+      return s
+        ? clone(s)
+        : null
     },
     async create(site) {
       sitesMap.set(site.id, clone(site))
@@ -359,5 +407,13 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
     async delete(id) { return sitesMap.delete(id) },
   }
 
-  return { sites: sitesRepo, scans: scanRepo, routes: routeRepo, blobs: blobStore, reports: reportRepos, comparisons: comparisonsRepo, packRuns: packRunsRepo }
+  return {
+    sites: sitesRepo,
+    scans: scanRepo,
+    routes: routeRepo,
+    blobs: blobStore,
+    reports: reportRepos,
+    comparisons: comparisonsRepo,
+    packRuns: packRunsRepo,
+  }
 }

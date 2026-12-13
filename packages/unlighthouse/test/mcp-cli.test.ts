@@ -3,7 +3,13 @@ import { McpUsageError, parseMcpFlags } from '../src/cli/mcp'
 
 describe('mCP CLI flags', () => {
   it('parses long, short, equals, and boolean flags through citty', () => {
-    expect(parseMcpFlags(['--site', 'https://example.com', '-r', 'reports', '-d'])).toEqual({
+    expect(parseMcpFlags([
+      '--site',
+      'https://example.com',
+      '-r',
+      'reports',
+      '-d',
+    ])).toEqual({
       site: 'https://example.com',
       root: 'reports',
       debug: true,

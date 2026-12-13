@@ -36,5 +36,11 @@ export function createScoreColorHelpers() {
     }
   }
 
-  return { scoreToColor, scoreToBg, scoreToRingColor, scoreToLabel, scoreToBadgeVariant }
+  return {
+    scoreToColor,
+    scoreToBg,
+    scoreToRingColor,
+    scoreToLabel,
+    scoreToBadgeVariant,
+  }
 }

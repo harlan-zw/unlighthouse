@@ -6,14 +6,18 @@ export function routeParamString(value: unknown): string | undefined {
     return value || undefined
   if (Array.isArray(value)) {
     const first = value.find(item => typeof item === 'string' && item.length > 0)
-    return typeof first === 'string' ? first : undefined
+    return typeof first === 'string'
+      ? first
+      : undefined
   }
   return undefined
 }
 
 export function optionalScanId(value: unknown): ScanId | undefined {
   const raw = routeParamString(value)
-  return raw ? parseScanId(raw) : undefined
+  return raw
+    ? parseScanId(raw)
+    : undefined
 }
 
 export function requireScanId(value: unknown): ScanId {
@@ -51,7 +55,9 @@ export function createScreenshotUrl() {
     }
     // `device` selects which form factor's capture to serve in a multi-device
     // scan (otherwise the endpoint returns the first capture for the path).
-    const q = device ? `?device=${device}` : ''
+    const q = device
+      ? `?device=${device}`
+      : ''
     return `${baseUrl}/dashboard/screenshot/${scanId}/${encodeURIComponent(path)}${q}`
   }
 }

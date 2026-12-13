@@ -72,8 +72,13 @@ async function fetchText(url: string, origin: string, timeoutMs: number, maxByte
       await res.body?.cancel()
       return null
     }
-    if (!res.body)
-      return { contentType: res.headers.get('content-type'), text: '', url: current }
+    if (!res.body) {
+      return {
+        contentType: res.headers.get('content-type'),
+        text: '',
+        url: current,
+      }
+    }
 
     const reader = res.body.getReader()
     const decoder = new TextDecoder()

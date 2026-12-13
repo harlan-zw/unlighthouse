@@ -18,7 +18,9 @@ export function routeFilterForStorage(filter?: RouteFilterInput, urlPattern?: st
   const storageFilter: RouteFilter = {
     minScore: filter?.minScore,
     maxMetric: filter?.maxMetric,
-    urlPattern: pattern && isLiteralUrlPattern(pattern) ? pattern : undefined,
+    urlPattern: pattern && isLiteralUrlPattern(pattern)
+      ? pattern
+      : undefined,
   }
 
   if (!storageFilter.minScore && !storageFilter.maxMetric && !storageFilter.urlPattern)
@@ -74,9 +76,15 @@ export function applyRouteSort(items: ScanRoute[], sort?: RouteSort): ScanRoute[
 
   const sorted = [...items]
   const numSort = (key: keyof ScanRoute, asc: boolean) => (a: ScanRoute, b: ScanRoute) => {
-    const av = routeNumericValue(a, key) ?? (asc ? Infinity : -Infinity)
-    const bv = routeNumericValue(b, key) ?? (asc ? Infinity : -Infinity)
-    return asc ? av - bv : bv - av
+    const av = routeNumericValue(a, key) ?? (asc
+      ? Infinity
+      : -Infinity)
+    const bv = routeNumericValue(b, key) ?? (asc
+      ? Infinity
+      : -Infinity)
+    return asc
+      ? av - bv
+      : bv - av
   }
 
   const sortFn: Record<RouteSort, (a: ScanRoute, b: ScanRoute) => number> = {
@@ -124,8 +132,19 @@ export function projectRoute(route: ScanRoute, projection: readonly string[]): S
     scoreAgenticBrowsing: route.scoreAgenticBrowsing,
   }
 
-  for (const metric of ['lcp', 'cls', 'inp', 'fcp', 'ttfb', 'tbt', 'si'])
-    out[metric] = keep.has(metric) ? routeNumericValue(route, metric) : null
+  for (const metric of [
+    'lcp',
+    'cls',
+    'inp',
+    'fcp',
+    'ttfb',
+    'tbt',
+    'si',
+  ]) {
+    out[metric] = keep.has(metric)
+      ? routeNumericValue(route, metric)
+      : null
+  }
 
   return ScanRouteSchema.parse(out)
 }

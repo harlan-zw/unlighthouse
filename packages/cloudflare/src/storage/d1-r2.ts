@@ -33,7 +33,9 @@ const D1_TRANSIENT_ERRORS = [
 ] as const
 
 function isTransientD1Error(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = error instanceof Error
+    ? error.message
+    : String(error)
   return D1_TRANSIENT_ERRORS.some(fragment => message.includes(fragment))
 }
 
@@ -65,10 +67,14 @@ function r2BlobStore(bucket: R2Bucket): BlobStore {
   return {
     async put(key: string, data: Uint8Array, opts?: BlobPutOptions) {
       const customMetadata: Record<string, string> | undefined = opts?.ttl
-        ? { expiresAt: String(Date.now() + opts.ttl * 1000) }
+        ? {
+            expiresAt: String(Date.now() + opts.ttl * 1000),
+          }
         : undefined
       await bucket.put(key, data, {
-        httpMetadata: opts?.contentType ? { contentType: opts.contentType } : undefined,
+        httpMetadata: opts?.contentType
+          ? { contentType: opts.contentType }
+          : undefined,
         customMetadata,
       })
     },

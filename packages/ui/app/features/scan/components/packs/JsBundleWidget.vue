@@ -34,6 +34,10 @@ function shortResource(url: string): string {
 // Same critical/serious/moderate/minor/info → status mapping the other
 // findings-based widgets use (see FindingsAccordion's severityVariant), so JS
 // Bundle severity renders colored instead of a raw uncolored label.
+function cleanHint(hint: string): string {
+  return hint.replace(/`([^`]+)`/g, '$1')
+}
+
 function severityStatus(severity: string): SemanticStatus {
   if (severity === 'critical' || severity === 'serious')
     return 'error'
@@ -45,15 +49,9 @@ function severityStatus(severity: string): SemanticStatus {
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-end">
-      <UiButton purpose="link" size="sm" icon="list" :to="`${scanBase}/routes`">
-        View routes
-      </UiButton>
-    </div>
-
     <UiCard v-if="report.findings?.length" size="sm">
       <template #header>
-        <h2 class="text-label text-dimmed flex items-center gap-2">
+        <h2 class="text-heading text-default flex items-center gap-2">
           JS Bundle Issues
           <UiChip purpose="count">
             {{ report.findings.length }}
@@ -85,7 +83,7 @@ function severityStatus(severity: string): SemanticStatus {
             {{ fmtBytes(finding.wastedBytes) }} wasted<span v-if="finding.wastedPercent"> ({{ fmtPercent(finding.wastedPercent) }})</span>
           </div>
           <div v-if="finding.fixHint" class="text-xs text-muted mt-1">
-            {{ finding.fixHint }}
+            {{ cleanHint(finding.fixHint) }}
           </div>
         </div>
       </div>

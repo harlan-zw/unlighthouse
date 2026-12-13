@@ -64,11 +64,27 @@ const CRUX_ENDPOINT = 'https://chromeuxreport.googleapis.com/v1/records:queryRec
 // Raw CrUX response shape — only the fields we read. See:
 // https://developer.chrome.com/docs/crux/api/#queryrecord
 const CruxPercentilesSchema = z.object({
-  p75: z.union([z.number(), z.string()]).optional(),
+  p75: z.union([
+    z.number(),
+    z.string(),
+  ]).optional(),
 })
-const CruxMetricSchema = z.object({ percentiles: CruxPercentilesSchema.optional() })
+const CruxMetricSchema = z.object({
+  percentiles: CruxPercentilesSchema.optional(),
+})
 const CruxApiRecordSchema = z.object({
-  collectionPeriod: z.object({ firstDate: z.object({ year: z.number(), month: z.number(), day: z.number() }), lastDate: z.object({ year: z.number(), month: z.number(), day: z.number() }) }).optional(),
+  collectionPeriod: z.object({
+    firstDate: z.object({
+      year: z.number(),
+      month: z.number(),
+      day: z.number(),
+    }),
+    lastDate: z.object({
+      year: z.number(),
+      month: z.number(),
+      day: z.number(),
+    }),
+  }).optional(),
   key: z.object({
     formFactor: z.enum(['PHONE', 'DESKTOP', 'TABLET']).optional(),
     origin: z.string().optional(),
@@ -108,8 +124,12 @@ function readP75(metric: { percentiles?: { p75?: number | string } } | undefined
   const raw = metric?.percentiles?.p75
   if (raw == null)
     return null
-  const num = typeof raw === 'string' ? Number.parseFloat(raw) : raw
-  return Number.isFinite(num) ? num : null
+  const num = typeof raw === 'string'
+    ? Number.parseFloat(raw)
+    : raw
+  return Number.isFinite(num)
+    ? num
+    : null
 }
 
 function metricsFromRecord(record: CruxApiRecord | undefined): {
@@ -166,25 +186,49 @@ export async function queryCrux(
   formFactor: CruxFormFactor,
   apiKey: string,
 ): Promise<CruxQueryResult> {
-  const formFactorBody = formFactor === 'ALL_FORM_FACTORS' ? {} : { formFactor }
+  const formFactorBody = formFactor === 'ALL_FORM_FACTORS'
+    ? {}
+    : { formFactor }
 
   // 1) Try per-URL record.
   const urlAttempt = await postCrux(apiKey, { url, ...formFactorBody })
   if (urlAttempt.ok && urlAttempt.record) {
     const metrics = metricsFromRecord(urlAttempt.record)
-    if (metrics.lcp_p75 != null || metrics.cls_p75 != null || metrics.inp_p75 != null)
-      return { source: 'url', scopeUrl: urlAttempt.record.key.url ?? url, collectionPeriod: periodFromRecord(urlAttempt.record), ...metrics }
+    if (metrics.lcp_p75 != null || metrics.cls_p75 != null || metrics.inp_p75 != null) {
+      return {
+        source: 'url',
+        scopeUrl: urlAttempt.record.key.url ?? url,
+        collectionPeriod: periodFromRecord(urlAttempt.record),
+        ...metrics,
+      }
+    }
   }
 
   // 2) Per-URL missed → origin-level fallback.
-  const originAttempt = await postCrux(apiKey, { origin: originOf(url), ...formFactorBody })
+  const originAttempt = await postCrux(apiKey, {
+    origin: originOf(url),
+    ...formFactorBody,
+  })
   if (originAttempt.ok && originAttempt.record) {
     const metrics = metricsFromRecord(originAttempt.record)
-    if (metrics.lcp_p75 != null || metrics.cls_p75 != null || metrics.inp_p75 != null)
-      return { source: 'origin', scopeUrl: originAttempt.record.key.origin ?? originOf(url), collectionPeriod: periodFromRecord(originAttempt.record), ...metrics }
+    if (metrics.lcp_p75 != null || metrics.cls_p75 != null || metrics.inp_p75 != null) {
+      return {
+        source: 'origin',
+        scopeUrl: originAttempt.record.key.origin ?? originOf(url),
+        collectionPeriod: periodFromRecord(originAttempt.record),
+        ...metrics,
+      }
+    }
   }
 
-  return { source: 'none', scopeUrl: null, collectionPeriod: null, lcp_p75: null, cls_p75: null, inp_p75: null }
+  return {
+    source: 'none',
+    scopeUrl: null,
+    collectionPeriod: null,
+    lcp_p75: null,
+    cls_p75: null,
+    inp_p75: null,
+  }
 }
 
 function periodFromRecord(record: CruxApiRecord): CruxQueryResult['collectionPeriod'] {
@@ -192,7 +236,10 @@ function periodFromRecord(record: CruxApiRecord): CruxQueryResult['collectionPer
   if (!period)
     return null
   const date = (value: { year: number, month: number, day: number }) => `${value.year}-${String(value.month).padStart(2, '0')}-${String(value.day).padStart(2, '0')}`
-  return { firstDate: date(period.firstDate), lastDate: date(period.lastDate) }
+  return {
+    firstDate: date(period.firstDate),
+    lastDate: date(period.lastDate),
+  }
 }
 
 // ── Severity ────────────────────────────────────────────────────────────────
@@ -210,7 +257,12 @@ function verdictFor(metric: MetricKey, value: number | null): 'good' | 'needsImp
 
 // Severity rank — bigger is worse. The route-level severity is the worst
 // across the three metrics we have data for.
-const SEVERITY_RANK = { good: 0, needsImprovement: 1, poor: 2, unknown: 3 } as const
+const SEVERITY_RANK = {
+  good: 0,
+  needsImprovement: 1,
+  poor: 2,
+  unknown: 3,
+} as const
 
 function worstSeverity(metrics: {
   lcp_p75: number | null
@@ -226,7 +278,9 @@ function worstSeverity(metrics: {
   if (!verdicts.length)
     return 'unknown'
   return verdicts.reduce<'good' | 'needsImprovement' | 'poor'>((acc, v) => {
-    return SEVERITY_RANK[v] > SEVERITY_RANK[acc] ? v : acc
+    return SEVERITY_RANK[v] > SEVERITY_RANK[acc]
+      ? v
+      : acc
   }, 'good')
 }
 
@@ -299,7 +353,9 @@ export function analyzeLabVsField(
     for (const { metric, field, lab } of COMPARABLE_METRICS) {
       const fieldValue = finding[field]
       const labValueRaw = route[lab]
-      const labValue = typeof labValueRaw === 'number' ? labValueRaw : null
+      const labValue = typeof labValueRaw === 'number'
+        ? labValueRaw
+        : null
       if (fieldValue == null || labValue == null)
         continue
 
@@ -312,7 +368,9 @@ export function analyzeLabVsField(
         url: finding.url,
         labCapturedAt: source.capturedAt,
         fieldCollectionPeriod: finding.collectionPeriod,
-        fieldScope: finding.source === 'origin' ? 'origin' : 'url',
+        fieldScope: finding.source === 'origin'
+          ? 'origin'
+          : 'url',
         fieldScopeUrl: finding.scopeUrl ?? finding.url,
         formFactor: finding.formFactor,
         metric,
@@ -362,7 +420,12 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
     const apiKey = resolveApiKey(options, ctx)
     const routes = ctx.routes
     const findings: CruxFinding[] = []
-    const severityCounts = { good: 0, needsImprovement: 0, poor: 0, unknown: 0 }
+    const severityCounts = {
+      good: 0,
+      needsImprovement: 0,
+      poor: 0,
+      unknown: 0,
+    }
     let hasOriginFallback = false
     let totalRoutesQueried = 0
 
@@ -421,7 +484,9 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
         })
       }
       catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = error instanceof Error
+          ? error.message
+          : String(error)
         ctx.logger?.warn?.(`crux pack: query failed for ${route.url}: ${message}`)
         findings.push({
           url: route.url,
@@ -440,7 +505,9 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
 
     const sources = new Map<string, PerformanceSource>()
     for (const route of routes) {
-      const contract = ctx.getReconciled ? await ctx.getReconciled(route.url, route.device) : null
+      const contract = ctx.getReconciled
+        ? await ctx.getReconciled(route.url, route.device)
+        : null
       if (contract?.provenance.performanceSource)
         sources.set(`${route.device}|${route.url}`, contract.provenance.performanceSource)
     }

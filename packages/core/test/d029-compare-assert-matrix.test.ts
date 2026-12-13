@@ -29,11 +29,17 @@ async function runMatrixScan(storage: Storage): Promise<ScanId> {
   const core = createUnlighthouseCore({
     config: testConfig({ site: 'http://example.com' }),
     auditor: createMockAuditor(),
-    seeds: manualSeeds({ urls: ['http://example.com/'] }),
+    seeds: manualSeeds({
+      urls: ['http://example.com/'],
+    }),
     crawler: parallelMapCrawler({ concurrency: 1 }),
     storage,
   })
-  const session = core.run({ overrides: { device: ['mobile', 'desktop'] } })
+  const session = core.run({
+    overrides: {
+      device: ['mobile', 'desktop'],
+    },
+  })
   await session.done
   return session.scanId
 }
@@ -93,7 +99,10 @@ describe('compare.run respects (url, device) identity', () => {
       { baseScanId, currentScanId },
       testHandlerCtx(storage),
     )
-    for (const diff of [...out.regressions, ...out.improvements])
+    for (const diff of [
+      ...out.regressions,
+      ...out.improvements,
+    ])
       expect(diff.device).toMatch(/^(mobile|desktop)$/)
   })
 })
@@ -120,7 +129,9 @@ describe('assert.evaluate maxRegression respects (url, device) identity', () => 
       {
         scanId: currentScanId,
         baselineScanId: baseScanId,
-        assertions: [{ type: 'maxRegression', metric: 'lcp', value: 100 }],
+        assertions: [
+          { type: 'maxRegression', metric: 'lcp', value: 100 },
+        ],
       },
       testHandlerCtx(storage),
     )
@@ -138,7 +149,9 @@ describe('assert.evaluate maxRegression respects (url, device) identity', () => 
     const out = await assertEvaluate.run(
       {
         scanId,
-        assertions: [{ type: 'minScore', category: 'agentic-browsing', value: 0.5 }],
+        assertions: [
+          { type: 'minScore', category: 'agentic-browsing', value: 0.5 },
+        ],
       },
       testHandlerCtx(isolatedStorage),
     )

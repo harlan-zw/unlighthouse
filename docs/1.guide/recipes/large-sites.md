@@ -1,6 +1,6 @@
 ---
 title: "Scanning Large Sites"
-description: "Scanning Large Sites for the Unlighthouse v1 beta."
+description: "Scan large sites efficiently using route limits, explicit URLs, and route definitions."
 navigation:
   title: "Large Sites"
 relatedPages:

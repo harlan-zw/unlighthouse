@@ -20,15 +20,33 @@ async function fixture() {
   const sha256 = createHash('sha256').update(zip).digest('hex')
   await mkdir(join(root, 'dist'))
   await writeFile(join(root, 'dist/runtime.zip'), zip)
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@unlighthouse/lighthouse-runtime', version: '1.0.0', files: ['dist'] }))
+  await writeFile(join(root, 'package.json'), JSON.stringify({
+    name: '@unlighthouse/lighthouse-runtime',
+    version: '1.0.0',
+    files: ['dist'],
+  }))
   await new Promise<void>((resolve, reject) => {
     const { command, prefix } = npmCommand(process.env)
-    const child = spawn(command, [...prefix, 'pack', '--offline', '--ignore-scripts', '--pack-destination', root], { cwd: root, stdio: 'ignore' })
+    const child = spawn(command, [
+      ...prefix,
+      'pack',
+      '--offline',
+      '--ignore-scripts',
+      '--pack-destination',
+      root,
+    ], { cwd: root, stdio: 'ignore' })
     child.once('error', reject)
-    child.once('close', code => code === 0 ? resolve() : reject(new Error(`Fixture pack failed: ${code}`)))
+    child.once('close', code => code === 0
+      ? resolve()
+      : reject(new Error(`Fixture pack failed: ${code}`)))
   })
   const tarball = await readFile(join(root, 'unlighthouse-lighthouse-runtime-1.0.0.tgz'))
-  return { root, zip, tarball, artifact: { version: '1.0.0', sha256 } }
+  return {
+    root,
+    zip,
+    tarball,
+    artifact: { version: '1.0.0', sha256 },
+  }
 }
 
 it('downloads once without npm and reuses the cache offline', async () => {
@@ -39,9 +57,17 @@ it('downloads once without npm and reuses the cache offline', async () => {
   const address = server.address()
   if (!address || typeof address === 'string')
     throw new Error('Missing fixture address')
-  const options = { cacheDir: join(input.root, 'cache'), artifact: input.artifact, url: `http://127.0.0.1:${address.port}/runtime.tgz`, env: { PATH: '' } }
+  const options = {
+    cacheDir: join(input.root, 'cache'),
+    artifact: input.artifact,
+    url: `http://127.0.0.1:${address.port}/runtime.tgz`,
+    env: { PATH: '' },
+  }
   try {
-    const [first, second] = await Promise.all([downloadAuditRuntime(options), downloadAuditRuntime(options)])
+    const [first, second] = await Promise.all([
+      downloadAuditRuntime(options),
+      downloadAuditRuntime(options),
+    ])
     server.closeAllConnections()
     server.close()
     const offline = await downloadAuditRuntime({ ...options, url: 'http://127.0.0.1:9/offline.tgz' })
@@ -54,11 +80,25 @@ it('downloads once without npm and reuses the cache offline', async () => {
 
 it('rejects a modified archive and permits a clean retry', async () => {
   const input = await fixture()
-  const options = { cacheDir: join(input.root, 'cache'), artifact: input.artifact, url: 'https://example.com/runtime.tgz' }
+  const options = {
+    cacheDir: join(input.root, 'cache'),
+    artifact: input.artifact,
+    url: 'https://example.com/runtime.tgz',
+  }
   try {
-    const wrong = { ...input.artifact, sha256: '0'.repeat(64) }
-    await expect(downloadAuditRuntime({ ...options, artifact: wrong, fetch: async () => new Response(input.tarball) })).rejects.toThrow('Audit runtime integrity mismatch')
-    const resolve = await downloadAuditRuntime({ ...options, fetch: async () => new Response(input.tarball) })
+    const wrong = {
+      ...input.artifact,
+      sha256: '0'.repeat(64),
+    }
+    await expect(downloadAuditRuntime({
+      ...options,
+      artifact: wrong,
+      fetch: async () => new Response(input.tarball),
+    })).rejects.toThrow('Audit runtime integrity mismatch')
+    const resolve = await downloadAuditRuntime({
+      ...options,
+      fetch: async () => new Response(input.tarball),
+    })
     expect((await import(resolve('fixture'))).audit('retry').score).toBe(1)
   }
   finally { await rm(input.root, { recursive: true, force: true }) }
@@ -67,14 +107,29 @@ it('rejects a modified archive and permits a clean retry', async () => {
 it('rejects cancelled and oversized downloads before cache publication', async () => {
   const input = await fixture()
   const controller = new AbortController()
-  const options = { cacheDir: join(input.root, 'cache'), artifact: input.artifact, url: 'https://example.com/runtime.tgz' }
+  const options = {
+    cacheDir: join(input.root, 'cache'),
+    artifact: input.artifact,
+    url: 'https://example.com/runtime.tgz',
+  }
   try {
-    await expect(downloadAuditRuntime({ ...options, maxDownloadBytes: 4, fetch: async () => new Response(input.tarball) })).rejects.toThrow('Audit download exceeds')
-    await expect(downloadAuditRuntime({ ...options, signal: controller.signal, fetch: async () => {
-      controller.abort(new Error('Scan cancelled'))
-      return new Response(input.tarball)
-    } })).rejects.toThrow('Scan cancelled')
-    const resolve = await downloadAuditRuntime({ ...options, fetch: async () => new Response(input.tarball) })
+    await expect(downloadAuditRuntime({
+      ...options,
+      maxDownloadBytes: 4,
+      fetch: async () => new Response(input.tarball),
+    })).rejects.toThrow('Audit download exceeds')
+    await expect(downloadAuditRuntime({
+      ...options,
+      signal: controller.signal,
+      fetch: async () => {
+        controller.abort(new Error('Scan cancelled'))
+        return new Response(input.tarball)
+      },
+    })).rejects.toThrow('Scan cancelled')
+    const resolve = await downloadAuditRuntime({
+      ...options,
+      fetch: async () => new Response(input.tarball),
+    })
     expect((await import(resolve('fixture'))).audit('retry').url).toBe('retry')
   }
   finally { await rm(input.root, { recursive: true, force: true }) }
@@ -149,7 +204,9 @@ it('does not retain an npm install with the wrong runtime hash', async () => {
       const target = join(directory, 'node_modules/@unlighthouse/lighthouse-runtime')
       await mkdir(join(target, 'dist'), { recursive: true })
       await writeFile(join(target, 'package.json'), JSON.stringify({ name: '@unlighthouse/lighthouse-runtime', main: 'dist/runtime.zip' }))
-      await writeFile(join(target, 'dist/runtime.zip'), installs === 1 ? Buffer.from('wrong archive') : input.zip)
+      await writeFile(join(target, 'dist/runtime.zip'), installs === 1
+        ? Buffer.from('wrong archive')
+        : input.zip)
     },
   }
   try {
@@ -175,7 +232,11 @@ it('replaces a previously published bad npm cache before retrying the audit', as
       cacheDir,
       install: directory => install(directory, Buffer.from('damaged cache')),
     })
-    const resolve = await downloadAuditRuntime({ cacheDir, artifact: input.artifact, install: directory => install(directory, input.zip) })
+    const resolve = await downloadAuditRuntime({
+      cacheDir,
+      artifact: input.artifact,
+      install: directory => install(directory, input.zip),
+    })
     expect((await import(resolve('fixture'))).audit('recovered').url).toBe('recovered')
   }
   finally { await rm(input.root, { recursive: true, force: true }) }

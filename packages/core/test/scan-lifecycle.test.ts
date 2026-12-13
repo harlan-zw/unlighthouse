@@ -64,7 +64,12 @@ describe('scan lifecycle', () => {
     await lifecycle.create()
     await lifecycle.discovering()
     await lifecycle.scanning(2)
-    await lifecycle.progress({ discovered: 2, scanned: 1, failed: 0, total: 2 })
+    await lifecycle.progress({
+      discovered: 2,
+      scanned: 1,
+      failed: 0,
+      total: 2,
+    })
     await lifecycle.pause()
     await lifecycle.pause()
     await lifecycle.resume()
@@ -136,8 +141,15 @@ describe('scan lifecycle', () => {
     const cancelled = fixture()
     await cancelled.lifecycle.create()
     await cancelled.lifecycle.scanning(214)
-    await cancelled.lifecycle.progress({ discovered: 214, scanned: 13, failed: 0, total: 214 })
-    await cancelled.storage.routes.putBatch(cancelled.scanId, 'mobile', [scoredRoute(cancelled.scanId)])
+    await cancelled.lifecycle.progress({
+      discovered: 214,
+      scanned: 13,
+      failed: 0,
+      total: 214,
+    })
+    await cancelled.storage.routes.putBatch(cancelled.scanId, 'mobile', [
+      scoredRoute(cancelled.scanId),
+    ])
 
     await cancelled.lifecycle.cancel('user requested')
 

@@ -47,7 +47,9 @@ function taggedLogger(logger: Logger | undefined, tag: string): Logger | undefin
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error
+    ? error.message
+    : String(error)
 }
 
 // Tiny parser instead of `new URL()` because file:/abs/path doesn't
@@ -55,8 +57,12 @@ function errorMessage(error: unknown): string {
 // path edge cases differ across runtimes). For just the schemes we
 // support today, a manual prefix check is clearer.
 function parseDbUrl(raw: string, env: NodeJS.ProcessEnv): ParsedDbUrl {
-  if (raw.startsWith('file:'))
-    return { scheme: 'file', path: raw.slice('file:'.length) }
+  if (raw.startsWith('file:')) {
+    return {
+      scheme: 'file',
+      path: raw.slice('file:'.length),
+    }
+  }
 
   if (raw.startsWith('libsql:') || raw.startsWith('libsql+http:') || raw.startsWith('libsql+https:')) {
     // Auth token can travel as ?authToken=... in the URL OR via the
@@ -112,7 +118,7 @@ async function buildBlobDriver(outputPath: string, logger: InitStorageOptions['l
 
   if (driverName === 'fs') {
     const base = env.UNLIGHTHOUSE_BLOBS_BASE ?? join(outputPath, 'blobs')
-    logger?.debug?.(`[blobs] fs driver — base=${base}`)
+    logger?.debug?.(`[blobs] fs driver: base=${base}`)
     return fsDriver({ base })
   }
 
@@ -142,7 +148,9 @@ async function buildBlobDriver(outputPath: string, logger: InitStorageOptions['l
     // real AWS we derive the standard regional endpoint when one wasn't
     // provided; R2 / MinIO / Backblaze users always set this explicitly.
     const endpoint = env.UNLIGHTHOUSE_BLOBS_S3_ENDPOINT
-      ?? (region !== 'auto' ? `https://s3.${region}.amazonaws.com` : '')
+      ?? (region !== 'auto'
+        ? `https://s3.${region}.amazonaws.com`
+        : '')
     if (!endpoint) {
       throw new Error(
         'UNLIGHTHOUSE_BLOBS_DRIVER=s3 needs either an explicit endpoint '
@@ -157,7 +165,7 @@ async function buildBlobDriver(outputPath: string, logger: InitStorageOptions['l
       region,
       endpoint,
     }
-    logger?.debug?.(`[blobs] s3 driver — bucket=${bucket} region=${region} endpoint=${endpoint}`)
+    logger?.debug?.(`[blobs] s3 driver: bucket=${bucket} region=${region} endpoint=${endpoint}`)
     return s3Driver(s3Opts)
   }
 
@@ -212,7 +220,7 @@ async function initLibsqlStorage(
     }
   }
 
-  logger?.info?.(`[storage] libsql: schema applied. Runtime migrations skipped — schema bumps require manual upgrade.`)
+  logger?.info?.('[storage] libsql: schema applied. Runtime migrations skipped; schema bumps require manual upgrade.')
 
   const drizzleDb = createLibsqlDriver(client)
   const drizzleAdapter = drizzleStorage({
@@ -228,7 +236,12 @@ async function initLibsqlStorage(
   // `sqliteDb` is the libsql Client for libsql-backed setups. Shape is
   // not interface-compatible with node:sqlite — flagged in the
   // returned tuple type so consumers know what they're getting.
-  return { sqliteDb: client, drizzleDb, drizzleAdapter, storage }
+  return {
+    sqliteDb: client,
+    drizzleDb,
+    drizzleAdapter,
+    storage,
+  }
 }
 
 export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitStorageOptions) {
@@ -278,7 +291,7 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
   })
   if (stillMissing.length) {
     logger?.warn?.(
-      `[storage] outdated DB schema (missing ${stillMissing.join(', ')}) — recreating local scan cache at ${parsed.path}; prior scan history is cleared`,
+      `[storage] outdated DB schema (missing ${stillMissing.join(', ')}); recreating local scan cache at ${parsed.path}. Prior scan history is cleared.`,
     )
     sqliteDb.close()
     for (const suffix of ['', '-wal', '-shm']) {
@@ -304,5 +317,10 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
     blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env), ttlEnabled: false }),
   })
 
-  return { sqliteDb, drizzleDb, drizzleAdapter, storage }
+  return {
+    sqliteDb,
+    drizzleDb,
+    drizzleAdapter,
+    storage,
+  }
 }

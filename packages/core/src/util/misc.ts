@@ -46,7 +46,9 @@ export function createTaskReportFromRoute(deps: CreateTaskReportDeps, route: Nor
 
 export function base64ToBuffer(dataURI: string): Uint8Array {
   const commaIndex = dataURI.indexOf(',')
-  const base64 = commaIndex === -1 ? dataURI : dataURI.slice(commaIndex + 1)
+  const base64 = commaIndex === -1
+    ? dataURI
+    : dataURI.slice(commaIndex + 1)
   return base64ToBytes(base64)
 }
 
@@ -55,8 +57,20 @@ export function formatBytes(bytes: number, decimals = 2) {
     return '0 Bytes'
 
   const k = 1024
-  const dm = decimals < 0 ? 0 : decimals
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']
+  const dm = decimals < 0
+    ? 0
+    : decimals
+  const sizes = [
+    'Bytes',
+    'KB',
+    'MB',
+    'GB',
+    'TB',
+    'PB',
+    'EB',
+    'ZB',
+    'YB',
+  ]
 
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1)
   const unit = sizes[i] ?? 'Bytes'

@@ -75,7 +75,9 @@ export function createPackReconcileCtx(opts: CreatePackReconcileCtxOptions): Pac
 
       const task = (async () => {
         const route = routesByKey.get(key)
-        const contract = route ? await loadRouteContract(opts.blobs, route) : null
+        const contract = route
+          ? await loadRouteContract(opts.blobs, route)
+          : null
         reconciledCache.set(key, contract)
         return contract
       })().finally(() => {
@@ -131,6 +133,8 @@ export function resolveDistinctPackRows(routes: ScanRoute[]): ScanRoute[] {
     if (!byDevice)
       return []
     const row = byDevice.get('mobile') ?? byDevice.values().next().value
-    return row ? [row] : []
+    return row
+      ? [row]
+      : []
   })
 }

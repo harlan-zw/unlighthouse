@@ -56,7 +56,9 @@ export function resolveFetchHeaders(resolvedConfig: FetchConfig): Record<string,
   }
 
   const emulatedUserAgent = resolvedConfig.lighthouseOptions?.emulatedUserAgent
-  const userAgent = resolvedConfig.userAgent || (typeof emulatedUserAgent === 'string' ? emulatedUserAgent : undefined) || 'Unlighthouse'
+  const userAgent = resolvedConfig.userAgent || (typeof emulatedUserAgent === 'string'
+    ? emulatedUserAgent
+    : undefined) || 'Unlighthouse'
   headers['user-agent'] ||= userAgent
 
   if (resolvedConfig.auth && !headers.authorization) {
@@ -69,17 +71,25 @@ export function resolveFetchHeaders(resolvedConfig: FetchConfig): Record<string,
 
 export function createFetchClient(resolvedConfig: FetchConfig): FetchUrlClient {
   const headers = resolveFetchHeaders(resolvedConfig)
-  const query = { ...(resolvedConfig.defaultQueryParams || {}) }
+  const query = {
+    ...(resolvedConfig.defaultQueryParams || {}),
+  }
   const client: FetchUrlClient = {
     async get(url, opts = {}) {
-      const requestQuery = { ...query, ...(opts.params || {}), ...(opts.query || {}) }
+      const requestQuery = {
+        ...query,
+        ...(opts.params || {}),
+        ...(opts.query || {}),
+      }
       const response = await ofetch.raw<string, 'text'>(url, {
         ...opts,
         headers: {
           ...headers,
           ...headersToRecord(new Headers(opts.headers)),
         },
-        query: Object.keys(requestQuery).length > 0 ? requestQuery : undefined,
+        query: Object.keys(requestQuery).length > 0
+          ? requestQuery
+          : undefined,
         ignoreResponseError: true,
         redirect: opts.redirect ?? 'follow',
         responseType: 'text',
@@ -111,12 +121,18 @@ function stringProp(value: unknown, key: string): string | undefined {
   if (!isRecord(value))
     return undefined
   const prop = value[key]
-  return typeof prop === 'string' ? prop : undefined
+  return typeof prop === 'string'
+    ? prop
+    : undefined
 }
 
 function errorCode(error: unknown): string | undefined {
-  const cause = isRecord(error) ? error.cause : undefined
-  const nestedCause = isRecord(cause) ? cause.cause : undefined
+  const cause = isRecord(error)
+    ? error.cause
+    : undefined
+  const nestedCause = isRecord(cause)
+    ? cause.cause
+    : undefined
   return stringProp(error, 'code')
     ?? stringProp(cause, 'code')
     ?? stringProp(nestedCause, 'code')
@@ -148,13 +164,25 @@ export async function fetchUrlRaw(
       if (responseUrl && resolvedConfig.auth) {
         responseUrl = responseUrl.replace(/(?<=https?:\/\/)(.+?@)/g, '')
       }
-      const requestedUrl = withQuery(url, { ...(resolvedConfig.defaultQueryParams || {}) })
+      const requestedUrl = withQuery(url, {
+        ...(resolvedConfig.defaultQueryParams || {}),
+      })
       const redirected = !!responseUrl && normalizeRedirectUrl(responseUrl) !== normalizeRedirectUrl(requestedUrl)
       const redirectUrl = responseUrl
       if (response.status < 200 || response.status >= 300) {
-        return { valid: false, redirected, response, redirectUrl }
+        return {
+          valid: false,
+          redirected,
+          response,
+          redirectUrl,
+        }
       }
-      return { valid: true, redirected, response, redirectUrl }
+      return {
+        valid: true,
+        redirected,
+        response,
+        redirectUrl,
+      }
     }
     catch (e: unknown) {
       if (opts.signal?.aborted)
@@ -164,7 +192,9 @@ export async function fetchUrlRaw(
       const code = errorCode(e)
       logger?.error('Fetch error message:', stringProp(e, 'message'))
       logger?.error('Fetch error code:', code)
-      const response = isRecord(e) ? e.response : undefined
+      const response = isRecord(e)
+        ? e.response
+        : undefined
       if (isRecord(response)) {
         logger?.error('Fetch error response data:', response._data)
         logger?.error('Fetch error response status:', response.status)
@@ -178,7 +208,10 @@ export async function fetchUrlRaw(
       return { error: e, valid: false }
     }
   }
-  return { error: new Error('Max retries reached'), valid: false }
+  return {
+    error: new Error('Max retries reached'),
+    valid: false,
+  }
 }
 
 export const ReportArtifacts = {

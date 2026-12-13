@@ -10,7 +10,9 @@ async function handleCancel() {
     toast.info('Scan cancelled')
   }
   catch (err) {
-    toast.error('Cancel scan failed', { description: `${err instanceof Error ? err.message : String(err)}. Check the scan host and retry.` })
+    toast.error('Cancel scan failed', { description: `${err instanceof Error
+      ? err.message
+      : String(err)}. Check the scan host and retry.` })
   }
 }
 
@@ -20,7 +22,9 @@ async function handlePause() {
     toast.info('Scan paused')
   }
   catch (err) {
-    toast.error('Pause scan failed', { description: `${err instanceof Error ? err.message : String(err)}. Check the scan host and retry.` })
+    toast.error('Pause scan failed', { description: `${err instanceof Error
+      ? err.message
+      : String(err)}. Check the scan host and retry.` })
   }
 }
 
@@ -30,7 +34,9 @@ async function handleResume() {
     toast.info('Scan resumed')
   }
   catch (err) {
-    toast.error('Resume scan failed', { description: `${err instanceof Error ? err.message : String(err)}. Check the scan host and retry.` })
+    toast.error('Resume scan failed', { description: `${err instanceof Error
+      ? err.message
+      : String(err)}. Check the scan host and retry.` })
   }
 }
 </script>

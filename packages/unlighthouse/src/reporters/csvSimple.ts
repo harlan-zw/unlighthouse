@@ -16,7 +16,11 @@ export function csvSimpleFormat(reports: ReportWithLighthouse[]): { headers: str
         categoryColumns.set(category.key, category.title)
     }
   }
-  const headers = ['URL', 'Score', ...categoryColumns.values()]
+  const headers = [
+    'URL',
+    'Score',
+    ...categoryColumns.values(),
+  ]
 
   const body = reports
     .map(({ report, route }) => {
@@ -28,7 +32,9 @@ export function csvSimpleFormat(reports: ReportWithLighthouse[]): { headers: str
         // list all top level scores (performance, accessibility, etc)
         ...Array.from(categoryColumns.keys(), (key) => {
           const category = categories.get(key)
-          return category ? Math.round((category.score ?? 0) * 100) : ''
+          return category
+            ? Math.round((category.score ?? 0) * 100)
+            : ''
         }),
       ]
         .map(escapeValueForCsv)

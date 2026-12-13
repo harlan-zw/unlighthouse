@@ -87,9 +87,15 @@ function deriveCiBuild(): { branch?: string, hash?: string, message?: string } |
   if (meta.branch == null && meta.commit == null && meta.message == null)
     return undefined
   return {
-    ...(meta.branch ? { branch: meta.branch } : {}),
-    ...(meta.commit ? { hash: meta.commit } : {}),
-    ...(meta.message ? { message: meta.message } : {}),
+    ...(meta.branch
+      ? { branch: meta.branch }
+      : {}),
+    ...(meta.commit
+      ? { hash: meta.commit }
+      : {}),
+    ...(meta.message
+      ? { message: meta.message }
+      : {}),
   }
 }
 
@@ -154,7 +160,10 @@ export const scanPause: Handler<typeof ScanPause> = {
     if (!session.capabilities.pausable)
       throw new UnlighthouseError({ code: 'NOT_SUPPORTED', message: 'Active crawler is not pausable' })
     await session.pause()
-    return ScanPause.output.parse({ scanId: input.scanId, status: session.state() })
+    return ScanPause.output.parse({
+      scanId: input.scanId,
+      status: session.state(),
+    })
   },
 }
 
@@ -167,7 +176,10 @@ export const scanResume: Handler<typeof ScanResume> = {
     if (!session.capabilities.pausable)
       throw new UnlighthouseError({ code: 'NOT_SUPPORTED', message: 'Active crawler is not pausable' })
     await session.resume()
-    return ScanResume.output.parse({ scanId: input.scanId, status: session.state() })
+    return ScanResume.output.parse({
+      scanId: input.scanId,
+      status: session.state(),
+    })
   },
 }
 
@@ -422,7 +434,13 @@ function titleForCategory(id: string): string {
   return CATEGORY_TITLES[id] ?? id.split('-').map(w => w[0]?.toUpperCase() + w.slice(1)).join(' ')
 }
 
-const SUMMARY_CATEGORIES = ['performance', 'accessibility', 'seo', 'best-practices', 'agentic-browsing'] as const satisfies readonly Category[]
+const SUMMARY_CATEGORIES = [
+  'performance',
+  'accessibility',
+  'seo',
+  'best-practices',
+  'agentic-browsing',
+] as const satisfies readonly Category[]
 const SUMMARY_CATEGORY_SET: ReadonlySet<string> = new Set(SUMMARY_CATEGORIES)
 
 function isSummaryCategory(id: string): id is Category {
@@ -444,7 +462,9 @@ async function collectCategorySummaries(
   device?: Device,
 ): Promise<CommandOutput<typeof ScanCategories>['categories']> {
   const { items: routes } = await ctx.storage.routes.listForScan(scanId, { page: 1, pageSize: 10_000 })
-  const filtered = device ? routes.filter(r => r.device === device) : routes
+  const filtered = device
+    ? routes.filter(r => r.device === device)
+    : routes
 
   const agg = new Map<string, CategoryAgg>()
 
@@ -456,7 +476,14 @@ async function collectCategorySummaries(
     for (const [id, cat] of Object.entries(contract.categories ?? {})) {
       let bucket = agg.get(id)
       if (!bucket) {
-        bucket = { scoreSum: 0, scoreCount: 0, categoryScoreDisplayMode: cat.categoryScoreDisplayMode ?? 'gauge', passingCount: 0, failingCount: 0, auditIds: new Set<string>() }
+        bucket = {
+          scoreSum: 0,
+          scoreCount: 0,
+          categoryScoreDisplayMode: cat.categoryScoreDisplayMode ?? 'gauge',
+          passingCount: 0,
+          failingCount: 0,
+          auditIds: new Set<string>(),
+        }
         agg.set(id, bucket)
       }
       if (cat.categoryScoreDisplayMode)
@@ -483,7 +510,9 @@ async function collectCategorySummaries(
   return Array.from(agg.entries()).map(([id, b]) => ({
     id,
     title: titleForCategory(id),
-    avgScore: b.scoreCount > 0 ? b.scoreSum / b.scoreCount : null,
+    avgScore: b.scoreCount > 0
+      ? b.scoreSum / b.scoreCount
+      : null,
     categoryScoreDisplayMode: b.categoryScoreDisplayMode ?? 'gauge',
     auditCount: b.auditIds.size,
     passingCount: b.passingCount,

@@ -81,7 +81,9 @@ export async function buildAuditArchive(roots: string[], destination: string): P
       for (const entry of await readdir(join(pkg.directory, relative), { withFileTypes: true })) {
         if (entry.name === 'node_modules' || entry.name === '.git')
           continue
-        const path = relative ? `${relative}/${entry.name}` : entry.name
+        const path = relative
+          ? `${relative}/${entry.name}`
+          : entry.name
         if (excluded(pkg.name, path))
           continue
         if (entry.isDirectory()) {
@@ -101,7 +103,12 @@ export async function buildAuditArchive(roots: string[], destination: string): P
       files[`${target}/shared/localization/locales.js`] = Buffer.from('export const locales = {}\n')
       // format.js discovers canonical locales from this directory at import time.
       files[`${target}/shared/localization/locales/en-US.json`] = Buffer.from('{}\n')
-      files[`${target}/node_modules/@sentry/node/package.json`] = Buffer.from(JSON.stringify({ name: '@sentry/node', version: '0.0.0', private: true, exports: {} }))
+      files[`${target}/node_modules/@sentry/node/package.json`] = Buffer.from(JSON.stringify({
+        name: '@sentry/node',
+        version: '0.0.0',
+        private: true,
+        exports: {},
+      }))
     }
     const scope = new Map(inherited)
     for (const dependency of pkg.dependencies)
@@ -114,7 +121,10 @@ export async function buildAuditArchive(roots: string[], destination: string): P
   for (const [name, pkg] of hoisted)
     await copy(pkg, `node_modules/${name}`, hoisted)
   const bytes = Object.values(files).reduce((total, data) => total + data.length, 0)
-  const archive = zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) })
+  const archive = zipSync(files, {
+    level: 6,
+    mtime: new Date(2000, 0, 1),
+  })
   await mkdir(dirname(destination), { recursive: true })
   await writeFile(destination, archive)
   return { bytes, archiveBytes: archive.length, packages: graph.size }

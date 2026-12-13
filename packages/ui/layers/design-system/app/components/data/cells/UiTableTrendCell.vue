@@ -17,18 +17,34 @@ const {
   align?: 'left' | 'center' | 'right'
 }>()
 
-const percent = computed(() => {
-  if (current == null || !previous)
-    return null
-  return calcTrendPercent(current, previous, inverted)
+// Raw change only. UiTrend owns the `inverted` handling, so flipping the sign
+// here too would point the number against its own arrow and colour. A rise
+// from 0 has no percent: it is new, which a dash ("no data") hid.
+const change = computed<{ _tag: 'Missing' } | { _tag: 'New' } | { _tag: 'Percent', value: number }>(() => {
+  if (current == null || previous == null)
+    return { _tag: 'Missing' }
+  if (previous === 0) {
+    return current > 0
+      ? { _tag: 'New' }
+      : { _tag: 'Missing' }
+  }
+  return {
+    _tag: 'Percent',
+    value: calcTrendPercent(current, previous),
+  }
 })
 
-const alignClass = computed(() => align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start')
+const alignClass = computed(() => align === 'right'
+  ? 'justify-end'
+  : align === 'center'
+    ? 'justify-center'
+    : 'justify-start')
 </script>
 
 <template>
   <div class="flex items-center" :class="alignClass">
-    <UiTableDash v-if="percent === null" />
-    <UiTrend v-else :value="percent" format="percent" :inverted="inverted" :size="size" />
+    <UiTableDash v-if="change._tag === 'Missing'" />
+    <UiTrend v-else-if="change._tag === 'New'" is-new :size="size" />
+    <UiTrend v-else :value="change.value" format="percent" :inverted="inverted" :size="size" />
   </div>
 </template>

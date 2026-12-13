@@ -9,14 +9,9 @@ usePageTitle('Run Scan')
 
 <template>
   <div class="mx-auto max-w-lg space-y-6">
-    <div>
-      <h1 class="text-title">
-        Run scan
-      </h1>
-      <p class="text-sm text-muted">
-        Enter a URL to audit routes with Lighthouse.
-      </p>
-    </div>
+    <h1 class="text-title">
+      Run scan
+    </h1>
 
     <NewScanForm :initial-url="initialUrl" />
   </div>

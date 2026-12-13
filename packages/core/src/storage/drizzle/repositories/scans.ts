@@ -51,7 +51,9 @@ export function createScanRepository(db: DrizzleDatabase, retryIdempotentWrite?:
 
     async get(scanId: ScanId): Promise<Scan | null> {
       const [row] = await db.select<ScanRow>().from(scans).where(eq(scans.scanId, scanId)).limit(1)
-      return row ? rowToScan(row) : null
+      return row
+        ? rowToScan(row)
+        : null
     },
 
     async update(scanId: ScanId, patch: Partial<ScanInsert>): Promise<Scan> {
@@ -59,7 +61,9 @@ export function createScanRepository(db: DrizzleDatabase, retryIdempotentWrite?:
       for (const [k, v] of Object.entries(patch)) {
         if (k === 'scanId')
           continue
-        update[k] = v === undefined ? null : v
+        update[k] = v === undefined
+          ? null
+          : v
       }
       const [row] = await write(async () => db.update<ScanRow>(scans).set(update).where(eq(scans.scanId, scanId)).returning())
       if (!row)
@@ -85,7 +89,9 @@ export function createScanRepository(db: DrizzleDatabase, retryIdempotentWrite?:
         .orderBy(desc(scans.startedAt), desc(scans.createdAtMs))
         .limit(1)
 
-      return row ? rowToScan(row) : null
+      return row
+        ? rowToScan(row)
+        : null
     },
 
     async list(q: ListQuery): Promise<Paginated<Scan>> {
@@ -103,7 +109,9 @@ export function createScanRepository(db: DrizzleDatabase, retryIdempotentWrite?:
       if (q.status)
         conditions.push(eq(scans.status, q.status))
 
-      const where = conditions.length ? and(...conditions) : undefined
+      const where = conditions.length
+        ? and(...conditions)
+        : undefined
 
       const rows = await db
         .select<ScanRow>()
@@ -114,7 +122,9 @@ export function createScanRepository(db: DrizzleDatabase, retryIdempotentWrite?:
         .offset(offset)
 
       const [countRow] = await db
-        .select<{ count: number }>({ count: sql<number>`count(*)`.mapWith(Number) })
+        .select<{ count: number }>({
+          count: sql<number>`count(*)`.mapWith(Number),
+        })
         .from(scans)
         .where(where)
 

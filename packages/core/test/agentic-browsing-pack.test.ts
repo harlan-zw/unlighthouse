@@ -37,7 +37,11 @@ function audit(score: number | null, scoreDisplayMode = 'binary') {
     displayValue: null,
     title: null,
     description: null,
-    severity: score == null || score >= 0.9 ? 'pass' : score >= 0.5 ? 'warn' : 'fail',
+    severity: score == null || score >= 0.9
+      ? 'pass'
+      : score >= 0.5
+        ? 'warn'
+        : 'fail',
     metricSavings: null,
     items: null,
   } as const
@@ -77,12 +81,36 @@ function reconciled(overrides: Partial<ReconciledReport> = {}): ReconciledReport
       },
     },
     audits: {
-      'agent-accessibility-tree': { ...audit(1), id: 'agent-accessibility-tree', title: 'Agent accessibility tree' },
-      'webmcp-registered-tools': { ...audit(1, 'informative'), id: 'webmcp-registered-tools', title: 'WebMCP tools registered' },
-      'webmcp-form-coverage': { ...audit(1, 'notApplicable'), id: 'webmcp-form-coverage', title: 'WebMCP form coverage' },
-      'webmcp-schema-validity': { ...audit(1, 'notApplicable'), id: 'webmcp-schema-validity', title: 'WebMCP schemas are valid' },
-      'cumulative-layout-shift': { ...audit(1, 'numeric'), id: 'cumulative-layout-shift', title: 'Cumulative Layout Shift' },
-      'llms-txt': { ...audit(1, 'notApplicable'), id: 'llms-txt', title: 'llms.txt follows recommendations' },
+      'agent-accessibility-tree': {
+        ...audit(1),
+        id: 'agent-accessibility-tree',
+        title: 'Agent accessibility tree',
+      },
+      'webmcp-registered-tools': {
+        ...audit(1, 'informative'),
+        id: 'webmcp-registered-tools',
+        title: 'WebMCP tools registered',
+      },
+      'webmcp-form-coverage': {
+        ...audit(1, 'notApplicable'),
+        id: 'webmcp-form-coverage',
+        title: 'WebMCP form coverage',
+      },
+      'webmcp-schema-validity': {
+        ...audit(1, 'notApplicable'),
+        id: 'webmcp-schema-validity',
+        title: 'WebMCP schemas are valid',
+      },
+      'cumulative-layout-shift': {
+        ...audit(1, 'numeric'),
+        id: 'cumulative-layout-shift',
+        title: 'Cumulative Layout Shift',
+      },
+      'llms-txt': {
+        ...audit(1, 'notApplicable'),
+        id: 'llms-txt',
+        title: 'llms.txt follows recommendations',
+      },
     },
     provenance: {
       lighthouseVersion: '13.4.0',
@@ -139,7 +167,11 @@ describe('agenticBrowsingPack', () => {
       reconciled: reconciled({
         audits: {
           ...reconciled().audits,
-          'llms-txt': { ...audit(1), id: 'llms-txt', title: 'llms.txt follows recommendations' },
+          'llms-txt': {
+            ...audit(1),
+            id: 'llms-txt',
+            title: 'llms.txt follows recommendations',
+          },
         },
       }),
       lhr: {
@@ -150,7 +182,13 @@ describe('agenticBrowsingPack', () => {
             details: {
               type: 'list',
               items: [
-                { type: 'table', items: [{ tool: 'search' }, { tool: 'checkout' }] },
+                {
+                  type: 'table',
+                  items: [
+                    { tool: 'search' },
+                    { tool: 'checkout' },
+                  ],
+                },
               ],
             },
           },
@@ -170,8 +208,17 @@ describe('agenticBrowsingPack', () => {
       reconciled: reconciled({
         audits: {
           ...reconciled().audits,
-          'webmcp-form-coverage': { ...audit(1, 'informative'), id: 'webmcp-form-coverage', title: 'WebMCP form coverage' },
-          'webmcp-schema-validity': { ...audit(0.5), id: 'webmcp-schema-validity', title: 'WebMCP schemas are valid', severity: 'warn' },
+          'webmcp-form-coverage': {
+            ...audit(1, 'informative'),
+            id: 'webmcp-form-coverage',
+            title: 'WebMCP form coverage',
+          },
+          'webmcp-schema-validity': {
+            ...audit(0.5),
+            id: 'webmcp-schema-validity',
+            title: 'WebMCP schemas are valid',
+            severity: 'warn',
+          },
         },
       }),
       lhr: {
@@ -180,12 +227,23 @@ describe('agenticBrowsingPack', () => {
           'webmcp-form-coverage': {
             score: 1,
             scoreDisplayMode: 'informative',
-            details: { type: 'table', items: [{ node: {} }, { node: {} }] },
+            details: {
+              type: 'table',
+              items: [
+                { node: {} },
+                { node: {} },
+              ],
+            },
           },
           'webmcp-schema-validity': {
             score: 0.5,
             scoreDisplayMode: 'binary',
-            details: { type: 'table', items: [{ issue: 'Missing description' }] },
+            details: {
+              type: 'table',
+              items: [
+                { issue: 'Missing description' },
+              ],
+            },
           },
         },
       },

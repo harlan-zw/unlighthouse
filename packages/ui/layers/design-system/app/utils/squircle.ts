@@ -39,16 +39,30 @@ function rounded(strings: TemplateStringsArray, ...values: number[]): string {
   let out = strings[0] ?? ''
   for (let i = 0; i < values.length; i++) {
     const value = values[i]
-    out += `${value === undefined ? '' : value.toFixed(4)}${strings[i + 1] ?? ''}`
+    out += `${value === undefined
+      ? ''
+      : value.toFixed(4)}${strings[i + 1] ?? ''}`
   }
   return out
 }
 
 const adjacentsByCorner = {
-  topLeft: [{ corner: 'topRight', side: 'top' }, { corner: 'bottomLeft', side: 'left' }],
-  topRight: [{ corner: 'topLeft', side: 'top' }, { corner: 'bottomRight', side: 'right' }],
-  bottomLeft: [{ corner: 'bottomRight', side: 'bottom' }, { corner: 'topLeft', side: 'left' }],
-  bottomRight: [{ corner: 'bottomLeft', side: 'bottom' }, { corner: 'topRight', side: 'right' }],
+  topLeft: [
+    { corner: 'topRight', side: 'top' },
+    { corner: 'bottomLeft', side: 'left' },
+  ],
+  topRight: [
+    { corner: 'topLeft', side: 'top' },
+    { corner: 'bottomRight', side: 'right' },
+  ],
+  bottomLeft: [
+    { corner: 'bottomRight', side: 'bottom' },
+    { corner: 'topLeft', side: 'left' },
+  ],
+  bottomRight: [
+    { corner: 'bottomLeft', side: 'bottom' },
+    { corner: 'topRight', side: 'right' },
+  ],
 } as const
 
 type Corner = keyof typeof adjacentsByCorner
@@ -59,8 +73,18 @@ type Corner = keyof typeof adjacentsByCorner
  * this only matters on small/thin elements.
  */
 function distributeAndNormalize(radius: number, width: number, height: number) {
-  const radii: Record<Corner, number> = { topLeft: radius, topRight: radius, bottomLeft: radius, bottomRight: radius }
-  const budgets: Record<Corner, number> = { topLeft: -1, topRight: -1, bottomLeft: -1, bottomRight: -1 }
+  const radii: Record<Corner, number> = {
+    topLeft: radius,
+    topRight: radius,
+    bottomLeft: radius,
+    bottomRight: radius,
+  }
+  const budgets: Record<Corner, number> = {
+    topLeft: -1,
+    topRight: -1,
+    bottomLeft: -1,
+    bottomRight: -1,
+  }
 
   ;(Object.entries(radii) as [Corner, number][])
     .sort(([, r1], [, r2]) => r2 - r1)
@@ -70,8 +94,12 @@ function distributeAndNormalize(radius: number, width: number, height: number) {
         if (r === 0 && adjRadius === 0)
           return 0
         const adjBudget = budgets[adj.corner]
-        const sideLength = adj.side === 'top' || adj.side === 'bottom' ? width : height
-        return adjBudget >= 0 ? sideLength - adjBudget : (r / (r + adjRadius)) * sideLength
+        const sideLength = adj.side === 'top' || adj.side === 'bottom'
+          ? width
+          : height
+        return adjBudget >= 0
+          ? sideLength - adjBudget
+          : (r / (r + adjRadius)) * sideLength
       }))
       budgets[corner] = budget
       radii[corner] = Math.min(r, budget)
@@ -82,8 +110,17 @@ function distributeAndNormalize(radius: number, width: number, height: number) {
 
 /** Bézier-curve parameters for one corner (Figma squircle). */
 function getPathParamsForCorner(cornerRadius: number, cornerSmoothing: number, preserveSmoothing: boolean, budget: number): CornerPathParams {
-  if (cornerRadius <= 0)
-    return { a: 0, b: 0, c: 0, d: 0, p: 0, arcSectionLength: 0, cornerRadius: 0 }
+  if (cornerRadius <= 0) {
+    return {
+      a: 0,
+      b: 0,
+      c: 0,
+      d: 0,
+      p: 0,
+      arcSectionLength: 0,
+      cornerRadius: 0,
+    }
+  }
 
   let p = (1 + cornerSmoothing) * cornerRadius
   if (!preserveSmoothing) {
@@ -111,7 +148,15 @@ function getPathParamsForCorner(cornerRadius: number, cornerSmoothing: number, p
     p = Math.min(p, budget)
   }
 
-  return { a, b, c, d, p, arcSectionLength, cornerRadius }
+  return {
+    a,
+    b,
+    c,
+    d,
+    p,
+    arcSectionLength,
+    cornerRadius,
+  }
 }
 
 function drawTopRight({ cornerRadius, a, b, c, d, arcSectionLength }: CornerPathParams) {

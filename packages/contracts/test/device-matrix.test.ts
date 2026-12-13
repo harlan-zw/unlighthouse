@@ -11,6 +11,9 @@ describe('device matrix contract', () => {
   it('rejects empty matrices at command boundaries', () => {
     expect(DeviceMatrixSchema.safeParse([]).success).toBe(false)
     expect(ScanStart.input.safeParse({ site: 'https://example.com', device: [] }).success).toBe(false)
-    expect(ScanStart.input.safeParse({ site: 'https://example.com', device: ['mobile', 'desktop'] }).success).toBe(true)
+    expect(ScanStart.input.safeParse({
+      site: 'https://example.com',
+      device: ['mobile', 'desktop'],
+    }).success).toBe(true)
   })
 })
