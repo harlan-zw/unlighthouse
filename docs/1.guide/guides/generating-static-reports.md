@@ -84,16 +84,16 @@ You should create a CloudFlare Pages site using [Direct Upload](https://develope
 
 You will use the [Wrangler CLI](https://developers.cloudflare.com/pages/get-started/direct-upload/#wrangler-cli) to upload the static report.
 
-You will need to init wrangler and configure it for your requirements.
+Create a Pages project with Wrangler.
 
 ```bash
-wrangler init
+wrangler pages project create
 ```
 
 You can then run the following command to generate the static report and upload it to CloudFlare Pages.
 
 ```bash
-unlighthouse-ci --site www.example.com --build-static && wrangler pages publish .unlighthouse
+unlighthouse-ci --site www.example.com --build-static && wrangler pages deploy .unlighthouse
 ```
 
 ### GitHub Actions & Netlify Example
