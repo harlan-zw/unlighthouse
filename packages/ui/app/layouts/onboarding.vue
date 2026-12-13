@@ -10,7 +10,7 @@ function toggleColorMode() {
 
 <template>
   <div class="relative isolate min-h-dvh bg-default text-default">
-    <UiAtmosphere preset="front-door" />
+    <UiAtmosphere palette="ash" geometry="wash" intensity="subtle" />
 
     <a
       href="#main-content"

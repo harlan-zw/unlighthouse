@@ -12,17 +12,10 @@ const { unlighthouseVersion } = useRuntimeConfig().public
 <template>
   <div class="w-full space-y-5">
     <div class="flex min-h-12 flex-wrap items-center justify-center gap-3">
-      <img
-        src="/logo.png"
-        alt=""
-        aria-hidden="true"
-        width="1024"
-        height="1024"
-        class="size-12 rounded-lg object-cover ring-1 ring-default [box-shadow:var(--elevation-raised)]"
-      >
+      <UnlighthouseMark :size="38" />
 
-      <h1 class="text-title">
-        Unlighthouse
+      <h1 class="text-2xl font-extrabold tracking-[-0.04em] text-highlighted">
+        unlighthouse
       </h1>
 
       <UiChip purpose="count" size="sm" mono>

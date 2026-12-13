@@ -48,9 +48,9 @@ function toggleColorMode() {
 
 <template>
   <DefineBrand>
-    <NuxtLink :to="brandTo" aria-label="Unlighthouse home" class="flex min-h-11 items-center gap-2 rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <img src="/logo.png" alt="" width="28" height="28" class="size-7 object-contain">
-      <span class="text-sm font-semibold">Unlighthouse</span>
+    <NuxtLink :to="brandTo" aria-label="Unlighthouse home" class="flex min-h-11 items-center gap-2 rounded-md px-1 text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      <UnlighthouseMark :size="24" />
+      <span class="text-base font-extrabold tracking-[-0.04em]">unlighthouse</span>
     </NuxtLink>
   </DefineBrand>
   <DefineFooter>

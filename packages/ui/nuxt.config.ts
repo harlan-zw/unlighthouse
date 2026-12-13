@@ -4,13 +4,18 @@ import { iconAliasMap, iconBundleList } from './layers/design-system/shared/icon
 
 export default defineNuxtConfig({
   ssr: false,
-  css: ['vue-sonner/style.css', '~/assets/css/accessibility.css'],
+  css: ['vue-sonner/style.css', '~/assets/css/brand.css', '~/assets/css/accessibility.css'],
   app: {
     head: {
       htmlAttrs: {
         lang: 'en',
       },
+      meta: [
+        { name: 'theme-color', content: '#F2EFE8', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#07080A', media: '(prefers-color-scheme: dark)' },
+      ],
       link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
         {
           rel: 'icon',
