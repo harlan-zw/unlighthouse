@@ -16,6 +16,7 @@ export function useSiteMenu() {
   const router = useRouter()
   const api = useApi()
   const isStatic = useIsStatic()
+  const { openRunScan } = useRunScanModal()
   const switching = ref(false)
 
   const slug = computed(() => String(route.params.siteId || ''))
@@ -30,6 +31,9 @@ export function useSiteMenu() {
   })))
 
   const currentSite = computed(() => sites.value.find(site => site.slug === slug.value))
+  const currentSiteUrl = computed(() => currentSite.value?.url || (slug.value
+    ? `https://${slug.value}`
+    : ''))
   const name = computed(() => currentSite.value?.label || slug.value)
   const otherCount = computed(() => sites.value.filter(site => site.slug !== slug.value).length)
 
@@ -121,7 +125,7 @@ export function useSiteMenu() {
             {
               label: 'All sites',
               icon: 'i-lucide-layout-grid',
-              to: '/',
+              to: '/?all=1',
               onSelect: () => onNavigate?.(),
             },
           ]
@@ -131,8 +135,10 @@ export function useSiteMenu() {
             {
               label: 'Run scan',
               icon: 'i-lucide-plus',
-              to: '/scan/new',
-              onSelect: () => onNavigate?.(),
+              onSelect: () => {
+                onNavigate?.()
+                openRunScan(currentSiteUrl.value || undefined)
+              },
             },
           ]
         : []),
@@ -148,6 +154,7 @@ export function useSiteMenu() {
     slug,
     sites,
     currentSite,
+    currentSiteUrl,
     name,
     otherCount,
     selectItems,

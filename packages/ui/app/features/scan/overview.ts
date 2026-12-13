@@ -1,14 +1,51 @@
+import type { Device } from '@unlighthouse/contracts'
+import type { UiIcon as UiIconName } from '#layers/design-system/app/shared/ui-icons'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
+import {
+  A11yReportSchema,
+  AgenticBrowsingReportSchema,
+  BestPracticesReportSchema,
+  BundleReportSchema,
+  CruxReportSchema,
+  CwvReportSchema,
+  ImagesReportSchema,
+  InsightsReportSchema,
+  SeoReportSchema,
+} from '@unlighthouse/contracts/packs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
+import { ICON_ROLES } from '#layers/design-system/shared/icons'
 import { overviewDistributionRows, parseOverviewFixes } from '~/features/scan/overview-diagnostics'
+import { summarizeExecutionLayers } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
 import { scanLinkPath } from '~/features/scan/scan-links'
 import { resolveScanOverviewStatus } from '~/features/scan/status-presentation'
+import { comparisonForLoadedScan } from '~/features/sites/history-baselines'
 import { useScanStore } from '~/stores/scan'
 
 type DeviceFilter = '' | 'mobile' | 'desktop'
 type CategoryScoreDisplayMode = 'gauge' | 'fraction'
+
+export interface PackIssueSummary {
+  name: string
+  label: string
+  icon: UiIconName
+  issueCount: number
+  status: 'error' | 'warning'
+  to: string | { path: string, query: Record<string, string> }
+}
+
+const PACK_ORDER = [
+  'cwv',
+  'insights',
+  'images',
+  'js-bundle',
+  'a11y-quick-wins',
+  'seo-basics',
+  'best-practices',
+  'crux',
+  'agentic-browsing',
+]
 
 // D-045: category score cards link to the pack tab that projects that
 // category, not a bespoke category page (deleted). These five stay a
@@ -48,6 +85,171 @@ const CATEGORY_DEFS = [
   },
 ] as const
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function severityIssueSummary(
+  findingsCount: number,
+  severityCounts: { critical: number, serious: number },
+): { issueCount: number, status: 'error' | 'warning' } | null {
+  if (findingsCount <= 0)
+    return null
+  return {
+    issueCount: findingsCount,
+    status: severityCounts.critical + severityCounts.serious > 0
+      ? 'error'
+      : 'warning',
+  }
+}
+
+export function summarizePackIssues(
+  packName: string,
+  report: unknown,
+): { issueCount: number, status: 'error' | 'warning' } | null {
+  if (report == null)
+    return null
+
+  switch (packName) {
+    case 'cwv': {
+      const parsed = CwvReportSchema.safeParse(report)
+      if (!parsed.success)
+        return null
+      const poor = parsed.data.metrics.filter(m => m.verdict === 'poor' || m.distribution.poor > 0).length
+      const warn = parsed.data.metrics.filter(m => m.verdict === 'needsImprovement').length
+      const issueCount = parsed.data.topFixes.length > 0
+        ? parsed.data.topFixes.length
+        : poor + warn
+      return issueCount > 0
+        ? {
+            issueCount,
+            status: poor > 0
+              ? 'error'
+              : 'warning',
+          }
+        : null
+    }
+    case 'insights': {
+      const parsed = InsightsReportSchema.safeParse(report)
+      if (!parsed.success || parsed.data.insights.length === 0)
+        return null
+      const hasSevere = parsed.data.insights.some((insight) => {
+        const s = insight.maxSingleRouteSavings
+        return (s.LCP ?? 0) >= 500 || (s.INP ?? 0) >= 200 || (s.TBT ?? 0) >= 200 || (s.CLS ?? 0) >= 0.1
+      })
+      return {
+        issueCount: parsed.data.insights.length,
+        status: hasSevere ? 'error' : 'warning',
+      }
+    }
+    case 'images': {
+      const parsed = ImagesReportSchema.safeParse(report)
+      return parsed.success
+        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
+        : null
+    }
+    case 'js-bundle': {
+      const parsed = BundleReportSchema.safeParse(report)
+      return parsed.success
+        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
+        : null
+    }
+    case 'a11y-quick-wins': {
+      const parsed = A11yReportSchema.safeParse(report)
+      return parsed.success
+        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
+        : null
+    }
+    case 'seo-basics': {
+      const parsed = SeoReportSchema.safeParse(report)
+      return parsed.success
+        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
+        : null
+    }
+    case 'best-practices': {
+      const parsed = BestPracticesReportSchema.safeParse(report)
+      return parsed.success
+        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
+        : null
+    }
+    case 'crux': {
+      const parsed = CruxReportSchema.safeParse(report)
+      if (!parsed.success)
+        return null
+      const poor = parsed.data.severityCounts.poor
+      const warn = parsed.data.severityCounts.needsImprovement
+      const issueCount = poor + warn
+      return issueCount > 0
+        ? {
+            issueCount,
+            status: poor > 0
+              ? 'error'
+              : 'warning',
+          }
+        : null
+    }
+    case 'agentic-browsing': {
+      const parsed = AgenticBrowsingReportSchema.safeParse(report)
+      if (!parsed.success)
+        return null
+      const applicable = parsed.data.findings.filter(f => f.routeCount > 0 && f.severity !== 'pass')
+      if (applicable.length === 0)
+        return null
+      return {
+        issueCount: applicable.length,
+        status: applicable.some(f => f.severity === 'fail')
+          ? 'error'
+          : 'warning',
+      }
+    }
+    default: {
+      if (!isRecord(report) || !Array.isArray(report.findings))
+        return null
+      const issues = report.findings.filter((item): item is Record<string, unknown> => {
+        if (!isRecord(item))
+          return false
+        if (typeof item.routeCount === 'number' && item.routeCount === 0)
+          return false
+        const sev = typeof item.severity === 'string'
+          ? item.severity.toLowerCase()
+          : ''
+        return sev !== 'pass' && sev !== 'good'
+      })
+      if (issues.length === 0)
+        return null
+      const hasError = issues.some((item) => {
+        const sev = typeof item.severity === 'string'
+          ? item.severity.toLowerCase()
+          : ''
+        return [
+          'critical',
+          'serious',
+          'fail',
+          'poor',
+          'error',
+        ].includes(sev)
+      })
+      return {
+        issueCount: issues.length,
+        status: hasError ? 'error' : 'warning',
+      }
+    }
+  }
+}
+
+function packSortIndex(name: string): number {
+  const index = PACK_ORDER.indexOf(name)
+  return index === -1
+    ? PACK_ORDER.length
+    : index
+}
+
+function resolvePackIcon(icon: string | undefined): UiIconName {
+  if (icon && icon in ICON_ROLES)
+    return icon as UiIconName
+  return 'archive'
+}
+
 function scoreColorFromRing(scoreToRingColor: (score: number | null) => string, score: number | null): string {
   if (score == null)
     return 'var(--ui-text-muted)'
@@ -61,11 +263,23 @@ async function optionalApiRead<T>(command: string, promise: Promise<T>): Promise
   })
 }
 
+function triggerDownload(url: string, filename: string) {
+  if (!import.meta.client)
+    return
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
 export function useScanOverview() {
   const route = useRoute()
   const router = useRouter()
   const api = useApi()
   const store = useScanStore()
+  const isStatic = useIsStatic()
   const { scanId, scanBase } = useScanBase()
   const exportBaseUrl = getRuntimeApiUrl()
   const { scoreToColor, scoreToLabel, scoreToRingColor } = createScoreColorHelpers()
@@ -80,15 +294,6 @@ export function useScanOverview() {
   const showLiveView = computed(() => currentScanIsActive.value || (isCurrentScan.value && store.status === 'paused'))
   const showScanActions = computed(() => currentScanIsActive.value || store.status === 'paused')
 
-  // D-049: Overview is the single landing tab — a live scan transitions to the
-  // completed view in place instead of being redirected to `/routes`.
-  // `resolvedStatus`/`scanIsComplete` below flip off `store.status` (set by the
-  // `scan:complete` WS event, or the polling fallback), which flips
-  // `scanSummary`'s `enabled` from false to true; nuxt-use-query's lifecycle
-  // refetches on that transition on its own (no manual refresh needed here).
-  // `useScanSubscription` (mounted in `layouts/scan.vue`) also invalidates
-  // `scan.summary`/`scan.results`/`scan.meta` on the same event, covering
-  // scan-detail views mounted elsewhere (e.g. the routes table).
   const wsEnabled = Boolean(getRuntimeWebsocketUrl())
 
   async function startPollingIfActive() {
@@ -113,13 +318,6 @@ export function useScanOverview() {
   })
   onBeforeUnmount(() => store.stopPolling())
 
-  // A scan the store doesn't own (shared link, second tab, hard refresh) with
-  // no `summary` yet isn't necessarily finished — `summary` only appears on
-  // completion, so absence just means "unknown". Probe the cheap `scan.status`
-  // lookup instead of assuming complete; on WS deployments nothing else would
-  // ever check this (the WS subscription only starts once the store already
-  // owns the scan), so without this the page would render 'complete' until an
-  // eventual `scan:complete` event happened to arrive.
   const needsStatusProbe = computed(() => !isCurrentScan.value && !!scanMeta.value && !scanMeta.value.summary)
   const { data: remoteStatus } = useApiQuery(
     'scan.status',
@@ -127,9 +325,6 @@ export function useScanOverview() {
     { enabled: needsStatusProbe },
   )
 
-  // If the probe finds the scan genuinely active, hand ownership to the store
-  // so the live view + WS/poll subscription engage in place, same as a scan
-  // started from this tab.
   watch(remoteStatus, (status) => {
     if (status && [
       'starting',
@@ -156,6 +351,10 @@ export function useScanOverview() {
 
   const scanIsComplete = computed(() => resolvedStatus.value === 'complete')
   const scanHasResults = computed(() => ['complete', 'cancelled', 'error'].includes(resolvedStatus.value))
+  const fatalError = computed(() => resolvedStatus.value === 'error' && isCurrentScan.value
+    ? store.error
+    : null)
+
   const initialDevice = typeof route.query.device === 'string'
     ? route.query.device
     : ''
@@ -173,9 +372,6 @@ export function useScanOverview() {
       deviceFilter.value = next
   })
 
-  // Composite probe (two reads), so it uses the handler-based query directly.
-  // The per-device `.catch` is a deliberate "treat an errored probe as absent"
-  // fallback, not error-swallowing — a missing device just hides the toggle.
   const { data: deviceProbe } = useNuxtAsyncQuery<{ mobile: boolean, desktop: boolean }>(
     async () => {
       const [mobile, desktop] = await Promise.all([
@@ -200,13 +396,37 @@ export function useScanOverview() {
     },
   )
 
-  const hasMultipleDevices = computed(() => Boolean(deviceProbe.value?.mobile && deviceProbe.value?.desktop))
+  const hasMultipleDevices = computed(() => Boolean(
+    (scanMeta.value?.summary?.devices?.length ?? 0) > 1
+    || (deviceProbe.value?.mobile && deviceProbe.value?.desktop),
+  ))
 
   const { data: scanSummary, error: scanSummaryError, status: scanSummaryStatus, refresh: refreshSummary } = useApiQuery(
     'scan.summary',
     () => ({ scanId: scanId.value, device: deviceFilter.value || undefined }),
     { enabled: scanHasResults },
   )
+
+  const { data: scanResults } = useApiQuery(
+    'scan.results',
+    () => ({
+      scanId: scanId.value,
+      device: deviceFilter.value || undefined,
+      page: 1,
+      pageSize: 500,
+    }),
+    {
+      enabled: computed(() => scanHasResults.value && !showLiveView.value),
+    },
+  )
+
+  const layerBreakdown = computed(() => summarizeExecutionLayers(scanResults.value?.items ?? []))
+
+  const failedCount = computed(() => {
+    if (isCurrentScan.value && showLiveView.value)
+      return store.failed
+    return scanMeta.value?.summary?.failed ?? (isCurrentScan.value ? store.failed : 0)
+  })
 
   const { data: cwvPack, error: cwvError, status: cwvStatus, refresh: refreshCwv } = useApiQuery(
     'pack.run',
@@ -216,6 +436,81 @@ export function useScanOverview() {
     },
   )
   const cwvFixes = computed(() => parseOverviewFixes(cwvPack.value?.report))
+
+  const { data: packListData } = useApiQuery(
+    'pack.list',
+    () => ({}),
+    {
+      enabled: computed(() => scanHasResults.value && !showLiveView.value),
+    },
+  )
+
+  const summaryPacks = computed(() =>
+    [
+      ...(packListData.value?.packs ?? []),
+    ]
+      .filter(pack => pack.name !== 'overview')
+      .sort((a, b) => packSortIndex(a.name) - packSortIndex(b.name) || a.name.localeCompare(b.name)),
+  )
+
+  const { data: rawPackIssueSummaries } = useNuxtAsyncQuery<Array<{ name: string, label: string, icon: UiIconName, issueCount: number, status: 'error' | 'warning' }>>(
+    async () => {
+      const packs = summaryPacks.value
+      const device = deviceFilter.value || undefined
+      const settled = await Promise.all(packs.map(async (pack) => {
+        const result = await optionalApiRead(
+          `pack.run:${pack.name}`,
+          api['pack.run']({ scanId: scanId.value, pack: pack.name, device }),
+        )
+        const summary = summarizePackIssues(pack.name, result?.report)
+        if (!summary || summary.issueCount <= 0)
+          return null
+        return {
+          name: pack.name,
+          label: pack.ui.tab || pack.name,
+          icon: resolvePackIcon(pack.ui.icon),
+          issueCount: summary.issueCount,
+          status: summary.status,
+        }
+      }))
+      return settled.filter((item): item is NonNullable<typeof item> => item !== null)
+    },
+    {
+      key: () => `pack.summaries:${scanId.value}:${deviceFilter.value || 'all'}`,
+      enabled: computed(() => scanHasResults.value && !showLiveView.value && summaryPacks.value.length > 0),
+    },
+  )
+
+  const packIssueSummaries = computed<PackIssueSummary[]>(() => {
+    const query = deviceFilter.value
+      ? { device: deviceFilter.value }
+      : undefined
+    return (rawPackIssueSummaries.value ?? []).map(item => ({
+      ...item,
+      to: query
+        ? { path: `${scanBase.value}/packs/${item.name}`, query }
+        : `${scanBase.value}/packs/${item.name}`,
+    }))
+  })
+
+  const { data: historyData } = useApiQuery(
+    'history.list',
+    () => ({ page: 1, pageSize: 200 }),
+    {
+      enabled: computed(() => !isStatic && scanIsComplete.value && !currentScanIsActive.value),
+    },
+  )
+
+  const previousComparison = computed(() => {
+    const items = historyData.value?.items
+    if (!items?.length)
+      return null
+    const current = items.find(item => item.scanId === scanId.value)
+    if (!current)
+      return null
+    const targetDevice = (deviceFilter.value || current.device || 'mobile') as Device
+    return comparisonForLoadedScan(current, items, targetDevice)
+  })
 
   const rescan = useApiMutation('scan.rescanAll')
   const rescanningAll = rescan.isPending
@@ -243,6 +538,10 @@ export function useScanOverview() {
     }))
   })
 
+  const visibleCategories = computed(() =>
+    categories.value.filter(c => c.score != null || (c.fraction && c.fraction.total > 0)),
+  )
+
   const distribution = computed(() => {
     if (!scanSummary.value)
       return null
@@ -265,6 +564,22 @@ export function useScanOverview() {
     }
   })
 
+  function onSelectDistributionBand(band: string | null) {
+    if (!band)
+      return
+    const query: Record<string, string> = {}
+    if (deviceFilter.value)
+      query.device = deviceFilter.value
+    if (band === 'poor' || band === 'needsWork')
+      query.f = 'failing'
+    else if (band === 'unscored' && failedCount.value > 0)
+      query.f = 'failed'
+    void router.push({
+      path: `${scanBase.value}/routes`,
+      query,
+    })
+  }
+
   function scoreColor(score: number | null): string {
     return scoreColorFromRing(scoreToRingColor, score)
   }
@@ -284,6 +599,21 @@ export function useScanOverview() {
   const jsonExportName = computed(() => `${scanId.value}-export.json`)
   const csvExportName = computed(() => `${scanId.value}-export.csv`)
 
+  const exportItems = computed(() => [
+    {
+      label: 'Export JSON',
+      icon: 'download',
+      description: 'Self-contained scan data',
+      onSelect: () => triggerDownload(jsonExportUrl.value, jsonExportName.value),
+    },
+    {
+      label: 'Export CSV',
+      icon: 'table',
+      description: 'Per-route scores and metrics',
+      onSelect: () => triggerDownload(csvExportUrl.value, csvExportName.value),
+    },
+  ])
+
   return {
     scanId,
     scanBase,
@@ -295,29 +625,33 @@ export function useScanOverview() {
     resolvedStatus,
     scanIsComplete,
     scanHasResults,
+    fatalError,
     deviceFilter,
     hasMultipleDevices,
     scanSummary,
     scanSummaryStatus,
+    layerBreakdown,
+    failedCount,
     cwvFixes,
     cwvError,
     cwvStatus,
     refreshCwv,
+    packIssueSummaries,
+    previousComparison,
     scanMetaError,
     scanSummaryError,
     refreshScanMeta,
     refreshSummary,
     rescanningAll,
     categories,
+    visibleCategories,
     distribution,
+    onSelectDistributionBand,
     scoreToColor,
     scoreToLabel,
     scoreColor,
     categoryScoreLabel,
-    jsonExportUrl,
-    csvExportUrl,
-    jsonExportName,
-    csvExportName,
+    exportItems,
     handleRescanAll,
   }
 }

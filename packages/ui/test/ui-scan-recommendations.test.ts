@@ -27,4 +27,11 @@ describe('scan recommendations', () => {
     expect(preference).toEqual({ _tag: 'User', value: 240 })
     expect(effectivePageCount(800, preference)).toBe(240)
   })
+
+  it('preserves explicit All (unlimited) selection over automatic recommendation', () => {
+    const preference = recommendPageLimit(800, { _tag: 'User', value: null })
+
+    expect(preference).toEqual({ _tag: 'User', value: null })
+    expect(effectivePageCount(800, preference)).toBe(800)
+  })
 })

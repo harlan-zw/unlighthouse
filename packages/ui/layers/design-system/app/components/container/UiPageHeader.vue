@@ -28,7 +28,7 @@ const { crumbs = [], title, icon, flush = false, border = true, stackActionsOnMo
 
 <template>
   <header :class="[flush ? '' : 'pro-container', border ? 'border-b border-default' : '']">
-    <div class="flex items-start gap-4 pt-2">
+    <div class="flex items-start gap-4 pt-2" :class="border ? 'pb-3' : ''">
       <div
         class="flex items-start justify-between min-w-0 w-full gap-3"
         :class="stackActionsOnMobile ? 'flex-col sm:flex-row' : 'flex-row'"

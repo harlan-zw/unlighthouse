@@ -6,6 +6,8 @@ import { scanLinkPath } from '~/features/scan/scan-links'
 import { useScanStore } from '~/stores/scan'
 import { siteSlug } from '~/utils/site'
 
+export { filterSiteRows, siteGroupOptions } from './home-filters'
+
 // Sites home (D-047): `/` is the only site list, the registered registry
 // (`sites.list`) merged with every origin `history.list` has scanned that
 // isn't in the registry. Orphan scans stay reachable (deleted sites keep
@@ -24,6 +26,7 @@ interface SiteHomeRowData {
   series: number[]
   lastAt: string | null
   scanCount: number
+  latestScanId: string | null
 }
 
 export type SiteHomeRow = SiteHomeRowData & (
@@ -64,6 +67,7 @@ function buildRow(input: SiteHomeInput, scans: ScanRow[]): SiteHomeRow {
     series,
     lastAt: latest?.startedAt ?? null,
     scanCount: completed.length,
+    latestScanId: latest?.scanId ?? scans[0]?.scanId ?? null,
   }
   return input.registered
     ? { ...data, registered: true, site: input.site }
@@ -150,11 +154,15 @@ export function useSitesHome() {
   function openActiveScan() {
     if (!store.scanId)
       return
-    router.push(scanLinkPath(siteSlug(store.site || ''), store.scanId))
+    router.push(scanLinkPath(encodeURIComponent(siteSlug(store.site || '')), store.scanId))
   }
 
   function openSite(row: SiteHomeRow) {
-    router.push(`/sites/${row.slug}`)
+    const encodedSlug = encodeURIComponent(row.slug)
+    if (row.latestScanId)
+      router.push(scanLinkPath(encodedSlug, row.latestScanId))
+    else
+      router.push(`/sites/${encodedSlug}`)
   }
 
   return {

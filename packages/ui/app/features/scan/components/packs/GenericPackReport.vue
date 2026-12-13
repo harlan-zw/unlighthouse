@@ -105,7 +105,7 @@ function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' |
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <UiEmptyState v-if="!reportObj" icon="inbox" title="Run this pack to render report data." compact />
 
     <template v-else>
@@ -115,13 +115,13 @@ function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' |
         </UiChip>
       </div>
 
-      <FindingsAccordion v-if="findings" :findings="findings" title="Findings" />
+      <FindingsAccordion v-if="findings" :findings="findings" />
 
-      <UiCard size="sm">
+      <div class="rounded-lg border border-default bg-default px-3 py-2 sm:px-4">
         <UiDisclosure v-model:open="rawOpen" label="Raw report JSON">
           <CodeBlock v-if="rawOpen" :code="rawJson" class="mt-2" />
         </UiDisclosure>
-      </UiCard>
+      </div>
     </template>
   </div>
 </template>

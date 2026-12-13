@@ -2,7 +2,7 @@ export const RECOMMENDED_PAGE_LIMIT = 100
 
 export type PageLimitPreference
   = | { _tag: 'Automatic', value: number | null }
-    | { _tag: 'User', value: number }
+    | { _tag: 'User', value: number | null }
 
 export function recommendPageLimit(
   discoveredUrlCount: number,

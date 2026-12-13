@@ -4,7 +4,6 @@ import { useSiteMenu } from '~/features/navigation/useSiteMenu'
 const emit = defineEmits<{ navigate: [] }>()
 
 const route = useRoute()
-const isStatic = useIsStatic()
 const {
   slug,
   sites,
@@ -16,8 +15,8 @@ const {
 const open = ref(false)
 const sitePath = computed(() => `/sites/${encodeURIComponent(slug.value)}`)
 const headerActive = computed(() => route.path.replace(/\/$/, '') === sitePath.value)
-const showBack = computed(() => sites.value.length > 1 || !isStatic)
-const showMenu = computed(() => Boolean(slug.value) && (otherCount.value > 0 || !isStatic))
+const showBack = computed(() => sites.value.length > 1)
+const showMenu = computed(() => Boolean(slug.value) && (otherCount.value > 0 || !useIsStatic()))
 const dropdownItems = computed(() => open.value
   ? buildDropdownItems(() => emit('navigate'))
   : [])
@@ -38,7 +37,7 @@ function itemSiteSlug(item: unknown): string | null {
   <div class="mb-1 flex items-center rounded-md border border-default bg-default">
     <UiTooltip v-if="showBack" text="All sites" side="bottom" trigger-as="child">
       <NuxtLink
-        to="/"
+        to="/?all=1"
         aria-label="All sites"
         class="flex size-11 shrink-0 items-center justify-center rounded-l-[5px] border-r border-default text-dimmed transition-colors hover:bg-elevated hover:text-default focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:h-7 lg:w-6"
         @click="emit('navigate')"

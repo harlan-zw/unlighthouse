@@ -1,4 +1,4 @@
-import { siteSlug } from '~/utils/site'
+import { siteSlug } from '../../utils/site'
 
 interface SiteLike {
   url: string

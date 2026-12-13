@@ -23,9 +23,12 @@ function createScanStore() {
     discovered,
     scanned,
     failed,
+    skipped,
+    remaining,
     total,
     percent,
     logs,
+    activeAudits,
     recentRoutes,
     scoreSum,
     scoreCount,
@@ -36,6 +39,7 @@ function createScanStore() {
     etaMs,
     isActive,
     isFinished,
+    getElapsedMs,
   } = progress
 
   // The HTTP/static client is a singleton provided by the api.client plugin and
@@ -63,6 +67,8 @@ function createScanStore() {
     ws.on('scan:discovering', progress.applyDiscovering)
     ws.on('scan:scanning', progress.applyScanning)
     ws.on('scan:progress', progress.applyProgress)
+    ws.on('audit:before', progress.applyAuditBefore)
+    ws.on('audit:after', progress.applyAuditAfter)
     ws.on('scan:route-complete', progress.applyRouteComplete)
     ws.on('scan:route-failed', progress.applyRouteFailed)
     ws.on('scan:paused', progress.applyPaused)
@@ -128,7 +134,12 @@ function createScanStore() {
     const [s, sum, routes] = await Promise.all([
       optionalApiRead('scan.status', api['scan.status']({ scanId: id })),
       optionalApiRead('scan.summary', api['scan.summary']({ scanId: id })),
-      optionalApiRead('query.routes', api['query.routes']({ scanId: id, page: 1, pageSize: 50 })),
+      optionalApiRead('query.routes', api['query.routes']({
+        scanId: id,
+        sort: 'capturedAt-desc',
+        page: 1,
+        pageSize: 50,
+      })),
     ])
     // A tick that resolves after the user switched scans must not clobber the
     // new scan's state.
@@ -195,9 +206,12 @@ function createScanStore() {
     discovered,
     scanned,
     failed,
+    skipped,
+    remaining,
     total,
     percent,
     logs,
+    activeAudits,
     recentRoutes,
     scoreSum,
     scoreCount,
@@ -208,6 +222,7 @@ function createScanStore() {
     etaMs,
     isActive,
     isFinished,
+    getElapsedMs,
     init,
     startScan,
     cancelScan,

@@ -1,5 +1,7 @@
-import { computed, ref } from 'vue'
+import type { SiteHomeRow } from '~/features/sites/home'
+import { computed, nextTick, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
+import { siteSlug } from '~/utils/site'
 import { normalizeSiteUrl } from '~/utils/site-url'
 
 export interface Site {
@@ -11,7 +13,7 @@ export interface Site {
 }
 
 export function useSitesRegistry() {
-  const router = useRouter()
+  const { openRunScan } = useRunScanModal()
 
   // Site-list read for `groupSuggestions` only. The merged Sites home page
   // (features/sites/home.ts) owns the row-level `sites.list` read; nuxt-use-query
@@ -34,6 +36,7 @@ export function useSitesRegistry() {
   const formName = ref('')
   const formGroup = ref('')
   const saving = createSite.isPending
+  const registeringKey = ref<string | null>(null)
 
   const sites = computed(() => (sitesData.value?.sites ?? []) as Site[])
 
@@ -45,9 +48,19 @@ export function useSitesRegistry() {
     formGroup.value = ''
   }
 
+  async function focusFormField(id: 'site-url' | 'display-name') {
+    await nextTick()
+    const target = document.getElementById(id)
+    if (target instanceof HTMLInputElement)
+      target.focus()
+    else
+      target?.querySelector<HTMLInputElement>('input')?.focus()
+  }
+
   function openAdd() {
     resetForm()
     formOpen.value = true
+    void focusFormField('site-url')
   }
 
   function openEdit(site: Site) {
@@ -56,6 +69,7 @@ export function useSitesRegistry() {
     formName.value = site.name
     formGroup.value = site.group ?? ''
     formOpen.value = true
+    void focusFormField('display-name')
   }
 
   // Prefills the add form with an origin discovered via scan history rather
@@ -64,22 +78,43 @@ export function useSitesRegistry() {
   function openRegister(url: string) {
     resetForm()
     formUrl.value = url
+    formName.value = siteSlug(url)
     formOpen.value = true
+    void focusFormField('display-name')
+  }
+
+  async function registerDirect(row: Pick<SiteHomeRow, 'key' | 'url' | 'name'>) {
+    const url = normalizeSiteUrl(row.url) ?? row.url
+    registeringKey.value = row.key
+    try {
+      const result = await createSite.mutateSafe({
+        url,
+        name: row.name?.trim() || siteSlug(url),
+      })
+      if (result._tag === 'err') {
+        toast.error('Site registration failed', {
+          description: `${normalizeApiError(result.error).message}. Check the URL and retry.`,
+        })
+        return
+      }
+      toast.success('Site registered', { description: result.data.site.name })
+    }
+    finally {
+      registeringKey.value = null
+    }
   }
 
   async function saveSite() {
     if (!formUrl.value.trim()) {
       formUrlError.value = 'Enter a site URL.'
-      await nextTick()
-      document.getElementById('site-url')?.focus()
+      await focusFormField('site-url')
       return
     }
 
     const url = normalizeSiteUrl(formUrl.value)
     if (!url) {
       formUrlError.value = 'Enter a valid web address, such as example.com.'
-      await nextTick()
-      document.getElementById('site-url')?.focus()
+      await focusFormField('site-url')
       return
     }
 
@@ -106,10 +141,7 @@ export function useSitesRegistry() {
   }
 
   function scanSite(url: string) {
-    router.push({
-      path: '/scan/new',
-      query: { url },
-    })
+    openRunScan(url)
   }
 
   const groupSuggestions = computed(() => {
@@ -133,10 +165,12 @@ export function useSitesRegistry() {
     formName,
     formGroup,
     saving,
+    registeringKey,
     groupSuggestions,
     openAdd,
     openEdit,
     openRegister,
+    registerDirect,
     saveSite,
     deleteSite,
     scanSite,

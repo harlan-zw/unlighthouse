@@ -21,36 +21,39 @@ const {
   resolvedStatus,
   scanIsComplete,
   scanHasResults,
+  fatalError,
   deviceFilter,
   hasMultipleDevices,
   scanSummary,
   scanSummaryStatus,
+  layerBreakdown,
+  failedCount,
   cwvFixes,
   cwvError,
   cwvStatus,
   refreshCwv,
+  packIssueSummaries,
+  previousComparison,
   scanMetaError,
   scanSummaryError,
   refreshScanMeta,
   refreshSummary,
   rescanningAll,
-  categories,
+  visibleCategories,
   distribution,
+  onSelectDistributionBand,
   scoreToColor,
   scoreToLabel,
   scoreColor,
   categoryScoreLabel,
-  jsonExportUrl,
-  csvExportUrl,
-  jsonExportName,
-  csvExportName,
+  exportItems,
   handleRescanAll,
 } = useScanOverview()
 
 useScanPageTitle('Overview')
 
 const eventsOpen = ref(false)
-const { fmtTimestamp } = createFormatters()
+const { fmtDuration, fmtTimestamp } = createFormatters()
 const isStatic = useIsStatic()
 </script>
 
@@ -58,14 +61,14 @@ const isStatic = useIsStatic()
   <!-- Scan failed to load (unreachable backend / missing scan). -->
   <QueryError v-if="scanMetaError" :error="scanMetaError" :on-retry="refreshScanMeta" />
 
-  <div v-else class="min-w-0 space-y-8">
+  <div v-else class="min-w-0 space-y-5">
     <!-- Header -->
-    <div class="flex min-w-0 flex-wrap items-start justify-between gap-4">
+    <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div class="min-w-0 max-w-full">
         <h1 class="text-title truncate max-w-lg">
           {{ siteTitle }}
         </h1>
-        <div class="flex flex-wrap items-center gap-2 mt-1.5 text-sm text-muted">
+        <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-sm text-muted">
           <ScanStatusBadge :status="resolvedStatus" />
           <UiChip v-if="hasMultipleDevices" purpose="count">
             <UiIcon name="smartphone" class="size-2.5 mr-0.5" />
@@ -76,7 +79,28 @@ const isStatic = useIsStatic()
             <UiIcon :name="scanMeta.device === 'mobile' ? 'smartphone' : 'monitor'" class="size-2.5 mr-0.5" />
             {{ scanMeta.device }}
           </UiChip>
+          <span v-if="scanMeta?.summary?.durationMs != null" class="text-xs tabular-nums">
+            {{ fmtDuration(scanMeta.summary.durationMs) }}
+          </span>
           <span v-if="scanMeta?.startedAt" class="text-xs">{{ fmtTimestamp(scanMeta.startedAt) }}</span>
+          <UiChip v-if="scanMeta?.throttle === false" purpose="tag" size="xs">
+            Unthrottled
+          </UiChip>
+          <UiChip v-if="scanMeta?.ciBranch" purpose="tag" size="xs" icon="git" mono>
+            {{ scanMeta.ciBranch }}
+          </UiChip>
+          <UiChip v-if="layerBreakdown.label" purpose="count" size="xs" tabular>
+            {{ layerBreakdown.label }}
+          </UiChip>
+          <NuxtLink
+            v-if="failedCount > 0"
+            :to="deviceFilter ? { path: `${scanBase}/routes`, query: { f: 'failed', device: deviceFilter } } : `${scanBase}/routes?f=failed`"
+            class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <UiChip purpose="status" status="error" size="xs" tabular>
+              Failed ({{ failedCount }})
+            </UiChip>
+          </NuxtLink>
         </div>
       </div>
       <div v-if="!isStatic" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -88,63 +112,53 @@ const isStatic = useIsStatic()
           description="Live activity from the scan host: route lifecycle, progress and completion events."
           :ui="{ content: 'w-full sm:max-w-2xl' }"
         >
-          <UiButton purpose="quiet" size="sm" icon="activity" class="min-h-11">
+          <UiButton purpose="quiet" size="sm" icon="activity" class="min-h-11 lg:min-h-8">
             View events
           </UiButton>
 
           <template #body>
-            <EventStreamPanel v-if="eventsOpen" :scan-id="scanId" :scan-base="scanBase" />
+            <EventStreamPanel v-if="eventsOpen" :scan-id="scanId" :scan-base="scanBase" :active="showLiveView" />
           </template>
         </UDrawer>
-        <a
-          v-if="scanIsComplete && !currentScanIsActive"
-          :href="jsonExportUrl"
-          :download="jsonExportName"
-          aria-description="Self-contained scan data without raw Lighthouse result blobs"
-          class="inline-flex min-h-11 items-center gap-1 rounded-md px-2.5 text-sm ring-1 ring-default text-default hover:bg-elevated transition-colors"
+        <UiButton
+          v-if="scanIsComplete && !currentScanIsActive && previousComparison"
+          purpose="secondary"
+          size="sm"
+          icon="compare"
+          :to="previousComparison.to"
+          class="min-h-11 lg:min-h-8"
         >
-          <UiIcon name="download" class="size-4" />
-          Export JSON
-        </a>
-        <a
+          Compare with previous
+        </UiButton>
+        <UDropdownMenu
           v-if="scanIsComplete && !currentScanIsActive"
-          :href="csvExportUrl"
-          :download="csvExportName"
-          aria-description="Per-route scores and performance metrics for spreadsheet tools."
-          class="inline-flex min-h-11 items-center gap-1 rounded-md px-2.5 text-sm ring-1 ring-default text-default hover:bg-elevated transition-colors"
+          :items="exportItems"
+          :content="{ align: 'end' }"
         >
-          <UiIcon name="table" class="size-4" />
-          Export CSV
-        </a>
-        <UiButton v-if="scanIsComplete && !currentScanIsActive" purpose="secondary" size="sm" class="min-h-11" :loading="rescanningAll" icon="refresh" @click="handleRescanAll">
+          <UiButton purpose="secondary" size="sm" icon="download" trailing-icon="chevron-down" class="min-h-11 lg:min-h-8">
+            Export
+          </UiButton>
+        </UDropdownMenu>
+        <UiButton v-if="scanIsComplete && !currentScanIsActive" purpose="secondary" size="sm" class="min-h-11 lg:min-h-8" :loading="rescanningAll" icon="refresh" @click="handleRescanAll">
           Rescan all
         </UiButton>
       </div>
     </div>
 
+    <UiAlert
+      v-if="fatalError && !showLiveView"
+      status="error"
+      title="Scan failed"
+      :description="fatalError"
+    />
+
     <ScanProgress v-if="showLiveView" />
     <LiveResults v-if="showLiveView" />
 
-    <!-- Device filter (only when scan captured both) -->
-    <div v-if="hasMultipleDevices && scanHasResults && !currentScanIsActive" class="flex items-center gap-2">
-      <span class="text-xs text-muted">View as</span>
-      <UTabs
-        v-model="deviceFilter"
-        :content="false"
-        size="sm"
-        :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
-        :items="[
-          { value: '', label: 'All' },
-          { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
-          { value: 'desktop', label: 'Desktop', icon: 'monitor' },
-        ]"
-      />
-    </div>
-
-    <!-- Stats row -->
-    <div v-if="scanSummary" class="flex flex-wrap items-center gap-8 border-b border-default pb-6">
+    <!-- Stats row + inline device filter -->
+    <div v-if="scanSummary" class="flex flex-wrap items-center gap-6 border-b border-default pb-4">
       <div>
-        <div class="numerals-display text-3xl font-bold">
+        <div class="numerals-display text-2xl font-bold">
           {{ scanSummary.routesScanned }}
         </div>
         <div class="text-xs text-muted mt-0.5">
@@ -152,7 +166,7 @@ const isStatic = useIsStatic()
         </div>
       </div>
       <div>
-        <div class="numerals-display text-3xl font-bold" :class="scoreToColor(scanSummary.avgScore)">
+        <div class="numerals-display text-2xl font-bold" :class="scoreToColor(scanSummary.avgScore)">
           {{ scoreToLabel(scanSummary.avgScore) }}
         </div>
         <div class="text-xs text-muted mt-0.5">
@@ -162,51 +176,105 @@ const isStatic = useIsStatic()
       <UiSegmentedBar
         v-if="distribution"
         :segments="distribution.segments"
+        :selected="null"
+        selectable
         label="Score distribution"
-        class="min-w-60 flex-1 max-w-md"
+        class="min-w-52 flex-1 max-w-md"
+        @select="onSelectDistributionBand"
       />
+      <div v-if="hasMultipleDevices && scanHasResults && !currentScanIsActive" class="ml-auto flex items-center gap-2">
+        <span class="text-xs text-muted">View as</span>
+        <UTabs
+          v-model="deviceFilter"
+          :content="false"
+          size="sm"
+          :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
+          :items="[
+            { value: '', label: 'All' },
+            { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
+            { value: 'desktop', label: 'Desktop', icon: 'monitor' },
+          ]"
+        />
+      </div>
     </div>
 
-    <!-- Category breakdown (bars + direct navigation) -->
-    <UiCard v-if="scanSummary" title="Category scores" size="sm">
-      <div v-if="categories.some(c => c.score != null || (c.fraction && c.fraction.total > 0))" class="divide-y divide-default -mx-4 -my-3">
+    <!-- Compact horizontal category strip -->
+    <template v-if="scanSummary">
+      <nav
+        v-if="visibleCategories.length"
+        aria-label="Category scores"
+        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-[var(--ui-card-bg)]"
+        :class="visibleCategories.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'"
+      >
         <NuxtLink
-          v-for="cat in categories.filter(c => c.score != null || (c.fraction && c.fraction.total > 0))"
+          v-for="cat in visibleCategories"
           :key="cat.key"
-          :to="`${scanBase}/${cat.path}`"
-          class="flex items-center gap-4 px-4 py-3 hover:bg-elevated/60 transition-colors"
+          :to="deviceFilter ? { path: `${scanBase}/${cat.path}`, query: { device: deviceFilter } } : `${scanBase}/${cat.path}`"
+          class="flex flex-col justify-between gap-2 px-2.5 py-2 sm:px-3.5 sm:py-3 hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         >
-          <UiIcon :name="cat.icon" class="size-4 text-muted shrink-0" />
-          <span class="text-sm font-medium w-32 shrink-0 truncate">{{ cat.label }}</span>
-          <div class="flex-1 h-2 rounded-full bg-elevated overflow-hidden">
+          <div class="flex items-center justify-between gap-1.5 min-w-0">
+            <span class="flex items-center gap-1.5 text-xs font-medium text-muted min-w-0">
+              <UiIcon :name="cat.icon" class="size-3.5 shrink-0" />
+              <span class="truncate">{{ cat.label }}</span>
+            </span>
+            <span class="numerals-display text-base font-bold shrink-0" :class="cat.categoryScoreDisplayMode === 'fraction' ? scoreToColor(cat.score) : 'text-default'">
+              {{ categoryScoreLabel(cat) }}
+            </span>
+          </div>
+          <div class="h-1.5 w-full rounded-full bg-elevated overflow-hidden">
             <div
               class="h-full rounded-full"
-              :style="{ width: `${(cat.score ?? 0) * 100}%`, backgroundColor: scoreColor(cat.score) }"
+              :style="{ width: `${Math.round((cat.score ?? 0) * 100)}%`, backgroundColor: scoreColor(cat.score) }"
             />
           </div>
-          <span class="numerals-display text-sm font-bold text-default w-10 text-right shrink-0">
-            {{ categoryScoreLabel(cat) }}
-          </span>
-          <UiIcon name="chevron-right" class="size-4 text-dimmed shrink-0" />
         </NuxtLink>
-      </div>
-      <div v-else class="text-sm text-muted text-center py-4">
+      </nav>
+      <div v-else class="rounded-lg border border-default px-4 py-3 text-sm text-muted text-center">
         Run routes to calculate category scores.
       </div>
-    </UiCard>
+    </template>
 
     <template v-if="!showLiveView && scanHasResults">
       <OverviewRankings
         v-if="!scanSummaryError"
         :summary="scanSummary"
+        :scan-id="scanId"
         :scan-base="scanBase"
         :device="deviceFilter || undefined"
+        :has-multiple-devices="hasMultipleDevices"
         :loading="scanSummaryStatus === 'pending'"
       />
+
+      <nav
+        v-if="packIssueSummaries.length"
+        aria-label="Issues by pack"
+        class="flex flex-wrap items-center gap-2"
+      >
+        <span class="text-xs font-medium text-muted mr-0.5">Issues by pack</span>
+        <NuxtLink
+          v-for="pack in packIssueSummaries"
+          :key="pack.name"
+          :to="pack.to"
+          class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <UiChip
+            purpose="status"
+            :status="pack.status"
+            size="sm"
+            :icon="pack.icon"
+            tabular
+            class="hover:bg-elevated transition-colors"
+          >
+            {{ pack.label }} · {{ pack.issueCount }}
+          </UiChip>
+        </NuxtLink>
+      </nav>
+
       <OverviewCwvFixes
         :fixes="cwvFixes"
         :error="cwvError"
         :status="cwvStatus"
+        :scan-id="scanId"
         :scan-base="scanBase"
         :device="deviceFilter || undefined"
         :on-retry="refreshCwv"

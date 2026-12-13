@@ -550,11 +550,7 @@
    :root as the single source of truth; override them here if the dashboard ever
    wants denser tuning than the editorial default. */
 .dashboard-theme {
-  /* Density currently matches the editorial defaults (the previous 0.75rem/
-     0.5rem/1.5rem overrides were aspirational — no component read them, and
-     wiring them in as-was would have halved padding on ~130 cards). Tighten
-     deliberately by overriding the --density-* vars here; UiCard md and
-     ProPageZone pick it up everywhere at once. */
+  --density-card-padding: 1rem;
   --elevation-raised: var(--ui-dashboard-elevation-raised, var(--elevation-flat));
 
   /* Compact heading sizes — the dense dashboard runs titles far smaller than the

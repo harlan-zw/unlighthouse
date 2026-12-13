@@ -36,31 +36,44 @@ const {
 
 usePageTitle(computed(() => `Site Overview - ${formatTitleSite(siteName.value)}`))
 const isStatic = useIsStatic()
+const { openRunScan } = useRunScanModal()
 </script>
 
 <template>
-  <div class="site-overview space-y-6">
+  <div class="site-overview space-y-4">
     <!-- Header -->
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex items-start gap-3 min-w-0">
-        <UiFavicon :domain="slug" :size="36" :alt="`${siteName} favicon`" class="mt-1" />
-        <div class="min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <UiFavicon :domain="slug" :size="24" :alt="`${siteName} favicon`" class="shrink-0" />
+        <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
           <h1 class="text-title truncate">
             {{ siteName }}
           </h1>
-          <a :href="siteUrl" target="_blank" rel="noopener noreferrer" class="text-sm text-muted hover:text-default inline-flex items-center gap-1">
+          <a :href="siteUrl" target="_blank" rel="noopener noreferrer" class="text-xs font-mono text-muted hover:text-default inline-flex items-center gap-1 truncate">
             {{ siteUrl }}
-            <UiIcon name="external" class="size-3" />
+            <UiIcon name="external" class="size-3 shrink-0" />
           </a>
         </div>
       </div>
-      <div v-if="!isStatic" class="flex items-center gap-2">
-        <UiButton v-if="canCompare" purpose="secondary" size="sm" icon="compare" class="min-h-11 sm:min-h-0" @click="compareLatest">
-          Compare latest two
-        </UiButton>
-        <UiButton purpose="cta" size="sm" :to="`/scan/new?url=${encodeURIComponent(siteUrl)}`" icon="add" class="min-h-11 sm:min-h-0">
-          Run scan
-        </UiButton>
+      <div v-if="hasBoth || !isStatic" class="flex flex-wrap items-center gap-2">
+        <UTabs
+          v-if="hasBoth"
+          v-model="deviceFilter"
+          :content="false"
+          size="xs"
+          :items="[
+            { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
+            { value: 'desktop', label: 'Desktop', icon: 'monitor' },
+          ]"
+        />
+        <template v-if="!isStatic">
+          <UiButton v-if="canCompare" purpose="secondary" size="sm" icon="compare" class="min-h-11 sm:min-h-0" @click="compareLatest">
+            Compare latest two
+          </UiButton>
+          <UiButton purpose="cta" size="sm" icon="add" class="min-h-11 sm:min-h-0" @click="openRunScan(siteUrl)">
+            Run scan
+          </UiButton>
+        </template>
       </div>
     </div>
 
@@ -68,78 +81,68 @@ const isStatic = useIsStatic()
 
     <UiLoadingState v-else-if="loading" :rows="3" />
 
-    <UiEmptyState v-else-if="isEmpty" icon="radar" :title="isStatic ? 'No scans were included for this site.' : 'Run a scan to build this site\'s history.'">
-      <UiButton v-if="!isStatic" purpose="cta" size="sm" :to="`/scan/new?url=${encodeURIComponent(siteUrl)}`">
+    <UiEmptyState v-else-if="isEmpty" icon="radar" :title="isStatic ? 'No scans were included for this site.' : 'Run a scan to build this site\'s history.'" compact>
+      <UiButton v-if="!isStatic" purpose="cta" size="sm" @click="openRunScan(siteUrl)">
         Run first scan
       </UiButton>
     </UiEmptyState>
 
     <template v-else>
-      <!-- Trend controls -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div v-if="hasBoth" class="flex items-center gap-2">
-          <span class="text-xs text-muted">Trends for</span>
-          <UTabs
-            v-model="deviceFilter"
-            :content="false"
-            size="sm"
-            :items="[
-              { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
-              { value: 'desktop', label: 'Desktop', icon: 'monitor' },
-            ]"
-          />
-        </div>
-        <div v-else />
-        <USwitch
-          v-if="hasReleases"
-          :model-value="showReleases"
-          label="Show releases"
-          @update:model-value="(v: boolean) => showReleases = v"
-        />
-      </div>
+      <UiSummaryStrip
+        v-if="!hasScoreTrend && !hasVitalsTrend"
+        status="neutral"
+        title="Trend charts appear after 2 completed scans for this device."
+      />
 
-      <!-- Score trend -->
-      <UiCard size="sm">
-        <template #header>
-          <h2 class="text-label text-muted">
-            Category scores over time
-          </h2>
-        </template>
-        <TrendChart v-if="hasScoreTrend" label="Category scores over time" :series="scoreSeries" :y-min="0" :y-max="100" :height="220" :markers="showReleases ? releaseMarkers : []" />
-        <UiEmptyState v-else icon="chart-line" title="Run one more scan to draw a trend" description="Trend charts need at least two completed scans for the selected device." />
-      </UiCard>
-
-      <!-- Web vitals trend -->
-      <UiCard size="sm">
-        <template #header>
-          <div class="flex flex-row items-center justify-between">
-            <h2 class="text-label text-muted">
-              Performance metrics history
-            </h2>
-            <span v-if="vitalsStatus === 'pending'" class="text-xs text-muted inline-flex items-center gap-1">
-              <UiIcon name="loading" class="size-3.5 animate-spin" /> Loading performance metrics
-            </span>
-          </div>
-        </template>
-        <div v-if="hasVitalsTrend" class="grid gap-6 lg:grid-cols-3">
-          <div v-for="m in vitals" :key="m.key">
-            <TrendChart
-              :series="vitalsSeries(m.key, m.label, m.color)"
-              :label="`${m.label}, p75 across measured URLs over time`"
-              :format="m.fmt"
-              :show-legend="true"
-              :height="140"
-              :markers="showReleases ? releaseMarkers : []"
-              :marker-pills="false"
+      <template v-else>
+        <!-- Score trend -->
+        <UiCard v-if="hasScoreTrend" size="sm" title="Category scores over time" title-tag="h2">
+          <template v-if="hasReleases" #actions>
+            <USwitch
+              :model-value="showReleases"
+              label="Show releases"
+              size="sm"
+              @update:model-value="(v: boolean) => showReleases = v"
             />
+          </template>
+          <TrendChart label="Category scores over time" :series="scoreSeries" :y-min="0" :y-max="100" :height="170" :markers="showReleases ? releaseMarkers : []" />
+        </UiCard>
+
+        <!-- Web vitals trend -->
+        <UiCard v-if="hasVitalsTrend" size="sm" title="Performance metrics history" title-tag="h2">
+          <template v-if="vitalsStatus === 'pending' || (!hasScoreTrend && hasReleases)" #actions>
+            <div class="flex flex-wrap items-center gap-3">
+              <span v-if="vitalsStatus === 'pending'" class="text-xs text-muted inline-flex items-center gap-1">
+                <UiIcon name="loading" class="size-3.5 animate-spin" /> Loading performance metrics
+              </span>
+              <USwitch
+                v-if="!hasScoreTrend && hasReleases"
+                :model-value="showReleases"
+                label="Show releases"
+                size="sm"
+                @update:model-value="(v: boolean) => showReleases = v"
+              />
+            </div>
+          </template>
+          <div class="grid gap-4 lg:grid-cols-3">
+            <div v-for="m in vitals" :key="m.key">
+              <TrendChart
+                :series="vitalsSeries(m.key, m.label, m.color)"
+                :label="`${m.label}, p75 across measured URLs over time`"
+                :format="m.fmt"
+                :show-legend="true"
+                :height="110"
+                :markers="showReleases ? releaseMarkers : []"
+                :marker-pills="false"
+              />
+            </div>
           </div>
-        </div>
-        <UiEmptyState v-else icon="chart-line" title="Not enough history for a trend" description="Performance metrics trends appear after two scans have field or lab data." />
-      </UiCard>
+        </UiCard>
+      </template>
 
       <!-- Scans -->
       <div>
-        <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center justify-between gap-2 mb-2">
           <h2 class="text-sm font-medium text-muted">
             Scans
           </h2>
