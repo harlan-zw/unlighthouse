@@ -56,7 +56,7 @@ describe('sidebar pack triage and scan switcher', () => {
     ], 'crux')
 
     expect(result.primary).toEqual([
-      expect.objectContaining({ label: 'Core Web Vitals', badge: '4', badgeColor: 'warning' }),
+      expect.objectContaining({ label: 'Core Web Vitals', badge: '4', badgeColor: 'neutral' }),
       expect.objectContaining({ label: 'CrUX' }),
     ])
     expect(result.other).toEqual([

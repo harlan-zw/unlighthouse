@@ -8,6 +8,7 @@ import { NuxtLink } from '#components'
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
+import { formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
 import { cwvColor } from '~/features/scan/routes-table'
@@ -69,9 +70,8 @@ function fmtCls(value: number | null): string {
   return formatMetricValue(value, '')
 }
 
-function severityToStatus(severity: string): 'success' | 'warning' | 'error' | 'neutral' {
+function severityToStatus(severity: string): 'warning' | 'error' | 'neutral' {
   switch (severity) {
-    case 'good': return 'success'
     case 'needsImprovement': return 'warning'
     case 'poor': return 'error'
     default: return 'neutral'
@@ -187,7 +187,7 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
         return h('span', { class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words' }, row.original.url)
       return h(NuxtLink, {
         to,
-        class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded',
+        class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded',
         onClick: (event: MouseEvent) => {
           if (shouldOpenInSlideover(event)) {
             event.preventDefault()
@@ -314,14 +314,7 @@ const gapSections = computed(() => [
   <div class="space-y-4">
     <template v-if="fieldFindings.length">
       <div class="space-y-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-label text-muted">Field rating distribution</span>
-          <UiHelpLabel
-            v-if="report.hasOriginFallback"
-            text="Origin fallback"
-            tooltip="Some routes lacked URL-level CrUX traffic and fell back to origin-level field data."
-          />
-        </div>
+        <span class="block text-label text-muted">Field rating distribution</span>
         <UiSegmentedBar :segments="ratingDistribution" label="Field rating distribution" />
       </div>
 
@@ -339,7 +332,7 @@ const gapSections = computed(() => [
           :data="fieldFindings"
           :row-id="row => `${row.url}:${row.formFactor}`"
           :page-size="20"
-          class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
           tabindex="0"
           role="region"
           aria-label="Field Data by Route"
@@ -351,18 +344,12 @@ const gapSections = computed(() => [
       <div v-if="gapSections.length" class="grid gap-4 lg:grid-cols-3">
         <UiCard v-for="section in gapSections" :key="section.key" size="sm" flush>
           <template #header>
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm font-strong text-default flex items-center gap-2 min-w-0">
-                <UiChip purpose="status" :status="section.status" tabular class="shrink-0">
-                  {{ section.entries.length }}
-                </UiChip>
-                <span class="truncate">{{ section.title }}</span>
-              </h2>
-              <UiHelpLabel
-                text="Scope"
-                :tooltip="section.scopeSummary ? `${section.tooltip} ${section.scopeSummary}` : section.tooltip"
-              />
-            </div>
+            <h2 class="text-sm font-strong text-default flex items-center gap-2 min-w-0">
+              <UiChip purpose="status" :status="section.status" tabular class="shrink-0">
+                {{ section.entries.length }}
+              </UiChip>
+              <span class="truncate">{{ section.title }}</span>
+            </h2>
             <p v-if="section.scopeSummary" class="mt-1 truncate text-xs text-muted">
               {{ section.scopeSummary }}
             </p>
@@ -374,7 +361,7 @@ const gapSections = computed(() => [
                   <NuxtLink
                     v-if="linkForCruxUrl(g.url, g.formFactor)"
                     :to="linkForCruxUrl(g.url, g.formFactor)"
-                    class="font-mono truncate block max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                    class="font-mono truncate block max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded"
                     @click="onGapRouteClick($event, g, section.entries)"
                   >
                     {{ g.url }}
@@ -398,7 +385,7 @@ const gapSections = computed(() => [
     <UiEmptyState
       v-else
       icon="globe"
-      :title="`0 CrUX field records across ${report.findings.length} entries`"
+      :title="`0 CrUX field records across ${formatRouteCount(report.findings.length)}`"
       description="Requires Chrome User Experience Report traffic. Lab results remain available in Performance metrics."
       compact
     >

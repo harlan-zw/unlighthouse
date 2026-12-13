@@ -39,7 +39,7 @@ function itemSiteSlug(item: unknown): string | null {
       <NuxtLink
         to="/?all=1"
         aria-label="All sites"
-        class="flex size-11 shrink-0 items-center justify-center rounded-l-[5px] border-r border-default text-dimmed transition-colors hover:bg-elevated hover:text-default focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:h-7 lg:w-6"
+        class="flex size-11 shrink-0 items-center justify-center rounded-l-[5px] border-r border-default text-dimmed transition-colors hover:bg-elevated hover:text-default focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-border-accented) lg:h-7 lg:w-6"
         @click="emit('navigate')"
       >
         <UiIcon name="back" class="size-4" aria-hidden="true" />
@@ -48,7 +48,7 @@ function itemSiteSlug(item: unknown): string | null {
 
     <NuxtLink
       :to="sitePath"
-      class="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-sm font-medium transition-colors hover:bg-elevated focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:h-7 lg:min-h-0"
+      class="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-sm font-medium transition-colors hover:bg-elevated focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:h-7 lg:min-h-0"
       :class="[
         !showBack ? 'rounded-l-[5px]' : undefined,
         !showMenu ? 'rounded-r-[5px]' : undefined,
@@ -76,7 +76,7 @@ function itemSiteSlug(item: unknown): string | null {
     >
       <button
         type="button"
-        class="flex size-11 shrink-0 items-center justify-center rounded-r-[5px] text-dimmed transition-colors hover:bg-elevated hover:text-default cursor-pointer focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:h-7 lg:w-6"
+        class="flex size-11 shrink-0 items-center justify-center rounded-r-[5px] text-dimmed transition-colors hover:bg-elevated hover:text-default cursor-pointer focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-border-accented) lg:h-7 lg:w-6"
         :aria-label="`Switch site from ${name}`"
       >
         <UiIcon name="expand" class="size-4" aria-hidden="true" />
@@ -87,7 +87,7 @@ function itemSiteSlug(item: unknown): string | null {
       </template>
 
       <template #item-trailing="{ item }">
-        <UiIcon v-if="isActiveItem(item)" name="check" class="size-4 text-primary shrink-0" aria-hidden="true" />
+        <UiIcon v-if="isActiveItem(item)" name="check" class="size-4 text-highlighted shrink-0" aria-hidden="true" />
       </template>
     </UDropdownMenu>
   </div>

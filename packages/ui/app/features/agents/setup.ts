@@ -68,17 +68,17 @@ export function buildMcpConfig(setup: AgentSetup): string {
 
 export const agentSkill = `---
 name: unlighthouse
-description: Read sitewide Lighthouse scan history, audit packs, and route details through Unlighthouse MCP.
+description: Read sitewide Lighthouse scan history, audit checks, and route details through Unlighthouse MCP.
 ---
 
 # Unlighthouse
 
 Use the configured Unlighthouse MCP server for sitewide Lighthouse audits.
 
-1. Call pack_list to discover the available audit packs.
+1. Call pack_list to discover the available audit checks.
 2. Call history_list to find existing scans for the configured site.
 3. Call scan_summary for the selected scan.
-4. Call pack_run with the scan ID and a relevant pack name.
+4. Call pack_run with the scan ID and a relevant check name.
 5. Call query_routes or route_get to inspect affected routes.
 
 Report the highest impact findings first. Include affected routes and concrete fixes.
@@ -145,6 +145,6 @@ ${buildMcpConfig(setup)}
 
 Restart or reconnect the MCP client after saving its configuration.
 Call pack_list, history_list, then scan_summary for the latest completed scan.
-Run a relevant audit pack and report the highest impact findings with affected routes.
+Run a relevant audit check and report the highest impact findings with affected routes.
 If no completed scan exists, report that and ask before starting a scan.`
 }

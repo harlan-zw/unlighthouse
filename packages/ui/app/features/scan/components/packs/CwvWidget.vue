@@ -5,7 +5,7 @@ import { CwvReportSchema } from '@unlighthouse/contracts/packs'
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
-import { formatInsightSavings, formatRouteCount, performanceSourceDetails, performanceSourceLabel } from '~/features/scan/pack-presentation'
+import { formatInsightSavings, formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
 
@@ -129,23 +129,12 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
 
 function verdictColor(verdict: string | null) {
   if (verdict === 'good')
-    return 'text-success'
+    return 'text-highlighted'
   if (verdict === 'needsImprovement')
     return 'text-warning'
   if (verdict == null)
     return 'text-muted'
   return 'text-error'
-}
-
-function metricTooltip(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][number]): string {
-  const parts = [
-    `p75 across ${m.coverage.analysed} of ${m.coverage.eligible} entries`,
-    performanceSourceLabel(m.source),
-  ]
-  const details = m.sources.map(s => performanceSourceDetails(s).join(' · '))
-  if (details.length)
-    parts.push(...new Set(details))
-  return parts.join('. ')
 }
 
 function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][number]): SegmentedBarItem[] {
@@ -174,7 +163,7 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
 
 <template>
   <div class="space-y-4">
-    <div v-if="report.metrics?.length" class="grid gap-3 grid-cols-2 lg:grid-cols-4">
+    <div v-if="report.metrics?.length" class="grid gap-4 grid-cols-2 lg:grid-cols-4">
       <UiCard
         v-for="m in report.metrics"
         :key="m.metric"
@@ -184,10 +173,10 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
       >
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <UiHelpLabel :text="m.metric?.toUpperCase() || ''" :tooltip="metricTooltip(m)" />
+            <span class="text-xs font-medium text-muted">{{ m.metric?.toUpperCase() || '' }}</span>
             <NuxtLink
               :to="metricRoutesTo(m.metric)"
-              class="inline-flex items-center gap-1 text-xs text-muted tabular-nums hover:text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+              class="inline-flex items-center gap-1 text-xs text-muted tabular-nums hover:text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded"
               :aria-label="`View routes sorted by ${m.metric.toUpperCase()}`"
             >
               {{ m.coverage.analysed }}/{{ m.coverage.eligible }}
@@ -221,11 +210,11 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
         <div
           v-for="fix in report.topFixes.slice(0, 10)"
           :key="fixKey(fix)"
-          class="px-3 py-1.5 sm:px-4"
+          class="px-3 py-2 sm:px-4"
         >
           <button
             type="button"
-            class="flex w-full min-h-11 lg:min-h-8 items-center justify-between gap-3 rounded-md px-1.5 -mx-1.5 py-1 text-left hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+            class="flex w-full min-h-11 lg:min-h-8 items-center justify-between gap-3 rounded-md px-2 py-1 text-left hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented cursor-pointer"
             :aria-expanded="fix.routes.length ? isFixExpanded(fix) : undefined"
             @click="toggleFix(fix)"
           >
@@ -245,24 +234,24 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
             </UiChip>
           </button>
 
-          <div v-if="isFixExpanded(fix) && fix.routes.length" class="mt-1.5 ml-6 space-y-1 pb-1">
+          <div v-if="isFixExpanded(fix) && fix.routes.length" class="mt-2 pl-4 space-y-2">
             <ul class="space-y-0.5 font-mono text-xs text-muted">
               <li v-for="r in fix.routes" :key="r">
                 <NuxtLink
                   :to="routeToLink(r)"
-                  class="inline-flex min-h-11 items-center break-all hover:text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-6"
+                  class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                   @click="onFixRouteClick($event, r, fix.routes)"
                 >
                   {{ fallbackPath(r) }}
                 </NuxtLink>
               </li>
             </ul>
-            <div class="flex items-center justify-between gap-2 text-xs">
+            <div class="flex items-center justify-between gap-2 px-2 text-xs">
               <span v-if="fix.routeCount > fix.routes.length" class="text-dimmed tabular-nums">
                 +{{ fix.routeCount - fix.routes.length }} more
               </span>
-              <NuxtLink :to="insightsPackTo" class="inline-flex items-center gap-1 text-muted hover:text-default hover:underline ml-auto">
-                Open Insights pack
+              <NuxtLink :to="insightsPackTo" class="inline-flex items-center gap-1 rounded-md text-muted hover:text-default hover:underline ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented">
+                Open Insights
                 <UiIcon name="arrow-up-right" class="size-3" />
               </NuxtLink>
             </div>

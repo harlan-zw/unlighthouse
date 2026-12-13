@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import { formatActiveAuditLayer, formatAuditDuration, shortRoutePath } from '~/features/scan/riplh'
+import { restrainedScoreColor } from '~/features/scan/score-restraint'
 import { useScanStore } from '~/stores/scan'
-import ScanTerminal from './ScanTerminal.vue'
 
 const store = useScanStore()
-const { scoreToLabel, scoreToColor } = createScoreColorHelpers()
-const expanded = ref(false)
+const { scoreToLabel } = createScoreColorHelpers()
 
 const now = ref<number | null>(null)
 let tickHandle: ReturnType<typeof setInterval> | null = null
@@ -73,14 +72,16 @@ const containerClass = computed(() => {
     return 'border-warning/30 bg-warning/5'
   if (store.status === 'error')
     return 'border-error/30 bg-error/5'
-  return 'border-info/30 bg-info/5'
+  if (store.isActive)
+    return 'border-info/30 bg-info/5'
+  return 'border-default bg-default'
 })
 
 const dotColorClass = computed(() => {
   switch (store.status) {
     case 'paused': return 'bg-warning'
     case 'error': return 'bg-error'
-    case 'complete': return 'bg-success'
+    case 'complete': return 'bg-[var(--ui-border-accented)]'
     case 'cancelled': return 'bg-muted'
     default: return 'bg-info'
   }
@@ -107,7 +108,7 @@ const summaryStats = computed<UiStatProps[]>(() => [
     value: store.avgPerfScore != null
       ? scoreToLabel(store.avgPerfScore)
       : '—',
-    valueClass: scoreToColor(store.avgPerfScore),
+    valueClass: restrainedScoreColor(store.avgPerfScore),
     animatedValue: false,
   },
   {
@@ -144,7 +145,7 @@ const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
 </script>
 
 <template>
-  <div class="rounded-lg border p-3.5 space-y-3" :class="containerClass">
+  <div class="rounded-lg border p-3 sm:p-4 space-y-3" :class="containerClass">
     <!-- Header -->
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
@@ -161,24 +162,12 @@ const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
           {{ store.skipped }} skipped
         </UiChip>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span class="text-sm font-medium tabular-nums">{{ store.percent }}%</span>
-        <button
-          type="button"
-          class="inline-flex size-11 items-center justify-center rounded text-muted hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:size-8"
-          :aria-label="expanded ? 'Collapse scan progress' : 'Expand scan progress'"
-          :aria-expanded="expanded"
-          aria-controls="scan-progress-terminal"
-          @click="expanded = !expanded"
-        >
-          <UiIcon :name="expanded ? 'chevron-up' : 'chevron-down'" class="size-4" />
-        </button>
-      </div>
+      <span class="text-sm font-medium tabular-nums shrink-0">{{ store.percent }}%</span>
     </div>
 
     <UiAlert v-if="store.error" status="error" title="Scan error" :description="store.error" />
 
-    <UProgress :model-value="store.percent" size="sm" aria-label="Scan progress" />
+    <UProgress :model-value="store.percent" color="neutral" size="sm" aria-label="Scan progress" />
 
     <UiStats variant="inline" layout="grid" size="sm" class="gap-3" :data="summaryStats" />
 
@@ -196,10 +185,5 @@ const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
         <span class="font-mono truncate">{{ runningNowSummary }}</span>
       </div>
     </UiTooltip>
-
-    <!-- Terminal -->
-    <div v-if="expanded" id="scan-progress-terminal">
-      <ScanTerminal />
-    </div>
   </div>
 </template>

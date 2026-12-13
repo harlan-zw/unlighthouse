@@ -297,12 +297,28 @@ function sortDetailRows(rows: CompareRouteRow[], sort: string): CompareRouteRow[
 
   if (sortType === 'delta') {
     const metricKey = detailSortMetricKey(sortKey)
+    const isScore = SCORE_KEYS.has(metricKey)
+    const ascending = sortDir === 'asc'
     sorted.sort((a, b) => {
-      const av = a.deltas[metricKey] ?? 0
-      const bv = b.deltas[metricKey] ?? 0
-      return sortDir === 'asc'
-        ? av - bv
-        : bv - av
+      const aDelta = a.deltas[metricKey]
+      const bDelta = b.deltas[metricKey]
+      if (aDelta == null && bDelta == null)
+        return 0
+      if (aDelta == null)
+        return 1
+      if (bDelta == null)
+        return -1
+
+      // Score deltas are `current - base`: negative means regression (worst).
+      // Timing and CLS deltas are `current - base`: positive means regression (worst).
+      // `*-desc` puts worst regressions first; `*-asc` puts improvements first.
+      return isScore
+        ? (ascending
+            ? bDelta - aDelta
+            : aDelta - bDelta)
+        : (ascending
+            ? aDelta - bDelta
+            : bDelta - aDelta)
     })
     return sorted
   }
@@ -327,6 +343,16 @@ function detailSortMetricKey(sortKey: string | undefined): DetailMetricKey {
       return 'lcp'
     case 'cls':
       return 'cls'
+    case 'inp':
+      return 'inp'
+    case 'fcp':
+      return 'fcp'
+    case 'ttfb':
+      return 'ttfb'
+    case 'tbt':
+      return 'tbt'
+    case 'si':
+      return 'si'
     default:
       return 'scorePerformance'
   }

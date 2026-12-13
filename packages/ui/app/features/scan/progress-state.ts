@@ -6,13 +6,6 @@ import { computed, ref } from 'vue'
 import { scoreBand } from '../../utils/scoring'
 import { extractRiplhRouteFields, normalizeExecutionLayer } from './riplh'
 
-export interface LogEntry {
-  id: number
-  timestamp: number
-  level: 'info' | 'warn' | 'error' | 'success'
-  message: string
-}
-
 export interface ActiveAudit {
   key: string
   url: string
@@ -40,7 +33,6 @@ export type RouteListSnapshot = Awaited<ReturnType<UnlighthouseClient['query.rou
 export type ActiveScanSnapshot = Partial<ScanStatusSnapshot> & { site?: string | null }
 
 const MAX_RECENT_ROUTES = 50
-const MAX_LOGS = 500
 
 export function createScanProgressState() {
   const scanId = ref<ScanId | null>(null)
@@ -62,9 +54,6 @@ export function createScanProgressState() {
   const percent = computed(() => total.value > 0
     ? Math.round((scanned.value / total.value) * 100)
     : 0)
-
-  const logs = ref<LogEntry[]>([])
-  let logId = 0
 
   const activeAudits = ref<ActiveAudit[]>([])
   const recentRoutes = ref<RecentRoute[]>([])
@@ -113,17 +102,6 @@ export function createScanProgressState() {
   const isActive = computed(() => ['starting', 'discovering', 'scanning'].includes(status.value))
   const isFinished = computed(() => ['complete', 'cancelled', 'error'].includes(status.value))
 
-  function addLog(level: LogEntry['level'], message: string) {
-    logs.value.push({
-      id: ++logId,
-      timestamp: Date.now(),
-      level,
-      message,
-    })
-    if (logs.value.length > MAX_LOGS)
-      logs.value = logs.value.slice(-MAX_LOGS)
-  }
-
   function formatError(errorValue: string | { code?: string, message?: string, retryable?: boolean } | undefined): string {
     if (!errorValue)
       return 'Unknown error'
@@ -149,7 +127,6 @@ export function createScanProgressState() {
     total.value = 0
     clearActiveAudits()
     recentRoutes.value = []
-    logs.value = []
     scoreSum.value = 0
     scoreCount.value = 0
     passCount.value = 0
@@ -168,24 +145,20 @@ export function createScanProgressState() {
     completedAt.value = null
     error.value = null
     resetProgress()
-    addLog('info', `Scan created for ${data.site}`)
   }
 
   function applyStarted() {
     status.value = 'starting'
-    addLog('info', 'Scan started')
   }
 
   function applyDiscovering() {
     status.value = 'discovering'
-    addLog('info', 'Discovering routes...')
   }
 
   function applyScanning(data: ScanEventPayloads['scan:scanning']) {
     status.value = 'scanning'
     discovered.value = data?.discovered ?? discovered.value
     total.value = Math.max(total.value, discovered.value)
-    addLog('info', `Scanning ${data?.discovered ?? 0} discovered routes`)
   }
 
   function applyProgress(data: ScanEventPayloads['scan:progress']) {
@@ -310,7 +283,6 @@ export function createScanProgressState() {
         needsWorkCount.value++
       else poorCount.value++
     }
-    addLog('success', `${data.url}`)
   }
 
   function applyRouteFailed(data: ScanEventPayloads['scan:route-failed']) {
@@ -345,15 +317,12 @@ export function createScanProgressState() {
       entry,
       ...recentRoutes.value,
     ].slice(0, MAX_RECENT_ROUTES)
-
-    addLog('error', `Failed: ${data.url}: ${formatError(data.error)}`)
   }
 
   function applyPaused() {
     if (status.value !== 'paused' && pausedAt.value === null)
       pausedAt.value = Date.now()
     status.value = 'paused'
-    addLog('warn', 'Scan paused')
   }
 
   function applyResumed() {
@@ -362,10 +331,9 @@ export function createScanProgressState() {
       pausedAt.value = null
     }
     status.value = 'scanning'
-    addLog('info', 'Scan resumed')
   }
 
-  function applyComplete(data: ScanEventPayloads['scan:complete']) {
+  function applyComplete(_data: ScanEventPayloads['scan:complete']) {
     if (pausedAt.value !== null) {
       pausedAccumulatedMs.value += Math.max(0, Date.now() - pausedAt.value)
       pausedAt.value = null
@@ -373,19 +341,15 @@ export function createScanProgressState() {
     status.value = 'complete'
     completedAt.value = new Date().toISOString()
     clearActiveAudits()
-    addLog('success', `Scan complete: ${data?.summary?.completed ?? scanned.value} audited of ${data?.summary?.routes ?? total.value} URL/device entries`)
   }
 
-  function applyCancelled(data: ScanEventPayloads['scan:cancelled']) {
+  function applyCancelled(_data: ScanEventPayloads['scan:cancelled']) {
     if (pausedAt.value !== null) {
       pausedAccumulatedMs.value += Math.max(0, Date.now() - pausedAt.value)
       pausedAt.value = null
     }
     status.value = 'cancelled'
     clearActiveAudits()
-    addLog('warn', `Scan cancelled${data?.reason
-      ? `: ${data.reason}`
-      : ''}`)
   }
 
   function applyError(data: ScanEventPayloads['scan:error']) {
@@ -396,16 +360,6 @@ export function createScanProgressState() {
     status.value = 'error'
     error.value = formatError(data?.error)
     clearActiveAudits()
-    addLog('error', `Scan error: ${error.value}`)
-  }
-
-  function applyLog(data: ScanEventPayloads['log']) {
-    const level = data.level === 'error'
-      ? 'error'
-      : data.level === 'warn'
-        ? 'warn'
-        : 'info'
-    addLog(level, data.message)
   }
 
   function applyStatusSnapshot(s: Partial<ScanStatusSnapshot> | null) {
@@ -514,7 +468,6 @@ export function createScanProgressState() {
     completedAt.value = null
     error.value = null
     resetProgress()
-    addLog('info', `Starting scan for ${siteUrl}`)
   }
 
   return {
@@ -533,7 +486,6 @@ export function createScanProgressState() {
     remaining,
     total,
     percent,
-    logs,
     activeAudits,
     recentRoutes,
     scoreSum,
@@ -546,7 +498,6 @@ export function createScanProgressState() {
     isActive,
     isFinished,
     getElapsedMs,
-    addLog,
     resetProgress,
     applyCreated,
     applyStarted,
@@ -562,7 +513,6 @@ export function createScanProgressState() {
     applyComplete,
     applyCancelled,
     applyError,
-    applyLog,
     applyStatusSnapshot,
     applySummarySnapshot,
     applyRoutesSnapshot,

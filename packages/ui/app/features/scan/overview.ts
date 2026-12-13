@@ -19,6 +19,7 @@ import { overviewDistributionRows, parseOverviewFixes } from '~/features/scan/ov
 import { summarizeExecutionLayers } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
 import { scanLinkPath } from '~/features/scan/scan-links'
+import { restrainedScoreColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
 import { resolveScanOverviewStatus } from '~/features/scan/status-presentation'
 import { comparisonForLoadedScan } from '~/features/sites/history-baselines'
 import { useScanStore } from '~/stores/scan'
@@ -250,12 +251,6 @@ function resolvePackIcon(icon: string | undefined): UiIconName {
   return 'archive'
 }
 
-function scoreColorFromRing(scoreToRingColor: (score: number | null) => string, score: number | null): string {
-  if (score == null)
-    return 'var(--ui-text-muted)'
-  return scoreToRingColor(score)
-}
-
 async function optionalApiRead<T>(command: string, promise: Promise<T>): Promise<T | null> {
   return promise.catch((err) => {
     logOperationalWarn('ui.optional_api_read_failed', err, { command, feature: 'scan-overview' }, console)
@@ -282,7 +277,7 @@ export function useScanOverview() {
   const isStatic = useIsStatic()
   const { scanId, scanBase } = useScanBase()
   const exportBaseUrl = getRuntimeApiUrl()
-  const { scoreToColor, scoreToLabel, scoreToRingColor } = createScoreColorHelpers()
+  const { scoreToLabel } = createScoreColorHelpers()
 
   const { data: scanMeta, error: scanMetaError, refresh: refreshScanMeta } = useApiQuery(
     'scan.meta',
@@ -581,7 +576,7 @@ export function useScanOverview() {
   }
 
   function scoreColor(score: number | null): string {
-    return scoreColorFromRing(scoreToRingColor, score)
+    return restrainedScoreFillColor(score, 'var(--ui-text-muted)')
   }
 
   function categoryScoreLabel(category: { score: number | null, categoryScoreDisplayMode: CategoryScoreDisplayMode, fraction: { passing: number, total: number } | null }): string | number {
@@ -647,7 +642,7 @@ export function useScanOverview() {
     visibleCategories,
     distribution,
     onSelectDistributionBand,
-    scoreToColor,
+    scoreToColor: restrainedScoreColor,
     scoreToLabel,
     scoreColor,
     categoryScoreLabel,

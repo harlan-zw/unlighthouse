@@ -94,12 +94,12 @@ function retry() {
 </script>
 
 <template>
-  <div v-if="packUnknown" class="space-y-6">
+  <div v-if="packUnknown" class="space-y-4">
     <UiPageHeader :title="packName" flush />
     <UiEmptyState
       icon="inbox"
-      :title="`Pack ${packName} is not registered for this scan`"
-      description="Check pack.list for the packs available here, or confirm the pack name in unlighthouse.config.ts's packs channel."
+      :title="`Check ${packName} is not registered for this scan`"
+      description="Confirm this check name is registered in unlighthouse.config.ts."
       compact
     />
   </div>
@@ -114,7 +114,7 @@ function retry() {
     :on-retry="retry"
     :report="report"
     :empty-message="`No ${title} data available. Run a scan first.`"
-    loading-message="Loading pack data..."
+    loading-message="Loading check report..."
   >
     <component :is="Widget" :report="report" :scan-base="scanBase" />
   </PackPageShell>

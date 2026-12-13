@@ -68,17 +68,17 @@ function sampleElementsOf(finding: Record<string, unknown>): SampleElement[] {
         <p v-if="finding.description" class="text-muted text-xs">
           {{ finding.description }}
         </p>
-        <p v-if="finding.fixHint" class="text-xs bg-elevated p-2 rounded">
+        <p v-if="finding.fixHint" class="text-xs text-default">
           {{ finding.fixHint }}
         </p>
-        <div v-if="sampleElementsOf(finding).length" class="space-y-2">
-          <div v-for="(el, i) in sampleElementsOf(finding)" :key="i" class="rounded border border-default p-2">
-            <CodeBlock inline :code="el.selector || el.snippet || ''" />
-            <div v-if="el.nodeLabel" class="text-xs text-muted mt-1">
+        <ul v-if="sampleElementsOf(finding).length" class="space-y-1.5">
+          <li v-for="(el, i) in sampleElementsOf(finding)" :key="i" class="space-y-1">
+            <CodeBlock inline :code="el.selector || el.snippet || ''" class="inline-block rounded-md px-2 py-0.5 text-xs text-highlighted" />
+            <div v-if="el.nodeLabel" class="text-xs text-muted">
               {{ el.nodeLabel }}
             </div>
-          </div>
-        </div>
+          </li>
+        </ul>
       </template>
     </FindingsAccordion>
 

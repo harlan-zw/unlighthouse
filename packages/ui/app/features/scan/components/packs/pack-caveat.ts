@@ -74,7 +74,7 @@ export function resolvePackCaveat(report: unknown): string | null {
       parts.push('Mixed measurement sources across metrics')
     }
     if (lowestCoverage)
-      parts.push(`Measurements available for ${lowestCoverage.analysed} of ${lowestCoverage.eligible} entries`)
+      parts.push(`Measurements available for ${lowestCoverage.analysed} of ${lowestCoverage.eligible} routes`)
   }
   else if (isCoverage(report.coverage) && report.coverage.missing > 0 && !Array.isArray(report.findings)) {
     const cov = categoryCoverageSummary(report.coverage, 1)

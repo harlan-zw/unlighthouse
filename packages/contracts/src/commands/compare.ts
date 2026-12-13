@@ -5,6 +5,17 @@ import { z } from 'zod'
 import { CategorySchema, DeviceSchema, MetricNameSchema, ScanIdSchema, UrlSchema } from '../types/atoms'
 import { defineCommand } from './define'
 
+const QueryBool = z.preprocess(
+  (v) => {
+    if (typeof v === 'boolean')
+      return v
+    if (typeof v === 'string')
+      return v === 'true' || v === '1'
+    return v
+  },
+  z.boolean(),
+)
+
 const ThresholdKey = z.union([MetricNameSchema, CategorySchema])
 
 const RouteDiffSchema = z.object({
@@ -113,6 +124,9 @@ export const CompareFindPrevious = defineCommand({
     device: DeviceSchema,
     branch: z.string().optional(),
     excludeScanId: ScanIdSchema.optional(),
+    beforeStartedAt: z.iso.datetime({ offset: true }).optional(),
+    currentScanId: ScanIdSchema.optional(),
+    allowCrossBranch: QueryBool.optional(),
   }),
   output: z.object({
     scanId: ScanIdSchema.nullable(),
@@ -162,6 +176,7 @@ export const CompareDetail = defineCommand({
   input: z.object({
     baseScanId: ScanIdSchema,
     currentScanId: ScanIdSchema,
+    device: DeviceSchema.optional(),
     page: z.number().int().positive().optional().default(1),
     pageSize: z.number().int().positive().max(500).optional().default(100),
     sort: z.string().optional().default('delta-perf-desc'),

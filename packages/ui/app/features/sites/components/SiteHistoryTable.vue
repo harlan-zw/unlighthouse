@@ -116,7 +116,7 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
           class: isEmpty ? 'text-xs tabular-nums text-muted' : 'text-xs tabular-nums',
           title: isEmpty
             ? 'Scan completed structurally but no URLs were audited'
-            : `${done} audited of ${all} discovered URL and device entries`,
+            : `${done} of ${all} discovered routes audited`,
         }, label)
       },
       sortFn: (a, b) => (a.original.completed ?? 0) - (b.original.completed ?? 0),
@@ -146,7 +146,7 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
       cell: ({ row }) => {
         const m = categoryPct(row.original.mobile, 'mobile', key)
         const d = categoryPct(row.original.desktop, 'desktop', key)
-        return h('div', { class: 'flex items-center justify-center gap-1.5 tabular-nums text-sm font-medium' }, [
+        return h('div', { class: 'flex items-center justify-center gap-1 tabular-nums text-sm font-medium' }, [
           h('span', {
             class: m == null
               ? 'text-muted/50'
@@ -205,18 +205,18 @@ function primaryScanId(pair: DevicePair): ScanId {
       @row-click="(p: DevicePair) => emit('open', p)"
     >
       <template #actions="{ row }">
-        <div v-if="!readonly" class="flex items-center justify-end gap-0.5">
+        <div v-if="!readonly" class="flex items-center justify-end gap-1">
           <template v-for="comparison in [comparisonForPair?.(row)]" :key="comparison?.current.scanId ?? 'unavailable'">
-            <UiButton
-              v-if="comparison"
-              purpose="quiet"
-              size="xs"
-              icon="compare"
-              :to="comparison.to"
-              :aria-label="`Compare with older scan, ${comparison.device}: ${fmtTimestamp(comparison.current.startedAt)} against ${fmtTimestamp(comparison.base.startedAt)}`"
-              :title="`Compare with older scan, ${comparison.device}: ${fmtTimestamp(comparison.current.startedAt)} against ${fmtTimestamp(comparison.base.startedAt)}`"
-              class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
-            />
+            <UiTooltip v-if="comparison" text="Compare with previous">
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                icon="compare"
+                :to="comparison.to"
+                :aria-label="`Compare with previous scan, ${comparison.device}: ${fmtTimestamp(comparison.current.startedAt)} against ${fmtTimestamp(comparison.base.startedAt)}`"
+                class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
+              />
+            </UiTooltip>
           </template>
           <UiTooltip text="Rescan">
             <UiButton purpose="quiet" size="xs" icon="refresh" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" :aria-label="`Rescan from ${fmtTimestamp(row.startedAt, 'short')}`" @click="emit('rescan', primaryScanId(row))" />

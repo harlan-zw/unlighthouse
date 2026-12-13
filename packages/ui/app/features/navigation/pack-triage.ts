@@ -48,7 +48,6 @@ export function partitionPackLinks(
     const summary = summaryMap.get(pack.name)
     const isActivePack = Boolean(activePackName && pack.name === activePackName)
     const issueCount = summary?.issueCount ?? 0
-    const criticalCount = summary?.criticalCount ?? 0
 
     const link: UiNavLink = {
       label: pack.tab,
@@ -58,9 +57,7 @@ export function partitionPackLinks(
       ...(issueCount > 0
         ? {
             badge: String(issueCount),
-            badgeColor: criticalCount > 0
-              ? 'warning'
-              : 'neutral',
+            badgeColor: 'neutral',
           }
         : {}),
     }

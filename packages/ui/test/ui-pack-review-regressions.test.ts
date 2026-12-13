@@ -43,7 +43,7 @@ describe('pack presentation', () => {
           coverage: { eligible: 4, analysed: 2, missing: 2 },
         },
       ],
-    })).toBe('Lighthouse lab results · Measurements available for 2 of 4 entries')
+    })).toBe('Lighthouse lab results · Measurements available for 2 of 4 routes')
     expect(resolvePackCaveat({
       metrics: [
         {
