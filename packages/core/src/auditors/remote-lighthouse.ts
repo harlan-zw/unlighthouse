@@ -103,6 +103,7 @@ export function createRemoteLighthouseAuditor(opts: RemoteLighthouseOptions): Au
   const transport = opts.transport ?? defaultTransport
   const timeoutMs = opts.timeoutMs ?? 120_000
   return {
+    name: 'remote-lighthouse',
     capabilities: resolveCapabilities(opts.capabilities),
     async audit(url: string, _page?: Page, auditOpts: AuditOpts = {}): Promise<AuditorReport> {
       const lighthouseConfig = auditOpts.lighthouseConfig ?? {}

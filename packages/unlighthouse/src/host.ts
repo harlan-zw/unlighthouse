@@ -113,8 +113,28 @@ function wireWsBroadcast(core: UnlighthouseCore, ws: WS | null, logger: Logger) 
     ws.broadcast(createHookEvent('scan:scanning', payload))
   })
   hookable.hook('scan:progress', (payload) => {
-    logger.debug?.(`[ws] scan:progress: discovered=${payload.discovered}, scanned=${payload.scanned}/${payload.total}, failed=${payload.failed}`)
+    logger.debug?.(`[ws] scan:progress: discovered=${payload.discovered}, scanned=${payload.scanned}/${payload.total}, failed=${payload.failed}, skipped=${payload.skipped ?? 0}`)
     ws.broadcast(createHookEvent('scan:progress', payload))
+  })
+  hookable.hook('audit:before', (payload) => {
+    logger.debug?.(`[ws] audit:before: ${payload.url} (${payload.auditor}${payload.layer
+      ? `:${payload.layer}`
+      : ''})`)
+    ws.broadcast(createHookEvent('audit:before', payload))
+  })
+  hookable.hook('audit:after', (payload) => {
+    logger.debug?.(`[ws] audit:after: ${payload.url} (${payload.auditor}${payload.layer
+      ? `:${payload.layer}`
+      : ''}, ok=${payload.ok}, ${payload.durationMs}ms)`)
+    ws.broadcast(createHookEvent('audit:after', payload))
+  })
+  hookable.hook('scan:paused', (payload) => {
+    logger.info?.(`[ws] scan:paused: scanId=${payload.scanId}`)
+    ws.broadcast(createHookEvent('scan:paused', payload))
+  })
+  hookable.hook('scan:resumed', (payload) => {
+    logger.info?.(`[ws] scan:resumed: scanId=${payload.scanId}`)
+    ws.broadcast(createHookEvent('scan:resumed', payload))
   })
   hookable.hook('scan:route-complete', (payload) => {
     logger.debug?.(`[ws] scan:route-complete: ${payload.url} (perf=${payload.metrics?.scorePerformance ?? '?'})`)
@@ -134,6 +154,9 @@ function wireWsBroadcast(core: UnlighthouseCore, ws: WS | null, logger: Logger) 
   hookable.hook('scan:error', (payload) => {
     logger.error?.(`[ws] scan:error: ${payload.error}`)
     ws.broadcast(createHookEvent('scan:error', payload))
+  })
+  hookable.hook('log', (payload) => {
+    ws.broadcast(createHookEvent('log', payload))
   })
 }
 

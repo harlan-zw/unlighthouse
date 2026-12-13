@@ -250,6 +250,7 @@ export function createMockProvider(): UnlighthouseProvider {
 export function createMockAuditor(_opts: MockAuditorOptions = {}): Auditor {
   const provider = createMockProvider()
   return {
+    name: 'mock',
     capabilities: MOCK_CAPABILITIES,
     async audit(url: string, _page?: Page, opts?: AuditOpts): Promise<AuditorReport> {
       const report = await provider(url)

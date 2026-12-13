@@ -126,8 +126,14 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
     }
     const { route } = match
 
-    if (route.screenshotBlobKey) {
-      const blob = await blobDownload(storage.blobs, route.screenshotBlobKey)
+    const derivedScreenshotKey = route.lhrBlobKey
+      ? route.lhrBlobKey.replace(/([/:])lhr\1/, '$1screenshots$1').replace(/\.json\.gz$/, '.webp')
+      : null
+    const candidateKeys = Array.from(new Set(
+      [route.screenshotBlobKey, derivedScreenshotKey].filter((key): key is string => Boolean(key)),
+    ))
+    for (const screenshotKey of candidateKeys) {
+      const blob = await blobDownload(storage.blobs, screenshotKey)
       if (blob) {
         setResponseHeader(event, 'Content-Type', 'image/webp')
         setResponseHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
@@ -135,6 +141,10 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
       }
     }
 
+    if (!route.lhrBlobKey) {
+      setResponseStatus(event, 404)
+      return { error: 'No screenshot data' }
+    }
     const gz = await storage.blobs.get(route.lhrBlobKey)
     if (!gz) {
       setResponseStatus(event, 404)
@@ -146,9 +156,10 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
       setResponseStatus(event, 404)
       return { error: 'No screenshot data in LHR' }
     }
-    const base64 = screenshotData.replace(/^data:image\/\w+;base64,/, '')
+    const mimeMatch = /^data:(image\/[\w+.-]+);base64,/i.exec(screenshotData)
+    const base64 = screenshotData.replace(/^data:image\/[\w+.-]+;base64,/i, '')
     const buffer = base64ToBytes(base64)
-    setResponseHeader(event, 'Content-Type', 'image/jpeg')
+    setResponseHeader(event, 'Content-Type', mimeMatch?.[1] ?? 'image/jpeg')
     setResponseHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
     return buffer
   }))

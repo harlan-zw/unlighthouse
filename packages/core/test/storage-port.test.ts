@@ -239,6 +239,31 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
     expect(rows.find(row => row.device === 'mobile')?.screenshotBlobKey).toBe(screenshotBlobKey)
   })
 
+  it('persists and reads executionLayer, timingMs, warningsCount, and hasRuntimeError', async () => {
+    const s = createStorage()
+    const insert = makeScanInsert()
+    await s.scans.create(insert)
+    const url = 'https://example.com/riplh-cols'
+    await s.routes.putBatch(insert.scanId, 'mobile', [
+      {
+        ...makeMetrics(url),
+        auditor: 'riplh',
+        executionLayer: 'hybrid-deduped',
+        timingMs: 18.75,
+        warningsCount: 2,
+        hasRuntimeError: true,
+      },
+    ])
+    const row = await s.routes.get(insert.scanId, url, 'mobile')
+    expect(row).toMatchObject({
+      auditor: 'riplh',
+      executionLayer: 'hybrid-deduped',
+      timingMs: 18.75,
+      warningsCount: 2,
+      hasRuntimeError: true,
+    })
+  })
+
   it('routes.delete(scanId) clears all rows for that scan', async () => {
     const s = createStorage()
     const insert = makeScanInsert()

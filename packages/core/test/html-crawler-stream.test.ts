@@ -108,13 +108,20 @@ describe('hTML crawler', () => {
       '/canonical': '<p>Canonical</p>',
     })
     const audits: string[] = []
+    const skipped: Array<{ url: string, reason: string }> = []
     try {
-      for await (const _event of htmlCrawler().run({
+      for await (const event of htmlCrawler().run({
         seeds: seedsFor([site.origin]),
         ignoreI18nPages: true,
         audit: async (url) => { audits.push(new URL(url).pathname) },
-      })) { /* Drain. */ }
+      })) {
+        if (event.type === 'url-skipped')
+          skipped.push({ url: new URL(event.url).pathname, reason: event.reason })
+      }
       expect(audits.sort()).toEqual(['/', '/canonical', '/en'])
+      expect(skipped).toEqual([
+        { url: '/fr', reason: 'i18n-alternate' },
+      ])
     }
     finally { await site.close() }
   })

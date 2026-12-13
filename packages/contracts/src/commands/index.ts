@@ -7,7 +7,7 @@ import { CompareDetail, CompareFindPrevious, CompareMarkdown, CompareRun } from 
 import { EventsSubscribe, EventsTail } from './events'
 import { HistoryList, HistoryPrune, HistoryRescan } from './history'
 import { AuditorsList, Health, Manifest, Ready } from './meta'
-import { PackList, PackRunCmd } from './pack'
+import { PackList, PackRunCmd, PackSummaries } from './pack'
 import { QueryRoutes } from './query'
 import { RouteAudits, RouteGet, RouteRescan } from './route'
 import {
@@ -47,6 +47,7 @@ export {
   Manifest,
   PackList,
   PackRunCmd,
+  PackSummaries,
   QueryRoutes,
   Ready,
   RouteAudits,
@@ -120,6 +121,7 @@ export const commands = {
 
   'pack.run': PackRunCmd,
   'pack.list': PackList,
+  'pack.summaries': PackSummaries,
 
   'query.routes': QueryRoutes,
 

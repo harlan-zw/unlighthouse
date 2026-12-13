@@ -32,7 +32,7 @@ import { ErrorCodes, toUnlighthouseError, UnlighthouseError } from '@unlighthous
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { ExtractedMetricsSchema, parseUrl } from '@unlighthouse/contracts/types/atoms'
 import { createPackReconcileCtx } from '../packs/reconcile-context'
-import { assertLighthouseResult, extractRouteMetrics, reconcileRoute, reconcileToContract } from '../report/extract'
+import { assertLighthouseResult, extractExecutionMetadata, extractRouteMetrics, reconcileRoute, reconcileToContract } from '../report/extract'
 import { routeArtifactKeys } from '../storage/artifact-keys'
 import { base64ToBytes } from '../util/base64'
 import { computeMedianRun } from '../util/median'
@@ -42,7 +42,30 @@ const textEncoder = new TextEncoder()
 /** Emit on whatever hook/event bus the caller owns. */
 export type EmitFn = Hookable<HookMap>['callHook']
 
-type AuditorLike = Pick<Auditor, 'audit'>
+type AuditorLike = Pick<Auditor, 'audit' | 'name'>
+
+function resolveConfiguredAuditorMeta(
+  auditor: AuditorLike,
+  config: UnlighthouseConfig,
+): { auditor: string, layer?: string } {
+  const cfg = config.auditor
+  let cfgName: string | undefined
+  let cfgLayer: string | undefined
+  if (cfg && 'name' in cfg) {
+    cfgName = cfg.name
+    if ('layer' in cfg && typeof cfg.layer === 'string')
+      cfgLayer = cfg.layer
+  }
+  else if (cfg && 'strategy' in cfg) {
+    cfgName = cfg.strategy
+  }
+  return {
+    auditor: auditor.name ?? cfgName ?? 'riplh',
+    ...(cfgLayer
+      ? { layer: cfgLayer }
+      : {}),
+  }
+}
 
 /** Clamp `scanner.samples` to the schema range (1..10); default 1. */
 function samplesFor(config: UnlighthouseConfig): number {
@@ -195,8 +218,16 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
   const { scanId, url, device, signal } = args
   const parsedUrl = parseUrl(url)
   const auditStart = Date.now()
+  const beforeMeta = resolveConfiguredAuditorMeta(auditor, deps.config)
   logger?.debug?.(`Auditing ${url} [${device}]`)
-  await emit('audit:before', { scanId, url: parsedUrl, auditor: 'auditor' })
+  await emit('audit:before', {
+    scanId,
+    url: parsedUrl,
+    auditor: beforeMeta.auditor,
+    ...(beforeMeta.layer
+      ? { layer: beforeMeta.layer }
+      : {}),
+  })
   try {
     const report = await auditSampled(
       auditor,
@@ -206,6 +237,7 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       logger,
     )
     const lhrGzip = report.lhrGzip
+    const reportExecutionMeta = extractExecutionMetadata(report)
     const metrics: ExtractedMetrics = report.extracted
       ? { ...report.extracted }
       : ExtractedMetricsSchema.parse({
@@ -225,6 +257,7 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
           tbt: null,
           si: null,
           lighthouseVersion: report.lighthouseVersion,
+          ...reportExecutionMeta,
           capturedAt: nowIso(),
         })
 
@@ -257,6 +290,15 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       const lhr: LighthouseResult = assertLighthouseResult(report)
       parsedLhr = lhr
       const ext = extractRouteMetrics(lhr)
+      const lhrExecutionMeta = extractExecutionMetadata(lhr)
+      if (metrics.executionLayer === undefined)
+        metrics.executionLayer = lhrExecutionMeta.executionLayer
+      if (metrics.timingMs === undefined)
+        metrics.timingMs = lhrExecutionMeta.timingMs
+      if (metrics.warningsCount === undefined)
+        metrics.warningsCount = lhrExecutionMeta.warningsCount
+      if (metrics.hasRuntimeError === undefined)
+        metrics.hasRuntimeError = lhrExecutionMeta.hasRuntimeError
 
       // Reconciled per-route report — UI-shaped, decoupled from LHR shape.
       let reportBytes: Uint8Array | null = null
@@ -368,12 +410,17 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
       ])
     }
 
+    const afterAuditor = reportAuditor ?? beforeMeta.auditor
+    const afterLayer = metrics.executionLayer ?? beforeMeta.layer
     logger?.debug?.(`Audited ${url} [${device}] in ${Date.now() - auditStart}ms`)
     await emit('scan:route-complete', { scanId, url: parsedUrl, metrics })
     await emit('audit:after', {
       scanId,
       url: parsedUrl,
-      auditor: 'auditor',
+      auditor: afterAuditor,
+      ...(afterLayer
+        ? { layer: afterLayer }
+        : {}),
       durationMs: Date.now() - auditStart,
       ok: true,
     })
@@ -391,9 +438,13 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
     await emit('audit:after', {
       scanId,
       url: parsedUrl,
-      auditor: 'auditor',
+      auditor: beforeMeta.auditor,
+      ...(beforeMeta.layer
+        ? { layer: beforeMeta.layer }
+        : {}),
       durationMs: Date.now() - auditStart,
       ok: false,
+      error: structured.message,
     })
     return { ok: false, error: structured }
   }
@@ -417,7 +468,7 @@ export interface FinalizeArgs {
   devices: DeviceMatrix
   startedAtMs: number
   /** Progress counters. `scanned`/`failed` are advisory; `routes` (unique URLs discovered) drives the summary's route count. */
-  stats: { discovered: number, scanned: number, failed: number }
+  stats: { discovered: number, scanned: number, failed: number, skipped?: number }
   /** Optional in-memory contracts captured during the scan so packs skip blob reads + Zod parses. */
   prefetchedContracts?: ReadonlyMap<string, ReconciledReport>
   /** Optional in-memory LHRs captured during the scan so packs skip blob reads + gunzip. */
@@ -458,7 +509,7 @@ export async function finalizeScan(deps: FinalizeDeps, args: FinalizeArgs): Prom
   const summary: ScanSummary = {
     // A Route is (scan, URL, device), so a two-device scan of two URLs has
     // four routes even though the crawler only discovers two distinct URLs.
-    routes: stats.discovered * devices.length,
+    routes: Math.max(0, (stats.discovered - (stats.skipped ?? 0)) * devices.length),
     completed: stats.scanned,
     failed: stats.failed,
     ...aggregateScores(scoredRoutes),

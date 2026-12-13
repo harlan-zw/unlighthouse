@@ -88,6 +88,12 @@ export const scanRoutes = sqliteTable(
     // Additive + nullable so old rows (and libsql, which skips runtime
     // migrations) heal via the idempotent ALTER in the init-SQL path.
     auditor: text('auditor'),
+    executionLayer: text('execution_layer', {
+      enum: ['static', 'browser', 'hybrid-deduped'],
+    }),
+    timingMs: real('timing_ms'),
+    warningsCount: integer('warnings_count'),
+    hasRuntimeError: integer('has_runtime_error', { mode: 'boolean' }),
     capturedAt: text('captured_at').notNull(),
 
     // Blob store keys

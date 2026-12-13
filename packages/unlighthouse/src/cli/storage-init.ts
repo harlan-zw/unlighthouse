@@ -1,7 +1,7 @@
 import type { Logger } from '@unlighthouse/contracts'
 import type { Driver } from 'unstorage'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { createStorage } from '@unlighthouse/core/storage'
@@ -113,11 +113,23 @@ function parseDbUrl(raw: string, env: NodeJS.ProcessEnv): ParsedDbUrl {
 //   - s3:           any S3-compatible (AWS, Cloudflare R2, MinIO,
 //                   Backblaze B2). Endpoint + creds via env.
 //   - memory:       in-process only; tests + ephemeral CI use.
-async function buildBlobDriver(outputPath: string, logger: InitStorageOptions['logger'], env: NodeJS.ProcessEnv): Promise<Driver> {
+async function buildBlobDriver(
+  outputPath: string,
+  logger: InitStorageOptions['logger'],
+  env: NodeJS.ProcessEnv,
+  explicitDbFilePath?: string,
+): Promise<Driver> {
   const driverName = (env.UNLIGHTHOUSE_BLOBS_DRIVER ?? 'fs').toLowerCase()
 
   if (driverName === 'fs') {
-    const base = env.UNLIGHTHOUSE_BLOBS_BASE ?? join(outputPath, 'blobs')
+    const defaultBase = join(outputPath, 'blobs')
+    const siblingBase = explicitDbFilePath
+      ? join(dirname(explicitDbFilePath), 'blobs')
+      : undefined
+    const base = env.UNLIGHTHOUSE_BLOBS_BASE
+      ?? (!existsSync(defaultBase) && siblingBase && existsSync(siblingBase)
+        ? siblingBase
+        : defaultBase)
     logger?.debug?.(`[blobs] fs driver: base=${base}`)
     return fsDriver({ base })
   }
@@ -245,7 +257,8 @@ async function initLibsqlStorage(
 }
 
 export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitStorageOptions) {
-  const url = dbUrl ?? env.UNLIGHTHOUSE_DB_URL ?? `file:${join(outputPath, 'db.sqlite')}`
+  const explicitDbUrl = dbUrl ?? env.UNLIGHTHOUSE_DB_URL
+  const url = explicitDbUrl ?? `file:${join(outputPath, 'db.sqlite')}`
   const parsed = parseDbUrl(url, env)
 
   if (parsed.scheme === 'libsql')
@@ -312,9 +325,12 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
     logger: taggedLogger(logger, 'storage/drizzle'),
   })
 
+  const explicitDbFilePath = explicitDbUrl && parsed.scheme === 'file'
+    ? parsed.path
+    : undefined
   const storage = createStorage({
     rows: { ...drizzleAdapter, db: drizzleAdapter.db },
-    blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env), ttlEnabled: false }),
+    blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env, explicitDbFilePath), ttlEnabled: false }),
   })
 
   return {

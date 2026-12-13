@@ -13,11 +13,11 @@
 
 import type { Pack, PackRun } from '@unlighthouse/contracts/packs'
 import type { Handler } from './types'
-import { PackList, PackRunCmd } from '@unlighthouse/contracts/commands'
+import { PackList, PackRunCmd, PackSummaries } from '@unlighthouse/contracts/commands'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { z } from 'zod'
-import { builtInPacks, getPack } from '../../packs/index'
+import { builtInPacks, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
 import { createPackReconcileCtx } from '../../packs/reconcile-context'
 
 // Inline-vs-spill threshold for cached reports. SQLite handles big JSON
@@ -223,5 +223,53 @@ export const packList: Handler<typeof PackList> = {
       reportSchema: safeReportJsonSchema(p),
     }))
     return PackList.output.parse({ packs })
+  },
+}
+
+export const packSummaries: Handler<typeof PackSummaries> = {
+  command: PackSummaries,
+  async run(input, ctx) {
+    const scan = await ctx.storage.scans.get(input.scanId)
+    if (!scan) {
+      throw new UnlighthouseError({
+        code: 'SCAN_NOT_FOUND',
+        message: `No scan found for scanId=${input.scanId}`,
+      })
+    }
+
+    const registeredPacks = ctx.packs?.list() ?? Object.values(builtInPacks)
+    const runs = await ctx.storage.packRuns.listForScan(input.scanId)
+    const selectOpts = {
+      device: input.device,
+      scanDevice: scan.device,
+      scanDevices: scan.summary?.devices,
+    }
+
+    const hydrated = new Map<string, unknown>()
+    await Promise.all(registeredPacks.map(async (pack) => {
+      const selected = selectPackRun(runs, pack.name, pack.version, selectOpts)
+      if (!selected) {
+        hydrated.set(pack.name, null)
+        return
+      }
+      try {
+        hydrated.set(pack.name, await loadCachedReport(selected, ctx))
+      }
+      catch (err) {
+        logOperationalWarn('pack.cached_report_invalid', err, {
+          scanId: input.scanId,
+          packName: selected.packName,
+          packVersion: selected.packVersion,
+        })
+        hydrated.set(pack.name, null)
+      }
+    }))
+
+    const cwvUnavailable = isCwvStaticUnavailable(hydrated.get('cwv'))
+    const packs = registeredPacks.map(pack =>
+      summarizePackReport(pack.name, hydrated.get(pack.name) ?? null, { cwvUnavailable }),
+    )
+
+    return PackSummaries.output.parse({ packs })
   },
 }

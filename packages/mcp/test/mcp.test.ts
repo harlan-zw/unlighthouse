@@ -108,6 +108,7 @@ describe('mCP tool surface', () => {
     const names = new Set(tools.map(t => t.name))
     expect(names.has('pack_run')).toBe(true)
     expect(names.has('pack_list')).toBe(true)
+    expect(names.has('pack_summaries')).toBe(true)
     expect(names.has('scan_summary')).toBe(true)
     expect(names.has('route_rescan')).toBe(true)
   })

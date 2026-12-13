@@ -338,18 +338,25 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     }
     const visit = async (input: string) => {
       const result = await fetchHtml(input, signal, runOpts.allows)
-      if (signal.aborted || result._tag === 'Skip')
+      if (signal.aborted)
         return
+      if (result._tag === 'Skip') {
+        emit({ type: 'url-skipped', url: input, reason: 'excluded' })
+        return
+      }
       if (result._tag === 'Download') {
-        if (seedKeys.has(input)) {
+        const inputKey = normaliseUrl(input) ?? input
+        if (seedKeys.has(inputKey)) {
           emit({
             type: 'url-failed',
             url: input,
             error: new Error(result.message),
           })
         }
-        else if (!seedsDone) {
-          linkedDownloads.set(input, result.message)
+        else {
+          if (!seedsDone)
+            linkedDownloads.set(input, result.message)
+          emit({ type: 'url-skipped', url: input, reason: 'non-html' })
         }
         return
       }
@@ -399,6 +406,8 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         && !redirectedFromXDefault
         && isI18nAlternatePage(url, xDefault),
       )
+      if (duplicate)
+        emit({ type: 'url-skipped', url, reason: 'i18n-alternate' })
       await runAuditAndDelay(url, duplicate)
     }
     signal.addEventListener('abort', wake)

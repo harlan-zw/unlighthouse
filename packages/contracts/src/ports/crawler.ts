@@ -13,10 +13,13 @@ export interface CrawlCtx {
   debug?: (event: string, payload?: unknown) => void
 }
 
+export type CrawlSkipReason = 'i18n-alternate' | 'excluded' | 'non-html'
+
 export type CrawlEvent
   = | { type: 'url-discovered', url: string, from?: string }
     | { type: 'url-started', url: string }
     | { type: 'url-completed', url: string }
+    | { type: 'url-skipped', url: string, reason: CrawlSkipReason }
     | { type: 'url-failed', url: string, error: Error }
     | { type: 'idle' }
 

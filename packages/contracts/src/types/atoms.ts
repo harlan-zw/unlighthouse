@@ -177,6 +177,9 @@ const ScanSchema = z.object({
 })
 export type Scan = z.infer<typeof ScanSchema>
 
+const ExecutionLayerSchema = z.enum(['static', 'browser', 'hybrid-deduped'])
+export type ExecutionLayer = z.infer<typeof ExecutionLayerSchema>
+
 // Per-route extracted metrics. Hot path; one row per audited URL.
 const ExtractedMetricsSchema = z.object({
   url: UrlSchema,
@@ -204,6 +207,10 @@ const ExtractedMetricsSchema = z.object({
   // pre-existing rows never had a choice, same treatment as scoreAgenticBrowsing.
   // Set by the adapter that actually ran, not the router.
   auditor: z.string().nullish(),
+  executionLayer: ExecutionLayerSchema.nullish(),
+  timingMs: z.number().nullish(),
+  warningsCount: z.number().int().nullish(),
+  hasRuntimeError: z.boolean().nullish(),
   capturedAt: z.iso.datetime(),
 })
 export type ExtractedMetrics = z.infer<typeof ExtractedMetricsSchema>
@@ -336,6 +343,7 @@ export const PerformanceSourceSchema = z.discriminatedUnion('_tag', [
     _tag: z.literal('lab'),
     auditor: z.string().nullable(),
     capturedAt: z.string(),
+    inheritedFrom: z.string().nullish(),
   }),
   z.object({
     _tag: z.literal('field'),
@@ -417,6 +425,23 @@ const ReconciledReportSchema = z.object({
     // interpretable (a perf score from a contended run reads differently).
     concurrency: z.number().nullish(),
     performanceSource: PerformanceSourceSchema.optional(),
+    executionLayer: ExecutionLayerSchema.nullish(),
+    browserProvenance: z.object({
+      inheritedFrom: z.string().nullish(),
+      scriptDiffScore: z.number().nullish(),
+      budgetFallback: z.boolean().nullish(),
+      cdpCacheHits: z.number().nullish(),
+      cdpCacheMisses: z.number().nullish(),
+      cpuThrottleRate: z.number().nullish(),
+    }).nullish(),
+    escalation: z.object({
+      emptySpaShell: z.boolean().nullish(),
+      usesImperativeWebmcp: z.boolean().nullish(),
+      heavyJsTbtRisk: z.boolean().nullish(),
+      predictedTbtMs: z.number().nullish(),
+      tbtRiskTier: z.string().nullish(),
+      prepaintMutationsApplied: z.boolean().nullish(),
+    }).nullish(),
   }),
   stackPacks: z.array(StackPackSchema).nullable(),
   entities: z.array(EntitySchema).nullable(),
@@ -478,6 +503,7 @@ export {
   DeviceMatrixSchema,
   DeviceSchema,
   EntitySchema,
+  ExecutionLayerSchema,
   ExtractedMetricsSchema,
   MetricNameSchema,
   PaginatedSchema,

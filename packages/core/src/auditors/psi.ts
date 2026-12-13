@@ -70,6 +70,7 @@ export function createPsiProvider(providerOptions: PsiOptions = {}): Unlighthous
 export function createPsiAuditor(opts: PsiOptions = {}): Auditor {
   const provider = createPsiProvider(opts)
   return {
+    name: 'psi',
     capabilities: PSI_CAPABILITIES,
     async audit(url: string, _page?: Page, auditOpts: AuditOpts = {}): Promise<AuditorReport> {
       // Pass the per-route device through so PSI runs the mobile vs desktop

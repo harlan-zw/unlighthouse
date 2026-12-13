@@ -21,7 +21,7 @@ import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
 import type { CommandName } from '@unlighthouse/contracts/commands'
 import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { HookMap } from '@unlighthouse/contracts/hooks'
-import type { Storage } from '@unlighthouse/contracts/ports'
+import type { SiteRecord, Storage } from '@unlighthouse/contracts/ports'
 import type { ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { HandlerCtx } from './handlers'
 import { commandEntries } from '@unlighthouse/contracts/commands'
@@ -47,6 +47,26 @@ export const STATIC_SNAPSHOT_PACKS = [
   'crux',
   'overview',
 ] as const
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin
+  }
+  catch (_err) {
+    // Non-URL labels fall back to exact equality.
+    return url
+  }
+}
+
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname || url
+  }
+  catch (_err) {
+    // Non-URL labels fall back to the raw site string.
+    return url
+  }
+}
 
 /**
  * Collect everything the static client needs to serve one scan offline, by
@@ -117,7 +137,26 @@ export async function buildStaticSnapshot(opts: {
       blobs[key] = JSON.stringify(contract)
   }
 
-  const sites = await storage.sites.list()
+  const allSites = await storage.sites.list()
+  let sites: SiteRecord[]
+  if (scan) {
+    const scanOrigin = originOf(scan.site)
+    const matchingSites = allSites.filter(site => originOf(site.url) === scanOrigin)
+    sites = matchingSites.length > 0
+      ? matchingSites
+      : [
+          {
+            id: encodeURIComponent(scanOrigin),
+            name: hostnameOf(scan.site),
+            url: scan.site,
+            group: null,
+            createdAt: scan.startedAt,
+          },
+        ]
+  }
+  else {
+    sites = []
+  }
 
   return {
     scans: scan

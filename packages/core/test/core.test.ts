@@ -220,6 +220,7 @@ describe('createUnlighthouseCore orchestration', () => {
       discovered: 3,
       scanned: 3,
       failed: 0,
+      skipped: 0,
       total: 3,
     })
     expect(session.state()).toBe('complete')
@@ -880,6 +881,109 @@ describe('createUnlighthouseCore orchestration', () => {
     const route = (await storage.routes.listForScan(session.scanId)).items[0]
     expect(route?.screenshotBlobKey).toMatch(new RegExp(`^scans/${session.scanId}/screenshots/.+-mobile\\.webp$`))
     expect(await storage.blobs.has(route!.screenshotBlobKey!)).toBe(true)
+  })
+
+  it('tracks url-skipped counts in stats and scan:progress, and emits real auditor and layer on audit hooks', async () => {
+    const storage = memoryStorage()
+    const skippedCrawler: Crawler = {
+      run(runOpts: CrawlerRunOptions): AsyncIterable<CrawlEvent> {
+        return (async function* () {
+          yield { type: 'url-discovered', url: 'https://example.com/ok' }
+          yield { type: 'url-discovered', url: 'https://example.com/fr' }
+          yield { type: 'url-skipped', url: 'https://example.com/fr', reason: 'i18n-alternate' }
+          yield { type: 'url-discovered', url: 'https://example.com/fail' }
+          await runOpts.audit('https://example.com/ok', { scanId: 'x', signal: runOpts.signal })
+          await runOpts.audit('https://example.com/fail', { scanId: 'x', signal: runOpts.signal })
+          yield { type: 'idle' }
+        })()
+      },
+    }
+    const auditor: Auditor = {
+      name: 'riplh',
+      capabilities: passingAuditor().capabilities,
+      audit: async (url: string) => {
+        if (url.endsWith('/fail'))
+          throw new Error('boom')
+        return {
+          ...stubLhrReport(url),
+          auditor: 'riplh',
+          extracted: {
+            ...stubReport(url).extracted!,
+            auditor: 'riplh',
+            executionLayer: 'hybrid-deduped',
+            timingMs: 42.5,
+            warningsCount: 1,
+            hasRuntimeError: false,
+          },
+        }
+      },
+    }
+    const core = createUnlighthouseCore({
+      config: {
+        ...baseConfig,
+        auditor: { name: 'riplh', layer: 'auto' },
+      },
+      auditor,
+      seeds: emptySeeds,
+      crawler: skippedCrawler,
+      storage,
+    })
+    const events: HookEvent[] = []
+    const session = core.run()
+    session.subscribe(e => events.push(e))
+    const { summary } = await session.done
+
+    expect(session.stats()).toEqual({
+      discovered: 3,
+      scanned: 1,
+      failed: 1,
+      skipped: 1,
+      total: 2,
+    })
+    expect(summary).toMatchObject({
+      routes: 2,
+      completed: 1,
+      failed: 1,
+    })
+
+    const progressEvents = events.filter((e): e is Extract<HookEvent, { event: 'scan:progress' }> => e.event === 'scan:progress')
+    expect(progressEvents.some(e => e.payload.skipped === 1 && e.payload.total === 2)).toBe(true)
+
+    const beforeEvents = events.filter((e): e is Extract<HookEvent, { event: 'audit:before' }> => e.event === 'audit:before')
+    expect(beforeEvents.map(e => ({ auditor: e.payload.auditor, layer: e.payload.layer }))).toEqual([
+      { auditor: 'riplh', layer: 'auto' },
+      { auditor: 'riplh', layer: 'auto' },
+    ])
+
+    const afterEvents = events.filter((e): e is Extract<HookEvent, { event: 'audit:after' }> => e.event === 'audit:after')
+    expect(afterEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          url: 'https://example.com/ok',
+          auditor: 'riplh',
+          layer: 'hybrid-deduped',
+          ok: true,
+        }),
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          url: 'https://example.com/fail',
+          auditor: 'riplh',
+          layer: 'auto',
+          ok: false,
+          error: 'boom',
+        }),
+      }),
+    ]))
+
+    const persisted = await storage.routes.get(session.scanId, 'https://example.com/ok', 'mobile')
+    expect(persisted).toMatchObject({
+      auditor: 'riplh',
+      executionLayer: 'hybrid-deduped',
+      timingMs: 42.5,
+      warningsCount: 1,
+      hasRuntimeError: false,
+    })
   })
 })
 

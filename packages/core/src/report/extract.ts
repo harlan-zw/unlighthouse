@@ -1,4 +1,4 @@
-import type { PerformanceSource, ReconciledReport } from '@unlighthouse/contracts/types/atoms'
+import type { ExecutionLayer, PerformanceSource, ReconciledReport } from '@unlighthouse/contracts/types/atoms'
 import type { ExtractedRoute, ExtractedRouteMetrics, LighthouseResult } from './types'
 import { parseScanId, parseUrl, PerformanceSourceSchema } from '@unlighthouse/contracts/types/atoms'
 import { gunzipToString, gzipSync } from '../util/gzip'
@@ -32,6 +32,175 @@ function getNumeric(lhr: LighthouseResult, auditId: string): number | null {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function isExecutionLayer(value: unknown): value is ExecutionLayer {
+  return value === 'static' || value === 'browser' || value === 'hybrid-deduped'
+}
+
+export interface ExtractedRiplhProvenance {
+  executionLayer: ExecutionLayer | null
+  browserProvenance: ReconciledReport['provenance']['browserProvenance']
+  escalation: ReconciledReport['provenance']['escalation']
+}
+
+function extractEscalationSignals(raw: unknown): ReconciledReport['provenance']['escalation'] {
+  if (!isRecord(raw))
+    return null
+  const out: NonNullable<ReconciledReport['provenance']['escalation']> = {}
+  if (typeof raw.emptySpaShell === 'boolean')
+    out.emptySpaShell = raw.emptySpaShell
+  if (typeof raw.usesImperativeWebmcp === 'boolean')
+    out.usesImperativeWebmcp = raw.usesImperativeWebmcp
+  if (typeof raw.heavyJsTbtRisk === 'boolean')
+    out.heavyJsTbtRisk = raw.heavyJsTbtRisk
+  if (typeof raw.predictedTbtMs === 'number' && Number.isFinite(raw.predictedTbtMs))
+    out.predictedTbtMs = raw.predictedTbtMs
+  if (typeof raw.tbtRiskTier === 'string')
+    out.tbtRiskTier = raw.tbtRiskTier
+  if (typeof raw.prepaintMutationsApplied === 'boolean')
+    out.prepaintMutationsApplied = raw.prepaintMutationsApplied
+  else if (typeof raw.prepaintMutationsApplied === 'number' && Number.isFinite(raw.prepaintMutationsApplied))
+    out.prepaintMutationsApplied = raw.prepaintMutationsApplied > 0
+  return Object.keys(out).length > 0
+    ? out
+    : null
+}
+
+function extractBrowserProvenance(raw: unknown): ReconciledReport['provenance']['browserProvenance'] {
+  if (!isRecord(raw))
+    return null
+  const out: NonNullable<ReconciledReport['provenance']['browserProvenance']> = {}
+  if (typeof raw.inheritedFrom === 'string')
+    out.inheritedFrom = raw.inheritedFrom
+  if (typeof raw.scriptDiffScore === 'number' && Number.isFinite(raw.scriptDiffScore))
+    out.scriptDiffScore = raw.scriptDiffScore
+  if (typeof raw.budgetFallback === 'boolean')
+    out.budgetFallback = raw.budgetFallback
+  if (typeof raw.cdpCacheHits === 'number' && Number.isFinite(raw.cdpCacheHits))
+    out.cdpCacheHits = raw.cdpCacheHits
+  if (typeof raw.cdpCacheMisses === 'number' && Number.isFinite(raw.cdpCacheMisses))
+    out.cdpCacheMisses = raw.cdpCacheMisses
+  if (typeof raw.cpuThrottleRate === 'number' && Number.isFinite(raw.cpuThrottleRate))
+    out.cpuThrottleRate = raw.cpuThrottleRate
+  return Object.keys(out).length > 0
+    ? out
+    : null
+}
+
+export function extractRiplhProvenance(lhr: LighthouseResult): ExtractedRiplhProvenance {
+  const riplh = isRecord(lhr.riplh)
+    ? lhr.riplh
+    : undefined
+  const bp = isRecord(riplh?.browserProvenance)
+    ? riplh.browserProvenance
+    : undefined
+  const rawLayer = riplh?.layer ?? bp?.layer
+  const executionLayer = isExecutionLayer(rawLayer)
+    ? rawLayer
+    : null
+  const browserProvenance = extractBrowserProvenance(bp)
+  const escalation = extractEscalationSignals(riplh?.escalation ?? lhr.needsBrowser)
+  return {
+    executionLayer,
+    browserProvenance,
+    escalation,
+  }
+}
+
+export function extractExecutionMetadata(lhr: LighthouseResult): {
+  executionLayer: ExecutionLayer | null
+  timingMs: number | null
+  warningsCount: number
+  hasRuntimeError: boolean
+} {
+  const { executionLayer } = extractRiplhProvenance(lhr)
+  const timingMs = typeof lhr.timing?.total === 'number' && Number.isFinite(lhr.timing.total)
+    ? lhr.timing.total
+    : null
+  const warningsCount = Array.isArray(lhr.runWarnings)
+    ? lhr.runWarnings.length
+    : 0
+  const hasRuntimeError = Boolean(lhr.runtimeError)
+  return {
+    executionLayer,
+    timingMs,
+    warningsCount,
+    hasRuntimeError,
+  }
+}
+
+export function buildRiplhLhrAttachment(args: {
+  layer?: string
+  browserProvenance?: unknown
+  needsBrowser?: unknown
+  fetchTime?: string
+}): {
+  riplh?: {
+    layer?: ExecutionLayer
+    browserProvenance?: Record<string, unknown>
+    escalation?: NonNullable<ReconciledReport['provenance']['escalation']>
+  }
+  performanceSource?: PerformanceSource
+} {
+  const bpRecord = isRecord(args.browserProvenance)
+    ? args.browserProvenance
+    : undefined
+  const rawLayer = args.layer ?? bpRecord?.layer
+  const layer = isExecutionLayer(rawLayer)
+    ? rawLayer
+    : undefined
+  const escalation = extractEscalationSignals(args.needsBrowser)
+  const riplh = (layer || bpRecord || escalation)
+    ? {
+        ...(layer
+          ? { layer }
+          : {}),
+        ...(bpRecord
+          ? { browserProvenance: bpRecord }
+          : {}),
+        ...(escalation
+          ? { escalation }
+          : {}),
+      }
+    : undefined
+
+  let performanceSource: PerformanceSource | undefined
+  const inheritedFrom = typeof bpRecord?.inheritedFrom === 'string'
+    ? bpRecord.inheritedFrom
+    : undefined
+  const budgetFallback = bpRecord?.budgetFallback === true
+  if (layer === 'static') {
+    performanceSource = {
+      _tag: 'unavailable',
+      reason: 'Static riplh audit estimates performance without executing a browser.',
+    }
+  }
+  else if (budgetFallback) {
+    performanceSource = {
+      _tag: 'unavailable',
+      reason: inheritedFrom
+        ? `Chrome pool budget limit reached; performance verdict inherited from ${inheritedFrom}.`
+        : 'Chrome pool budget limit reached; performance was estimated without a browser.',
+    }
+  }
+  else if (layer === 'hybrid-deduped' && inheritedFrom) {
+    performanceSource = {
+      _tag: 'lab',
+      auditor: 'riplh',
+      capturedAt: args.fetchTime || new Date().toISOString(),
+      inheritedFrom,
+    }
+  }
+
+  return {
+    ...(riplh
+      ? { riplh }
+      : {}),
+    ...(performanceSource
+      ? { performanceSource }
+      : {}),
+  }
 }
 
 export function isLighthouseResult(value: unknown): value is LighthouseResult {
@@ -567,6 +736,7 @@ export function reconcileToContract(args: {
   const timing = lhr.timing
   const runtimeError = lhr.runtimeError
   const runWarnings = lhr.runWarnings
+  const riplhProvenance = extractRiplhProvenance(lhr)
 
   return {
     schemaVersion: 2,
@@ -605,6 +775,9 @@ export function reconcileToContract(args: {
       auditors: args.auditors ?? null,
       concurrency: args.concurrency ?? null,
       performanceSource: resolvePerformanceSource(lhr, args.auditors?.performance ?? args.auditor ?? null, args.capturedAt),
+      executionLayer: riplhProvenance.executionLayer,
+      browserProvenance: riplhProvenance.browserProvenance,
+      escalation: riplhProvenance.escalation,
     },
     stackPacks,
     entities,
@@ -637,6 +810,30 @@ function resolvePerformanceSource(lhr: LighthouseResult, auditor: string | null,
   const supplied = PerformanceSourceSchema.safeParse(lhr.performanceSource)
   if (supplied.success)
     return supplied.data
+  const riplh = extractRiplhProvenance(lhr)
+  const resolvedCapturedAt = lhr.fetchTime ?? capturedAt ?? new Date().toISOString()
+  if (riplh.executionLayer === 'static') {
+    return {
+      _tag: 'unavailable',
+      reason: 'Static riplh audit estimates performance without executing a browser.',
+    }
+  }
+  if (riplh.browserProvenance?.budgetFallback) {
+    return {
+      _tag: 'unavailable',
+      reason: riplh.browserProvenance.inheritedFrom
+        ? `Chrome pool budget limit reached; performance verdict inherited from ${riplh.browserProvenance.inheritedFrom}.`
+        : 'Chrome pool budget limit reached; performance was estimated without a browser.',
+    }
+  }
+  if (riplh.executionLayer === 'hybrid-deduped' && riplh.browserProvenance?.inheritedFrom) {
+    return {
+      _tag: 'lab',
+      auditor: auditor ?? 'riplh',
+      capturedAt: resolvedCapturedAt,
+      inheritedFrom: riplh.browserProvenance.inheritedFrom,
+    }
+  }
   const labAuditors = [
     'riplh',
     'local',
@@ -647,6 +844,6 @@ function resolvePerformanceSource(lhr: LighthouseResult, auditor: string | null,
     'container-lighthouse',
   ]
   if (labAuditors.includes(auditor ?? ''))
-    return { _tag: 'lab', auditor, capturedAt: lhr.fetchTime ?? capturedAt ?? new Date().toISOString() }
+    return { _tag: 'lab', auditor, capturedAt: resolvedCapturedAt }
   return { _tag: 'unavailable', reason: 'The report does not identify its performance measurement source.' }
 }

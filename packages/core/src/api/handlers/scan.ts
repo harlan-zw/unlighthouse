@@ -112,6 +112,9 @@ export const scanStatus: Handler<typeof ScanStatusCmd> = {
         discovered: stats.discovered,
         scanned: stats.scanned,
         failed: stats.failed,
+        ...(stats.skipped !== undefined
+          ? { skipped: stats.skipped }
+          : {}),
         total: stats.total,
         pausable: session.capabilities.pausable,
         startedAt: scan?.startedAt ?? new Date().toISOString(),

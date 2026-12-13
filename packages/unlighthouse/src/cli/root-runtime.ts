@@ -209,6 +209,18 @@ async function runDashboardMode(unlighthouse: Awaited<ReturnType<typeof createUn
     await open(unlighthouse.runtimeSettings.clientUrl)
 }
 
+export function resolveScanLandingUrl(clientUrl: string, siteUrl: string | undefined, scanId: string): string {
+  if (!siteUrl)
+    return clientUrl
+  const parsedUrl = new URL(siteUrl)
+  // The UI's `[siteId]` route param is a host slug (see
+  // packages/ui/app/utils/site.ts `siteSlug`), not the encoded-origin id
+  // used as the storage primary key: use `.host` (includes non-default ports)
+  // so the opened URL resolves. Landing route is plural `/scans/{id}`;
+  // that page redirects by scan status.
+  return joinURL(clientUrl, `/sites/${parsedUrl.host}/scans/${scanId}`)
+}
+
 // Root command runtime: the v0 ergonomic entry. No configured site/urls → dashboard;
 // --history → dashboard; otherwise scan + serve. citty owns --help / --version.
 export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {}) {
@@ -282,16 +294,13 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
   log.info(`Scan started: scanId=${scanId}`)
 
   const siteUrl = unlighthouse.resolvedConfig.site
-  let scanLandingUrl = unlighthouse.runtimeSettings.clientUrl
   if (siteUrl) {
     const storage = unlighthouse.handlerCtx.storage
     const parsedUrl = new URL(siteUrl)
     const siteId = encodeURIComponent(parsedUrl.origin)
     await storage.sites.create({
       id: siteId,
-      name: parsedUrl.port
-        ? `${parsedUrl.hostname}:${parsedUrl.port}`
-        : parsedUrl.hostname,
+      name: parsedUrl.host,
       // Store the bare origin (the domain-level site), not the full scanned
       // URL — keeps the model consistent with orchestrate's origin-keyed site.
       url: parsedUrl.origin,
@@ -301,13 +310,8 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
       log.debug?.('Site row create skipped before opening scan landing page', err)
       return null
     })
-    // The UI's `[siteId]` route param is a hostname slug (see
-    // packages/ui/app/utils/site.ts `siteSlug`), not the encoded-origin id
-    // used as the storage primary key above: use the hostname here so the
-    // opened URL actually resolves. Landing route is plural `/scans/{id}`;
-    // that page redirects by scan status.
-    scanLandingUrl = joinURL(unlighthouse.runtimeSettings.clientUrl, `/sites/${parsedUrl.hostname}/scans/${scanId}`)
   }
+  const scanLandingUrl = resolveScanLandingUrl(unlighthouse.runtimeSettings.clientUrl, siteUrl, scanId)
 
   if (unlighthouse.resolvedConfig.server.open)
     await open(scanLandingUrl)

@@ -46,3 +46,46 @@ it('prepares resolved config before deriving the scan directory', async () => {
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('broadcasts audit:before, audit:after, scan:paused, scan:resumed, and log over WS', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'unl-host-ws-'))
+  const broadcast = vi.fn()
+  const host = await createUnlighthouseHost({
+    userConfig: {
+      root,
+      site: 'https://example.com',
+      urls: ['/'],
+      auditor: { name: 'mock' },
+      scanner: { sitemap: false, robotsTxt: false },
+    },
+    behavior: {
+      ws: { broadcast } as never,
+    },
+    env: {},
+  })
+  try {
+    const session = await host.start()
+    await session.done
+
+    await host.core.hooks!.callHook('scan:paused', { scanId: session.scanId })
+    await host.core.hooks!.callHook('scan:resumed', { scanId: session.scanId })
+    await host.core.hooks!.callHook('log', { level: 'info', message: 'hello ws' })
+
+    const events = broadcast.mock.calls.map(call => call[0] as { event: string, payload: Record<string, unknown> })
+    expect(events.map(e => e.event)).toEqual(expect.arrayContaining([
+      'audit:before',
+      'audit:after',
+      'scan:paused',
+      'scan:resumed',
+      'log',
+    ]))
+    const auditBefore = events.find(e => e.event === 'audit:before')
+    const auditAfter = events.find(e => e.event === 'audit:after')
+    expect(auditBefore?.payload.auditor).toBe('mock')
+    expect(auditAfter?.payload.auditor).toBe('mock')
+  }
+  finally {
+    await host.close?.()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
