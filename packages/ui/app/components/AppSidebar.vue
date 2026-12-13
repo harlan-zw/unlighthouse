@@ -3,6 +3,7 @@ import { ICON_ROLES } from '#layers/design-system/shared/icons'
 import SidebarNavSection from '~/features/navigation/components/SidebarNavSection.vue'
 import SidebarSiteBar from '~/features/navigation/components/SidebarSiteBar.vue'
 import { scanLinkPath } from '~/features/scan/scan-links'
+import { originOf } from '~/features/sites/site-url'
 import { siteSlug } from '~/utils/site'
 
 const emit = defineEmits<{ navigate: [] }>()
@@ -17,19 +18,26 @@ const inScan = computed(() => Boolean(scanId.value && siteId.value))
 const { data: sitesData, error: sitesError, status: sitesStatus, refresh: refreshSites } = useApiQuery('sites.list', () => ({}))
 const sites = computed(() => sitesData.value?.sites ?? [])
 const currentSite = computed(() => sites.value.find(site => siteSlug(site.url) === siteId.value))
-const currentSiteUrl = computed(() => currentSite.value?.url || (siteId.value
-  ? `https://${siteId.value}`
-  : ''))
 
-// Fetch the most recent scan when browsing site history so the sidebar offers a 1-click jump.
+// Registered sites query their own latest scan; unregistered/http origins fall back to history matches.
 const { data: latestScanData } = useApiQuery(
   'history.list',
-  () => ({ site: currentSiteUrl.value, page: 1, pageSize: 1 }),
+  () => currentSite.value
+    ? { site: currentSite.value.url, page: 1, pageSize: 1 }
+    : { page: 1, pageSize: 200 },
   {
-    enabled: computed(() => inSite.value && !inScan.value && Boolean(currentSiteUrl.value)),
+    enabled: computed(() => inSite.value && (!inScan.value || !currentSite.value)),
   },
 )
-const latestSiteScanId = computed(() => latestScanData.value?.items?.[0]?.scanId)
+const matchingHistoryScan = computed(() => (latestScanData.value?.items ?? []).find(item => siteSlug(item.site) === siteId.value))
+const currentSiteUrl = computed(() => currentSite.value?.url
+  || (matchingHistoryScan.value
+    ? originOf(matchingHistoryScan.value.site)
+    : undefined)
+  || (siteId.value
+    ? `https://${siteId.value}`
+    : ''))
+const latestSiteScanId = computed(() => matchingHistoryScan.value?.scanId)
 
 const nav = computed(() => [
   {
@@ -150,11 +158,19 @@ const compareLinks = computed(() => isStatic
       },
     ])
 
+const agentSiteQuery = computed(() => {
+  if (inSite.value && currentSiteUrl.value)
+    return currentSiteUrl.value
+  if (route.path === '/agents' && typeof route.query.site === 'string')
+    return route.query.site
+  return undefined
+})
+
 const railLinks = computed(() => [
   {
     label: 'Agents',
-    to: currentSite.value
-      ? `/agents?site=${encodeURIComponent(currentSite.value.url)}`
+    to: agentSiteQuery.value
+      ? `/agents?site=${encodeURIComponent(agentSiteQuery.value)}`
       : '/agents',
     icon: 'terminal',
     active: (path: string) => path === '/agents',
