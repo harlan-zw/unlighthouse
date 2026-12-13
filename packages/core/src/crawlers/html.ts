@@ -37,6 +37,7 @@ export interface HtmlCrawlerOptions {
 
 type HtmlResult
   = | { _tag: 'Ok', url: string, html: string, doc: PrefetchedHtmlDocument }
+    | { _tag: 'Skip' }
     | { _tag: 'Err', error: Error }
 
 function hasExplicitUserAgent(config?: FetchConfig): boolean {
@@ -81,7 +82,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     headers['user-agent'] = DEFAULT_CRAWLER_USER_AGENT
   let state: CrawlerState = 'idle'
 
-  async function fetchHtml(input: string, signal: AbortSignal, allows?: (url: string) => boolean): Promise<HtmlResult> {
+  async function fetchHtml(input: string, signal: AbortSignal, isSeed: boolean, allows?: (url: string) => boolean): Promise<HtmlResult> {
     const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_HTML_TIMEOUT_MS)])
     const credentialOrigin = new URL(opts.site ?? input).origin
     try {
@@ -90,8 +91,10 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       for (const [key, value] of Object.entries(opts.fetchConfig?.defaultQueryParams || {}))
         url.searchParams.set(key, String(value))
       for (let redirects = 0; redirects <= 5; redirects++) {
-        if (!['http:', 'https:'].includes(url.protocol) || (allows && !allows(url.toString())))
-          throw new Error(`Redirect target is excluded: ${url}`)
+        if (!['http:', 'https:'].includes(url.protocol))
+          throw new Error(`Unsupported redirect protocol ${url.protocol}`)
+        if (allows && !allows(url.toString()))
+          return { _tag: 'Skip' }
         // Every redirect rechecks the origin before sending configured credentials.
         const requestHeaders = url.origin === credentialOrigin ? headers : { 'user-agent': headers['user-agent']! }
         const request = async (): Promise<{ response: Response, ttfbMs: number }> => {
@@ -130,9 +133,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
           continue
         }
         const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
-        if (!response.ok || !/text\/html|application\/xhtml\+xml/.test(contentType)) {
+        if (!response.ok || response.status === 204 || response.status === 205) {
           await response.body?.cancel()
           throw new Error(`HTML request failed: ${response.status} ${url}`)
+        }
+        if (!/text\/html|application\/xhtml\+xml/.test(contentType)) {
+          await response.body?.cancel()
+          // Links can point to downloads. Seeds explicitly request an audit.
+          if (!isSeed && contentType && response.status === 200)
+            return { _tag: 'Skip' }
+          throw new Error(`Expected HTML from ${url}. Received ${contentType || 'no content type'}.`)
         }
         const reader = response.body?.getReader()
         const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8'
@@ -290,8 +300,8 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         await runAuditAndDelay(input)
         return
       }
-      const result = await fetchHtml(input, signal, runOpts.allows)
-      if (signal.aborted)
+      const result = await fetchHtml(input, signal, seedKeys.has(input), runOpts.allows)
+      if (signal.aborted || result._tag === 'Skip')
         return
       if (result._tag === 'Err') {
         emit({ type: 'url-failed', url: input, error: result.error })

@@ -197,6 +197,47 @@ describe('hTML crawler', () => {
     finally { await site.close() }
   })
 
+  it('skips linked downloads and excluded redirects but reports explicitly requested non-HTML pages', async () => {
+    const site = await fixture({
+      '/': '<a href="/download">PDF</a><a href="/old">Old</a>',
+      '/download': { status: 200, headers: { 'content-type': 'application/pdf' } },
+      '/old': { status: 302, headers: { location: '/excluded' } },
+      '/specified': { status: 200, headers: { 'content-type': 'application/json' } },
+    })
+    try {
+      const failed: string[] = []
+      const audits: string[] = []
+      for await (const event of htmlCrawler().run({
+        seeds: seedsFor([site.origin, `${site.origin}/specified`]),
+        allows: url => !url.endsWith('/excluded'),
+        audit: async (url) => { audits.push(new URL(url).pathname) },
+      })) {
+        if (event.type === 'url-failed')
+          failed.push(new URL(event.url).pathname)
+      }
+      expect(failed.sort()).toEqual(['/specified'])
+      expect(audits).toEqual(['/'])
+      expect(site.requests).not.toContain('/excluded')
+    }
+    finally { await site.close() }
+  })
+
+  it.each([204, 205])('rejects HTTP %i even with HTML headers', async (status) => {
+    const site = await fixture({
+      '/': '<a href="/empty">Empty</a>',
+      '/empty': { status, headers: { 'content-type': 'text/html' } },
+    })
+    try {
+      const events: CrawlEvent[] = []
+      for await (const event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        audit: async () => {},
+      })) events.push(event)
+      expect(events).toContainEqual(expect.objectContaining({ type: 'url-failed', url: `${site.origin}/empty` }))
+    }
+    finally { await site.close() }
+  })
+
   it('reports HTTP and audit failures without losing successful routes', async () => {
     const site = await fixture({ '/': '<a href="/missing">Missing</a><a href="/bad-audit">Bad</a>', '/bad-audit': '<p>Bad</p>' })
     const events: CrawlEvent[] = []

@@ -13,10 +13,6 @@ on:
       - .github/workflows/test-action.yml
 
 jobs:
-  # Lightweight shape check — verifies the composite action's wiring is valid
-  # and the bundled `dist/main.mjs` entrypoint loads cleanly. We do not run a
-  # real Lighthouse scan (Chrome boot is expensive and adds flake to CI); the
-  # action's pure helpers are covered by `packages/github-action/test/`.
   shape:
     runs-on: ubuntu-latest
     steps:
@@ -31,31 +27,45 @@ jobs:
           node-version: v24
           cache: pnpm
 
+      - name: Prepare an offline CLI that fails without a regression
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p fixture/node_modules/{.bin,unlighthouse}
+          cd fixture
+          echo '{"private":true,"dependencies":{"unlighthouse":"1.0.0"}}' > package.json
+          echo '{"name":"unlighthouse","version":"1.0.0"}' > node_modules/unlighthouse/package.json
+          cat > node_modules/.bin/unlighthouse-ci <<'EOF'
+          #!/usr/bin/env node
+          const { writeFileSync } = require('node:fs')
+          const file = process.argv[process.argv.indexOf('--compare-output') + 1]
+          writeFileSync(file, '## ℹ️ Unlighthouse comparison\n\n- **Improved**: 0\n- **Regressed**: 0\n')
+          process.exitCode = 1
+          EOF
+          chmod +x node_modules/.bin/unlighthouse-ci
+
+      - name: Run the Action from a clean checkout
+        id: scan
+        uses: ./packages/github-action
+        continue-on-error: true
+        env:
+          npm_config_offline: "true"
+        with:
+          site: https://example.com
+          working-directory: ${{ runner.temp }}/fixture
+          unlighthouse-version: 1.0.0
+          compare-with: latest
+          comment-on-pr: "false"
+
+      - name: Check the scan failure and comparison independently
+        env:
+          OUTCOME: ${{ steps.scan.outcome }}
+          REGRESSIONS: ${{ steps.scan.outputs.has-regressions }}
+          REPORT: ${{ steps.scan.outputs.compare-markdown-path }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$REGRESSIONS" = false
+          test -s "$REPORT"
+
       - run: pnpm install
       - run: pnpm --filter @unlighthouse/github-action build
       - run: pnpm --filter @unlighthouse/github-action test
-
-      - name: Validate composite action metadata
-        run: |
-          node --input-type=module -e "
-            import { readFileSync } from 'node:fs';
-            const yml = readFileSync('packages/github-action/action.yml', 'utf8');
-            if (!yml.includes('using: composite')) throw new Error('action.yml is not a composite action');
-            if (!yml.includes('dist/main.mjs')) throw new Error('action.yml does not invoke dist/main.mjs');
-            console.log('action.yml shape OK');
-          "
-
-      - name: Smoke-load the built entrypoint
-        env:
-          UNLIGHTHOUSE_SITE: ''
-        run: |
-          # No site → entrypoint should exit(1) with a clear error. This
-          # verifies the bundle is well-formed and the input parser runs.
-          set +e
-          node packages/github-action/dist/main.mjs
-          rc=$?
-          if [ "$rc" -ne 1 ]; then
-            echo "expected exit 1 from missing site, got $rc" >&2
-            exit 1
-          fi
-          echo "smoke-load OK (exited 1 on missing site as expected)"

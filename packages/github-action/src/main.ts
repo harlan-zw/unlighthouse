@@ -4,24 +4,14 @@
 // pull request and `comment-on-pr` is enabled — POSTs the rendered
 // `compare.markdown` to the PR via the GitHub REST API.
 
-import type { ActionInputs } from './index'
+import type { ActionInputs } from './index.ts'
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync } from 'node:fs'
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { logOperationalWarn } from '@unlighthouse/contracts/logging'
-import { buildCliArgs, buildNpxArgs, buildPrCommentRequest, extractPrNumber, parseBooleanInput } from './index'
-
-const actionOperationalLogger = {
-  warn(message: unknown, meta?: unknown) {
-    process.stderr.write(`::warning::${String(message)}${meta ? ` ${JSON.stringify(meta)}` : ''}\n`)
-  },
-  error(message: unknown, meta?: unknown) {
-    process.stderr.write(`::error::${String(message)}${meta ? ` ${JSON.stringify(meta)}` : ''}\n`)
-  },
-}
+import { buildCliArgs, buildNpxArgs, buildPrCommentRequest, comparisonHasRegressions, extractPrNumber, parseBooleanInput } from './index.ts'
 
 function readInputs(): ActionInputs {
   const site = (process.env.UNLIGHTHOUSE_SITE ?? '').trim()
@@ -59,7 +49,7 @@ async function runUnlighthouseCi(args: string[], unlighthouseVersion: string): P
       shell: false,
     })
     child.on('error', reject)
-    child.on('exit', code => resolve(code ?? 0))
+    child.on('exit', code => resolve(code ?? 1))
   })
 }
 
@@ -83,7 +73,7 @@ async function postPrComment(markdown: string): Promise<void> {
     payload = JSON.parse(await readFile(eventPath, 'utf8'))
   }
   catch (err) {
-    logOperationalWarn('github_action.pr_context_parse_failed', err, { eventPath }, actionOperationalLogger)
+    process.stderr.write(`::warning::Could not read the pull request event. Skipping the comment. ${String(err)}\n`)
     return
   }
 
@@ -101,7 +91,7 @@ async function postPrComment(markdown: string): Promise<void> {
       text = await res.text()
     }
     catch (err) {
-      logOperationalWarn('github_action.response_body_read_failed', err, { status: res.status }, actionOperationalLogger)
+      process.stderr.write(`::warning::Could not read the GitHub response. ${String(err)}\n`)
     }
     process.stderr.write(`::error::Failed to post PR comment (HTTP ${res.status}): ${text}\n`)
     process.exit(1)
@@ -123,14 +113,9 @@ async function main(): Promise<void> {
 
   const exitCode = await runUnlighthouseCi(args, inputs.unlighthouseVersion)
 
-  let hasRegressions = false
   if (compareOutputPath && existsSync(compareOutputPath)) {
     const markdown = await readFile(compareOutputPath, 'utf8')
-    // CLI exits non-zero only when assertions or `--compare` regressions
-    // tripped. We bubble that through `has-regressions` as well so callers
-    // can branch in YAML without re-parsing the markdown.
-    hasRegressions = exitCode !== 0
-    writeOutput('has-regressions', String(hasRegressions))
+    writeOutput('has-regressions', String(comparisonHasRegressions(markdown)))
     writeOutput('compare-markdown-path', compareOutputPath)
 
     if (inputs.commentOnPr)
@@ -141,8 +126,7 @@ async function main(): Promise<void> {
     writeOutput('compare-markdown-path', '')
   }
 
-  // Preserve the CI exit code — regressions / failing assertions must keep
-  // failing the workflow even when we successfully posted a comment.
+  // Report generation and comments must preserve all CLI failures.
   process.exit(exitCode)
 }
 
