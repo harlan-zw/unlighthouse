@@ -3,7 +3,6 @@ import { roundedShareLabel, roundedShares } from '#layers/design-system/app/util
 import LiveResults from '~/features/scan/components/LiveResults.vue'
 import OverviewCwvFixes from '~/features/scan/components/OverviewCwvFixes.vue'
 import OverviewRankings from '~/features/scan/components/OverviewRankings.vue'
-import ScanActions from '~/features/scan/components/ScanActions.vue'
 import ScanProgress from '~/features/scan/components/ScanProgress.vue'
 import ScanStatusBadge from '~/features/scan/components/ScanStatusBadge.vue'
 import { useScanOverview } from '~/features/scan/overview'
@@ -15,7 +14,6 @@ const {
   scanBase,
   scanMeta,
   currentScanIsActive,
-  showScanActions,
   showLiveView,
   resolvedStatus,
   scanIsComplete,
@@ -70,7 +68,7 @@ const showSummaryBar = computed(() => Boolean(
   || scanMeta.value?.ciBranch
   || layerBreakdown.value.label
   || failedCount.value > 0
-  || (!isStatic && (showScanActions.value || (scanIsComplete.value && !currentScanIsActive.value)))
+  || (!isStatic && scanIsComplete.value && !currentScanIsActive.value)
   || (hasMultipleDevices.value && scanHasResults.value && !currentScanIsActive.value),
 ))
 </script>
@@ -162,7 +160,6 @@ const showSummaryBar = computed(() => Boolean(
           ]"
         />
         <template v-if="!isStatic">
-          <ScanActions v-if="showScanActions" />
           <UDropdownMenu
             v-if="scanIsComplete && !currentScanIsActive"
             :items="exportItems"

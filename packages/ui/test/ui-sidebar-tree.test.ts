@@ -190,6 +190,27 @@ describe('sidebar tree model', () => {
       score: null,
     })
     expect(result[0]!.latestScore).toBe(92)
+
+    // Remote live scan (different scanId from store) omits percentage instead of reporting 0%.
+    const remoteResult = buildSidebarSites({
+      sites,
+      scans: [
+        makeScan({
+          scanId: 'scan-remote',
+          site: 'https://example.com',
+          status: 'scanning',
+          startedAt: '2026-10-03T00:00:00.000Z',
+          summary: null,
+        }),
+        ...scans,
+      ],
+      activeScan: null,
+    })
+    expect(remoteResult[0]!.runs[0]).toMatchObject({
+      scanId: 'scan-remote',
+      isLive: true,
+      livePercent: null,
+    })
   })
 
   it('clears live status once activeScan finishes even before history refreshes', () => {

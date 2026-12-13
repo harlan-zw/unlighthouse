@@ -300,8 +300,8 @@ function retryLoad() {
                   <span class="min-w-0 flex-1 truncate">
                     {{ liveRunLabel(run) }}
                   </span>
-                  <span class="ml-auto shrink-0 tabular-nums text-highlighted">
-                    {{ run.livePercent ?? 0 }}%
+                  <span v-if="run.livePercent != null" class="ml-auto shrink-0 tabular-nums text-highlighted">
+                    {{ run.livePercent }}%
                   </span>
                 </template>
 

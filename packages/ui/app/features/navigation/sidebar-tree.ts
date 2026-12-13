@@ -104,10 +104,8 @@ function toRunNode(
     isLive,
     isPaused,
     isFailed,
-    livePercent: isLive || isPaused
-      ? (matchesActive
-          ? activeScan?.percent ?? 0
-          : 0)
+    livePercent: (isLive || isPaused) && matchesActive
+      ? (activeScan?.percent ?? 0)
       : null,
     device: scan.device,
     multiDevice: devices.length > 1,
