@@ -49,7 +49,7 @@ const links = [
     to: '/cards',
     label: 'Cards',
     icon: 'i-carbon-template',
-    blurb: 'UCard, UPageCard, UiCard, MetricCard.',
+    blurb: 'UCard, UPageCard, UiCard, UiMetricStat.',
   },
   {
     to: '/elements',
@@ -91,7 +91,7 @@ const links = [
     to: '/filters',
     label: 'Filtering',
     icon: 'i-carbon-filter',
-    blurb: 'UiPillSelect and filter affordances.',
+    blurb: 'UiTogglePill and filter affordances.',
   },
 ]
 </script>

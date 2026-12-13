@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { UiTableColumn } from '#design-system/app/utils/ui-table'
+import type { UiTableColumn } from '#design-system/app/shared/table'
 
 interface RouteRow {
   route: string
@@ -114,13 +114,13 @@ const emptyRows: RouteRow[] = []
 
     <KitSection title="Default · sortable · 10 rows">
       <div class="border border-default rounded-md overflow-hidden">
-        <UiTable :data="rows" :columns="columns" :enable-sorting="true" :page-size="10" />
+        <UiTable label="Default sortable table" :data="rows" :columns="columns" :enable-sorting="true" :page-size="10" />
       </div>
     </KitSection>
 
     <KitSection title="Row hover + clickable rows">
       <div class="border border-default rounded-md overflow-hidden">
-        <UiTable :data="rows" :columns="columns" :row-hover="true" :row-clickable="true" :enable-sorting="true" :page-size="10" />
+        <UiTable label="Interactive table" :data="rows" :columns="columns" :row-hover="true" :row-clickable="true" :enable-sorting="true" :page-size="10" />
       </div>
     </KitSection>
 
@@ -130,32 +130,32 @@ const emptyRows: RouteRow[] = []
           <div class="text-[10px] uppercase tracking-wider text-dimmed px-3 pt-2">
             size="sm"
           </div>
-          <UiTable :data="rows.slice(0, 5)" :columns="columns" size="sm" :page-size="5" :disable-pagination="true" />
+          <UiTable label="Small table" :data="rows.slice(0, 5)" :columns="columns" size="sm" :page-size="5" :disable-pagination="true" />
         </div>
         <div class="border border-default rounded-md overflow-hidden">
           <div class="text-[10px] uppercase tracking-wider text-dimmed px-3 pt-2">
             size="md"
           </div>
-          <UiTable :data="rows.slice(0, 5)" :columns="columns" size="md" :page-size="5" :disable-pagination="true" />
+          <UiTable label="Medium table" :data="rows.slice(0, 5)" :columns="columns" size="md" :page-size="5" :disable-pagination="true" />
         </div>
         <div class="border border-default rounded-md overflow-hidden">
           <div class="text-[10px] uppercase tracking-wider text-dimmed px-3 pt-2">
             size="xs"
           </div>
-          <UiTable :data="rows.slice(0, 5)" :columns="columns" size="xs" :page-size="5" :disable-pagination="true" />
+          <UiTable label="Extra small table" :data="rows.slice(0, 5)" :columns="columns" size="xs" :page-size="5" :disable-pagination="true" />
         </div>
       </div>
     </KitSection>
 
     <KitSection title="Loading state · staggered skeletons">
       <div class="border border-default rounded-md overflow-hidden">
-        <UiTable :data="[]" :columns="columns" :loading="true" :loading-rows="6" />
+        <UiTable label="Loading table" :data="[]" :columns="columns" :loading="true" :loading-rows="6" />
       </div>
     </KitSection>
 
     <KitSection title="Empty state">
       <div class="border border-default rounded-md overflow-hidden">
-        <UiTable :data="emptyRows" :columns="columns" />
+        <UiTable label="Empty table" :data="emptyRows" :columns="columns" />
       </div>
     </KitSection>
   </div>

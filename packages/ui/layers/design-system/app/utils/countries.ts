@@ -2,8 +2,6 @@ import type { UiIcon } from '../shared/ui-icons'
 import { DISPLAY_LOCALE } from '../composables/formatting'
 import { countryData, UNKNOWN_REGION_CODES } from './country-data'
 
-export { countryData } from './country-data'
-
 // Convert country code to circle-flags icon name
 export function countryCodeToFlagIcon(code: string): UiIcon {
   if (!code)

@@ -169,7 +169,7 @@ const isStatic = useIsStatic()
 
     <!-- Category breakdown (bars + direct navigation) -->
     <UiCard v-if="scanSummary" title="Category scores" size="sm">
-      <div v-if="categories.some(c => c.score != null)" class="divide-y divide-default -mx-4 -my-3">
+      <div v-if="categories.some(c => c.score != null || (c.fraction && c.fraction.total > 0))" class="divide-y divide-default -mx-4 -my-3">
         <NuxtLink
           v-for="cat in categories.filter(c => c.score != null || (c.fraction && c.fraction.total > 0))"
           :key="cat.key"
