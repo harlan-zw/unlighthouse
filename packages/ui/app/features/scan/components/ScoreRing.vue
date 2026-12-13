@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { restrainedScoreColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
+
 const props = withDefaults(defineProps<{
   score: number | null
   size?: 'sm' | 'md' | 'lg'
@@ -7,7 +9,7 @@ const props = withDefaults(defineProps<{
   size: 'md',
 })
 
-const { scoreToRingColor, scoreToLabel } = createScoreColorHelpers()
+const { scoreToLabel } = createScoreColorHelpers()
 
 const dimensions = computed(() => {
   const map = { sm: 40, md: 64, lg: 96 }
@@ -24,7 +26,8 @@ const fontSize = computed(() => {
   return map[props.size]
 })
 
-const color = computed(() => scoreToRingColor(props.score))
+const ringColor = computed(() => restrainedScoreFillColor(props.score))
+const textColorClass = computed(() => restrainedScoreColor(props.score))
 const percent = computed(() => (props.score === null
   ? 0
   : Math.round(props.score * 100)))
@@ -36,14 +39,13 @@ const percent = computed(() => (props.score === null
       :percent="percent"
       :size="dimensions"
       :stroke-size="strokeWidth"
-      :color="color"
+      :color="ringColor"
       rounded
       :label="label"
     />
     <span
       class="absolute font-bold tabular-nums"
-      :class="fontSize"
-      :style="{ color }"
+      :class="[fontSize, textColorClass]"
     >
       {{ scoreToLabel(score) }}
     </span>

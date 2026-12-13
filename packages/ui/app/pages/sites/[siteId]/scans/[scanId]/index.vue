@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import EventStreamPanel from '~/features/scan/components/EventStreamPanel.vue'
 import LiveResults from '~/features/scan/components/LiveResults.vue'
 import OverviewCwvFixes from '~/features/scan/components/OverviewCwvFixes.vue'
 import OverviewRankings from '~/features/scan/components/OverviewRankings.vue'
@@ -52,7 +51,6 @@ const {
 
 useScanPageTitle('Overview')
 
-const eventsOpen = ref(false)
 const { fmtDuration, fmtTimestamp } = createFormatters()
 const isStatic = useIsStatic()
 </script>
@@ -61,7 +59,7 @@ const isStatic = useIsStatic()
   <!-- Scan failed to load (unreachable backend / missing scan). -->
   <QueryError v-if="scanMetaError" :error="scanMetaError" :on-retry="refreshScanMeta" />
 
-  <div v-else class="min-w-0 space-y-5">
+  <div v-else class="min-w-0 space-y-4">
     <!-- Header -->
     <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div class="min-w-0 max-w-full">
@@ -95,7 +93,7 @@ const isStatic = useIsStatic()
           <NuxtLink
             v-if="failedCount > 0"
             :to="deviceFilter ? { path: `${scanBase}/routes`, query: { f: 'failed', device: deviceFilter } } : `${scanBase}/routes?f=failed`"
-            class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
           >
             <UiChip purpose="status" status="error" size="xs" tabular>
               Failed ({{ failedCount }})
@@ -105,21 +103,6 @@ const isStatic = useIsStatic()
       </div>
       <div v-if="!isStatic" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <ScanActions v-if="showScanActions" />
-        <UDrawer
-          v-model:open="eventsOpen"
-          direction="right"
-          title="Events"
-          description="Live activity from the scan host: route lifecycle, progress and completion events."
-          :ui="{ content: 'w-full sm:max-w-2xl' }"
-        >
-          <UiButton purpose="quiet" size="sm" icon="activity" class="min-h-11 lg:min-h-8">
-            View events
-          </UiButton>
-
-          <template #body>
-            <EventStreamPanel v-if="eventsOpen" :scan-id="scanId" :scan-base="scanBase" :active="showLiveView" />
-          </template>
-        </UDrawer>
         <UiButton
           v-if="scanIsComplete && !currentScanIsActive && previousComparison"
           purpose="secondary"
@@ -156,13 +139,13 @@ const isStatic = useIsStatic()
     <LiveResults v-if="showLiveView" />
 
     <!-- Stats row + inline device filter -->
-    <div v-if="scanSummary" class="flex flex-wrap items-center gap-6 border-b border-default pb-4">
+    <div v-if="scanSummary" class="flex flex-wrap items-center gap-4 border-b border-default pb-4">
       <div>
         <div class="numerals-display text-2xl font-bold">
           {{ scanSummary.routesScanned }}
         </div>
         <div class="text-xs text-muted mt-0.5">
-          Audited entries
+          Audited routes
         </div>
       </div>
       <div>
@@ -203,21 +186,21 @@ const isStatic = useIsStatic()
       <nav
         v-if="visibleCategories.length"
         aria-label="Category scores"
-        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-[var(--ui-card-bg)]"
+        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-default"
         :class="visibleCategories.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'"
       >
         <NuxtLink
           v-for="cat in visibleCategories"
           :key="cat.key"
           :to="deviceFilter ? { path: `${scanBase}/${cat.path}`, query: { device: deviceFilter } } : `${scanBase}/${cat.path}`"
-          class="flex flex-col justify-between gap-2 px-2.5 py-2 sm:px-3.5 sm:py-3 hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          class="flex flex-col justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3 hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
         >
           <div class="flex items-center justify-between gap-1.5 min-w-0">
             <span class="flex items-center gap-1.5 text-xs font-medium text-muted min-w-0">
               <UiIcon :name="cat.icon" class="size-3.5 shrink-0" />
               <span class="truncate">{{ cat.label }}</span>
             </span>
-            <span class="numerals-display text-base font-bold shrink-0" :class="cat.categoryScoreDisplayMode === 'fraction' ? scoreToColor(cat.score) : 'text-default'">
+            <span class="numerals-display text-base font-bold shrink-0" :class="scoreToColor(cat.score)">
               {{ categoryScoreLabel(cat) }}
             </span>
           </div>
@@ -247,24 +230,27 @@ const isStatic = useIsStatic()
 
       <nav
         v-if="packIssueSummaries.length"
-        aria-label="Issues by pack"
+        aria-label="Issues by check"
         class="flex flex-wrap items-center gap-2"
       >
-        <span class="text-xs font-medium text-muted mr-0.5">Issues by pack</span>
+        <span class="text-xs font-medium text-muted mr-0.5">Issues by check</span>
         <NuxtLink
           v-for="pack in packIssueSummaries"
           :key="pack.name"
           :to="pack.to"
-          class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
         >
           <UiChip
-            purpose="status"
-            :status="pack.status"
+            purpose="count"
             size="sm"
-            :icon="pack.icon"
             tabular
             class="hover:bg-elevated transition-colors"
           >
+            <span
+              class="size-1.5 rounded-full shrink-0"
+              :class="pack.status === 'error' ? 'bg-error' : 'bg-warning'"
+              aria-hidden="true"
+            />
             {{ pack.label }} · {{ pack.issueCount }}
           </UiChip>
         </NuxtLink>

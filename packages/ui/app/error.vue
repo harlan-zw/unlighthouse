@@ -33,19 +33,19 @@ const errorMessage = computed(() => {
 </script>
 
 <template>
-  <main class="flex min-h-dvh flex-col items-center justify-center bg-default p-6 text-default">
+  <main class="flex min-h-dvh flex-col items-center justify-center bg-default p-4 text-default">
     <div class="max-w-md text-center">
-      <div class="size-16 rounded-full bg-error/10 flex items-center justify-center mx-auto mb-8">
+      <div class="size-16 rounded-full bg-error/10 flex items-center justify-center mx-auto mb-6">
         <UiIcon name="warning" class="size-8 text-error" />
       </div>
       <h1 class="text-3xl font-semibold mb-3">
         {{ errorTitle }}
       </h1>
-      <p class="text-muted mb-8">
+      <p class="text-muted mb-6">
         {{ errorMessage }}
       </p>
 
-      <div v-if="error.statusCode" class="text-6xl font-mono font-bold text-muted/50 mb-8">
+      <div v-if="error.statusCode" class="text-6xl font-mono font-bold text-muted/50 mb-6">
         {{ error.statusCode }}
       </div>
 
@@ -53,7 +53,7 @@ const errorMessage = computed(() => {
         Open dashboard
       </UiButton>
 
-      <UiDisclosure v-if="error.stack" label="Technical details" class="mt-8 text-left text-muted hover:text-default">
+      <UiDisclosure v-if="error.stack" label="Technical details" class="mt-6 text-left text-muted hover:text-default">
         <CodeBlock :code="error.stack" class="mt-2" max-height="12rem" />
       </UiDisclosure>
     </div>

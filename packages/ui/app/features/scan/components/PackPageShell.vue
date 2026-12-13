@@ -18,8 +18,8 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   error: null,
-  emptyMessage: 'Run a scan to populate this pack.',
-  loadingMessage: 'Loading pack report...',
+  emptyMessage: 'Run a scan to populate this check.',
+  loadingMessage: 'Loading check report...',
 })
 
 useScanPageTitle(() => props.title)
@@ -130,11 +130,6 @@ const caveatLine = computed(() => ready.value
               { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
               { value: 'desktop', label: 'Desktop', icon: 'monitor' },
             ]"
-          />
-          <UiHelpLabel
-            v-if="!selectedDevice"
-            text="Distinct URLs"
-            tooltip="Totals summarize distinct audited URLs, using mobile when both devices exist."
           />
           <UiButton v-if="resolvedRoutesTo" purpose="link" size="sm" icon="list" :to="resolvedRoutesTo">
             View routes

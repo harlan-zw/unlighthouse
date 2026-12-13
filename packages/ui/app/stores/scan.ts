@@ -27,7 +27,6 @@ function createScanStore() {
     remaining,
     total,
     percent,
-    logs,
     activeAudits,
     recentRoutes,
     scoreSum,
@@ -76,7 +75,6 @@ function createScanStore() {
     ws.on('scan:complete', progress.applyComplete)
     ws.on('scan:cancelled', progress.applyCancelled)
     ws.on('scan:error', progress.applyError)
-    ws.on('log', progress.applyLog)
   }
 
   async function init(api: UnlighthouseClient, ws: ScanEventBus) {
@@ -210,7 +208,6 @@ function createScanStore() {
     remaining,
     total,
     percent,
-    logs,
     activeAudits,
     recentRoutes,
     scoreSum,
@@ -228,7 +225,6 @@ function createScanStore() {
     cancelScan,
     pauseScan,
     resumeScan,
-    addLog: progress.addLog,
     hydrateActive,
     refreshProgress: pollTick,
     startPolling,

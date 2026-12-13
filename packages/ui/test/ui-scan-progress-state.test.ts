@@ -216,4 +216,11 @@ describe('live scan progress state', () => {
     expect(state.recentRoutes.value[0]?.layer).toBe('browser')
     expect(state.recentRoutes.value[0]?.durationMs).toBe(2400)
   })
+
+  it('omits terminal log tracking while keeping live scan state intact', () => {
+    const state = createScanProgressState()
+    expect('logs' in state).toBe(false)
+    expect('addLog' in state).toBe(false)
+    expect('applyLog' in state).toBe(false)
+  })
 })

@@ -76,9 +76,10 @@ let activePreviewUrl: string | null = null
 const scanModeOptions: Array<{
   value: 'site' | 'page'
   label: string
+  icon: string
 }> = [
-  { value: 'site', label: 'Whole site' },
-  { value: 'page', label: 'One page' },
+  { value: 'site', label: 'Whole site', icon: 'globe' },
+  { value: 'page', label: 'One page', icon: 'file' },
 ]
 
 const deviceOptions: Array<{ label: string, value: Device | 'both', icon: string }> = [
@@ -87,20 +88,21 @@ const deviceOptions: Array<{ label: string, value: Device | 'both', icon: string
   { label: 'Both', value: 'both', icon: 'layers' },
 ]
 
-const pageLimitPresets: ReadonlyArray<{ label: string, value: number | null }> = [
-  { label: '10', value: 10 },
-  { label: '50', value: 50 },
-  { label: '100', value: 100 },
-  { label: 'All', value: null },
+const pageLimitPillOptions: Array<{ label: string, value: string }> = [
+  { label: '10', value: '10' },
+  { label: '50', value: '50' },
+  { label: '100', value: '100' },
+  { label: 'All', value: 'all' },
 ]
 
 const advancedOpen = ref(false)
 const sampleSize = ref<number>(1)
-const sampleSizeOptions = [
-  { label: '1 run (fastest)', value: '1' },
-  { label: '3 runs (median)', value: '3' },
-  { label: '5 runs (most stable)', value: '5' },
+const sampleSizePillOptions: Array<{ label: string, value: number }> = [
+  { label: '1×', value: 1 },
+  { label: '3×', value: 3 },
+  { label: '5×', value: 5 },
 ]
+
 const categoryOptions = [
   { value: 'performance', label: 'Performance', icon: 'gauge' },
   { value: 'accessibility', label: 'Accessibility', icon: 'accessibility' },
@@ -115,6 +117,20 @@ const ciHash = ref('')
 const ciMessage = ref('')
 
 const normalizedUrl = computed(() => normalizeSiteUrl(siteUrl.value))
+const normalizedDomain = computed(() => normalizedUrl.value
+  ? siteSlug(normalizedUrl.value)
+  : '')
+const showsHttpsPrefix = computed(() => {
+  const trimmed = siteUrl.value.trim()
+  if (!trimmed || !normalizedUrl.value)
+    return false
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed))
+    return false
+  if (/^https?(?::\/{0,2})?$/i.test(trimmed))
+    return false
+  return trimmed.includes('.') || trimmed.includes(':') || trimmed.toLowerCase().startsWith('localhost')
+})
+
 const estimatedUrlCount = computed(() => {
   if (!normalizedUrl.value)
     return null
@@ -132,7 +148,33 @@ const effectiveUrlCount = computed(() => {
   return effectivePageCount(estimatedUrlCount.value, pageLimit.value)
 })
 const pageLimitValue = computed(() => pageLimit.value.value)
+const pageLimitPresetModel = computed<string>({
+  get() {
+    if (pageLimitValue.value === null)
+      return 'all'
+    if (pageLimitValue.value === 10 || pageLimitValue.value === 50 || pageLimitValue.value === 100)
+      return String(pageLimitValue.value)
+    return ''
+  },
+  set(value: string) {
+    if (value === 'all') {
+      selectPageLimitPreset(null)
+      return
+    }
+    const parsed = Number(value)
+    if (Number.isFinite(parsed) && parsed > 0)
+      selectPageLimitPreset(parsed)
+  },
+})
+
 const recommendedPageLimitApplied = computed(() => pageLimit.value._tag === 'Automatic' && pageLimit.value.value === RECOMMENDED_PAGE_LIMIT)
+const hasCustomOptions = computed(() =>
+  pageLimit.value._tag === 'User'
+  || sampleSize.value > 1
+  || selectedCategories.value.length < allCategories.length
+  || Boolean(ciBranch.value || ciHash.value || ciMessage.value),
+)
+
 const pageScopeSummary = computed(() => {
   if (!effectiveUrlCount.value)
     return ''
@@ -144,8 +186,17 @@ const pageScopeSummary = computed(() => {
     ? 'page'
     : 'pages'}`
 })
+
 const scanEstimate = computed(() => {
-  if (scanMode.value === 'page' || !effectiveUrlCount.value)
+  if (scanMode.value === 'page') {
+    return estimateScanDuration({
+      urlCount: 1,
+      device: device.value,
+      sampleSize: sampleSize.value,
+      categories: selectedCategories.value,
+    })
+  }
+  if (!effectiveUrlCount.value)
     return null
   return estimateScanDuration({
     urlCount: effectiveUrlCount.value,
@@ -154,6 +205,16 @@ const scanEstimate = computed(() => {
     categories: selectedCategories.value,
   })
 })
+
+const deviceMatrixSummary = computed(() => {
+  const deviceText = device.value === 'both'
+    ? '2 devices'
+    : `1 ${device.value} device`
+  return sampleSize.value > 1
+    ? `${deviceText} · ${sampleSize.value}×`
+    : deviceText
+})
+
 const scopeChecking = computed(() => preview.value._tag === 'Checking')
 const canRunScan = computed(() => Boolean(normalizedUrl.value) && !loading.value)
 
@@ -185,6 +246,13 @@ function focusUrlInput() {
     el.focus()
   else
     el?.querySelector<HTMLInputElement>('input')?.focus()
+}
+
+function clearSiteUrl() {
+  siteUrl.value = ''
+  siteUrlError.value = ''
+  submitError.value = ''
+  void nextTick(focusUrlInput)
 }
 
 async function runPreview(url: string | null) {
@@ -373,13 +441,13 @@ async function handleSubmit() {
           required
           :error="siteUrlError || undefined"
         >
-          <UInput
+          <UiInput
             id="site-url"
             v-model="siteUrl"
             name="site-url"
             type="text"
             :autofocus="focused"
-            :placeholder="scanMode === 'site' ? 'example.com…' : 'example.com/pricing…'"
+            :placeholder="scanMode === 'site' ? 'example.com' : 'example.com/pricing'"
             autocomplete="url"
             inputmode="url"
             enterkeyhint="go"
@@ -388,17 +456,57 @@ async function handleSubmit() {
             aria-required="true"
             :aria-invalid="Boolean(siteUrlError)"
             class="w-full font-mono"
-            :ui="{ base: 'min-h-11 lg:min-h-8' }"
+            :ui="{
+              leading: 'ps-3 gap-1.5 pointer-events-none',
+              trailing: 'pe-2',
+              base: [
+                'min-h-11 lg:min-h-9 font-mono',
+                showsHttpsPrefix ? 'ps-[calc(2.375rem+8ch)]' : 'ps-9',
+                siteUrl ? 'pe-9' : 'pe-3',
+              ],
+            }"
             @blur="handleSiteUrlBlur"
-          />
+          >
+            <template #leading>
+              <UiFavicon
+                v-if="normalizedDomain"
+                :domain="normalizedDomain"
+                :size="16"
+                decorative
+                class="shrink-0"
+              />
+              <UiIcon
+                v-else
+                name="globe"
+                class="size-4 shrink-0 text-dimmed"
+                aria-hidden="true"
+              />
+              <span
+                v-if="showsHttpsPrefix"
+                class="font-mono text-base/5 text-dimmed select-none md:text-sm"
+                aria-hidden="true"
+              >https://</span>
+            </template>
+            <template #trailing>
+              <button
+                v-if="siteUrl"
+                type="button"
+                aria-label="Clear URL"
+                class="relative inline-flex size-6 items-center justify-center rounded-sm text-dimmed transition-colors hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented after:absolute after:-inset-2 after:content-['']"
+                @click="clearSiteUrl"
+              >
+                <UiIcon name="close" class="size-3.5" aria-hidden="true" />
+              </button>
+            </template>
+          </UiInput>
         </UFormField>
 
-        <div v-if="!initialUrl && knownSites.length" class="flex flex-wrap items-center gap-1.5">
+        <div v-if="!initialUrl && knownSites.length" class="flex flex-wrap items-center gap-2">
           <button
             v-for="site in knownSites"
             :key="site.id"
             type="button"
-            class="inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs transition-colors"
+            class="inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             :class="normalizedUrl === normalizeSiteUrl(site.url)
               ? 'border-accented bg-elevated text-highlighted font-medium'
               : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -410,22 +518,21 @@ async function handleSubmit() {
         </div>
       </div>
 
-      <!-- Inline compact Scope + Device row -->
-      <div class="flex flex-wrap items-end gap-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <UFormField name="scan-mode" label="Scope">
           <UiTogglePill
             v-model="scanMode"
-            size="xs"
+            size="sm"
             :options="scanModeOptions"
             label="Audit scope"
-            class="w-fit"
+            class="w-fit max-w-full"
           />
         </UFormField>
 
         <UFormField name="device" label="Device">
           <UiTogglePill
             v-model="device"
-            size="xs"
+            size="sm"
             :options="deviceOptions"
             label="Audit device"
             class="w-fit max-w-full"
@@ -433,101 +540,158 @@ async function handleSubmit() {
         </UFormField>
       </div>
 
-      <!-- Unified compact inline scope + estimate summary -->
+      <!-- Fixed-height pre-flight plan strip -->
       <div
-        v-if="scopeChecking || preview._tag !== 'Idle' || scanEstimate"
         id="site-scope-status"
-        class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted"
+        class="flex min-h-[56px] items-center justify-between gap-3 rounded-md border border-default bg-default/60 px-3 py-2"
         role="status"
         aria-live="polite"
       >
         <template v-if="scopeChecking">
-          <UiIcon name="loading" class="size-3.5 animate-spin shrink-0" aria-hidden="true" />
-          <span>Checking site scope…</span>
+          <div class="min-w-0 space-y-1.5">
+            <UiSkeleton class="h-3.5 w-36" />
+            <UiSkeleton class="h-3 w-28" />
+          </div>
+          <div class="shrink-0 space-y-1.5 text-right">
+            <UiSkeleton class="ml-auto h-3.5 w-14" />
+            <UiSkeleton class="ml-auto h-3 w-12" />
+          </div>
+          <span class="sr-only">Checking site scope…</span>
         </template>
+
+        <template v-else-if="scanMode === 'page'">
+          <div class="min-w-0 space-y-0.5">
+            <div class="text-xs font-medium text-highlighted">
+              1 target URL · direct audit
+            </div>
+            <div class="text-xs text-muted">
+              {{ normalizedUrl ? 'Skips crawl and audits this URL only.' : 'Enter a page URL to audit directly.' }}
+            </div>
+          </div>
+          <div v-if="scanEstimate" class="shrink-0 text-right">
+            <div class="numerals-display text-sm font-strong text-highlighted">
+              {{ scanEstimate.auditRuns }} {{ scanEstimate.auditRuns === 1 ? 'run' : 'runs' }}
+            </div>
+            <div class="text-xs text-muted tabular-nums">
+              {{ scanEstimate.label }}
+            </div>
+          </div>
+        </template>
+
         <template v-else-if="preview._tag === 'Ready'">
-          <span class="font-medium text-highlighted tabular-nums">
-            {{ preview.result.urlCount }} {{ preview.result.source === 'sitemap' ? 'indexable' : 'linked' }} {{ preview.result.urlCount === 1 ? 'URL' : 'URLs' }}
-          </span>
-          <span>{{ preview.result.source === 'sitemap' ? 'from sitemap' : 'from homepage' }}</span>
-          <span v-if="recommendedPageLimitApplied" class="tabular-nums">· capped at {{ RECOMMENDED_PAGE_LIMIT }}</span>
-          <template v-if="scanEstimate">
-            <span>·</span>
-            <span class="font-medium text-highlighted tabular-nums">{{ scanEstimate.label }}</span>
-            <UiHelpLabel
-              text="Estimate"
-              :tooltip="`${scanEstimate.factors.join(' · ')}. Actual time varies by page weight and machine capacity.`"
-            />
-          </template>
-          <span v-if="preview.result.warnings.includes('cloudflare-trap-links')" class="text-warning">
-            · Cloudflare trap links ignored
-          </span>
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex flex-wrap items-baseline gap-x-1.5 text-xs">
+              <span class="font-medium text-highlighted tabular-nums">
+                {{ preview.result.urlCount }} {{ preview.result.source === 'sitemap' ? 'indexable' : 'linked' }} {{ preview.result.urlCount === 1 ? 'URL' : 'URLs' }}
+              </span>
+              <span class="text-muted">
+                {{ preview.result.source === 'sitemap' ? 'from sitemap' : 'from homepage' }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+              <span v-if="recommendedPageLimitApplied" class="tabular-nums">Capped at {{ RECOMMENDED_PAGE_LIMIT }}</span>
+              <span v-else-if="pageLimitValue && pageLimitValue < preview.result.urlCount" class="tabular-nums">{{ pageScopeSummary }} queued</span>
+              <span v-else>{{ preview.result.source === 'sitemap' ? 'High confidence route list' : 'Homepage link discovery' }}</span>
+              <span v-if="preview.result.warnings.includes('cloudflare-trap-links')" class="text-warning">
+                Cloudflare trap links ignored
+              </span>
+            </div>
+          </div>
+          <div v-if="scanEstimate" class="shrink-0 text-right">
+            <div class="numerals-display text-sm font-strong text-highlighted">
+              {{ scanEstimate.auditRuns }} {{ scanEstimate.auditRuns === 1 ? 'run' : 'runs' }}
+            </div>
+            <div class="text-xs text-muted tabular-nums">
+              {{ scanEstimate.label }}
+            </div>
+          </div>
         </template>
+
         <template v-else-if="preview._tag === 'Blocked'">
-          <span class="font-medium text-highlighted">
-            {{ preview.result.reason === 'rate-limited' ? 'Rate limit detected' : 'Cloudflare protection detected' }}
-          </span>
-          <span v-if="preview.result.reason === 'rate-limited' && preview.result.retryAfterSeconds">
-            (retry in ~{{ preview.result.retryAfterSeconds }}s)
-          </span>
-          <span>· URL count unavailable; scan settings still work.</span>
+          <div class="min-w-0 space-y-0.5">
+            <div class="text-xs font-medium text-highlighted">
+              {{ preview.result.reason === 'rate-limited' ? 'Rate limit detected' : 'Cloudflare protection detected' }}
+              <span v-if="preview.result.reason === 'rate-limited' && preview.result.retryAfterSeconds" class="font-normal text-muted">
+                (retry in ~{{ preview.result.retryAfterSeconds }}s)
+              </span>
+            </div>
+            <div class="text-xs text-muted">
+              URL count unavailable; scan settings still work.
+            </div>
+          </div>
+          <div class="shrink-0 text-right">
+            <div class="numerals-display text-xs font-medium text-muted">
+              {{ deviceMatrixSummary }}
+            </div>
+            <div class="text-xs text-dimmed">
+              {{ selectedCategories.length }}/{{ allCategories.length }} checks
+            </div>
+          </div>
         </template>
+
         <template v-else-if="preview._tag === 'Unavailable'">
-          <span>URL estimate unavailable. Discovery runs at scan start.</span>
+          <div class="min-w-0 space-y-0.5">
+            <div class="text-xs font-medium text-highlighted">
+              URL estimate unavailable
+            </div>
+            <div class="text-xs text-muted">
+              Discovery runs at scan start.
+            </div>
+          </div>
+          <div class="shrink-0 text-right">
+            <div class="numerals-display text-xs font-medium text-muted">
+              {{ deviceMatrixSummary }}
+            </div>
+            <div class="text-xs text-dimmed">
+              {{ selectedCategories.length }}/{{ allCategories.length }} checks
+            </div>
+          </div>
         </template>
-        <template v-else-if="scanEstimate">
-          <span class="font-medium text-highlighted tabular-nums">{{ scanEstimate.label }}</span>
-          <span>· {{ pageScopeSummary }}</span>
-          <UiHelpLabel
-            text="Estimate"
-            :tooltip="`${scanEstimate.factors.join(' · ')}. Actual time varies by page weight and machine capacity.`"
-          />
+
+        <template v-else>
+          <div class="min-w-0 space-y-0.5">
+            <div class="text-xs font-medium text-highlighted">
+              Sitewide discovery
+            </div>
+            <div class="text-xs text-muted">
+              {{ normalizedUrl ? 'Preparing scope check…' : 'Enter a site URL to preview route count.' }}
+            </div>
+          </div>
+          <div class="shrink-0 text-right">
+            <div class="numerals-display text-xs font-medium text-muted">
+              {{ deviceMatrixSummary }}
+            </div>
+            <div class="text-xs text-dimmed">
+              {{ selectedCategories.length }}/{{ allCategories.length }} checks
+            </div>
+          </div>
         </template>
       </div>
 
-      <div>
-        <button
-          type="button"
-          class="group flex min-h-11 lg:min-h-8 w-full items-center gap-2 text-sm font-medium text-muted hover:text-default"
-          :aria-expanded="advancedOpen"
-          aria-controls="scan-advanced-options"
-          @click="advancedOpen = !advancedOpen"
-        >
-          <UiIcon name="chevron-right" class="size-4 transition-transform motion-reduce:transition-none" :class="{ 'rotate-90': advancedOpen }" aria-hidden="true" />
-          Advanced
-          <span v-if="pageLimit._tag === 'User' || sampleSize > 1 || selectedCategories.length < allCategories.length || ciBranch || ciHash" class="ml-auto text-xs text-highlighted">customized</span>
-          <span v-else-if="recommendedPageLimitApplied" class="ml-auto text-xs text-highlighted">{{ RECOMMENDED_PAGE_LIMIT }} page limit</span>
-        </button>
+      <UiDisclosure v-model:open="advancedOpen" label="Scan options">
+        <template #actions>
+          <span v-if="hasCustomOptions" class="ml-auto text-xs text-highlighted">customized</span>
+          <span v-else-if="recommendedPageLimitApplied" class="ml-auto text-xs text-muted">{{ RECOMMENDED_PAGE_LIMIT }} page limit</span>
+        </template>
 
-        <div
-          v-show="advancedOpen"
-          id="scan-advanced-options"
-          class="space-y-4 pt-3"
-          :class="focused ? '' : 'pl-5'"
-        >
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div id="scan-advanced-options" class="space-y-4 rounded-lg border border-default bg-default/60 p-3">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <UFormField v-if="scanMode === 'site'" name="max-routes" label="Page limit" :hint="pageScopeSummary || (pageLimitValue == null ? 'All' : undefined)">
               <div class="space-y-2">
-                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Page limit presets">
-                  <button
-                    v-for="preset in pageLimitPresets"
-                    :key="preset.label"
-                    type="button"
-                    class="inline-flex min-h-7 items-center rounded-md border px-2 py-0.5 text-xs tabular-nums transition-colors"
-                    :class="pageLimitValue === preset.value
-                      ? 'border-accented bg-elevated text-highlighted font-medium'
-                      : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
-                    @click="selectPageLimitPreset(preset.value)"
-                  >
-                    {{ preset.label }}
-                  </button>
-                </div>
+                <UiTogglePill
+                  v-model="pageLimitPresetModel"
+                  size="sm"
+                  :options="pageLimitPillOptions"
+                  label="Page limit presets"
+                  class="w-fit max-w-full"
+                />
                 <UInputNumber
                   id="max-routes"
                   :model-value="pageLimitValue ?? undefined"
                   name="max-routes"
                   aria-label="Maximum pages to audit"
                   placeholder="All"
+                  size="sm"
                   :min="1"
                   :max="estimatedUrlCount || undefined"
                   :step="10"
@@ -540,14 +704,12 @@ async function handleSubmit() {
             </UFormField>
 
             <UFormField name="sample-size" label="Repeat runs" :class="scanMode !== 'site' ? 'sm:col-span-2' : ''">
-              <USelect
-                :model-value="String(sampleSize)"
-                name="sample-size"
-                aria-label="Repeat runs"
-                :items="sampleSizeOptions"
-                class="w-full"
-                :ui="{ base: 'min-h-11 lg:min-h-8' }"
-                @update:model-value="(value) => sampleSize = Number(value)"
+              <UiTogglePill
+                v-model="sampleSize"
+                size="sm"
+                :options="sampleSizePillOptions"
+                label="Repeat runs"
+                class="w-fit max-w-full"
               />
             </UFormField>
           </div>
@@ -556,7 +718,7 @@ async function handleSubmit() {
             <legend class="text-sm font-medium">
               Categories
             </legend>
-            <div class="flex flex-wrap gap-1.5">
+            <div class="flex flex-wrap gap-2">
               <label
                 v-for="cat in categoryOptions"
                 :key="cat.value"
@@ -572,38 +734,35 @@ async function handleSubmit() {
                   :disabled="selectedCategories.length === 1 && selectedCategories.includes(cat.value)"
                 >
                 <span
-                  class="inline-flex min-h-11 lg:min-h-7 items-center gap-1.5 rounded-md border border-default px-2.5 py-1 text-xs text-muted transition-colors hover:bg-elevated/50 peer-checked:border-accented peer-checked:bg-elevated peer-checked:text-highlighted peer-checked:ring-1 peer-checked:ring-default peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
+                  class="inline-flex min-h-11 lg:min-h-8 items-center gap-1.5 rounded-md border border-default px-2.5 py-1 text-xs text-muted opacity-75 transition-colors hover:bg-elevated/50 peer-checked:opacity-100 peer-checked:border-accented peer-checked:bg-elevated peer-checked:text-highlighted peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--ui-border-accented)"
                 >
-                  <UiIcon :name="cat.icon" class="size-3.5 shrink-0" aria-hidden="true" />
+                  <UiIcon :name="selectedCategories.includes(cat.value) ? 'check' : cat.icon" class="size-3.5 shrink-0" aria-hidden="true" />
                   <span>{{ cat.label }}</span>
                 </span>
               </label>
             </div>
           </fieldset>
 
-          <div class="space-y-2">
-            <div>
-              <div class="text-sm font-medium">
-                CI build metadata
-              </div>
+          <UiDisclosure label="CI build metadata">
+            <div class="space-y-3">
               <p class="text-xs text-muted">
                 Leave blank to auto-fill from local git.
               </p>
-            </div>
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <UFormField name="ci-branch" label="Branch">
-                <UInput id="ci-branch" v-model="ciBranch" name="ci-branch" placeholder="main" autocomplete="off" autocapitalize="none" :spellcheck="false" class="w-full font-mono text-sm" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <UFormField name="ci-branch" label="Branch">
+                  <UiInput id="ci-branch" v-model="ciBranch" name="ci-branch" placeholder="main" autocomplete="off" autocapitalize="none" :spellcheck="false" class="w-full font-mono text-sm" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
+                </UFormField>
+                <UFormField name="ci-hash" label="Commit hash">
+                  <UiInput id="ci-hash" v-model="ciHash" name="ci-hash" placeholder="a1b2c3d" autocomplete="off" autocapitalize="none" :spellcheck="false" class="w-full font-mono text-sm" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
+                </UFormField>
+              </div>
+              <UFormField name="ci-message" label="Commit message" hint="optional">
+                <UiInput id="ci-message" v-model="ciMessage" name="ci-message" placeholder="Improve scan reporting" autocomplete="off" class="w-full text-sm" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
               </UFormField>
-              <UFormField name="ci-hash" label="Commit hash">
-                <UInput id="ci-hash" v-model="ciHash" name="ci-hash" placeholder="a1b2c3d" autocomplete="off" autocapitalize="none" :spellcheck="false" class="w-full font-mono text-sm" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
-              </UFormField>
             </div>
-            <UFormField name="ci-message" label="Commit message" hint="optional">
-              <UInput id="ci-message" v-model="ciMessage" name="ci-message" placeholder="Improve scan reporting" autocomplete="off" class="w-full text-sm" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
-            </UFormField>
-          </div>
+          </UiDisclosure>
         </div>
-      </div>
+      </UiDisclosure>
 
       <UiAlert
         v-if="submitError"
@@ -615,21 +774,32 @@ async function handleSubmit() {
         @dismiss="submitError = ''"
       />
 
-      <div class="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
+      <div
+        class="flex flex-col-reverse gap-2 border-t border-default pt-3 sm:flex-row sm:items-center"
+        :class="hideCancel ? '' : 'sm:justify-end'"
+      >
+        <UiButton
+          v-if="!hideCancel"
+          type="button"
+          purpose="secondary"
+          size="md"
+          class="min-h-11 sm:min-h-9"
+          @click="handleCancel"
+        >
+          Cancel
+        </UiButton>
         <UiButton
           type="submit"
           purpose="cta"
-          class="min-h-11! lg:min-h-9!"
+          size="md"
+          class="min-h-11 sm:min-h-9"
           :loading="loading"
           :disabled="!canRunScan"
           :aria-busy="loading"
-          :aria-describedby="scanMode === 'site' && normalizedUrl ? 'site-scope-status' : undefined"
+          :aria-describedby="normalizedUrl ? 'site-scope-status' : undefined"
           :block="hideCancel"
         >
           {{ loading ? 'Starting scan…' : 'Run scan' }}
-        </UiButton>
-        <UiButton v-if="!hideCancel" type="button" purpose="secondary" size="sm" @click="handleCancel">
-          Cancel
         </UiButton>
       </div>
     </form>

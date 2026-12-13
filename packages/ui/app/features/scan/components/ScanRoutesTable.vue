@@ -23,8 +23,9 @@ import {
   UNMATCHED_TEMPLATE_FILTER,
   useScanRoutesTable,
 } from '~/features/scan/routes-table'
+import { restrainedScoreColor } from '~/features/scan/score-restraint'
 
-const { scoreToColor, scoreToLabel } = createScoreColorHelpers()
+const { scoreToLabel } = createScoreColorHelpers()
 const { fmtTimestamp } = createFormatters()
 const screenshotUrl = createScreenshotUrl()
 const {
@@ -68,7 +69,6 @@ const UiChipC = resolveComponent('UiChip')
 const UiTrendC = resolveComponent('UiTrend')
 const NuxtLinkC = resolveComponent('NuxtLink')
 const UiTooltipC = resolveComponent('UiTooltip')
-const UiHelpLabelC = resolveComponent('UiHelpLabel')
 const UiSegmentedBarC = resolveComponent('UiSegmentedBar')
 const isStatic = useIsStatic()
 const mobile = useMediaQuery('(max-width: 767px)')
@@ -122,10 +122,10 @@ const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
   {
     id: 'metric',
     header: 'Metric',
-    cell: ({ row }) => h(UiHelpLabelC, {
-      text: row.original.shortLabel,
-      tooltip: row.original.label,
-    }),
+    cell: ({ row }) => h('span', {
+      class: 'font-medium text-default',
+      title: row.original.label,
+    }, row.original.shortLabel),
   },
   {
     id: 'p75',
@@ -227,7 +227,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
         const children = [
           h(UiTooltipC, { text: label, triggerAs: 'child' }, () => h(NuxtLinkC, {
             'to': routeLink(row.original),
-            'class': 'inline-flex min-h-11 min-w-0 max-w-[140px] items-center font-mono text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:max-w-xs lg:min-h-6',
+            'class': 'inline-flex min-h-11 min-w-0 max-w-[140px] items-center font-mono text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented md:max-w-xs lg:min-h-6',
             'aria-label': `Route ${label} on ${row.original.device}`,
             'onClick': (event: MouseEvent) => {
               if (shouldOpenInSlideover(event)) {
@@ -348,7 +348,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       headClass: 'w-14',
       cell: ({ row }) => {
         const score = row.original[s.key] as number | null
-        return h('span', { class: `text-sm font-bold tabular-nums ${scoreToColor(score)}` }, scoreToLabel(score))
+        return h('span', { class: `text-sm font-bold tabular-nums ${restrainedScoreColor(score)}` }, scoreToLabel(score))
       },
     })
   }
@@ -475,7 +475,7 @@ const columnToggleItems = computed(() => [
 <template>
   <QueryError v-if="resultsError" :error="resultsError" :on-retry="refresh" />
 
-  <div v-else class="route-results space-y-3">
+  <div v-else class="route-results space-y-4">
     <!-- Merged header + summary strip -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
@@ -495,7 +495,7 @@ const columnToggleItems = computed(() => [
           <template v-if="quick === 'all'">
             <span class="text-dimmed">·</span>
             <span class="text-xs tabular-nums text-muted">
-              <span class="text-success font-medium">{{ summary.pass }}</span> pass ·
+              <span class="text-muted">{{ summary.pass }}</span> pass ·
               <span class="text-warning font-medium">{{ summary.needs }}</span> warn ·
               <span class="text-error font-medium">{{ summary.poor }}</span> poor
             </span>
@@ -533,7 +533,7 @@ const columnToggleItems = computed(() => [
     </div>
 
     <!-- Compact 7-row CWV summary table, collapsed by default -->
-    <div v-if="filtered.length && showAllMetrics" id="route-extra-metrics" class="rounded-lg border border-default overflow-hidden">
+    <UiCard v-if="filtered.length && showAllMetrics" id="route-extra-metrics" size="sm" flush variant="surface">
       <UiTable
         size="sm"
         disable-pagination
@@ -543,7 +543,7 @@ const columnToggleItems = computed(() => [
         row-id="key"
         class="min-w-0 max-w-full overflow-x-auto!"
       />
-    </div>
+    </UiCard>
 
     <!-- Toolbar -->
     <div class="flex items-center gap-2.5 flex-wrap">
@@ -580,6 +580,7 @@ const columnToggleItems = computed(() => [
         v-model="deviceFilter"
         :content="false"
         size="sm"
+        :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
         :items="[
           { value: 'all', label: 'All' },
           { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
@@ -597,6 +598,7 @@ const columnToggleItems = computed(() => [
           size="sm"
           :icon="density === 'compact' ? 'list' : 'table'"
           :aria-label="density === 'compact' ? 'Use comfortable rows' : 'Use compact rows'"
+          class="min-h-11 min-w-11 justify-center lg:min-h-8 lg:min-w-8"
           @click="density = density === 'compact' ? 'comfortable' : 'compact'"
         />
       </UiTooltip>
@@ -606,85 +608,72 @@ const columnToggleItems = computed(() => [
       {{ routeColumnLabel(hiddenSort.id) }}: {{ hiddenSort.desc ? 'descending' : 'ascending' }}
     </p>
 
-    <div class="border-y border-default">
-      <UiTable
-        ref="tableRef"
-        v-model:sorting="sorting"
-        class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        tabindex="0"
-        role="region"
-        aria-label="Routes"
-        label="Routes"
-        :columns="allColumns"
-        :data="filtered"
-        :size="density === 'compact' ? 'sm' : 'md'"
-        enable-sorting
-        :page-size="500"
-        row-clickable
-        @row-click="openRoute"
-      >
-        <template #actions="{ row }">
-          <div class="inline-flex items-center justify-end gap-0.5">
-            <UiTooltip text="Open page" trigger-as="child">
-              <UiButton
-                purpose="quiet"
-                size="xs"
-                icon="external"
-                :to="row.url"
-                external
-                target="_blank"
-                rel="noopener noreferrer"
-                :aria-label="`Open ${row.path || row.url}`"
-                class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
-                @click.stop
-              />
-            </UiTooltip>
-            <UiTooltip v-if="!isStatic" text="Rescan route" trigger-as="child">
-              <UiButton
-                purpose="quiet"
-                size="xs"
-                icon="refresh"
-                :loading="rescanningKey === `${row.url}::${row.device}`"
-                :aria-label="`Rescan ${row.path || row.url}`"
-                class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
-                @click.stop="rescanRoute(row)"
-              />
-            </UiTooltip>
-          </div>
-        </template>
+    <UiTable
+      ref="tableRef"
+      v-model:sorting="sorting"
+      class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
+      tabindex="0"
+      role="region"
+      aria-label="Routes"
+      label="Routes"
+      :columns="allColumns"
+      :data="filtered"
+      :size="density === 'compact' ? 'sm' : 'md'"
+      enable-sorting
+      :page-size="500"
+      row-clickable
+      @row-click="openRoute"
+    >
+      <template #actions="{ row }">
+        <div class="inline-flex items-center justify-end gap-0.5">
+          <UiTooltip text="Open page" trigger-as="child">
+            <UiButton
+              purpose="quiet"
+              size="xs"
+              icon="external"
+              :to="row.url"
+              external
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`Open ${row.path || row.url}`"
+              class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
+              @click.stop
+            />
+          </UiTooltip>
+          <UiTooltip v-if="!isStatic" text="Rescan route" trigger-as="child">
+            <UiButton
+              purpose="quiet"
+              size="xs"
+              icon="refresh"
+              :loading="rescanningKey === `${row.url}::${row.device}`"
+              :aria-label="`Rescan ${row.path || row.url}`"
+              class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
+              @click.stop="rescanRoute(row)"
+            />
+          </UiTooltip>
+        </div>
+      </template>
 
-        <template #empty>
-          <p v-if="store.isActive">
-            Routes will appear as they are scanned...
+      <template #empty>
+        <p v-if="store.isActive">
+          Routes will appear as they are scanned...
+        </p>
+        <div v-else-if="hasActiveFilters" class="flex flex-col items-center gap-2 py-4">
+          <p class="text-sm text-muted">
+            No routes match the current filter.
           </p>
-          <div v-else-if="hasActiveFilters" class="flex flex-col items-center gap-2 py-4">
-            <p class="text-sm text-muted">
-              No routes match the current filter.
-            </p>
-            <UiButton purpose="secondary" size="xs" icon="filter-remove" @click="clearFilters">
-              Clear filters
-            </UiButton>
-          </div>
-          <p v-else>
-            No routes found.
-          </p>
-        </template>
-      </UiTable>
-    </div>
+          <UiButton purpose="secondary" size="xs" icon="filter-remove" @click="clearFilters">
+            Clear filters
+          </UiButton>
+        </div>
+        <p v-else>
+          No routes found.
+        </p>
+      </template>
+    </UiTable>
 
     <p v-if="truncated" class="text-xs text-muted">
       Showing the first {{ allRows.length }} of {{ total }} routes.
     </p>
   </div>
 </template>
-
-<style scoped>
-@media (max-width: 767px) {
-  .route-results :deep(thead button),
-  .route-results :deep([role="tab"]),
-  .route-results :deep(button) {
-    min-height: 44px;
-    min-width: 44px;
-  }
-}
-</style>

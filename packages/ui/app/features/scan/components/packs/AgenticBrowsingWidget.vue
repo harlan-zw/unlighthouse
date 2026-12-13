@@ -3,6 +3,7 @@ import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import { AgenticBrowsingReportSchema } from '@unlighthouse/contracts/packs'
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
+import { formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
@@ -22,14 +23,6 @@ const hasApplicableChecks = computed(() => {
     || Boolean(r.webmcp?.hasRegisteredTools)
 })
 
-function severityStatus(severity: string): 'error' | 'warning' | 'neutral' {
-  if (severity === 'fail')
-    return 'error'
-  if (severity === 'warn')
-    return 'warning'
-  return 'neutral'
-}
-
 function severityIcon(severity: string) {
   if (severity === 'pass')
     return 'success'
@@ -40,7 +33,7 @@ function severityIcon(severity: string) {
 
 function severityColor(severity: string) {
   if (severity === 'pass')
-    return 'text-success'
+    return 'text-muted'
   if (severity === 'warn')
     return 'text-warning'
   return 'text-error'
@@ -126,7 +119,7 @@ function fractionClass(passed: number | undefined, total: number | undefined): s
   switch (scoreBand(passed != null
     ? passed / total
     : null)) {
-    case 'good': return 'text-success'
+    case 'good': return 'text-default'
     case 'average': return 'text-warning'
     default: return 'text-error'
   }
@@ -174,7 +167,7 @@ const headlineStats = computed<UiStatProps[]>(() => [
     <template v-if="!hasApplicableChecks">
       <UiEmptyState
         icon="bot"
-        :title="`No agentic-browsing checks applied across ${report.routesAnalysed ?? 0} entries`"
+        :title="`No agentic-browsing checks applied across ${formatRouteCount(report.routesAnalysed ?? 0)}`"
         description="This scan ran without llms.txt or WebMCP audit results."
         compact
       />
@@ -295,8 +288,8 @@ const headlineStats = computed<UiStatProps[]>(() => [
           type="multiple"
           class="w-full"
           :ui="{
-            trigger: 'px-3 py-2.5 sm:px-4',
-            content: 'px-3 pb-2 sm:px-4',
+            trigger: 'px-3 py-2.5 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+            content: 'px-3 pb-3 sm:px-4',
             label: 'min-w-0 flex-1',
             trailingIcon: 'shrink-0',
           }"
@@ -305,7 +298,7 @@ const headlineStats = computed<UiStatProps[]>(() => [
             <div class="flex items-center gap-3 text-left flex-1 min-w-0 text-sm">
               <UiIcon :name="finding.routeCount === 0 ? 'minus' : severityIcon(finding.severity)" :class="finding.routeCount === 0 ? 'text-muted' : severityColor(finding.severity)" class="size-4 shrink-0" />
               <span class="truncate">{{ finding.title || finding.auditId }}</span>
-              <UiChip :purpose="finding.routeCount === 0 ? 'count' : 'status'" :status="finding.routeCount === 0 ? undefined : severityStatus(finding.severity)" class="ml-auto shrink-0">
+              <UiChip purpose="count" tabular class="ml-auto shrink-0">
                 {{ finding.routeCount === 0 ? 'Not applicable' : `${finding.passingRouteCount}/${finding.routeCount} pass` }}
               </UiChip>
             </div>
@@ -318,17 +311,17 @@ const headlineStats = computed<UiStatProps[]>(() => [
                   <NuxtLink
                     v-if="affectedRouteLink(r)"
                     :to="affectedRouteLink(r)"
-                    class="inline-flex min-h-11 items-center break-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-6"
+                    class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                     @click="onRouteClick($event, r, finding.failingRoutes)"
                   >
                     {{ r }}
                   </NuxtLink>
-                  <span v-else class="break-all">{{ r }}</span>
+                  <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
                 </li>
                 <li v-if="(finding.routeCount - finding.passingRouteCount) > visibleFailingRoutes(finding).length">
                   <button
                     type="button"
-                    class="inline-flex min-h-11 lg:min-h-6 items-center font-sans text-xs text-highlighted hover:underline cursor-pointer"
+                    class="inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 py-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
                     @click="showMoreRoutes(finding)"
                   >
                     +{{ finding.routeCount - finding.passingRouteCount - visibleFailingRoutes(finding).length }} more

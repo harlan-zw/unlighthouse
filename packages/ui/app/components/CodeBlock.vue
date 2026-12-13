@@ -70,12 +70,12 @@ async function copyCode() {
       class="font-mono text-xs overflow-auto rounded bg-elevated text-muted"
       :class="[
         dense ? 'p-1' : 'p-3',
-        copyable && text ? (dense ? 'pr-8' : 'pr-10') : '',
+        copyable && text ? (dense ? 'pr-8' : 'pr-12') : '',
         wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre',
       ]"
       :style="{ maxHeight }"
     ><slot>{{ text }}</slot></pre>
-    <div v-if="copyable && text" class="absolute top-1.5 right-1.5">
+    <div v-if="copyable && text" class="absolute top-2 right-2">
       <UiButton
         purpose="quiet"
         size="xs"

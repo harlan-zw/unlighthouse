@@ -30,7 +30,7 @@ watch(() => route.path, () => {
     :close="{ size: 'xs' }"
     :ui="{
       content: 'w-full sm:max-w-3xl',
-      header: 'flex items-center justify-between gap-2 px-4 py-3 sm:px-6 min-h-0',
+      header: 'flex items-center justify-between gap-2 px-4 py-3 min-h-0',
       wrapper: 'min-w-0 flex-1',
       description: 'sr-only',
       close: 'static shrink-0',

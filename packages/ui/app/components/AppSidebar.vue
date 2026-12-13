@@ -246,11 +246,11 @@ function handleRunScan(url?: string) {
           <button
             v-if="!isStatic"
             type="button"
-            class="mt-0.5 flex w-full items-center gap-1.5 px-1 py-1 min-h-11 lg:min-h-0 rounded text-sm lg:text-[13px] text-default hover:text-highlighted hover:bg-elevated dark:text-toned dark:hover:text-highlighted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            class="mt-1 flex w-full items-center gap-2 px-1 py-1 min-h-11 lg:min-h-0 rounded text-sm lg:text-[13px] text-default hover:text-highlighted hover:bg-elevated dark:text-toned dark:hover:text-highlighted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             @click="handleRunScan(currentSiteUrl || undefined)"
           >
             <span class="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-default bg-default" aria-hidden="true">
-              <UiIcon name="add" class="size-3.5" />
+              <UiIcon name="radar" class="size-3.5" />
             </span>
             <span class="min-w-0 truncate">Run scan</span>
           </button>
@@ -275,7 +275,7 @@ function handleRunScan(url?: string) {
         <SidebarNavSection
           v-if="primaryPackLinks.length"
           group-id="packs"
-          label="Packs"
+          label="Checks"
           :links="primaryPackLinks"
           @navigate="onNavigate"
         />
@@ -283,7 +283,7 @@ function handleRunScan(url?: string) {
         <div v-if="otherPackLinks.length" class="space-y-1">
           <button
             type="button"
-            class="flex min-h-11 items-center gap-1 w-full px-1 rounded text-sm font-medium text-dimmed hover:text-default transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-muted lg:min-h-0 lg:text-xs"
+            class="flex min-h-11 items-center gap-1 w-full px-1 rounded text-sm font-medium text-dimmed hover:text-default transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented dark:text-muted lg:min-h-0 lg:text-xs"
             :aria-expanded="otherChecksOpen"
             @click="otherChecksOpen = !otherChecksOpen"
           >
@@ -318,22 +318,22 @@ function handleRunScan(url?: string) {
     </template>
 
     <template v-else>
-      <div class="shrink-0 space-y-0.5">
+      <div class="shrink-0 space-y-1">
         <UiNavList :links="nav" variant="sidebar" tone="default" label="Primary navigation" @click="onNavigate" />
         <button
           v-if="!isStatic"
           type="button"
-          class="flex w-full items-center gap-1.5 px-1 py-1 min-h-11 lg:min-h-0 rounded text-sm lg:text-[13px] text-default hover:text-highlighted hover:bg-elevated dark:text-toned dark:hover:text-highlighted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="flex w-full items-center gap-2 px-1 py-1 min-h-11 lg:min-h-0 rounded text-sm lg:text-[13px] text-default hover:text-highlighted hover:bg-elevated dark:text-toned dark:hover:text-highlighted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
           @click="handleRunScan()"
         >
           <span class="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-default bg-default" aria-hidden="true">
-            <UiIcon name="add" class="size-3.5" />
+            <UiIcon name="radar" class="size-3.5" />
           </span>
           <span class="min-w-0 truncate">Run scan</span>
         </button>
       </div>
 
-      <div class="space-y-1.5 border-t border-default pt-3">
+      <div class="space-y-2 border-t border-default pt-3">
         <span class="px-1 text-xs font-medium text-dimmed dark:text-muted">Sites</span>
         <div v-if="sitesError" class="space-y-2 px-1 text-sm text-error" role="alert">
           <p>Can't reach the scan host</p>

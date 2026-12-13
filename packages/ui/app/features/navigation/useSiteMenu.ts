@@ -151,7 +151,7 @@ export function useSiteMenu() {
         ? [
             {
               label: 'Run scan',
-              icon: 'i-lucide-plus',
+              icon: 'i-lucide-radar',
               onSelect: () => {
                 onNavigate?.()
                 openRunScan(currentSiteUrl.value || undefined)

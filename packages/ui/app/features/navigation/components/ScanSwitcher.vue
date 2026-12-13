@@ -68,7 +68,7 @@ function isActiveItem(item: unknown): boolean {
     <UiTooltip :text="triggerTooltip" side="bottom" trigger-as="child">
       <button
         type="button"
-        class="inline-flex min-h-8 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px] text-muted transition-colors hover:bg-elevated hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-0"
+        class="inline-flex min-h-8 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px] text-muted transition-colors hover:bg-elevated hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-0"
         aria-label="Switch scan"
       >
         <span class="truncate max-w-28">{{ triggerLabel }}</span>
@@ -77,7 +77,7 @@ function isActiveItem(item: unknown): boolean {
     </UiTooltip>
 
     <template #item-trailing="{ item }">
-      <UiIcon v-if="isActiveItem(item)" name="check" class="size-3.5 text-primary shrink-0" aria-hidden="true" />
+      <UiIcon v-if="isActiveItem(item)" name="check" class="size-3.5 text-highlighted shrink-0" aria-hidden="true" />
     </template>
   </UDropdownMenu>
   <span v-else class="font-mono text-[11px] text-dimmed">{{ scanId.slice(0, 8) }}</span>

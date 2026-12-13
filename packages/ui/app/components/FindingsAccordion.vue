@@ -240,8 +240,8 @@ const showToolbar = computed(() => Boolean(props.title) || severityOptions.value
       type="multiple"
       class="w-full"
       :ui="{
-        trigger: 'px-3 py-2.5 sm:px-4',
-        content: 'px-3 pb-2 sm:px-4',
+        trigger: 'px-3 py-2.5 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+        content: 'px-3 pb-3 sm:px-4',
         label: 'min-w-0 flex-1',
         trailingIcon: 'shrink-0',
       }"
@@ -272,17 +272,17 @@ const showToolbar = computed(() => Boolean(props.title) || severityOptions.value
                 <NuxtLink
                   v-if="affectedRouteLink(r)"
                   :to="affectedRouteLink(r)"
-                  class="inline-flex min-h-11 items-center break-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-6"
+                  class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                   @click="onRouteClick($event, r, finding.routes)"
                 >
                   {{ r }}
                 </NuxtLink>
-                <span v-else class="break-all">{{ r }}</span>
+                <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
               </li>
               <li v-if="undisplayedRoutes(finding)">
                 <button
                   type="button"
-                  class="inline-flex min-h-11 lg:min-h-6 items-center gap-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                  class="inline-flex min-h-11 lg:min-h-7 items-center gap-1 rounded-md px-2 py-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
                   @click="handleMoreRoutes(finding)"
                 >
                   +{{ undisplayedRoutes(finding) }} more

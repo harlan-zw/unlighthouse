@@ -85,7 +85,7 @@ export function createFormatters() {
   }
 
   // Human-readable relative time. Used by the recent-scans list and
-  // the live events feed. Falls back to absolute date for >24h so we
+  // scan history views. Falls back to absolute date for >24h so we
   // don't render meaningless "8327h ago".
   function fmtRelTime(iso: string | number | null | undefined): string {
     if (iso == null)

@@ -6,12 +6,16 @@
   --ui-text-warning: var(--ui-color-warning-800);
 }
 
+:root,
+.dark,
+.dashboard-theme {
+  --focus-ring-color: var(--ui-border-accented);
+}
+
 @media (width < 640px) {
-  .dashboard-theme .text-xs,
-  .dashboard-theme .text-label,
-  .dashboard-theme .text-mini {
-    font-size: 0.875rem !important;
-    line-height: 1.25rem !important;
+  .dashboard-theme :is(.text-label, .text-mini) {
+    font-size: 0.75rem;
+    line-height: 1rem;
   }
 }
 

@@ -4,10 +4,11 @@ import { toast } from 'vue-sonner'
 import { useRouteInspector } from '~/composables/useRouteInspector'
 import { executionLayerChipProps, formatAuditDuration, shortRoutePath } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
+import { restrainedScoreColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
 import { useScanStore } from '~/stores/scan'
 
 const store = useScanStore()
-const { scoreToLabel, scoreToColor, scoreToRingColor } = createScoreColorHelpers()
+const { scoreToLabel } = createScoreColorHelpers()
 const { scanId } = useScanBase()
 const { openInspect } = useRouteInspector()
 const { fmtRelTime: ageLabel } = createFormatters()
@@ -61,13 +62,13 @@ function rowTooltip(route: RecentRoute): string {
 function dotColor(route: RecentRoute): string {
   if (route.status === 'failed')
     return semanticColors.error.color
-  return scoreToRingColor(route.score)
+  return restrainedScoreFillColor(route.score)
 }
 </script>
 
 <template>
   <div v-if="store.recentRoutes.length" class="rounded-lg border border-default bg-[var(--ui-bg-elevated)]/35 overflow-hidden">
-    <div class="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-default">
+    <div class="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 border-b border-default">
       <div class="flex items-center gap-3">
         <h2 class="text-label text-dimmed">
           Live results
@@ -95,7 +96,7 @@ function dotColor(route: RecentRoute): string {
       >
         <button
           type="button"
-          class="flex w-full items-center gap-2.5 px-4 py-2 text-left transition-colors hover:bg-elevated/50"
+          class="flex w-full items-center gap-2 px-3 py-2 sm:px-4 text-left transition-colors hover:bg-elevated/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
           :aria-label="`Open ${r.url}`"
           @click="openRoute(r)"
         >
@@ -127,7 +128,7 @@ function dotColor(route: RecentRoute): string {
           <UiChip v-if="r.status === 'failed'" purpose="status" status="error" size="xs" mono class="shrink-0">
             {{ r.errorCode || 'FAILED' }}
           </UiChip>
-          <span v-else class="text-xs tabular-nums shrink-0 w-8 text-right font-bold" :class="scoreToColor(r.score)">
+          <span v-else class="text-xs tabular-nums shrink-0 w-8 text-right font-bold" :class="restrainedScoreColor(r.score)">
             {{ scoreToLabel(r.score) }}
           </span>
           <span class="text-xs text-muted tabular-nums shrink-0 w-14 text-right">
