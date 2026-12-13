@@ -1,6 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { extractAuditRuntime } from '../../unlighthouse/src/compact-runtime'
 import { buildAuditArchive } from '../scripts/archive'
@@ -29,7 +31,15 @@ it('preserves conflicting transitive versions and adjacent runtime assets', asyn
     await pkg(join(second, 'node_modules', 'shared'), 'shared', {}, 'export const value = "second"')
     const archive = join(root, 'runtime.zip')
     await buildAuditArchive([first, second], archive)
-    const resolve = await extractAuditRuntime(join(root, 'consumer'), () => readFile(archive))
+    const bytes = await readFile(archive)
+    const artifact = {
+      version: '1.0.0',
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    }
+    const resolve = await extractAuditRuntime(artifact, async () => bytes, {
+      cacheDir: join(root, 'consumer'),
+    })
+    expect(fileURLToPath(resolve('first')).startsWith(join(await realpath(root), 'consumer') + sep)).toBe(true)
     expect((await import(resolve('first'))).audit()).toBe('first')
     expect((await import(resolve('second'))).audit()).toBe('second')
   }

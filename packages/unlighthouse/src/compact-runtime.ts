@@ -16,13 +16,18 @@ interface ExtractionOptions extends Pick<RuntimeDownloadOptions, 'cacheDir' | 'e
 }
 
 /** Bounded, atomic extraction protects shared caches from interrupted or invalid downloads. */
-export async function extractAuditRuntime(sha256: string, readArchive: () => Promise<Uint8Array>, options: ExtractionOptions = {}): Promise<(specifier: string) => string> {
+export async function extractAuditRuntime(
+  pin: AuditArtifact,
+  readArchive: (artifact: AuditArtifact) => Promise<Uint8Array>,
+  options: ExtractionOptions = {},
+): Promise<(specifier: string) => string> {
+  const artifact = parseAuditArtifact(pin)
   options.signal?.throwIfAborted()
   const cache = await prepareRuntimeCache(options.cacheDir, {
     ...process.env,
     ...options.env,
   })
-  const destination = join(cache, `audit-${sha256}`)
+  const destination = join(cache, `audit-${artifact.sha256}`)
   const ready = join(destination, 'ready')
   const resolver = () => {
     const require = createRequire(join(destination, 'package.json'))
@@ -35,7 +40,7 @@ export async function extractAuditRuntime(sha256: string, readArchive: () => Pro
       return resolver()
     const staging = `${destination}.${randomUUID()}.tmp`
     try {
-      const archive = await readArchive()
+      const archive = await readArchive(artifact)
       options.signal?.throwIfAborted()
       let total = 0
       let count = 0
@@ -86,13 +91,12 @@ export interface AuditRuntimeDownloadOptions extends RuntimeDownloadOptions {
 }
 
 export async function downloadAuditRuntime(options: AuditRuntimeDownloadOptions = {}): Promise<(specifier: string) => string> {
-  const artifact = parseAuditArtifact(options.artifact ?? auditArtifactPin())
   const env = {
     ...process.env,
     ...options.env,
   }
   const url = options.url ?? env.UNLIGHTHOUSE_RUNTIME_URL
-  return extractAuditRuntime(artifact.sha256, async () => {
+  return extractAuditRuntime(options.artifact ?? auditArtifactPin(), async (artifact) => {
     if (!url && (options.install || hasNpmDownloadConfig(env))) {
       const resolve = await downloadRuntimePackages({ '@unlighthouse/lighthouse-runtime': artifact.version }, {
         ...options,
