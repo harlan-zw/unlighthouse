@@ -180,7 +180,11 @@ export interface RiplhAuditorOptions {
   timeoutMs?: number
   /** Maximum bundle diff score (0..1) allowed to reuse a cached Layer 2 verdict (default: 0.35). */
   scriptDiffThreshold?: number
-  /** Set a fixed browser limit per origin and device. By default, auto mode allows four to eight visits as scores vary. */
+  /**
+   * Set a fixed Chrome visit budget per origin and device in auto mode.
+   * The default starts at four and can grow to eight when scores vary.
+   * Pages that require Chrome can exceed this budget.
+   */
   maxBrowserRunsPerOrigin?: number
   /** Optional single-use HTML prefetch cache populated by the crawler to avoid duplicate document fetches. */
   prefetchCache?: HtmlPrefetchCache
