@@ -57,7 +57,8 @@ export function createScanProgressState() {
   const failed = ref(0)
   const skipped = ref(0)
   const total = ref(0)
-  const remaining = computed(() => Math.max(0, total.value - scanned.value - failed.value - skipped.value))
+  // Backend `total` already excludes skipped routes (`(discovered - skipped) * devices`).
+  const remaining = computed(() => Math.max(0, total.value - scanned.value - failed.value))
   const percent = computed(() => total.value > 0
     ? Math.round((scanned.value / total.value) * 100)
     : 0)

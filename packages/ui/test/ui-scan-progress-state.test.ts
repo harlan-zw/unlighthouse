@@ -87,7 +87,8 @@ describe('live scan progress state', () => {
       scanned: 4,
       failed: 1,
       skipped: 2,
-      total: 10,
+      // Core sets total to (discovered - skipped) * devices = 8.
+      total: 8,
     } as Parameters<typeof state.applyProgress>[0])
 
     expect(state.skipped.value).toBe(2)
