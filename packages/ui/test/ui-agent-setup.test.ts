@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  agentSkill,
+  buildAgentPrompt,
   buildClaudeCommand,
   buildMcpConfig,
   isRemoteDashboardHost,
@@ -88,5 +90,18 @@ describe('agent setup', () => {
     expect(isRemoteDashboardHost('127.0.0.1', 'http://127.0.0.1:5678/api')).toBe(false)
     expect(isRemoteDashboardHost('dash.example.com', 'http://localhost:5678/api')).toBe(true)
     expect(isRemoteDashboardHost('localhost', 'https://api.example.com/api')).toBe(true)
+  })
+
+  it('refers to audit checks while preserving exact MCP tool identifiers', () => {
+    const prompt = buildAgentPrompt({ root: '/srv/project', site: 'https://example.com' })
+
+    expect(agentSkill).toContain('audit checks')
+    expect(agentSkill).not.toContain('audit packs')
+    expect(agentSkill).toContain('pack_list')
+    expect(agentSkill).toContain('pack_run')
+
+    expect(prompt).toContain('audit check')
+    expect(prompt).not.toContain('audit pack')
+    expect(prompt).toContain('pack_list')
   })
 })

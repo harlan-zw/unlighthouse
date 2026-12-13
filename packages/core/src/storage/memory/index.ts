@@ -67,6 +67,29 @@ function numericRouteValue(route: ScanRoute, column: keyof ScanRoute): number | 
     : null
 }
 
+function isStrictlyBefore(candidateIso: string, targetIso: string): boolean {
+  const candidateMs = Date.parse(candidateIso)
+  const targetMs = Date.parse(targetIso)
+  if (Number.isFinite(candidateMs) && Number.isFinite(targetMs))
+    return candidateMs < targetMs
+  return candidateIso < targetIso
+}
+
+function compareNewestFirst(a: Scan & { _createdAtMs: number }, b: Scan & { _createdAtMs: number }): number {
+  const aMs = Date.parse(a.startedAt)
+  const bMs = Date.parse(b.startedAt)
+  if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+    if (bMs !== aMs)
+      return bMs - aMs
+  }
+  else if (b.startedAt !== a.startedAt) {
+    return b.startedAt > a.startedAt
+      ? 1
+      : -1
+  }
+  return b._createdAtMs - a._createdAtMs
+}
+
 /**
  * Pure in-memory `Storage`. Used by:
  *  - tests (no fs, no native deps),
@@ -152,18 +175,37 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
       return clone(fromStoredScan(next))
     },
     async findPrevious(q: FindPreviousQuery) {
-      const matches = Array.from(scansMap.values())
-        .filter(s => s.site === q.site && s.device === q.device && s.status === 'complete')
-        .filter(s => q.branch === undefined || s.ciBranch === q.branch)
-        .filter(s => q.excludeScanId === undefined || s.scanId !== q.excludeScanId)
-        .sort((a, b) => (b.startedAt > a.startedAt
-          ? 1
-          : b.startedAt < a.startedAt
-            ? -1
-            : b._createdAtMs - a._createdAtMs))
-      if (!matches[0])
-        return null
-      return clone(fromStoredScan(matches[0]))
+      const eligible = Array.from(scansMap.values())
+        .filter((s) => {
+          if (s.site !== q.site || s.status !== 'complete')
+            return false
+          const devices = s.summary?.devices?.length
+            ? s.summary.devices
+            : [s.device]
+          if (!devices.includes(q.device))
+            return false
+          if ((s.summary?.completed ?? 0) <= 0)
+            return false
+          if (q.excludeScanId !== undefined && s.scanId === q.excludeScanId)
+            return false
+          if (q.beforeStartedAt !== undefined && !isStrictlyBefore(s.startedAt, q.beforeStartedAt))
+            return false
+          return true
+        })
+        .sort(compareNewestFirst)
+
+      if (q.branch !== undefined) {
+        const sameBranch = eligible.find(s => s.ciBranch === q.branch)
+        if (sameBranch)
+          return clone(fromStoredScan(sameBranch))
+        if (!q.allowCrossBranch)
+          return null
+      }
+
+      const best = eligible[0]
+      return best
+        ? clone(fromStoredScan(best))
+        : null
     },
     async list(q: ListQuery): Promise<Paginated<Scan>> {
       const page = Math.max(1, q.page ?? 1)

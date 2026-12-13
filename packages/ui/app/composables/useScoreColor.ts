@@ -1,7 +1,7 @@
 export function createScoreColorHelpers() {
   function scoreToColor(score: number | null): string {
     switch (scoreBand(score)) {
-      case 'good': return 'text-success'
+      case 'good': return 'text-highlighted'
       case 'average': return 'text-warning'
       case 'poor': return 'text-error'
       default: return 'text-muted'
@@ -10,7 +10,7 @@ export function createScoreColorHelpers() {
 
   function scoreToBg(score: number | null): string {
     switch (scoreBand(score)) {
-      case 'good': return 'bg-success/10'
+      case 'good': return 'bg-elevated'
       case 'average': return 'bg-warning/10'
       case 'poor': return 'bg-error/10'
       default: return 'bg-muted'

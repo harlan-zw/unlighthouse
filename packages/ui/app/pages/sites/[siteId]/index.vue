@@ -26,8 +26,8 @@ const {
   deleteScan,
   canCompare,
   compareLatest,
+  latestComparison,
   comparisonForPair,
-  effectiveDevice,
   loading,
   isEmpty,
   histError,
@@ -37,15 +37,16 @@ const {
 usePageTitle(computed(() => `Site Overview - ${formatTitleSite(siteName.value)}`))
 const isStatic = useIsStatic()
 const { openRunScan } = useRunScanModal()
+const compareHref = computed(() => latestComparison.value?.to ?? `/sites/${encodeURIComponent(slug)}/compare`)
 </script>
 
 <template>
   <div class="site-overview space-y-4">
     <!-- Header -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 min-w-0">
+      <div class="flex items-center gap-3 min-w-0">
         <UiFavicon :domain="slug" :size="24" :alt="`${siteName} favicon`" class="shrink-0" />
-        <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0">
           <h1 class="text-title truncate">
             {{ siteName }}
           </h1>
@@ -61,6 +62,7 @@ const { openRunScan } = useRunScanModal()
           v-model="deviceFilter"
           :content="false"
           size="xs"
+          :ui="{ trigger: 'min-h-11 min-w-11 sm:min-h-0 sm:min-w-0' }"
           :items="[
             { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
             { value: 'desktop', label: 'Desktop', icon: 'monitor' },
@@ -70,7 +72,7 @@ const { openRunScan } = useRunScanModal()
           <UiButton v-if="canCompare" purpose="secondary" size="sm" icon="compare" class="min-h-11 sm:min-h-0" @click="compareLatest">
             Compare latest two
           </UiButton>
-          <UiButton purpose="cta" size="sm" icon="add" class="min-h-11 sm:min-h-0" @click="openRunScan(siteUrl)">
+          <UiButton purpose="cta" size="sm" icon="radar" class="min-h-11 sm:min-h-0" @click="openRunScan(siteUrl)">
             Run scan
           </UiButton>
         </template>
@@ -83,7 +85,7 @@ const { openRunScan } = useRunScanModal()
 
     <UiEmptyState v-else-if="isEmpty" icon="radar" :title="isStatic ? 'No scans were included for this site.' : 'Run a scan to build this site\'s history.'" compact>
       <UiButton v-if="!isStatic" purpose="cta" size="sm" @click="openRunScan(siteUrl)">
-        Run first scan
+        Run scan
       </UiButton>
     </UiEmptyState>
 
@@ -146,11 +148,15 @@ const { openRunScan } = useRunScanModal()
           <h2 class="text-sm font-medium text-muted">
             Scans
           </h2>
-          <UiHelpLabel
-            v-if="!isStatic"
-            :text="effectiveDevice"
-            :tooltip="canCompare ? 'Comparisons use older completed scans for the selected device from loaded history.' : 'No older eligible scan in loaded history.'"
-          />
+          <UiButton
+            v-if="!isStatic && pairs.length >= 2"
+            purpose="link"
+            size="xs"
+            icon="compare"
+            :to="compareHref"
+          >
+            Compare
+          </UiButton>
         </div>
         <SiteHistoryTable
           :pairs="pairs"
@@ -164,13 +170,3 @@ const { openRunScan } = useRunScanModal()
     </template>
   </div>
 </template>
-
-<style scoped>
-@media (max-width: 767px) {
-  .site-overview :deep(button),
-  .site-overview :deep([role='tab']) {
-    min-height: 44px;
-    min-width: 44px;
-  }
-}
-</style>

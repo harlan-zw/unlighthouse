@@ -4,7 +4,7 @@ import ShellHeader from '~/features/navigation/components/ShellHeader.vue'
 import NewScanModal from '~/features/scan/components/NewScanModal.vue'
 import { siteSlug } from '~/utils/site'
 
-const [DefineBrand, Brand] = createReusableTemplate()
+const [DefineBrandLink, BrandLink] = createReusableTemplate()
 const [DefineFooter, Footer] = createReusableTemplate()
 const route = useRoute()
 const colorMode = useColorMode()
@@ -47,12 +47,11 @@ function toggleColorMode() {
 </script>
 
 <template>
-  <DefineBrand>
-    <NuxtLink :to="brandTo" aria-label="Unlighthouse home" class="flex min-h-11 items-center gap-2 rounded-md px-1 text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <UnlighthouseMark :size="24" />
-      <span class="text-base font-extrabold tracking-[-0.04em]">unlighthouse</span>
+  <DefineBrandLink>
+    <NuxtLink :to="brandTo" aria-label="Unlighthouse home" class="flex min-h-11 items-center rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented">
+      <Brand size="md" />
     </NuxtLink>
-  </DefineBrand>
+  </DefineBrandLink>
   <DefineFooter>
     <div class="flex items-center justify-between gap-2">
       <span v-if="isStatic" class="text-sm text-muted" role="status">Offline report</span>
@@ -65,7 +64,7 @@ function toggleColorMode() {
   </DefineFooter>
   <UiAppShell flush-content inline-mobile-nav>
     <template #brand>
-      <Brand />
+      <BrandLink />
     </template>
     <template #sidebar>
       <AppSidebar />
@@ -76,13 +75,13 @@ function toggleColorMode() {
     <template #mobile="{ closeNav }">
       <div class="flex h-full min-h-0 flex-col">
         <div class="flex shrink-0 items-center justify-between gap-2 pb-2">
-          <Brand />
+          <BrandLink />
           <UiButton purpose="quiet" icon="close" aria-label="Close navigation menu" class="min-h-11 min-w-11 shrink-0 justify-center" @click="closeNav" />
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto scroll-overlay pt-2 pb-3">
           <AppSidebar @navigate="closeNav" />
         </div>
-        <div class="-mx-5 -mb-3 shrink-0 border-t border-default px-5 py-4">
+        <div class="-mx-5 -mb-3 shrink-0 border-t border-default px-5 py-3">
           <Footer />
         </div>
       </div>
@@ -91,7 +90,7 @@ function toggleColorMode() {
       <ShellHeader />
     </template>
     <div ref="content" class="h-full overflow-auto">
-      <div class="px-4 py-4 sm:px-5" :class="fluid ? 'w-full' : 'mx-auto max-w-7xl'">
+      <div class="px-3 py-3 sm:px-4" :class="fluid ? 'w-full' : 'mx-auto max-w-7xl'">
         <slot />
       </div>
     </div>

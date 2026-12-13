@@ -8,6 +8,7 @@ import { toast } from 'vue-sonner'
 import { extractRiplhRouteFields } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
+import { restrainedCwvColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
 import { comparisonForLoadedScan } from '~/features/sites/history-baselines'
 import { useScanStore } from '~/stores/scan'
 
@@ -166,19 +167,12 @@ export function overallRouteScore(row: Pick<RouteRow, 'scorePerformance' | 'scor
   return Math.round((scores.reduce((total, score) => total + score, 0) / scores.length) * 100)
 }
 
-export function cwvColor(metric: string, value: number | null): string {
-  switch (cwvBand(metric, value)) {
-    case 'good': return 'text-success'
-    case 'average': return 'text-warning'
-    case 'poor': return 'text-error'
-    default: return 'text-muted'
-  }
-}
+export const cwvColor = restrainedCwvColor
 
 function routeScore100Color(value: number | null): string {
-  if (value == null)
-    return 'var(--ui-text-muted)'
-  return bandHex(scoreBand(value / 100))
+  return restrainedScoreFillColor(value != null
+    ? value / 100
+    : null, 'var(--ui-text-muted)')
 }
 
 export function formatRouteMetric(value: number | null, unit: 'ms' | '' = 'ms'): string {

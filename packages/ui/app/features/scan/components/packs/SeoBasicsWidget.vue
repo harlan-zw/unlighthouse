@@ -118,7 +118,7 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
         return h('span', { class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words' }, row.original.url)
       return h(NuxtLink, {
         to,
-        class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded',
+        class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded',
         onClick: (event: MouseEvent) => {
           if (shouldOpenInSlideover(event)) {
             event.preventDefault()
@@ -170,12 +170,6 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
     <FindingsAccordion :findings="report.findings" />
 
     <UiCard v-if="report.routeChecks.length" size="sm" flush title="Route Checks" title-tag="h2">
-      <template #actions>
-        <UiHelpLabel
-          text="Crawlability"
-          tooltip="Based on Lighthouse is-crawlable, HTTP status, and robots.txt checks."
-        />
-      </template>
       <UiTable
         size="sm"
         enable-sorting
@@ -188,7 +182,7 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
         role="region"
         aria-label="Route Checks"
         label="Route Checks"
-        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
         @row-click="inspectRouteCheck"
       />
     </UiCard>

@@ -6,6 +6,7 @@ import { h } from 'vue'
 import { filterSiteRows, siteGroupOptions, useSitesHome } from '~/features/sites/home'
 import { useSitesRegistry } from '~/features/sites/registry'
 import { originOf } from '~/features/sites/site-url'
+import { scoreBand } from '~/utils/scoring'
 import { normalizeSiteUrl } from '~/utils/site-url'
 
 definePageMeta({ middleware: 'onboarding' })
@@ -91,10 +92,13 @@ function retryLoad() {
 }
 
 const { scoreToRingColor } = createScoreColorHelpers()
-function score100Color(v: number | null): string {
-  return scoreToRingColor(v == null
-    ? null
-    : v / 100)
+function score100Color(v: number | null): string | undefined {
+  if (v == null)
+    return undefined
+  const band = scoreBand(v / 100)
+  return band === 'average' || band === 'poor'
+    ? scoreToRingColor(v / 100)
+    : undefined
 }
 
 // ── Sites table ──────────────────────────────────────────────────────────────
@@ -147,10 +151,10 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
     {
       accessorKey: 'name',
       header: 'Site',
-      cell: ({ row }) => h('div', { class: 'flex items-center gap-2.5 min-w-0' }, [
+      cell: ({ row }) => h('div', { class: 'flex items-center gap-3 min-w-0' }, [
         h(FaviconC, { domain: row.original.slug, size: 18, alt: `${row.original.name} favicon` }),
         h('div', { class: 'min-w-0' }, [
-          h('div', { class: 'flex items-center gap-1.5 min-w-0' }, [
+          h('div', { class: 'flex items-center gap-2 min-w-0' }, [
             h('span', { class: 'text-sm font-medium truncate' }, row.original.name),
             !row.original.registered && h(TooltipC, {
               title: 'Unregistered',
@@ -215,22 +219,22 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
       <template #body>
         <form id="site-form" class="space-y-4" @submit.prevent="saveSite">
           <UFormField name="site-url" label="URL" required :error="formUrlError || undefined">
-            <UInput id="site-url" v-model="formUrl" name="site-url" type="text" :autofocus="!editing" placeholder="example.com…" autocomplete="url" inputmode="url" enterkeyhint="done" autocapitalize="none" :spellcheck="false" aria-required="true" :aria-invalid="Boolean(formUrlError)" class="w-full font-mono" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
+            <UiInput id="site-url" v-model="formUrl" name="site-url" type="text" :autofocus="!editing" placeholder="example.com…" autocomplete="url" inputmode="url" enterkeyhint="done" autocapitalize="none" :spellcheck="false" aria-required="true" :aria-invalid="Boolean(formUrlError)" class="w-full font-mono" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
           </UFormField>
           <p v-if="editingUrlChanged" class="text-sm text-warning">
             Changing the URL creates a new site. The old one will remain.
           </p>
           <UFormField name="display-name" label="Display name" hint="optional">
-            <UInput id="display-name" v-model="formName" name="display-name" :autofocus="Boolean(editing)" :placeholder="editing?.name || 'example.com'" autocomplete="organization" class="w-full" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
+            <UiInput id="display-name" v-model="formName" name="display-name" :autofocus="Boolean(editing)" :placeholder="editing?.name || 'example.com'" autocomplete="organization" class="w-full" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
           </UFormField>
           <UFormField name="site-group" label="Group" hint="optional">
-            <UInput id="site-group" v-model="formGroup" name="site-group" placeholder="Production or staging" autocomplete="off" class="w-full" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
-            <div v-if="groupSuggestions.length" class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Existing groups">
+            <UiInput id="site-group" v-model="formGroup" name="site-group" placeholder="Production or staging" autocomplete="off" class="w-full" :ui="{ base: 'min-h-11 lg:min-h-8' }" />
+            <div v-if="groupSuggestions.length" class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Existing groups">
               <button
                 v-for="g in groupSuggestions"
                 :key="g"
                 type="button"
-                class="inline-flex min-h-7 items-center rounded-md border px-2 py-0.5 text-xs transition-colors"
+                class="inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
                 :class="formGroup.trim() === g
                   ? 'border-accented bg-elevated text-highlighted font-medium'
                   : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -252,14 +256,14 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
     <UiPageHeader title="Sites" flush>
       <template v-if="!isStatic && !isEmpty" #actions>
         <UiButton purpose="secondary" icon="add" label="Add site" @click="openAdd" />
-        <UiButton purpose="cta" icon="add" @click="openRunScan()">
+        <UiButton purpose="cta" icon="radar" @click="openRunScan()">
           Run scan
         </UiButton>
       </template>
     </UiPageHeader>
 
     <!-- Active scan banner -->
-    <button v-if="activeScan.isActive" type="button" class="w-full rounded-lg border border-info/30 bg-info/5 p-4 text-left transition-colors hover:bg-info/10" @click="openActiveScan">
+    <button v-if="activeScan.isActive" type="button" class="w-full rounded-lg border border-default bg-elevated/40 p-4 text-left transition-colors hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" @click="openActiveScan">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
           <span class="relative flex size-2">
@@ -270,7 +274,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
         </div>
         <span class="text-sm tabular-nums text-muted">{{ activeScan.scanned }}/{{ activeScan.total }}</span>
       </div>
-      <UProgress :model-value="activeScan.percent" size="sm" />
+      <UProgress :model-value="activeScan.percent" color="neutral" size="sm" />
     </button>
 
     <!-- Failed to load sites or scans. Shown instead of the empty state so an
@@ -296,7 +300,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
 
     <template v-else>
       <div v-if="showFilterBar" class="flex flex-wrap items-center gap-2">
-        <UInput
+        <UiInput
           v-if="showSearchFilter"
           v-model="searchQuery"
           name="site-search"
@@ -309,10 +313,10 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
           class="w-full sm:w-64"
           :ui="{ base: 'min-h-11 lg:min-h-8' }"
         />
-        <div v-if="showGroupFilter" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by group">
+        <div v-if="showGroupFilter" class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by group">
           <button
             type="button"
-            class="inline-flex min-h-8 items-center rounded-md border px-2.5 py-1 text-xs transition-colors lg:min-h-7"
+            class="inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             :class="selectedGroup === 'all'
               ? 'border-accented bg-elevated text-highlighted font-medium'
               : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -324,7 +328,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
             v-for="group in groupFilterOptions"
             :key="group"
             type="button"
-            class="inline-flex min-h-8 items-center rounded-md border px-2.5 py-1 text-xs transition-colors lg:min-h-7"
+            class="inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             :class="selectedGroup === group
               ? 'border-accented bg-elevated text-highlighted font-medium'
               : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -346,7 +350,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
         </UiButton>
       </UiEmptyState>
 
-      <UiTable v-else size="sm" class="site-results min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" tabindex="0" role="region" aria-label="Sites" label="Sites" :columns="columns" :data="filteredRows" :loading="historyStatus === 'pending'" enable-sorting row-clickable row-hover row-id="key" @row-click="openSite">
+      <UiTable v-else size="sm" class="site-results min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" tabindex="0" role="region" aria-label="Sites" label="Sites" :columns="columns" :data="filteredRows" :loading="historyStatus === 'pending'" enable-sorting row-clickable row-hover row-id="key" @row-click="openSite">
         <template #actions="{ row }">
           <div class="flex items-center justify-end gap-1">
             <UiTooltip text="History & trends">

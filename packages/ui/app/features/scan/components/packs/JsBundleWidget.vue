@@ -282,7 +282,7 @@ const columns: UiTableColumn<BundleFinding>[] = [
         :data="filteredFindings"
         :row-id="(r) => `${r.kind}:${r.resource}`"
         label="JS bundle findings"
-        class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
         tabindex="0"
         role="region"
         aria-label="JS bundle findings"
@@ -299,17 +299,17 @@ const columns: UiTableColumn<BundleFinding>[] = [
                   <NuxtLink
                     v-if="affectedRouteLink(r)"
                     :to="affectedRouteLink(r)"
-                    class="inline-flex min-h-11 items-center break-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-6"
+                    class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                     @click="onRouteClick($event, r, row.routes)"
                   >
                     {{ r }}
                   </NuxtLink>
-                  <span v-else class="break-all">{{ r }}</span>
+                  <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
                 </li>
                 <li v-if="row.routeCount > row.routes.length">
                   <button
                     type="button"
-                    class="inline-flex min-h-11 lg:min-h-6 items-center font-sans text-xs text-highlighted hover:underline cursor-pointer"
+                    class="inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 py-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
                     @click="inspectMoreRoutes(row.routes)"
                   >
                     +{{ row.routeCount - row.routes.length }} more

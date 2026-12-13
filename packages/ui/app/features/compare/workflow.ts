@@ -1,78 +1,52 @@
-import type { CompareReport, CompareRouteRow, ScanId } from '@unlighthouse/contracts'
+import type { CompareReport, CompareRouteRow, Device, ScanId } from '@unlighthouse/contracts'
 import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
 import type { ApiError } from '~/composables/useApiError'
-import type { CompareScanLike } from '~/features/compare/state'
+import type { CompareDetailReport, ThresholdPresetKey } from '~/features/compare/presentation'
+import type { CompareDeviceFilter, CompareScanOption, CompareStatusFilter } from '~/features/compare/state'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { useClipboard, watchDebounced } from '@vueuse/core'
 import { computed, reactive, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { normalizeApiError } from '~/composables/useApiError'
-import { compareRowKey } from '~/features/compare/presentation'
-import { comparePairCompatibility, didComparePairChange, parseCompareQueryState } from '~/features/compare/state'
+import {
+  compareRowKey,
+  THRESHOLD_PRESETS,
+  thresholdPayload,
+} from '~/features/compare/presentation'
+import {
+  areCompareQueriesEqual,
+  COMPARE_THRESHOLD_KEYS,
+  comparePairCompatibility,
+  emptyThresholdMap,
+  isBaseNewerThanCurrent,
+  isEligibleCompareScan,
+  isValidAutoBaseCandidate,
+  mergeCompareScanOptions,
+  parseCompareQueryState,
+  parseCompareSelectedQuery,
+  parseCompareThresholdsQuery,
+  pickFallbackBaseScan,
+  resolveCompatibleDeviceFilter,
+  serializeCompareQuery,
+  sortCompareScansNewestFirst,
+} from '~/features/compare/state'
 import { optionalScanId, routeParamString } from '~/features/scan/route-context'
-import { scanLinkPath } from '~/features/scan/scan-links'
-import { hasMultipleDevicesForScans } from '~/features/sites/scan-pairs'
 import { originOf } from '~/features/sites/site-url'
 import { siteSlug } from '~/utils/site'
 
-export type { CompareDeviceFilter, CompareStatusFilter } from '~/features/compare/state'
+export type { CompareDetailReport, CompareRouteRow, ThresholdPresetKey }
+export type { AutoBaseCandidate, CompareDeviceFilter, CompareScanOption, CompareStatusFilter } from '~/features/compare/state'
+export { isEligibleCompareScan, isValidAutoBaseCandidate, mergeCompareScanOptions, pickFallbackBaseScan } from '~/features/compare/state'
 
-// compare.detail's output isn't exported as a named type, so derive it from the
-// typed client. compare.run reuses the exported CompareReport schema.
-export type CompareDetailReport = Awaited<ReturnType<UnlighthouseClient['compare.detail']>>
-export type { CompareRouteRow }
-type CompareThresholdPayload = NonNullable<Parameters<UnlighthouseClient['compare.run']>[0]['thresholds']>
-type CompareThresholdKey = keyof CompareThresholdPayload
-
-export type ThresholdPresetKey = 'strict' | 'standard' | 'relaxed'
-
-export const THRESHOLD_PRESETS: Record<ThresholdPresetKey, Record<string, string>> = {
-  strict: {
-    'performance': '0.02',
-    'accessibility': '0.02',
-    'seo': '0.02',
-    'best-practices': '0.02',
-    'agentic-browsing': '0.02',
-    'lcp': '250',
-    'cls': '0.05',
-    'inp': '100',
-  },
-  standard: {
-    'performance': '0.05',
-    'accessibility': '0.05',
-    'seo': '0.05',
-    'best-practices': '0.05',
-    'agentic-browsing': '0.05',
-    'lcp': '500',
-    'cls': '0.1',
-    'inp': '200',
-  },
-  relaxed: {
-    'performance': '0.1',
-    'accessibility': '0.1',
-    'seo': '0.1',
-    'best-practices': '0.1',
-    'agentic-browsing': '0.1',
-    'lcp': '1000',
-    'cls': '0.25',
-    'inp': '400',
-  },
+type FindPreviousInput = Parameters<UnlighthouseClient['compare.findPrevious']>[0] & {
+  beforeStartedAt?: string
+  currentScanId?: ScanId
+  allowCrossBranch?: boolean
 }
 
-const COMPARE_THRESHOLD_KEYS: ReadonlySet<string> = new Set([
-  'performance',
-  'accessibility',
-  'seo',
-  'best-practices',
-  'agentic-browsing',
-  'lcp',
-  'cls',
-  'inp',
-  'fcp',
-  'ttfb',
-  'tbt',
-  'si',
-])
+type CompareDetailInput = Parameters<UnlighthouseClient['compare.detail']>[0] & {
+  device?: Device
+}
 
 // The cwv pack's base/current payloads are `unknown` in the contract (each pack
 // owns its shape); narrow to the fields this view reads.
@@ -111,79 +85,13 @@ type CompareResult<T>
   = | { _tag: 'ok', data: T }
     | { _tag: 'err', error: ApiError }
 
-function isCompareThresholdKey(key: string): key is CompareThresholdKey {
-  return COMPARE_THRESHOLD_KEYS.has(key)
+function serializeThresholdsKey(thresholds: Record<string, string>): string {
+  return COMPARE_THRESHOLD_KEYS.map(k => `${k}=${(thresholds[k] ?? '').trim()}`).join('&')
 }
 
-export function thresholdPayload(thresholds: Record<string, string>): CompareThresholdPayload | undefined {
-  const out: CompareThresholdPayload = {}
-  for (const [k, v] of Object.entries(thresholds)) {
-    if (!isCompareThresholdKey(k))
-      continue
-    const n = Number.parseFloat(v)
-    if (!Number.isNaN(n) && v.trim() !== '')
-      out[k] = n
-  }
-  return Object.keys(out).length
-    ? out
-    : undefined
-}
-
-function scanDevices(scan: CompareScanLike): string[] {
-  return scan.summary?.devices?.length
-    ? scan.summary.devices
-    : [scan.device]
-}
-
-export interface AutoBaseCandidate extends CompareScanLike {
-  scanId: ScanId
-  startedAt?: string | null
-}
-
-export function pickFallbackBaseScan(
-  current: AutoBaseCandidate,
-  candidates: readonly AutoBaseCandidate[],
-): ScanId | null {
-  const currentDevices = new Set(scanDevices(current))
-  const compatible = candidates.filter((candidate) => {
-    if (candidate.scanId === current.scanId)
-      return false
-    return scanDevices(candidate).some(d => currentDevices.has(d))
-  })
-  if (!compatible.length)
-    return null
-
-  const currentTs = current.startedAt
-    ? Date.parse(current.startedAt)
-    : Number.NaN
-  const sortNewestFirst = (a: AutoBaseCandidate, b: AutoBaseCandidate) => {
-    const aTs = a.startedAt
-      ? Date.parse(a.startedAt)
-      : 0
-    const bTs = b.startedAt
-      ? Date.parse(b.startedAt)
-      : 0
-    return (Number.isFinite(bTs)
-      ? bTs
-      : 0) - (Number.isFinite(aTs)
-      ? aTs
-      : 0) || a.scanId.localeCompare(b.scanId)
-  }
-
-  if (Number.isFinite(currentTs)) {
-    const older = compatible
-      .filter((candidate) => {
-        const ts = candidate.startedAt
-          ? Date.parse(candidate.startedAt)
-          : Number.NaN
-        return Number.isFinite(ts) && ts < currentTs
-      })
-      .sort(sortNewestFirst)
-    if (older[0])
-      return older[0].scanId
-  }
-
-  return [...compatible].sort(sortNewestFirst)[0]?.scanId ?? null
+function copyThresholdMap(target: Record<string, string>, source: Record<string, string>) {
+  for (const key of COMPARE_THRESHOLD_KEYS)
+    target[key] = source[key] ?? ''
 }
 
 export function useCompareWorkflow() {
@@ -193,86 +101,80 @@ export function useCompareWorkflow() {
   const requestUrl = useRequestURL()
   const { copy } = useClipboard({ legacy: true })
 
-  // Site comes off the route param (/sites/:siteId/compare); both scan ids
-  // ride the query string (`?current=&base=`) so the whole compare is
-  // deep-linkable and refresh-survives.
   const siteId = computed(() => routeParamString(route.params.siteId) ?? '')
 
-  // `undefined` is the "nothing picked" sentinel; once chosen it's a real
-  // ScanId, matching both the `value: s.scanId` items the USelect renders and
-  // the v-model type the select infers from those items.
   const initialQuery = parseCompareQueryState(route.query)
   const currentScanId = ref<ScanId | undefined>(optionalScanId(route.query.current))
   const baseScanId = ref<ScanId | undefined>(optionalScanId(route.query.base))
-  const statusFilter = ref(initialQuery.status)
-  const deviceFilter = ref(initialQuery.device)
+  const statusFilter = ref<CompareStatusFilter>(initialQuery.status)
+  const deviceFilter = ref<CompareDeviceFilter>(initialQuery.device)
+  const searchInput = ref(initialQuery.q)
   const urlFilter = ref(initialQuery.q)
   const page = ref(initialQuery.page)
   const sortKey = ref(initialQuery.sort)
+  const selectedRowKey = ref<string | null>(parseCompareSelectedQuery(route.query))
 
-  function compareQuery() {
-    return {
-      ...route.query,
-      current: currentScanId.value || undefined,
-      base: baseScanId.value || undefined,
-      status: statusFilter.value === 'all'
-        ? undefined
-        : statusFilter.value,
-      device: deviceFilter.value || undefined,
-      q: urlFilter.value || undefined,
-      page: page.value === 1
-        ? undefined
-        : String(page.value),
-      sort: sortKey.value === 'delta-perf-desc'
-        ? undefined
-        : sortKey.value,
-    }
+  const appliedThresholds = reactive<Record<string, string>>(parseCompareThresholdsQuery(route.query))
+  const draftThresholds = reactive<Record<string, string>>({ ...appliedThresholds })
+
+  function buildCompareQuery() {
+    return serializeCompareQuery(route.query, {
+      currentScanId: currentScanId.value,
+      baseScanId: baseScanId.value,
+      status: statusFilter.value,
+      device: deviceFilter.value,
+      q: urlFilter.value,
+      page: page.value,
+      sort: sortKey.value,
+      selected: selectedRowKey.value,
+      thresholds: appliedThresholds,
+    })
   }
 
-  // Sync both picks back into the URL in one navigation — updating them
-  // separately would race (each `router.replace` reads the still-stale
-  // `route.query` before the previous one resolves) and could drop one of
-  // the two writes.
-  watch([
-    currentScanId,
-    baseScanId,
-    statusFilter,
-    deviceFilter,
-    urlFilter,
-    page,
-    sortKey,
-  ], () => {
-    void router.replace({
-      query: compareQuery(),
-    })
-  })
-
-  // Inbound: Vue Router reuses this component across query-only navigations
-  // (e.g. swapDirection, base picks), so browser Back/Forward changes
-  // `route.query` without remounting — without this watch the refs (and
-  // everything derived from them) go stale vs the address bar. Guarded to
-  // only assign on an actual diff so it doesn't fight the outbound sync
-  // above (assigning back would just re-replace with the same query).
+  // Inbound route sync (browser Back/Forward). Only assigns refs when values
+  // actually changed so outbound sync never loops.
   watch(() => route.query, (query) => {
     const parsed = parseCompareQueryState(query)
     const nextCurrent = optionalScanId(query.current)
     const nextBase = optionalScanId(query.base)
+    const pairChanged = nextCurrent !== currentScanId.value || nextBase !== baseScanId.value
     if (nextCurrent !== currentScanId.value)
       currentScanId.value = nextCurrent
     if (nextBase !== baseScanId.value)
       baseScanId.value = nextBase
-    statusFilter.value = parsed.status
-    deviceFilter.value = parsed.device
-    urlFilter.value = parsed.q
-    page.value = parsed.page
-    sortKey.value = parsed.sort
+    if (pairChanged) {
+      report.value = null
+      packReport.value = null
+      packError.value = null
+    }
+    if (parsed.status !== statusFilter.value)
+      statusFilter.value = parsed.status
+    if (parsed.device !== deviceFilter.value)
+      deviceFilter.value = parsed.device
+    if (parsed.q !== urlFilter.value) {
+      urlFilter.value = parsed.q
+      searchInput.value = parsed.q
+    }
+    if (parsed.page !== page.value)
+      page.value = parsed.page
+    if (parsed.sort !== sortKey.value)
+      sortKey.value = parsed.sort
+    const nextSelected = parseCompareSelectedQuery(query)
+    if (nextSelected !== selectedRowKey.value)
+      selectedRowKey.value = nextSelected
+    const parsedThresholds = parseCompareThresholdsQuery(query)
+    if (serializeThresholdsKey(parsedThresholds) !== serializeThresholdsKey(appliedThresholds)) {
+      copyThresholdMap(appliedThresholds, parsedThresholds)
+      copyThresholdMap(draftThresholds, parsedThresholds)
+    }
   })
 
+  // Metadata queries for pinned scan IDs.
   const { data: currentMeta, error: currentMetaError, status: currentMetaStatus, refresh: refreshCurrentMeta } = useApiQuery(
     'scan.meta',
     () => ({ scanId: currentScanId.value }),
     {
-      enabled: () => !!currentScanId.value,
+      enabled: () => Boolean(currentScanId.value),
     },
   )
 
@@ -280,91 +182,171 @@ export function useCompareWorkflow() {
     'scan.meta',
     () => ({ scanId: baseScanId.value }),
     {
-      enabled: () => !!baseScanId.value,
+      enabled: () => Boolean(baseScanId.value),
     },
   )
 
-  // History is loaded with a generous page size so users with many scans can
-  // still pick anything from the dropdown without paging. 200 is the server cap;
-  // for orgs that exceed it we'd need a search box.
-  const { data: history, error: historyError, status: historyStatus, refresh: refreshHistory } = useApiQuery(
-    'history.list',
-    () => ({ page: 1, pageSize: 200 }),
+  // Site registry lookup (cached across SidebarShell/AppSidebar) to resolve the
+  // canonical `site` origin URL for site-scoped history queries.
+  const { data: sitesData, error: sitesError, status: sitesStatus } = useApiQuery('sites.list', () => ({}))
+  const registeredSite = computed(() =>
+    (sitesData.value?.sites ?? []).find(site => siteSlug(site.url) === siteId.value) ?? null,
   )
 
-  // Bootstrap-only origin for a bare `/sites/{slug}/compare` with no
-  // `?current` (see the pool-default watch below): the slug can't
-  // disambiguate scheme/port, so match it against an actual history row's
-  // `site` string instead of reconstructing a URL from it — reconstruction
-  // (`resolveSiteUrl` + its `https://{slug}` fallback) is exactly what
-  // produces a mismatched origin for http / non-default-port / unregistered
-  // sites, which is the bug this derivation exists to avoid.
-  const slugOrigin = computed(() => {
-    const fromHistory = history.value?.items?.find(s => siteSlug(s.site) === siteId.value)
-    return fromHistory
-      ? (originOf(fromHistory.site) ?? fromHistory.site)
+  const knownSiteFromMetaOrRegistry = computed(() =>
+    currentMeta.value?.site
+    || baseMeta.value?.site
+    || registeredSite.value?.url
+    || null,
+  )
+
+  // Fallback discovery query ONLY for unregistered sites visited without ?current/?base.
+  const { data: discoveryHistory, error: discoveryError, status: discoveryStatus, refresh: refreshDiscovery } = useApiQuery(
+    'history.list',
+    () => ({ page: 1, pageSize: 200 }),
+    {
+      key: () => `compare-discovery:${siteId.value}`,
+      enabled: () => !knownSiteFromMetaOrRegistry.value && (Boolean(sitesData.value) || Boolean(sitesError.value)) && !registeredSite.value,
+    },
+  )
+
+  const discoveredSiteUrl = computed(() => {
+    const match = (discoveryHistory.value?.items ?? []).find(s => siteSlug(s.site) === siteId.value)
+    return match?.site ?? null
+  })
+
+  const resolvedSiteUrl = computed(() =>
+    knownSiteFromMetaOrRegistry.value
+    || discoveredSiteUrl.value
+    || null,
+  )
+
+  // Site-scoped history query once the site's URL is known (avoids truncation by
+  // unrelated sites' scans).
+  const { data: siteHistory, error: siteHistoryError, status: siteHistoryStatus, refresh: refreshSiteHistory } = useApiQuery(
+    'history.list',
+    () => ({
+      site: resolvedSiteUrl.value ?? undefined,
+      page: 1,
+      pageSize: 200,
+    }),
+    {
+      key: () => `compare-history:${resolvedSiteUrl.value ?? ''}`,
+      enabled: () => Boolean(resolvedSiteUrl.value),
+    },
+  )
+
+  const historyError = computed(() => {
+    if (resolvedSiteUrl.value)
+      return siteHistoryError.value ?? null
+    return discoveryError.value ?? (!knownSiteFromMetaOrRegistry.value
+      ? sitesError.value
+      : null)
+  })
+
+  const historyPending = computed(() => {
+    if (historyError.value)
+      return false
+    if (resolvedSiteUrl.value)
+      return siteHistoryStatus.value === 'pending' && !siteHistory.value
+    if (currentScanId.value && currentMetaStatus.value === 'pending')
+      return true
+    if (baseScanId.value && baseMetaStatus.value === 'pending')
+      return true
+    if (sitesStatus.value === 'pending' && !sitesData.value)
+      return true
+    if (!knownSiteFromMetaOrRegistry.value && !registeredSite.value && discoveryStatus.value === 'pending')
+      return true
+    return false
+  })
+
+  function refreshHistory() {
+    if (resolvedSiteUrl.value)
+      return refreshSiteHistory()
+    return refreshDiscovery()
+  }
+
+  const currentOrigin = computed(() => {
+    const site = resolvedSiteUrl.value
+    return site
+      ? (originOf(site) ?? site)
       : null
   })
 
-  // The pool's real origin is the *current* scan's own `site` string once it
-  // resolves — the ground truth, unaffected by slug ambiguity. Falls back to
-  // slugOrigin only until a `currentScanId` exists to resolve.
-  const currentOrigin = computed(() => {
-    const site = currentMeta.value?.site
-    return site
-      ? (originOf(site) ?? site)
-      : slugOrigin.value
-  })
-
-  // Every complete scan of this site — the base pool for both the default
-  // "current" pick and the base picker.
-  const poolScans = computed(() => {
-    if (!history.value?.items || !currentOrigin.value)
+  const poolScans = computed<CompareScanOption[]>(() => {
+    const items = siteHistory.value?.items ?? discoveryHistory.value?.items ?? []
+    if (!items.length || !currentOrigin.value)
       return []
-    return history.value.items.filter(s =>
-      s.status === 'complete'
-      && originOf(s.site) === currentOrigin.value,
-    )
+    return items
+      .filter(s =>
+        isEligibleCompareScan(s)
+        && originOf(s.site) === currentOrigin.value,
+      )
+      .sort(sortCompareScansNewestFirst)
   })
 
-  // No `?current` in the URL: default to the site's latest completed scan
-  // and write it back so `/sites/{slug}/compare` with no params just works.
-  // Doesn't override an explicit URL pick.
+  // Auto-pick the newest completed scan with audited routes when ?current is absent.
   watch(poolScans, (pool) => {
     if (currentScanId.value || !pool.length)
       return
-    const latest = [...pool].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
+    const latest = pool[0]
     if (latest)
       currentScanId.value = latest.scanId
   }, { immediate: true })
 
-  // Only scans of the same site (excluding current) can produce meaningful
-  // route overlap.
-  const otherScans = computed(() => poolScans.value.filter(s => s.scanId !== currentScanId.value))
-  const currentScans = computed(() => poolScans.value.filter(s => s.scanId !== baseScanId.value))
+  // Merge pinned baseMeta / currentMeta into the picker items when absent from
+  // the 200-item history window so URL links never display blank selectors.
+  const otherScans = computed(() =>
+    mergeCompareScanOptions(poolScans.value, baseMeta.value, currentScanId.value),
+  )
+  const currentScans = computed(() =>
+    mergeCompareScanOptions(poolScans.value, currentMeta.value, baseScanId.value),
+  )
 
-  // Auto-pick the most recent prior scan on the same site (+ branch if the
-  // current scan has one), falling back to the newest device-compatible scan in
-  // `otherScans` when compare.findPrevious returns null.
   const { data: autoBase, status: autoBaseStatus } = useNuxtAsyncQuery<ScanId | null>(
     async () => {
       const meta = currentMeta.value
       const current = currentScanId.value
       if (!meta || !current)
         return null
-      return api['compare.findPrevious']({
+      const query: FindPreviousInput = {
         site: meta.site,
         device: meta.device,
         branch: meta.ciBranch ?? undefined,
         excludeScanId: current,
-      }).then(res => res.scanId ?? null).catch((err) => {
+        currentScanId: current,
+        beforeStartedAt: meta.startedAt,
+        allowCrossBranch: true,
+      }
+      const res = await api['compare.findPrevious'](query).catch((err) => {
         logOperationalWarn('ui.optional_api_read_failed', err, { command: 'compare.findPrevious', feature: 'compare-workflow' }, console)
         return null
       })
+      const candidateId = res?.scanId ?? null
+      if (!candidateId || candidateId === current)
+        return null
+
+      const inPool = (siteHistory.value?.items ?? discoveryHistory.value?.items ?? [])
+        .find(s => s.scanId === candidateId)
+      if (inPool) {
+        return isValidAutoBaseCandidate(meta, inPool)
+          ? candidateId
+          : null
+      }
+
+      const candidateMeta = await api['scan.meta']({ scanId: candidateId }).catch((err) => {
+        logOperationalWarn('ui.optional_api_read_failed', err, { command: 'scan.meta', feature: 'compare-workflow-autobase' }, console)
+        return null
+      })
+      if (!candidateMeta)
+        return null
+      return isValidAutoBaseCandidate(meta, candidateMeta)
+        ? candidateId
+        : null
     },
     {
-      key: () => `compare-auto:${currentScanId.value}`,
-      enabled: () => !!currentMeta.value && !baseScanId.value,
+      key: () => `compare-auto:${currentScanId.value ?? ''}:${currentMeta.value?.startedAt ?? ''}`,
+      enabled: () => Boolean(currentMeta.value) && !baseScanId.value && !currentMetaError.value,
     },
   )
 
@@ -386,6 +368,7 @@ export function useCompareWorkflow() {
           scanId: currentScanId.value,
           site: meta.site,
           device: meta.device,
+          status: meta.status,
           summary: meta.summary,
           startedAt: meta.startedAt,
         },
@@ -396,60 +379,24 @@ export function useCompareWorkflow() {
     }
   }, { immediate: true })
 
-  const selectedRowKey = ref<string | null>(null)
-
-  // Threshold UI bound to the same shape compare.detail accepts. Empty string
-  // means omit, and the handler falls back to CI defaults.
-  const thresholds = reactive<Record<string, string>>({
-    'performance': '',
-    'accessibility': '',
-    'seo': '',
-    'best-practices': '',
-    'agentic-browsing': '',
-    'lcp': '',
-    'cls': '',
-    'inp': '',
-  })
-
-  const activeThresholdCount = computed(() =>
-    Object.values(thresholds).filter(v => v.trim() !== '').length,
-  )
-
-  const activeThresholdPreset = computed<ThresholdPresetKey | null>(() => {
-    for (const key of ['strict', 'standard', 'relaxed'] as const) {
-      const preset = THRESHOLD_PRESETS[key]
-      if (Object.entries(preset).every(([k, v]) => thresholds[k] === v))
-        return key
+  // True until initial auto-resolution finishes, preventing a 3-stage empty flash.
+  const isResolvingPair = computed(() => {
+    if (historyError.value || currentMetaError.value || baseMetaError.value)
+      return false
+    if (!currentScanId.value)
+      return historyPending.value
+    if (!baseScanId.value) {
+      if (currentMetaStatus.value === 'pending' || !currentMeta.value)
+        return true
+      if (historyPending.value)
+        return true
+      if (autoBaseStatus.value === 'pending' || autoBaseStatus.value === 'idle')
+        return true
+      if (autoBase.value)
+        return true
     }
-    return null
+    return false
   })
-
-  function applyThresholdPreset(preset: ThresholdPresetKey) {
-    Object.assign(thresholds, THRESHOLD_PRESETS[preset])
-  }
-
-  function resetThresholds() {
-    for (const key of Object.keys(thresholds))
-      thresholds[key] = ''
-    if (pairCompatibility.value._tag === 'ready')
-      handleCompare()
-  }
-
-  const report = ref<CompareDetailReport | null>(null)
-  // Pack diffs come from compare.run (which is the threshold-based diff path);
-  // compare.detail only carries route data. Keep it separate so filter/sort
-  // changes do not refetch pack summaries.
-  const packReport = ref<CompareReport | null>(null)
-  const requestState = ref<CompareRequestState>({ _tag: 'idle' })
-  const packError = ref<ApiError | null>(null)
-  const copyingMarkdown = ref(false)
-  const copyingLink = ref(false)
-  const showLegacyMetrics = ref(false)
-  const showPackDetails = ref(false)
-  const comparing = computed(() => requestState.value._tag === 'loading')
-  const compareError = computed(() => requestState.value._tag === 'error'
-    ? requestState.value.error
-    : null)
 
   const pairCompatibility = computed(() => comparePairCompatibility({
     baseScanId: baseScanId.value,
@@ -458,7 +405,75 @@ export function useCompareWorkflow() {
     current: currentMeta.value,
   }))
 
-  const currentThresholdPayload = () => thresholdPayload(thresholds)
+  const effectiveDeviceFilter = computed<CompareDeviceFilter>(() =>
+    resolveCompatibleDeviceFilter(deviceFilter.value, pairCompatibility.value),
+  )
+
+  // Clean incompatible ?device= from URL once compatibility resolves.
+  watch(pairCompatibility, (compat) => {
+    if (compat._tag === 'ready' && deviceFilter.value && !compat.sharedDevices.includes(deviceFilter.value)) {
+      deviceFilter.value = ''
+      page.value = 1
+    }
+  }, { immediate: true })
+
+  const baseIsNewerThanCurrent = computed(() =>
+    isBaseNewerThanCurrent(baseMeta.value?.startedAt, currentMeta.value?.startedAt),
+  )
+
+  const activeThresholdCount = computed(() =>
+    Object.values(appliedThresholds).filter(v => v.trim() !== '').length,
+  )
+
+  const activeThresholdPreset = computed<ThresholdPresetKey | null>(() => {
+    for (const key of ['strict', 'standard', 'relaxed'] as const) {
+      const preset = THRESHOLD_PRESETS[key]
+      if (COMPARE_THRESHOLD_KEYS.every(k => (draftThresholds[k] ?? '').trim() === (preset[k] ?? '')))
+        return key
+    }
+    return null
+  })
+
+  function applyThresholdPreset(preset: ThresholdPresetKey) {
+    const values = THRESHOLD_PRESETS[preset]
+    copyThresholdMap(draftThresholds, values)
+    copyThresholdMap(appliedThresholds, values)
+    page.value = 1
+  }
+
+  function applyDraftThresholds() {
+    copyThresholdMap(appliedThresholds, draftThresholds)
+    page.value = 1
+  }
+
+  function resetThresholds() {
+    const cleared = emptyThresholdMap()
+    copyThresholdMap(draftThresholds, cleared)
+    copyThresholdMap(appliedThresholds, cleared)
+    page.value = 1
+  }
+
+  function syncDraftThresholds() {
+    copyThresholdMap(draftThresholds, appliedThresholds)
+  }
+
+  function updateDraftThreshold(key: string, value: string) {
+    draftThresholds[key] = value
+  }
+
+  const report = ref<CompareDetailReport | null>(null)
+  const packReport = ref<CompareReport | null>(null)
+  const requestState = ref<CompareRequestState>({ _tag: 'idle' })
+  const packError = ref<ApiError | null>(null)
+  const copyingMarkdown = ref(false)
+  const copyingLink = ref(false)
+  const showPackDetails = ref(false)
+  const comparing = computed(() => requestState.value._tag === 'loading')
+  const compareError = computed(() => requestState.value._tag === 'error'
+    ? requestState.value.error
+    : null)
+
+  const currentThresholdPayload = () => thresholdPayload(appliedThresholds)
 
   async function copyAsMarkdown() {
     const base = baseScanId.value
@@ -489,7 +504,7 @@ export function useCompareWorkflow() {
     copyingLink.value = true
     const href = new URL(router.resolve({
       path: route.path,
-      query: compareQuery(),
+      query: buildCompareQuery(),
     }).href, requestUrl.origin).toString()
     await copy(href)
       .then(() => toast.success('Comparison link copied'))
@@ -512,19 +527,22 @@ export function useCompareWorkflow() {
         error: normalizeApiError(new Error('Select both a base and current scan before comparing.')),
       }
     }
-    return api['compare.detail']({
+    const device = effectiveDeviceFilter.value || undefined
+    const detailInput: CompareDetailInput = {
       baseScanId: base,
       currentScanId: current,
+      device,
       page: page.value,
       pageSize: 100,
       sort: sortKey.value,
       filter: {
         url: urlFilter.value || undefined,
         status: statusFilter.value,
-        device: deviceFilter.value || undefined,
+        device,
       },
       thresholds: currentThresholdPayload(),
-    })
+    }
+    return api['compare.detail'](detailInput)
       .then(data => ({ _tag: 'ok' as const, data }))
       .catch(error => ({
         _tag: 'err' as const,
@@ -655,14 +673,87 @@ export function useCompareWorkflow() {
       : { _tag: 'ready' }
   }
 
-  let includePacksOnNextPageChange = false
-  function handleCompare() {
-    if (page.value !== 1) {
-      includePacksOnNextPageChange = true
-      page.value = 1
+  // Debounce text input and reset page=1 atomically so URL sync never races.
+  watchDebounced(searchInput, (next) => {
+    if (next === urlFilter.value)
+      return
+    urlFilter.value = next
+    page.value = 1
+  }, { debounce: 300, maxWait: 600 })
+
+  // Single post-flush URL sync.
+  watch([
+    currentScanId,
+    baseScanId,
+    statusFilter,
+    effectiveDeviceFilter,
+    urlFilter,
+    page,
+    sortKey,
+    selectedRowKey,
+    () => serializeThresholdsKey(appliedThresholds),
+  ], () => {
+    const nextQuery = buildCompareQuery()
+    if (!areCompareQueriesEqual(route.query, nextQuery))
+      void router.replace({ query: nextQuery })
+  }, { flush: 'post' })
+
+  // Single post-flush settled request trigger.
+  let lastPackKey = ''
+  watch([
+    () => pairCompatibility.value._tag === 'ready',
+    baseScanId,
+    currentScanId,
+    page,
+    sortKey,
+    urlFilter,
+    statusFilter,
+    effectiveDeviceFilter,
+    () => serializeThresholdsKey(appliedThresholds),
+  ], ([ready, base, current, _p, _sort, _q, _st, _dev, thresholdKey]) => {
+    if (!ready || !base || !current) {
+      requestState.value = { _tag: 'idle' }
       return
     }
-    void runComparison(true)
+    const packKey = `${base}|${current}|${thresholdKey}`
+    const includePacks = packKey !== lastPackKey || (packReport.value === null && packError.value === null)
+    lastPackKey = packKey
+    void runComparison(includePacks)
+  }, { immediate: true, flush: 'post' })
+
+  function selectBaseScan(id: ScanId | undefined) {
+    if (id === baseScanId.value)
+      return
+    baseScanId.value = id
+    report.value = null
+    packReport.value = null
+    packError.value = null
+    selectedRowKey.value = null
+    page.value = 1
+  }
+
+  function selectCurrentScan(id: ScanId | undefined) {
+    if (id === currentScanId.value)
+      return
+    currentScanId.value = id
+    report.value = null
+    packReport.value = null
+    packError.value = null
+    selectedRowKey.value = null
+    page.value = 1
+  }
+
+  function swapDirection() {
+    if (!baseScanId.value || !currentScanId.value)
+      return
+    const oldCurrent = currentScanId.value
+    currentScanId.value = baseScanId.value
+    baseScanId.value = oldCurrent
+    report.value = null
+    packReport.value = null
+    packError.value = null
+    selectedRowKey.value = null
+    page.value = 1
   }
 
   function retryComparison() {
@@ -681,56 +772,95 @@ export function useCompareWorkflow() {
     requestState.value = { _tag: 'ready' }
   }
 
-  function swapDirection() {
-    if (!baseScanId.value)
-      return
-    const oldCurrent = currentScanId.value
-    currentScanId.value = baseScanId.value
-    baseScanId.value = oldCurrent
-  }
-
   function onFilterInput(val: string) {
-    urlFilter.value = val
+    searchInput.value = val
   }
 
-  function resetPageAndFetch() {
-    if (page.value !== 1) {
-      page.value = 1
+  function setStatusFilter(next: CompareStatusFilter) {
+    if (statusFilter.value === next)
       return
-    }
-    void runComparison(false)
+    statusFilter.value = next
+    page.value = 1
   }
-  watchDebounced([
-    urlFilter,
-    statusFilter,
-    deviceFilter,
-    sortKey,
-  ], resetPageAndFetch, { debounce: 300, maxWait: 600 })
-  watch(page, () => {
-    const includePacks = includePacksOnNextPageChange
-    includePacksOnNextPageChange = false
-    void runComparison(includePacks)
-  })
+
+  function toggleStatusFilter(target: CompareStatusFilter) {
+    if (target === 'all') {
+      setStatusFilter('all')
+    }
+    else {
+      setStatusFilter(statusFilter.value === target
+        ? 'all'
+        : target)
+    }
+  }
+
+  function setDeviceFilter(next: CompareDeviceFilter) {
+    if (deviceFilter.value === next)
+      return
+    deviceFilter.value = next
+    page.value = 1
+  }
+
+  function setSortKey(next: string) {
+    if (sortKey.value === next)
+      return
+    sortKey.value = next
+    page.value = 1
+  }
+
+  function setPage(next: number) {
+    page.value = Math.max(1, next)
+  }
 
   function clearFilters() {
     statusFilter.value = 'all'
     deviceFilter.value = ''
+    searchInput.value = ''
     urlFilter.value = ''
     sortKey.value = 'delta-perf-desc'
+    page.value = 1
   }
 
-  const hasMultipleDevices = computed(() => hasMultipleDevicesForScans([currentMeta.value, baseMeta.value]))
+  const sharedDevices = computed<Device[]>(() =>
+    pairCompatibility.value._tag === 'ready'
+      ? pairCompatibility.value.sharedDevices
+      : [],
+  )
+
+  const hasMultipleDevices = computed(() => sharedDevices.value.length > 1)
+
+  const selectedRowIndex = computed(() => {
+    if (!selectedRowKey.value || !report.value)
+      return -1
+    return report.value.routes.items.findIndex(r => compareRowKey(r) === selectedRowKey.value)
+  })
 
   const selectedRow = computed(() => {
-    if (!selectedRowKey.value || !report.value)
+    const idx = selectedRowIndex.value
+    if (idx < 0 || !report.value)
       return null
-    return report.value.routes.items.find(r => compareRowKey(r) === selectedRowKey.value) ?? null
+    return report.value.routes.items[idx] ?? null
   })
+
+  const hasPrevRow = computed(() => selectedRowIndex.value > 0)
+  const hasNextRow = computed(() => {
+    const len = report.value?.routes.items.length ?? 0
+    return selectedRowIndex.value >= 0 && selectedRowIndex.value < len - 1
+  })
+
+  function stepSelectedRow(dir: -1 | 1) {
+    const items = report.value?.routes.items
+    if (!items?.length || selectedRowIndex.value < 0)
+      return
+    const next = items[selectedRowIndex.value + dir]
+    if (next)
+      selectedRowKey.value = compareRowKey(next)
+  }
 
   const totalPages = computed(() => {
     if (!report.value)
       return 1
-    return Math.ceil(report.value.routes.total / report.value.routes.pageSize)
+    return Math.max(1, Math.ceil(report.value.routes.total / report.value.routes.pageSize))
   })
 
   const verdict = computed(() => {
@@ -738,61 +868,49 @@ export function useCompareWorkflow() {
       return null
     const s = report.value.summary
     if (s.regressedRoutes > 0) {
-      return { tone: 'destructive', text: `${s.regressedRoutes} route${s.regressedRoutes === 1
-        ? ''
-        : 's'} regressed` }
+      return {
+        semantic: 'error' as const,
+        text: `${s.regressedRoutes} route${s.regressedRoutes === 1
+          ? ''
+          : 's'} regressed`,
+      }
     }
     if (s.improvedRoutes > 0) {
-      return { tone: 'default', text: `${s.improvedRoutes} route${s.improvedRoutes === 1
-        ? ''
-        : 's'} improved` }
+      return {
+        semantic: 'success' as const,
+        text: `${s.improvedRoutes} route${s.improvedRoutes === 1
+          ? ''
+          : 's'} improved`,
+      }
     }
-    if (s.addedRoutes > 0 || s.removedRoutes > 0)
-      return { tone: 'secondary', text: 'Route set changed' }
-    return { tone: 'outline', text: 'No significant change' }
+    if (s.addedRoutes > 0 || s.removedRoutes > 0) {
+      return {
+        semantic: 'info' as const,
+        text: 'Route set changed',
+      }
+    }
+    return {
+      semantic: 'neutral' as const,
+      text: 'No significant change',
+    }
   })
 
-  watch([baseScanId, currentScanId, pairCompatibility], ([base, current, compatibility], previous) => {
-    const [previousBase, previousCurrent] = previous ?? []
-    if (didComparePairChange(
-      previous?.length >= 2
-        ? [previousBase, previousCurrent]
-        : undefined,
-      [base, current],
-    )) {
-      report.value = null
-      packReport.value = null
-      packError.value = null
-      selectedRowKey.value = null
-      page.value = 1
-    }
-    if (compatibility._tag === 'ready')
-      void runComparison(true)
-    else
-      requestState.value = { _tag: 'idle' }
-  }, { immediate: true })
-
   function shortId(id: string | null | undefined): string {
-    if (!id)
-      return ''
-    return id.slice(0, 8)
-  }
-
-  function gotoOverview(id: string | undefined) {
-    if (!id)
-      return
-    router.push(scanLinkPath(siteId.value, id))
+    return id
+      ? id.slice(0, 8)
+      : ''
   }
 
   return {
     siteId,
+    resolvedSiteUrl,
     currentScanId,
     baseScanId,
     currentMeta,
     currentMetaError,
     currentMetaStatus,
     historyError,
-    historyStatus,
+    historyPending,
     refreshCurrentMeta,
     refreshHistory,
     baseMeta,
@@ -801,42 +919,57 @@ export function useCompareWorkflow() {
     refreshBaseMeta,
     otherScans,
     currentScans,
+    isResolvingPair,
     comparing,
     requestState,
     compareError,
     packError,
     pairCompatibility,
+    baseIsNewerThanCurrent,
     statusFilter,
-    deviceFilter,
+    deviceFilter: effectiveDeviceFilter,
+    sharedDevices,
+    searchInput,
     urlFilter,
     page,
     sortKey,
     selectedRowKey,
-    thresholds,
+    selectedRow,
+    hasPrevRow,
+    hasNextRow,
+    stepSelectedRow,
+    appliedThresholds,
+    draftThresholds,
     activeThresholdCount,
     activeThresholdPreset,
     applyThresholdPreset,
+    applyDraftThresholds,
     resetThresholds,
+    syncDraftThresholds,
+    updateDraftThreshold,
     report,
     copyingMarkdown,
     copyingLink,
-    showLegacyMetrics,
     showPackDetails,
     copyAsMarkdown,
     copyLink,
     cwvP75Rows,
     otherPackChanges,
-    handleCompare,
+    selectBaseScan,
+    selectCurrentScan,
     retryComparison,
     retryPacks,
     swapDirection,
     onFilterInput,
+    setStatusFilter,
+    toggleStatusFilter,
+    setDeviceFilter,
+    setSortKey,
+    setPage,
     clearFilters,
     hasMultipleDevices,
-    selectedRow,
     totalPages,
     verdict,
     shortId,
-    gotoOverview,
   }
 }

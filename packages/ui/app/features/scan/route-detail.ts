@@ -15,6 +15,7 @@ import {
 } from '~/features/scan/riplh'
 import { createScreenshotUrl, getScanId } from '~/features/scan/route-context'
 import { parseRecordedRouteUrl, routeDetailPath } from '~/features/scan/route-links'
+import { restrainedCwvColor, restrainedScoreColor } from '~/features/scan/score-restraint'
 import { useScanStore } from '~/stores/scan'
 
 type DeviceFilter = '' | 'mobile' | 'desktop'
@@ -190,15 +191,6 @@ function formatRouteDetailMetric(value: number | null | undefined, unit: 'ms' | 
   return formatMetricValue(value, unit)
 }
 
-function routeMetricColor(label: string, value: number | null | undefined): string {
-  switch (cwvBand(label, value)) {
-    case 'good': return 'text-success'
-    case 'average': return 'text-warning'
-    case 'poor': return 'text-error'
-    default: return 'text-muted'
-  }
-}
-
 function routeSeverityColor(severity: string | null): 'error' | 'warning' | 'neutral' {
   if (severity === 'fail')
     return 'error'
@@ -261,7 +253,7 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
   const router = useRouter()
   const store = useScanStore()
   const screenshotUrl = createScreenshotUrl()
-  const { scoreToColor, scoreToLabel } = createScoreColorHelpers()
+  const { scoreToLabel } = createScoreColorHelpers()
   const { fmtBytes: formatBytes } = createFormatters()
 
   const inSlideover = computed(() => Boolean(toValue(options.inSlideover)))
@@ -619,12 +611,12 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
     cwvMetrics,
     secondaryMetrics,
     categoryAudits,
-    scoreToColor,
+    scoreToColor: restrainedScoreColor,
     scoreToLabel,
     categoryScoreLabel,
     formatBytes,
     formatMetric: formatRouteDetailMetric,
-    metricColor: routeMetricColor,
+    metricColor: restrainedCwvColor,
     severityColor: routeSeverityColor,
     parseMarkdownLinks,
     hasVisibleContent: hasVisibleAuditItem,

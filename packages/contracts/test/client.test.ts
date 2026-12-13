@@ -181,4 +181,24 @@ describe('typed client', () => {
 
     expect(out.report).toEqual(report)
   })
+
+  it('gET compare.findPrevious serializes beforeStartedAt, currentScanId, and allowCrossBranch', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ scanId: null }))
+    const client = createClient({ fetch: fetchMock })
+    await client['compare.findPrevious']({
+      site: testUrl('https://example.com'),
+      device: 'desktop',
+      beforeStartedAt: '2026-07-02T00:00:00.000Z',
+      currentScanId: testScanId('curr-1'),
+      allowCrossBranch: true,
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(init.method).toBe('GET')
+    const parsed = new URL(url as string, 'http://localhost')
+    expect(parsed.pathname).toBe('/api/compare/findPrevious')
+    expect(parsed.searchParams.get('device')).toBe('desktop')
+    expect(parsed.searchParams.get('beforeStartedAt')).toBe('2026-07-02T00:00:00.000Z')
+    expect(parsed.searchParams.get('currentScanId')).toBe('curr-1')
+    expect(parsed.searchParams.get('allowCrossBranch')).toBe('true')
+  })
 })

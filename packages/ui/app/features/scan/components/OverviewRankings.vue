@@ -9,6 +9,7 @@ import { createScoreColorHelpers } from '~/composables/useScoreColor'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
+import { restrainedScoreColor } from '~/features/scan/score-restraint'
 
 const props = defineProps<{
   summary?: OverviewReport
@@ -22,7 +23,7 @@ const props = defineProps<{
 const route = useRoute()
 const router = useRouter()
 const { openInspect } = useRouteInspector()
-const { scoreToColor, scoreToLabel } = createScoreColorHelpers()
+const { scoreToLabel } = createScoreColorHelpers()
 type WorstRoute = OverviewReport['worstRoutes'][number]
 type TemplateGroup = OverviewReport['templateGroups'][number]
 
@@ -104,7 +105,7 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
             'aria-label': `View report for ${entry.url}${device
               ? ` (${device})`
               : ''}`,
-            'class': 'flex min-h-11 lg:min-h-0 min-w-0 items-center rounded-md font-mono text-sm text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+            'class': 'flex min-h-11 lg:min-h-0 min-w-0 items-center rounded-md font-mono text-sm text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented',
             'onClick': (event: MouseEvent) => {
               if (shouldOpenInSlideover(event)) {
                 event.preventDefault()
@@ -139,7 +140,7 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
     accessorKey: 'score',
     header: 'Score',
     align: 'right',
-    cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${scoreToColor(row.original.score)}` }, scoreToLabel(row.original.score)),
+    cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${restrainedScoreColor(row.original.score)}` }, scoreToLabel(row.original.score)),
   })
   return cols
 })
@@ -152,7 +153,7 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
     cell: ({ row }) => h(UiTooltip, { text: row.original.routeName ?? 'Unmatched routes', triggerAs: 'child' }, {
       default: () => h(NuxtLink, {
         to: templateRouteDestination(row.original),
-        class: 'block truncate font-mono text-sm text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        class: 'block truncate font-mono text-sm text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented',
       }, {
         default: () => row.original.routeName ?? 'Unmatched routes',
       }),
@@ -160,15 +161,15 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
   },
   {
     accessorKey: 'routes',
-    header: 'URL/device entries',
+    header: 'Routes',
     align: 'right',
     cell: ({ row }) => h('span', { class: 'text-sm tabular-nums' }, formatNumber(row.original.routes)),
   },
   {
     accessorKey: 'avgScore',
-    header: 'Overall score',
+    header: 'Score',
     align: 'right',
-    cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${scoreToColor(row.original.avgScore)}` }, scoreToLabel(row.original.avgScore)),
+    cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${restrainedScoreColor(row.original.avgScore)}` }, scoreToLabel(row.original.avgScore)),
   },
 ]
 </script>
@@ -177,12 +178,6 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
   <section class="min-w-0 space-y-4" aria-label="Scan rankings">
     <div class="grid min-w-0 grid-cols-1 gap-4" :class="showTemplates ? 'xl:grid-cols-2' : ''">
       <UiCard class="min-w-0 max-w-full" size="sm" flush title="Lowest overall scores">
-        <template #actions>
-          <UiHelpLabel
-            text="Top 5"
-            tooltip="Up to 5 audited URL/device entries, ranked by overall score (average of Performance, Accessibility, SEO, and Best Practices)."
-          />
-        </template>
         <div v-if="!summary" class="p-3 sm:p-4">
           <UiLoadingState :rows="3" />
         </div>
@@ -199,7 +194,7 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
             row-clickable
             label="Lowest overall scores"
             disable-pagination
-            class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
             tabindex="0"
             role="region"
             aria-label="Lowest overall scores"
@@ -212,12 +207,6 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
       </UiCard>
 
       <UiCard v-if="showTemplates" class="min-w-0 max-w-full" size="sm" flush title="Template groups">
-        <template #actions>
-          <UiHelpLabel
-            text="Top 5"
-            tooltip="Up to 5 groups, ranked by average overall score."
-          />
-        </template>
         <p v-if="loading" role="status" class="px-3 pt-3 sm:px-4 text-sm text-muted">
           Loading results...
         </p>
@@ -230,7 +219,7 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
           row-clickable
           label="Template groups"
           disable-pagination
-          class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
           tabindex="0"
           role="region"
           aria-label="Template groups"

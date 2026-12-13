@@ -30,7 +30,7 @@ function toggle() {
   <div>
     <button
       type="button"
-      class="flex min-h-11 items-center gap-1 w-full px-1 mb-1 rounded text-sm font-medium text-dimmed hover:text-default transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-muted lg:min-h-0 lg:text-xs"
+      class="flex min-h-11 items-center gap-1 w-full px-1 mb-1 rounded text-sm font-medium text-dimmed hover:text-default transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented dark:text-muted lg:min-h-0 lg:text-xs"
       :aria-expanded="open"
       @click="toggle"
     >

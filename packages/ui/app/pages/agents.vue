@@ -185,22 +185,11 @@ async function copyText(text: string) {
       description="This dashboard connects to a remote host. Enter the local project root that holds your Unlighthouse scans."
     />
 
-    <UiCard id="mcp" size="sm">
-      <template #header>
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="break-words font-strong text-default">
-            MCP
-          </h2>
-          <UiHelpLabel
-            text="Local stdio"
-            tooltip="Requires local unlighthouse-mcp. When Site URL is omitted, Unlighthouse selects the site with the most stored scans."
-          />
-        </div>
-      </template>
-      <div class="space-y-4">
+    <UiCard id="mcp" size="sm" title="MCP" title-tag="h2">
+      <div class="space-y-3">
         <div class="grid gap-3 sm:grid-cols-2">
           <UFormField label="Project root" required :error="rootError" hint="Absolute path">
-            <UInput
+            <UiInput
               :model-value="root"
               placeholder="/absolute/path/to/project"
               class="w-full font-mono"
@@ -211,7 +200,7 @@ async function copyText(text: string) {
             />
           </UFormField>
           <UFormField label="Site URL" :error="siteError" hint="Optional">
-            <UInput
+            <UiInput
               :model-value="site"
               placeholder="https://example.com"
               class="w-full font-mono"
@@ -220,12 +209,12 @@ async function copyText(text: string) {
               autocomplete="url"
               @update:model-value="onSiteInput"
             />
-            <div v-if="sites.length" class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Registered sites">
+            <div v-if="sites.length" class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Registered sites">
               <button
                 v-for="entry in sites"
                 :key="entry.id"
                 type="button"
-                class="inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs transition-colors"
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
                 :class="site.trim() === entry.url
                   ? 'border-accented bg-elevated text-highlighted font-medium'
                   : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -238,7 +227,7 @@ async function copyText(text: string) {
           </UFormField>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default pt-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default pt-3">
           <UTabs
             v-model="activeMcpTab"
             :content="false"
@@ -266,7 +255,7 @@ async function copyText(text: string) {
             tabindex="0"
             role="region"
             aria-label="Setup prompt"
-            class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
           />
           <UiStaticTerminal
             v-else-if="activeMcpTab === 'claude'"
@@ -287,16 +276,12 @@ async function copyText(text: string) {
       </div>
     </UiCard>
 
-    <section id="skill" aria-label="Skill" class="rounded-lg border border-default bg-default px-3 py-2 sm:px-4 space-y-2">
+    <section id="skill" aria-label="Skill" class="rounded-lg border border-default bg-default p-3 sm:p-4 space-y-3">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <UiDisclosure label="Skill: View SKILL.md" class="min-w-0 flex-1">
-          <CodeBlock :code="agentSkill" tabindex="0" role="region" aria-label="Skill" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+          <CodeBlock :code="agentSkill" tabindex="0" role="region" aria-label="Skill" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" />
         </UiDisclosure>
-        <div class="flex flex-wrap shrink-0 items-center gap-2 sm:pt-0.5">
-          <UiHelpLabel
-            text="SKILL.md"
-            tooltip="Save as SKILL.md in your agent's skill directory after connecting MCP."
-          />
+        <div class="flex flex-wrap shrink-0 items-center gap-2">
           <UiButton purpose="secondary" size="xs" icon="copy" @click="copyText(agentSkill)">
             Copy instructions
           </UiButton>
@@ -305,7 +290,7 @@ async function copyText(text: string) {
           </UiButton>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 border-t border-default pt-2 text-xs text-muted">
+      <div class="flex flex-wrap items-center gap-2 border-t border-default pt-3 text-xs text-muted">
         <span>Save SKILL.md:</span>
         <CodeBlock inline :code="agentSkillSaveCommand" class="text-xs" />
       </div>

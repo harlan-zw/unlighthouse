@@ -10,7 +10,7 @@ const summary = computed(() => categoryCoverageSummary(props.coverage, props.fin
   <div v-if="summary.title || coverage.missing > 0" class="space-y-1.5 text-xs text-muted">
     <UiSummaryStrip
       v-if="summary.title"
-      :status="coverage.analysed === 0 ? 'neutral' : 'success'"
+      :status="coverage.analysed > 0 && coverage.missing > 0 ? 'warning' : 'neutral'"
       :title="summary.title"
     >
       <template v-if="coverage.missing > 0" #meta>

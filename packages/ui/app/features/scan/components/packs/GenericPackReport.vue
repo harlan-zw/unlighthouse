@@ -97,7 +97,7 @@ function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' |
     return 'warning'
   }
   if (['good', 'pass', 'success'].includes(k))
-    return 'success'
+    return 'neutral'
   if (['info', 'minor'].includes(k))
     return 'info'
   return 'neutral'
@@ -106,7 +106,7 @@ function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' |
 
 <template>
   <div class="space-y-4">
-    <UiEmptyState v-if="!reportObj" icon="inbox" title="Run this pack to render report data." compact />
+    <UiEmptyState v-if="!reportObj" icon="inbox" title="Run this check to render report data." compact />
 
     <template v-else>
       <div v-if="severityCounts" class="flex flex-wrap gap-2">

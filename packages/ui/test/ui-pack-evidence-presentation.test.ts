@@ -5,14 +5,14 @@ describe('pack evidence presentation', () => {
   it('does not claim a pass when no report was read', () => {
     expect(categoryCoverageSummary({ eligible: 3, analysed: 0, missing: 3 }, 0)).toEqual({
       title: 'No reports available for this category',
-      scope: 'Reports available for 0 of 3 entries',
+      scope: 'Reports available for 0 of 3 routes',
       missing: '3 reports unavailable',
     })
   })
   it('describes empty available findings with partial coverage', () => {
     expect(categoryCoverageSummary({ eligible: 3, analysed: 1, missing: 2 }, 0)).toEqual({
       title: 'No findings in available reports',
-      scope: 'Reports available for 1 of 3 entries',
+      scope: 'Reports available for 1 of 3 routes',
       missing: '2 reports unavailable',
     })
   })

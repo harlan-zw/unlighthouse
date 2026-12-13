@@ -80,7 +80,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
 
     <QueryError v-if="scanMetaError" :error="scanMetaError" :on-retry="refreshScanMeta" />
 
-    <UiCard v-else-if="failedLiveRoute" size="sm">
+    <UiCard v-else-if="failedLiveRoute" size="sm" variant="surface">
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0 space-y-1">
@@ -236,12 +236,12 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       <!-- Unified Category Scores horizontal strip -->
       <div
         v-if="scores.length"
-        class="grid grid-cols-2 sm:grid-cols-4 rounded-lg border border-default bg-[var(--ui-card-bg)] divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden"
+        class="grid grid-cols-2 sm:grid-cols-4 rounded-lg border border-default bg-default divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden"
         :class="scores.length >= 5 && !inSlideover ? 'lg:grid-cols-5' : ''"
       >
-        <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 px-3.5 py-2.5 min-w-0">
+        <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 px-3 py-2 sm:px-4 min-w-0">
           <ScoreRing v-if="s.categoryScoreDisplayMode === 'gauge'" :score="s.score" size="sm" class="shrink-0" />
-          <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default bg-default/50">
+          <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default bg-muted/40">
             <UiIcon name="bot" class="size-4 text-muted" />
           </div>
           <div class="min-w-0">
@@ -262,6 +262,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       >
         <UiCard
           size="sm"
+          variant="surface"
           title="Performance metrics"
           :class="hasScreenshot ? (inSlideover ? 'md:col-span-2' : 'lg:col-span-2') : 'max-w-3xl'"
         >
@@ -270,10 +271,10 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               <div class="text-mini font-medium text-muted mb-1.5">
                 Core Web Vitals
               </div>
-              <div class="grid gap-2.5" :class="cwvMetrics.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'">
-                <div v-for="m in cwvMetrics" :key="m.label" class="rounded-md border border-default p-2.5 text-center">
-                  <div class="flex items-center justify-center gap-1 text-xs text-muted mb-1">
-                    <UiHelpLabel :text="m.label" :tooltip="m.description" />
+              <div class="grid gap-3" :class="cwvMetrics.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'">
+                <div v-for="m in cwvMetrics" :key="m.label" class="rounded-md bg-muted/40 p-2.5 text-center">
+                  <div class="text-xs text-muted mb-1">
+                    {{ m.label }}
                   </div>
                   <div class="numerals-display text-lg font-semibold" :class="metricColor(m.label, m.value)">
                     {{ formatMetric(m.value, m.unit) }}
@@ -286,10 +287,10 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               <div class="text-mini font-medium text-muted mb-1.5">
                 Diagnostic metrics
               </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div v-for="m in secondaryMetrics" :key="m.label" class="rounded-md border border-default p-2 text-center">
-                  <div class="flex items-center justify-center gap-1 text-xs text-muted mb-0.5">
-                    <UiHelpLabel :text="m.label" :tooltip="m.description" />
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div v-for="m in secondaryMetrics" :key="m.label" class="rounded-md bg-muted/40 p-2.5 text-center">
+                  <div class="text-xs text-muted mb-0.5">
+                    {{ m.label }}
                   </div>
                   <div class="numerals-display text-base font-semibold" :class="metricColor(m.label, m.value)">
                     {{ formatMetric(m.value, m.unit) }}
@@ -300,7 +301,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
           </div>
         </UiCard>
 
-        <UiCard v-if="hasScreenshot" size="sm" :class="inSlideover ? 'md:col-span-1' : 'lg:col-span-1'">
+        <UiCard v-if="hasScreenshot" size="sm" variant="surface" :class="inSlideover ? 'md:col-span-1' : 'lg:col-span-1'">
           <template #header>
             <div class="flex flex-row items-center justify-between gap-2">
               <h2 class="text-label text-muted">
@@ -309,7 +310,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               <div class="flex items-center gap-3">
                 <button
                   type="button"
-                  class="inline-flex min-h-11 min-w-11 items-center gap-1 text-xs text-muted hover:text-default transition-colors lg:min-h-6 lg:min-w-6"
+                  class="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md text-xs text-muted hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-6 lg:min-w-6"
                   @click="screenshotExpanded = true"
                 >
                   <UiIcon name="view" class="size-3" />
@@ -319,14 +320,14 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                   :href="screenshotFullUrl"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="inline-flex min-h-11 min-w-11 items-center gap-1 text-xs text-muted hover:text-default transition-colors lg:min-h-6 lg:min-w-6"
+                  class="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md text-xs text-muted hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-6 lg:min-w-6"
                 >Open <UiIcon name="external" class="size-3" /></a>
               </div>
             </div>
           </template>
           <button
             type="button"
-            class="group relative block w-full max-h-[220px] overflow-hidden rounded border border-default bg-elevated text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            class="group relative block w-full max-h-[220px] overflow-hidden rounded-md bg-muted/40 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             aria-label="Enlarge full-page screenshot"
             @click="screenshotExpanded = true"
           >
@@ -368,7 +369,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       </UModal>
 
       <!-- Flattened Measurement details disclosure -->
-      <div v-if="routeData.provenance" class="rounded-lg border border-default bg-[var(--ui-card-bg)] px-3.5 py-2.5">
+      <div v-if="routeData.provenance" class="rounded-lg border border-default bg-default px-3 py-2 sm:px-4">
         <UiDisclosure label="Measurement details">
           <div class="space-y-3">
             <div v-if="escalationTags.length" class="flex flex-wrap items-center gap-1.5">
@@ -480,14 +481,25 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
         <!-- Collapse 0-failing category cards into 1-line UiDisclosure strips -->
         <div
           v-if="cat.failing.length === 0"
-          class="rounded-lg border border-default bg-[var(--ui-card-bg)] px-3.5 py-2"
+          class="rounded-lg border border-default bg-default px-3 py-2 sm:px-4"
         >
           <UiDisclosure :label="`${cat.label} · ${cat.passing.length} passed`">
             <div class="space-y-3">
-              <UAccordion v-if="cat.passing.length" :items="cat.passing.map(a => ({ ...a, value: a.id }))" type="multiple" class="w-full">
+              <UAccordion
+                v-if="cat.passing.length"
+                :items="cat.passing.map(a => ({ ...a, value: a.id }))"
+                type="multiple"
+                class="w-full"
+                :ui="{
+                  trigger: 'px-2 py-2 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+                  content: 'px-2 pb-2',
+                  label: 'min-w-0 flex-1',
+                  trailingIcon: 'shrink-0',
+                }"
+              >
                 <template #default="{ item: audit }">
                   <div class="flex items-center gap-2 text-left text-sm">
-                    <UiIcon name="check" class="size-3.5 text-success shrink-0" />
+                    <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
                     <span class="text-muted">{{ audit.title || audit.id }}</span>
                     <span v-if="audit.displayValue" class="text-muted text-sm ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
@@ -495,16 +507,16 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                   </div>
                 </template>
                 <template #content="{ item: audit }">
-                  <div class="space-y-2 pt-1 pl-6 pb-2">
+                  <div class="space-y-2 pt-1 pb-2">
                     <p v-if="audit.description" class="text-xs text-muted">
                       <template v-for="(part, partIndex) in parseMarkdownLinks(audit.description)" :key="partIndex">
                         <a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" class="underline text-highlighted hover:text-default">{{ part.text }}</a>
                         <span v-else>{{ part.text }}</span>
                       </template>
                     </p>
-                    <div v-if="audit.items?.filter(hasVisibleContent).length" class="border border-default rounded-lg overflow-hidden">
+                    <div v-if="audit.items?.filter(hasVisibleContent).length" class="divide-y divide-default">
                       <template v-for="(item, idx) in audit.items.slice(0, 10)" :key="idx">
-                        <div v-if="hasVisibleContent(item)" class="border-b border-default last:border-b-0 p-2 text-xs">
+                        <div v-if="hasVisibleContent(item)" class="py-2 text-xs">
                           <div v-if="item.url" class="font-mono break-all text-muted">
                             {{ item.url }}
                           </div>
@@ -522,7 +534,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               </UAccordion>
 
               <UiDisclosure v-for="group in cat.otherGroups" :key="group.label" :label="group.label" :count="group.audits.length">
-                <div class="space-y-0.5 pl-4">
+                <div class="divide-y divide-default">
                   <div v-for="audit in group.audits" :key="audit.id" class="space-y-1 py-2 text-sm text-muted">
                     <p>{{ audit.title || audit.id }}</p>
                     <p v-if="audit.displayValue" class="text-xs">
@@ -544,7 +556,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
           </UiDisclosure>
         </div>
 
-        <UiCard v-else size="sm">
+        <UiCard v-else size="sm" variant="surface">
           <template #header>
             <div class="flex items-center justify-between">
               <h2 class="text-heading text-default flex items-center gap-2">
@@ -555,7 +567,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                 <UiChip purpose="status" status="error" size="sm">
                   {{ cat.failing.length }} failing
                 </UiChip>
-                <UiChip v-if="cat.passing.length" purpose="status" status="success" size="sm">
+                <UiChip v-if="cat.passing.length" purpose="status" status="neutral" size="sm">
                   {{ cat.passing.length }} passed
                 </UiChip>
               </div>
@@ -569,6 +581,12 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               :default-value="cat.failing.length >= 1 && cat.failing.length <= 3 && cat.failing[0] ? [cat.failing[0].id] : undefined"
               type="multiple"
               class="w-full"
+              :ui="{
+                trigger: 'px-2 py-2.5 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+                content: 'px-2 pb-2',
+                label: 'min-w-0 flex-1',
+                trailingIcon: 'shrink-0',
+              }"
             >
               <template #default="{ item: audit }">
                 <div class="flex items-center gap-2 text-left text-sm">
@@ -596,9 +614,9 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                       </UiChip>
                     </template>
                   </div>
-                  <div v-if="audit.items?.filter(hasVisibleContent).length" class="border border-default rounded-lg overflow-hidden">
+                  <div v-if="audit.items?.filter(hasVisibleContent).length" class="divide-y divide-default">
                     <template v-for="(item, idx) in audit.items.slice(0, 20)" :key="idx">
-                      <div v-if="hasVisibleContent(item)" class="border-b border-default last:border-b-0 p-2 text-xs">
+                      <div v-if="hasVisibleContent(item)" class="py-2 text-xs">
                         <div v-if="item.url" class="font-mono break-all text-muted">
                           {{ item.url }}
                         </div>
@@ -628,10 +646,20 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
 
             <!-- Passed audits (collapsible) -->
             <UiDisclosure v-if="cat.passing.length" label="Passed audits" :count="cat.passing.length">
-              <UAccordion :items="cat.passing.map(a => ({ ...a, value: a.id }))" type="multiple" class="w-full mt-2">
+              <UAccordion
+                :items="cat.passing.map(a => ({ ...a, value: a.id }))"
+                type="multiple"
+                class="w-full mt-2"
+                :ui="{
+                  trigger: 'px-2 py-2 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+                  content: 'px-2 pb-2',
+                  label: 'min-w-0 flex-1',
+                  trailingIcon: 'shrink-0',
+                }"
+              >
                 <template #default="{ item: audit }">
                   <div class="flex items-center gap-2 text-left text-sm">
-                    <UiIcon name="check" class="size-3.5 text-success shrink-0" />
+                    <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
                     <span class="text-muted">{{ audit.title || audit.id }}</span>
                     <span v-if="audit.displayValue" class="text-muted text-sm ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
@@ -639,16 +667,16 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                   </div>
                 </template>
                 <template #content="{ item: audit }">
-                  <div class="space-y-2 pt-1 pl-6 pb-2">
+                  <div class="space-y-2 pt-1 pb-2">
                     <p v-if="audit.description" class="text-xs text-muted">
                       <template v-for="(part, partIndex) in parseMarkdownLinks(audit.description)" :key="partIndex">
                         <a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" class="underline text-highlighted hover:text-default">{{ part.text }}</a>
                         <span v-else>{{ part.text }}</span>
                       </template>
                     </p>
-                    <div v-if="audit.items?.filter(hasVisibleContent).length" class="border border-default rounded-lg overflow-hidden">
+                    <div v-if="audit.items?.filter(hasVisibleContent).length" class="divide-y divide-default">
                       <template v-for="(item, idx) in audit.items.slice(0, 10)" :key="idx">
-                        <div v-if="hasVisibleContent(item)" class="border-b border-default last:border-b-0 p-2 text-xs">
+                        <div v-if="hasVisibleContent(item)" class="py-2 text-xs">
                           <div v-if="item.url" class="font-mono break-all text-muted">
                             {{ item.url }}
                           </div>
@@ -668,7 +696,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
 
             <!-- Not Applicable (collapsible) -->
             <UiDisclosure v-for="group in cat.otherGroups" :key="group.label" :label="group.label" :count="group.audits.length">
-              <div class="space-y-0.5 pl-4">
+              <div class="divide-y divide-default">
                 <div v-for="audit in group.audits" :key="audit.id" class="space-y-1 py-2 text-sm text-muted">
                   <p>{{ audit.title || audit.id }}</p>
                   <p v-if="audit.displayValue" class="text-xs">
@@ -691,7 +719,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       </template>
 
       <!-- Stack Packs -->
-      <UiCard v-if="routeData.stackPacks?.length" size="sm">
+      <UiCard v-if="routeData.stackPacks?.length" size="sm" variant="surface">
         <template #header>
           <h2 class="text-label text-dimmed">
             Framework Recommendations
@@ -708,7 +736,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       </UiCard>
 
       <!-- Entities -->
-      <UiCard v-if="routeData.entities?.length" size="sm">
+      <UiCard v-if="routeData.entities?.length" size="sm" variant="surface">
         <template #header>
           <h2 class="text-label text-dimmed">
             Third-Party Entities

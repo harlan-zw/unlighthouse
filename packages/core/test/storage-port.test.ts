@@ -137,20 +137,31 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
 
   it('scans.findPrevious excludes given scanId; returns most recent same-site/device complete', async () => {
     const s = createStorage()
+    const completedSummary = {
+      routes: 1,
+      completed: 1,
+      failed: 0,
+      scoreAverage: 0.9,
+      scoresByCategory: { performance: 0.9 },
+      durationMs: 100,
+    }
     const older = makeScanInsert({
       site: 'https://x.test',
       status: 'complete',
       startedAt: isoNow(-10_000),
+      summary: completedSummary,
     })
     const newer = makeScanInsert({
       site: 'https://x.test',
       status: 'complete',
       startedAt: isoNow(-5_000),
+      summary: completedSummary,
     })
     const current = makeScanInsert({
       site: 'https://x.test',
       status: 'complete',
       startedAt: isoNow(),
+      summary: completedSummary,
     })
     await s.scans.create(older)
     await s.scans.create(newer)
@@ -162,6 +173,127 @@ describe.each(backends)('storage port — %s', (_name, createStorage) => {
       excludeScanId: current.scanId,
     })
     expect(prev?.scanId).toBe(newer.scanId)
+  })
+
+  it('scans.findPrevious enforces beforeStartedAt, matrix devices, completed > 0, and allowCrossBranch', async () => {
+    const s = createStorage()
+    const baseSummary = {
+      routes: 2,
+      completed: 2,
+      failed: 0,
+      scoreAverage: 0.9,
+      scoresByCategory: { performance: 0.9 },
+      durationMs: 100,
+    }
+
+    const oldestMain = makeScanInsert({
+      site: 'https://matrix.test',
+      device: 'mobile',
+      status: 'complete',
+      startedAt: isoNow(-30_000),
+      ciBranch: 'main',
+      summary: {
+        ...baseSummary,
+        devices: ['mobile', 'desktop'],
+      },
+    })
+    const zeroCompleted = makeScanInsert({
+      site: 'https://matrix.test',
+      device: 'mobile',
+      status: 'complete',
+      startedAt: isoNow(-25_000),
+      ciBranch: 'feat',
+      summary: {
+        ...baseSummary,
+        completed: 0,
+        devices: ['mobile', 'desktop'],
+      },
+    })
+    const nullSummary = makeScanInsert({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      status: 'complete',
+      startedAt: isoNow(-22_000),
+      ciBranch: 'feat',
+      summary: null,
+    })
+    const sameTsFeat = makeScanInsert({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      status: 'complete',
+      startedAt: isoNow(-20_000),
+      ciBranch: 'feat',
+      summary: baseSummary,
+    })
+    const newerFuture = makeScanInsert({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      status: 'complete',
+      startedAt: isoNow(-5_000),
+      ciBranch: 'feat',
+      summary: baseSummary,
+    })
+
+    for (const scan of [
+      oldestMain,
+      zeroCompleted,
+      nullSummary,
+      sameTsFeat,
+      newerFuture,
+    ])
+      await s.scans.create(scan)
+
+    // Strict branch match with no strictly older valid scan on `feat` returns null.
+    const strictFeat = await s.scans.findPrevious({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      branch: 'feat',
+      beforeStartedAt: sameTsFeat.startedAt,
+      excludeScanId: sameTsFeat.scanId,
+    })
+    expect(strictFeat).toBeNull()
+
+    // With allowCrossBranch: true, falls back to the matrix scan on `main`
+    // while ignoring zero-completed, null-summary, equal-ts, and future scans.
+    const crossBranch = await s.scans.findPrevious({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      branch: 'feat',
+      beforeStartedAt: sameTsFeat.startedAt,
+      excludeScanId: sameTsFeat.scanId,
+      allowCrossBranch: true,
+    })
+    expect(crossBranch?.scanId).toBe(oldestMain.scanId)
+
+    // When a strictly older same-branch scan exists, it wins over a newer other-branch scan.
+    const olderFeat = makeScanInsert({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      status: 'complete',
+      startedAt: isoNow(-28_000),
+      ciBranch: 'feat',
+      summary: baseSummary,
+    })
+    const newerMain = makeScanInsert({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      status: 'complete',
+      startedAt: isoNow(-24_000),
+      ciBranch: 'main',
+      summary: baseSummary,
+    })
+    await s.scans.create(olderFeat)
+    await s.scans.create(newerMain)
+
+    const prefersSameBranch = await s.scans.findPrevious({
+      site: 'https://matrix.test',
+      device: 'desktop',
+      branch: 'feat',
+      beforeStartedAt: sameTsFeat.startedAt,
+      excludeScanId: sameTsFeat.scanId,
+      allowCrossBranch: true,
+    })
+    expect(prefersSameBranch?.scanId).toBe(olderFeat.scanId)
   })
 
   it('scans.delete removes scan; routes for that scan also gone', async () => {

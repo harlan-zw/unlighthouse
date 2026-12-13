@@ -16,7 +16,7 @@ export function categoryCoverageSummary(coverage: ReportCoverage, findingCount: 
       : findingCount > 0
         ? null
         : 'No findings in available reports',
-    scope: `Reports available for ${coverage.analysed} of ${coverage.eligible} entries`,
+    scope: `Reports available for ${coverage.analysed} of ${coverage.eligible} routes`,
     missing: coverage.missing > 0
       ? `${coverage.missing} reports unavailable`
       : null,

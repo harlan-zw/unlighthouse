@@ -271,6 +271,7 @@ export function useSiteOverview() {
     deleteScan,
     canCompare,
     compareLatest,
+    latestComparison,
     comparisonForPair,
     effectiveDevice,
     loading,

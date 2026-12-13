@@ -33,8 +33,7 @@ const overviewHref = computed(() => {
       v-if="showLiveBar"
       role="status"
       aria-live="polite"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
-      :class="store.status === 'paused' ? 'border-warning/30 bg-warning/5' : 'border-info/30 bg-info/5'"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated/40 px-3 py-2 text-xs"
     >
       <NuxtLink :to="overviewHref" class="flex min-w-0 items-center gap-2 hover:underline">
         <span class="relative flex size-2 shrink-0">
