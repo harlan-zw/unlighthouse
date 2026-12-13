@@ -676,6 +676,36 @@ describe('createAuthenticatedCdpTransport', () => {
     return { transport, sent, emit }
   }
 
+  it('preserves document response pause support for a plain scan', () => {
+    const { transport } = createMockTransport()
+    const inner = { ...transport, supportsDocumentResponsePause: true }
+    const cdp = createAuthenticatedCdpTransport(inner, { siteOrigin: 'https://app.test' })
+    expect('supportsDocumentResponsePause' in cdp && cdp.supportsDocumentResponsePause).toBe(true)
+  })
+
+  it.each([
+    {
+      auth: { username: 'alice', password: 'example' },
+    },
+    {
+      extraHeaders: { 'X-Site': 'app' },
+    },
+    { userAgent: 'CustomAgent/2.0' },
+    {
+      cookies: [
+        { name: 'lang', value: 'en' },
+      ],
+    },
+    {
+      localStorage: { lang: 'en' },
+    },
+  ])('keeps document response pauses off for CDP overrides %j', (options) => {
+    const { transport } = createMockTransport()
+    const inner = { ...transport, supportsDocumentResponsePause: true }
+    const cdp = createAuthenticatedCdpTransport(inner, { siteOrigin: 'https://app.test', ...options })
+    expect('supportsDocumentResponsePause' in cdp && cdp.supportsDocumentResponsePause).toBe(false)
+  })
+
   it('scopes headers, Basic Auth, cookies, storage, and UA strictly without calling Network.setExtraHTTPHeaders', async () => {
     const { transport, sent, emit } = createMockTransport()
     const wrapped = createAuthenticatedCdpTransport(transport, {

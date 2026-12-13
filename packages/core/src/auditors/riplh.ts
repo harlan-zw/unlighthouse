@@ -594,6 +594,10 @@ export function createAuthenticatedCdpTransport(
     ? buildOriginScopedStorageScript(siteOrigin, opts)
     : ''
 
+  // Keep the transport's optional capabilities when the scan needs no CDP overrides.
+  if (!needsOriginFetch && !configuredUa && browserCookies.length === 0 && !storageScript)
+    return inner
+
   const initializedSessions = new Set<string>()
   const fetchEnabledSessions = new Set<string>()
   const authListenerSessions = new Set<string>()
