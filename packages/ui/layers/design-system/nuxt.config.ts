@@ -39,8 +39,17 @@ export default defineNuxtConfig({
       // (430/540/620/680) interpolate instead of snapping to 100-step statics.
       // Capped 400–700: ExtraLight (200–300) reads broken at body sizes. Width is
       // likewise a range so the --wdth-* axis interpolates.
-      { name: 'Hubot Sans', weights: ['400 700'], stretch: '75% 125%', global: true },
-      { name: 'Fira Code', weights: [400, 500], global: true },
+      {
+        name: 'Hubot Sans',
+        weights: ['400 700'],
+        stretch: '75% 125%',
+        global: true,
+      },
+      {
+        name: 'Fira Code',
+        weights: [400, 500],
+        global: true,
+      },
     ],
   },
 
@@ -51,7 +60,16 @@ export default defineNuxtConfig({
   ui: {
     experimental: { componentDetection: true },
     theme: {
-      colors: ['primary', 'secondary', 'tertiary', 'info', 'success', 'warning', 'error', 'pro'],
+      colors: [
+        'primary',
+        'secondary',
+        'tertiary',
+        'info',
+        'success',
+        'warning',
+        'error',
+        'pro',
+      ],
     },
   },
 })

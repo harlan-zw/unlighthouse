@@ -1,3 +1,5 @@
+import { tryUseNuxtApp, useAppConfig } from 'nuxt/app'
+
 export type IconColor
   = | 'neutral'
     | 'primary'
@@ -6,25 +8,23 @@ export type IconColor
     | 'warning'
     | 'error'
     | 'info'
-    | 'red'
-    | 'orange'
-    | 'amber'
-    | 'yellow'
-    | 'green'
-    | 'emerald'
-    | 'teal'
-    | 'blue'
-    | 'cyan'
-    | 'sky'
-    | 'indigo'
-    | 'violet'
-    | 'purple'
-    | 'pink'
-    | 'rose'
     | 'gray'
-    | 'slate'
 
-const ICON_COLOR_MAP: Record<IconColor, { bg: string, text: string }> = {
+/** The container fill and glyph colour classes one icon colour role paints. */
+export interface IconColorClasses {
+  bg: string
+  text: string
+}
+
+/** A role name to its classes. A site adds or remaps roles in app.config. */
+export type IconColorRoles = Readonly<Record<string, IconColorClasses>>
+
+/**
+ * The layer's icon colour roles. A site adds a role, or remaps one, under
+ * `designSystem.iconColors` in its app.config. Tailwind only emits classes it
+ * finds as literals in scanned source, so the site writes them there in full.
+ */
+export const ICON_COLOR_ROLES: Readonly<Record<IconColor, IconColorClasses>> = {
   neutral: { bg: 'bg-accented', text: 'text-muted' },
   primary: { bg: 'bg-primary/10', text: 'text-primary' },
   pro: { bg: 'bg-pro/10', text: 'text-pro' },
@@ -32,27 +32,42 @@ const ICON_COLOR_MAP: Record<IconColor, { bg: string, text: string }> = {
   warning: { bg: 'bg-warning/10', text: 'text-warning' },
   error: { bg: 'bg-error/10', text: 'text-error' },
   info: { bg: 'bg-info/10', text: 'text-info' },
-  red: { bg: 'bg-red-500/10', text: 'text-red-500' },
-  orange: { bg: 'bg-orange-500/10', text: 'text-orange-500' },
-  amber: { bg: 'bg-amber-500/10', text: 'text-amber-500' },
-  yellow: { bg: 'bg-yellow-500/10', text: 'text-yellow-500' },
-  green: { bg: 'bg-green-500/10', text: 'text-green-500' },
-  emerald: { bg: 'bg-emerald-500/10', text: 'text-emerald-500' },
-  teal: { bg: 'bg-teal-500/10', text: 'text-teal-500' },
-  blue: { bg: 'bg-blue-500/10', text: 'text-blue-500' },
-  cyan: { bg: 'bg-cyan-500/10', text: 'text-cyan-500' },
-  sky: { bg: 'bg-sky-500/10', text: 'text-sky-500' },
-  indigo: { bg: 'bg-indigo-500/10', text: 'text-indigo-500' },
-  violet: { bg: 'bg-violet-500/10', text: 'text-violet-500' },
-  purple: { bg: 'bg-purple-500/10', text: 'text-purple-500' },
-  pink: { bg: 'bg-pink-500/10', text: 'text-pink-500' },
-  rose: { bg: 'bg-rose-500/10', text: 'text-rose-500' },
-  gray: { bg: 'bg-gray-500/10', text: 'text-gray-500' },
-  slate: { bg: 'bg-slate-500/10', text: 'text-slate-500' },
+  // 'gray' is a semantic alias for 'neutral': raw `gray-*` Tailwind utilities
+  // render Tailwind's stock cold gray, not the app's warm-slate neutral ramp
+  // (global.css re-derives `--color-slate-*`, not `--color-gray-*`), so this
+  // reuses the same semantic tokens as 'neutral' rather than the raw hue.
+  gray: { bg: 'bg-accented', text: 'text-muted' },
 }
 
-export function getIconColor(color: IconColor | string | null | undefined): { bg: string, text: string } {
+/**
+ * Pure lookup: the classes for `color` in `roles`. An unknown or empty role
+ * paints `neutral`.
+ */
+export function resolveIconColor(color: IconColor | string | null | undefined, roles: IconColorRoles = ICON_COLOR_ROLES): IconColorClasses {
+  const neutral = roles.neutral ?? ICON_COLOR_ROLES.neutral
   if (!color)
-    return ICON_COLOR_MAP.neutral
-  return ICON_COLOR_MAP[color as IconColor] ?? ICON_COLOR_MAP.neutral
+    return neutral
+  return roles[color] ?? neutral
+}
+
+/** The app.config roles, or none outside a Nuxt app. */
+function siteIconColorRoles(): IconColorRoles | undefined {
+  if (!tryUseNuxtApp())
+    return undefined
+  return useAppConfig().designSystem?.iconColors as IconColorRoles | undefined
+}
+
+/**
+ * The classes for an icon colour role, including roles the site adds in
+ * app.config. Call it from component setup or render, where the Nuxt app is
+ * available. Each call reads app.config live, site role first, then layer
+ * role. A merged copy cached per config object went stale when a role was
+ * added to that same object after the first lookup.
+ */
+export function getIconColor(color: IconColor | string | null | undefined): IconColorClasses {
+  const site = siteIconColorRoles()
+  const neutral = site?.neutral ?? ICON_COLOR_ROLES.neutral
+  if (!color)
+    return neutral
+  return site?.[color] ?? (ICON_COLOR_ROLES as IconColorRoles)[color] ?? neutral
 }

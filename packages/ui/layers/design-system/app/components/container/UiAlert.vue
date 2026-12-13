@@ -1,24 +1,27 @@
 <script setup lang="ts">
 import type { SemanticStatus } from '../../composables/semanticColors'
-import type { UiIcon } from '../../shared/ui-icons'
-import { m, useReducedMotion } from 'motion-v'
+import type { UiIcon as UiIconName } from '../../shared/ui-icons'
+import { m } from 'motion-v'
 import { computed } from 'vue'
 import { semanticColors } from '../../composables/semanticColors'
-import { entrancePresets, entranceProps } from '../../shared/motion'
+import { useEntranceMotion } from '../../composables/useEntranceMotion'
+import { entrancePresets } from '../../shared/motion'
 
-const { status = 'info', icon, title } = defineProps<{
+const { status = 'info', icon, title, animated = true } = defineProps<{
   /** Semantic status — drives the accent icon + bar + corner bloom (surface
    *  stays neutral for every status). Shared name across the status family
    *  (UiChip, UiStatusBadge). */
   status?: SemanticStatus
   /** Icon name (Lucide/Carbon) */
-  icon?: UiIcon
+  icon?: UiIconName
   /** Alert title */
   title?: string
   /** Alert description text */
   description?: string
   /** Show close/dismiss button */
   dismissible?: boolean
+  /** Fade the alert in when the client mounts it. Set false for an alert that must not move, such as one inside a dialog. */
+  animated?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -32,14 +35,14 @@ const emit = defineEmits<{
 // whole banner. (Color-budget ladder — see brand-kit /status.)
 const colors = computed(() => ({
   ...semanticColors[status],
-  bg: 'bg-elevated/50',
+  bg: 'bg-[var(--ui-card-bg)]',
   border: 'border-default',
 }))
 
 const defaultIcons: Record<SemanticStatus, string> = {
-  error: 'error',
+  error: 'caution',
   warning: 'warning',
-  info: 'info',
+  info: 'note',
   success: 'success',
   neutral: 'circle-dash',
 }
@@ -47,24 +50,26 @@ const defaultIcons: Record<SemanticStatus, string> = {
 const resolvedIcon = computed(() => icon || defaultIcons[status])
 
 const isUrgent = computed(() => status === 'error' || status === 'warning')
-const dismissLabel = computed(() => title ? `Dismiss alert: ${title}` : 'Dismiss alert')
+const dismissLabel = computed(() => title
+  ? `Dismiss alert: ${title}`
+  : 'Dismiss alert')
 
-const reduced = useReducedMotion()
+const entrance = useEntranceMotion(entrancePresets.fadeUp, () => animated)
 </script>
 
 <template>
-  <!-- motion-v fadeUp entrance — animates in on mount, reduced-motion aware. -->
+  <!-- motion-v fadeUp entrance — animates in when the client mounts it; server-rendered alerts stay visible. -->
   <m.div
     class="ui-alert group relative overflow-hidden rounded-xl border"
     :class="[colors.bg, colors.border]"
     :role="isUrgent ? 'alert' : 'status'"
     :aria-live="isUrgent ? 'assertive' : 'polite'"
-    v-bind="entranceProps(entrancePresets.fadeUp, reduced)"
+    v-bind="entrance"
   >
     <!-- Top-left corner bloom — faint radial light source, kept whisper-quiet
          so the semantic accent reads as a hint, not a wash. -->
     <div
-      class="pointer-events-none absolute left-0 top-0 size-14 rounded-full opacity-[0.15] blur-xl"
+      class="ui-alert-bloom pointer-events-none absolute left-0 top-0 size-14 rounded-full opacity-[0.15] blur-xl"
       :class="colors.dot"
       style="transform: translate(-55%, -55%);"
       aria-hidden="true"
@@ -72,7 +77,7 @@ const reduced = useReducedMotion()
 
     <!-- Gradient fade accent bar — top edge, crisp at left, fades out.
          Runs along the top so the semantic accent matches the top-lit
-         direction of the --surface-bevel fill rather than fighting it. -->
+         direction of the --surface-raised fill rather than fighting it. -->
     <div
       class="pointer-events-none absolute inset-x-0 top-0 h-px opacity-[0.35]"
       :class="colors.dot"
@@ -80,12 +85,12 @@ const reduced = useReducedMotion()
       aria-hidden="true"
     />
 
-    <div class="flex items-start gap-3 px-4 py-3">
+    <div class="flex items-start gap-3 px-4 py-2.5">
       <UiIcon :name="resolvedIcon" class="mt-0.5 size-4 shrink-0" :class="colors.text" aria-hidden="true" />
 
       <!-- Content -->
-      <div class="min-w-0 flex-1 flex items-start gap-4">
-        <div class="min-w-0 flex-1 text-xs">
+      <div class="min-w-0 flex-1 flex flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:gap-4">
+        <div class="min-w-0 flex-1 text-sm">
           <p v-if="title" class="font-medium text-default">
             {{ title }}
           </p>
@@ -102,7 +107,7 @@ const reduced = useReducedMotion()
       <!-- Dismiss -->
       <UiButton
         v-if="dismissible"
-        class="cursor-pointer"
+        class="-mr-1 min-h-11 min-w-11 shrink-0 cursor-pointer sm:min-h-7 sm:min-w-7"
         :aria-label="dismissLabel"
         purpose="quiet"
         size="xs"

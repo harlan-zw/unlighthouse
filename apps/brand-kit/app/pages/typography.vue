@@ -6,14 +6,47 @@ const topQueries = [
   { q: 'nuxt robots txt', clicks: '430', pos: '4.2' },
 ]
 const stats = [
-  { label: 'Clicks', value: '48,210', delta: '+12.4%', tone: 'text-success' },
-  { label: 'Impressions', value: '1.2M', delta: '+3.1%', tone: 'text-success' },
-  { label: 'Avg position', value: '8.7', delta: '-0.4', tone: 'text-error' },
+  {
+    label: 'Clicks',
+    value: '48,210',
+    delta: '+12.4%',
+    tone: 'text-success',
+  },
+  {
+    label: 'Impressions',
+    value: '1.2M',
+    delta: '+3.1%',
+    tone: 'text-success',
+  },
+  {
+    label: 'Avg position',
+    value: '8.7',
+    delta: '-0.4',
+    tone: 'text-error',
+  },
 ]
 const activity = [
-  { icon: 'i-lucide-trending-up', title: 'nuxt seo', detail: 'climbed to position 2.4', time: '2 hours ago', value: '+18' },
-  { icon: 'i-lucide-file-plus', title: '12 pages', detail: 'newly indexed', time: 'Yesterday', value: '+12' },
-  { icon: 'i-lucide-link', title: 'New backlink', detail: 'from vuejs.org', time: '2 days ago', value: 'DR 91' },
+  {
+    icon: 'i-lucide-trending-up',
+    title: 'nuxt seo',
+    detail: 'climbed to position 2.4',
+    time: '2 hours ago',
+    value: '+18',
+  },
+  {
+    icon: 'i-lucide-file-plus',
+    title: '12 pages',
+    detail: 'newly indexed',
+    time: 'Yesterday',
+    value: '+12',
+  },
+  {
+    icon: 'i-lucide-link',
+    title: 'New backlink',
+    detail: 'from vuejs.org',
+    time: '2 days ago',
+    value: 'DR 91',
+  },
 ]
 </script>
 

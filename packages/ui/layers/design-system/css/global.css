@@ -1,9 +1,15 @@
 @import 'tailwindcss';
 @import '@nuxt/ui';
+/* Adds every layer's `shared/` folder to the class scan (build/tailwind-sources.ts). */
 
+/* Type families. A site sets its own in an unlayered `:root` rule; OG images
+   read them from the Tailwind entry instead (README, Brand seams). `--font-title`
+   carries page titles (`.text-title`, `font-title`) and defaults to the display
+   family. The layer registers no faces; a site loads its own (README). */
 @theme {
   --font-sans: 'Hubot Sans', sans-serif;
   --font-display: 'Hubot Sans', sans-serif;
+  --font-title: 'Hubot Sans', sans-serif;
   --font-mono: 'Fira Code', monospace;
 }
 
@@ -80,6 +86,30 @@
   transform: translateY(0);
 }
 
+/* Horizontal scroller edge fade (`useEdgeFade`): mask the side(s) with content
+   off-screen so the strip reads as scrollable. JS sets data-fade-* only while
+   the strip overflows, so a wide viewport never masks. Shared by `UiTabs` and
+   the `ProDataToolbar` metric row. --fade is the ramp width. */
+.ui-edge-fade {
+  --fade: 1.75rem;
+  scrollbar-width: none;
+}
+.ui-edge-fade::-webkit-scrollbar {
+  display: none;
+}
+.ui-edge-fade[data-fade-end] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+}
+.ui-edge-fade[data-fade-start] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+}
+.ui-edge-fade[data-fade-start][data-fade-end] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+}
+
 /* Palette overrides — MUST be `@theme static`.
    Tailwind v4 tree-shakes any `@theme` variable that no utility class
    references, so it never lands in `:root`. Nuxt UI's color plugin builds
@@ -135,7 +165,9 @@
    solid fills are untouched). Why: the stock 500 shades fail WCAG on white
    (amber-500 1.9:1, red-500 3.8:1, green-500 2.2:1, blue-500 3.8:1), so light
    mode steps each hue down to its lightest AA-passing stop (warning 700 5.0:1,
-   error 600 4.8:1, success 700 5.0:1, info 600 5.3:1). Dark mode keeps the
+   error 700, success 700 5.0:1, info 600 5.3:1). Error takes 700 because 600
+   measured 4.05 to 4.23:1 on its own `bg-error/10` tint, the badge and soft
+   button surface; 700 holds AA there. Dark mode keeps the
    Nuxt UI per-mode `--ui-*` value (400 shades — already passing). `static`
    because several consumers reference these via runtime-built class maps. */
 @theme static {
@@ -143,13 +175,153 @@
   --text-color-info: var(--ui-text-info);
   --text-color-warning: var(--ui-text-warning);
   --text-color-error: var(--ui-text-error);
+  --text-color-amber-400: var(--ui-text-warning);
+  --text-color-amber-500: var(--ui-text-warning);
+  --text-color-green-500: var(--ui-text-success);
+}
+
+/* Primary TEXT seam. This site's violet ramp already passes AA as text, so
+   `text-primary` reads `--ui-primary` unchanged. A site whose primary fails as
+   text on white sets `--ui-text-primary` (e.g. its 700 shade in light mode),
+   the same way the semantic hues above step down. `inline` resolves the
+   fallback on the element, so a scoped `--ui-primary` still applies. */
+@theme inline {
+  --text-color-primary: var(--ui-text-primary, var(--ui-primary));
+}
+
+/* Data-viz seam. Each chart identity slot in `dataVizColors.ts` reads
+   `--ui-viz-<slot>` when a site sets it, and this site's Tailwind hue
+   otherwise. These utilities (`bg-viz-clicks`, `text-viz-clicks`, the `/15`
+   fills) carry the class side; the `color` field there carries the same
+   property with the hex fallback for SVG paint. `inline` resolves the
+   fallback on the element, so a scoped override applies too.
+
+   Text slots whose hue this file already steps down for AA (amber 400/500
+   read `--ui-text-warning`) keep that step. Period text reads the 600 shade
+   in light mode and the 400 shade in dark, which pass AA on each page.
+
+   Marks need 3:1 against the page (WCAG 1.4.11). A slot whose stock hue falls
+   under that on white reads `--_viz-<slot>` in light mode: the lightest shade
+   of the same hue that clears 3:1 there. Only `.light` sets it. Dark mode
+   falls through to the stock hue, which already passes, so dark charts keep
+   their exact colours. The chart neutral and the semantic chart fills step
+   down the same way. */
+:root {
+  --_viz-current-text: var(--color-blue-600);
+  --_viz-comparison-text: var(--color-purple-600);
+}
+
+.dark {
+  --_viz-current-text: var(--color-blue-400);
+  --_viz-comparison-text: var(--color-purple-400);
+}
+
+.light {
+  --_viz-ctr: var(--color-emerald-600);
+  --_viz-position: var(--color-orange-600);
+  --_viz-users: var(--color-cyan-600);
+  --_viz-inp: var(--color-amber-600);
+  --_viz-device-desktop: var(--color-blue-500);
+  --_viz-device-mobile: var(--color-green-600);
+  --_viz-device-tablet: var(--color-amber-600);
+  --_viz-non-brand: var(--color-emerald-600);
+  --_viz-rank-3: var(--color-emerald-600);
+  --_viz-rank-4: var(--color-orange-600);
+  --_viz-rank-5: var(--color-cyan-600);
+  --_viz-rank-7: var(--color-amber-600);
+  --_viz-rank-9: var(--color-teal-600);
+  --_viz-rank-10: var(--color-rose-500);
+  --_viz-resource-script: var(--color-orange-600);
+  --_viz-resource-image: var(--color-cyan-600);
+  --_viz-category-1: var(--color-blue-500);
+  --_viz-category-2: var(--color-green-600);
+  --_viz-category-3: var(--color-amber-600);
+  --_viz-category-4: var(--color-red-500);
+  --_viz-category-5: var(--color-violet-500);
+  --_viz-neutral: oklch(52% 0.03 292);
+  --_viz-success: var(--color-green-600);
+  --_viz-warning: var(--color-amber-600);
+}
+
+@theme inline {
+  --color-viz-clicks: var(--ui-viz-clicks, var(--color-blue-500));
+  --color-viz-impressions: var(--ui-viz-impressions, var(--color-purple-500));
+  --color-viz-ctr: var(--ui-viz-ctr, var(--_viz-ctr, var(--color-emerald-500)));
+  --color-viz-position: var(--ui-viz-position, var(--_viz-position, var(--color-orange-500)));
+  --color-viz-sessions: var(--ui-viz-sessions, var(--color-blue-500));
+  --color-viz-users: var(--ui-viz-users, var(--_viz-users, var(--color-cyan-500)));
+  --color-viz-pageviews: var(--ui-viz-pageviews, var(--color-purple-500));
+  --color-viz-lcp: var(--ui-viz-lcp, var(--color-blue-500));
+  --color-viz-inp: var(--ui-viz-inp, var(--_viz-inp, var(--color-amber-500)));
+  --color-viz-cls: var(--ui-viz-cls, var(--color-purple-500));
+  /* Success and warning as chart marks: the same expressions as `chartSuccess`
+     and `chartWarning` in dataVizColors.ts, so a legend dot matches its line. */
+  --color-viz-success: var(--_viz-success, var(--color-green-500));
+  --color-viz-warning: var(--_viz-warning, var(--color-yellow-500));
+  --color-viz-current: var(--ui-viz-current, var(--color-blue-500));
+  --color-viz-comparison: var(--ui-viz-comparison, var(--color-purple-500));
+  --color-viz-device-desktop: var(--ui-viz-device-desktop, var(--_viz-device-desktop, var(--color-blue-400)));
+  --color-viz-device-mobile: var(--ui-viz-device-mobile, var(--_viz-device-mobile, var(--color-green-400)));
+  --color-viz-device-tablet: var(--ui-viz-device-tablet, var(--_viz-device-tablet, var(--color-amber-400)));
+  --color-viz-brand: var(--ui-viz-brand, var(--color-violet-500));
+  --color-viz-non-brand: var(--ui-viz-non-brand, var(--_viz-non-brand, var(--color-emerald-500)));
+  --color-viz-rank-1: var(--ui-viz-rank-1, var(--color-blue-500));
+  --color-viz-rank-2: var(--ui-viz-rank-2, var(--color-purple-500));
+  --color-viz-rank-3: var(--ui-viz-rank-3, var(--_viz-rank-3, var(--color-emerald-400)));
+  --color-viz-rank-4: var(--ui-viz-rank-4, var(--_viz-rank-4, var(--color-orange-500)));
+  --color-viz-rank-5: var(--ui-viz-rank-5, var(--_viz-rank-5, var(--color-cyan-500)));
+  --color-viz-rank-6: var(--ui-viz-rank-6, var(--color-pink-500));
+  --color-viz-rank-7: var(--ui-viz-rank-7, var(--_viz-rank-7, var(--color-amber-400)));
+  --color-viz-rank-8: var(--ui-viz-rank-8, var(--color-indigo-400));
+  --color-viz-rank-9: var(--ui-viz-rank-9, var(--_viz-rank-9, var(--color-teal-400)));
+  --color-viz-rank-10: var(--ui-viz-rank-10, var(--_viz-rank-10, var(--color-rose-400)));
+  --color-viz-resource-document: var(--ui-viz-resource-document, var(--color-blue-500));
+  --color-viz-resource-script: var(--ui-viz-resource-script, var(--_viz-resource-script, var(--color-orange-500)));
+  --color-viz-resource-stylesheet: var(--ui-viz-resource-stylesheet, var(--color-purple-500));
+  --color-viz-resource-image: var(--ui-viz-resource-image, var(--_viz-resource-image, var(--color-cyan-500)));
+  --color-viz-resource-font: var(--ui-viz-resource-font, var(--color-pink-500));
+
+  /* Text side. `--ui-viz-<slot>-text` recolours only the `text-viz-<slot>`
+     class, for a mark hue that fails AA as text; unset, text follows the mark. */
+  --text-color-viz-clicks: var(--ui-viz-clicks-text, var(--ui-viz-clicks, var(--color-blue-500)));
+  --text-color-viz-impressions: var(--ui-viz-impressions-text, var(--ui-viz-impressions, var(--color-purple-500)));
+  --text-color-viz-ctr: var(--ui-viz-ctr-text, var(--ui-viz-ctr, var(--_viz-ctr, var(--color-emerald-500))));
+  --text-color-viz-position: var(--ui-viz-position-text, var(--ui-viz-position, var(--_viz-position, var(--color-orange-500))));
+  --text-color-viz-sessions: var(--ui-viz-sessions-text, var(--ui-viz-sessions, var(--color-blue-500)));
+  --text-color-viz-users: var(--ui-viz-users-text, var(--ui-viz-users, var(--_viz-users, var(--color-cyan-500))));
+  --text-color-viz-pageviews: var(--ui-viz-pageviews-text, var(--ui-viz-pageviews, var(--color-purple-500)));
+  --text-color-viz-lcp: var(--ui-viz-lcp-text, var(--ui-viz-lcp, var(--color-blue-500)));
+  --text-color-viz-inp: var(--ui-viz-inp-text, var(--ui-viz-inp, var(--ui-text-warning)));
+  --text-color-viz-cls: var(--ui-viz-cls-text, var(--ui-viz-cls, var(--color-purple-500)));
+  --text-color-viz-current: var(--ui-viz-current-text, var(--ui-viz-current, var(--_viz-current-text)));
+  --text-color-viz-comparison: var(--ui-viz-comparison-text, var(--ui-viz-comparison, var(--_viz-comparison-text)));
+  --text-color-viz-device-desktop: var(--ui-viz-device-desktop-text, var(--ui-viz-device-desktop, var(--_viz-device-desktop, var(--color-blue-400))));
+  --text-color-viz-device-mobile: var(--ui-viz-device-mobile-text, var(--ui-viz-device-mobile, var(--_viz-device-mobile, var(--color-green-400))));
+  --text-color-viz-device-tablet: var(--ui-viz-device-tablet-text, var(--ui-viz-device-tablet, var(--ui-text-warning)));
+  --text-color-viz-brand: var(--ui-viz-brand-text, var(--ui-viz-brand, var(--color-violet-500)));
+  --text-color-viz-non-brand: var(--ui-viz-non-brand-text, var(--ui-viz-non-brand, var(--_viz-non-brand, var(--color-emerald-500))));
+  --text-color-viz-rank-1: var(--ui-viz-rank-1-text, var(--ui-viz-rank-1, var(--color-blue-500)));
+  --text-color-viz-rank-2: var(--ui-viz-rank-2-text, var(--ui-viz-rank-2, var(--color-purple-500)));
+  --text-color-viz-rank-3: var(--ui-viz-rank-3-text, var(--ui-viz-rank-3, var(--_viz-rank-3, var(--color-emerald-400))));
+  --text-color-viz-rank-4: var(--ui-viz-rank-4-text, var(--ui-viz-rank-4, var(--_viz-rank-4, var(--color-orange-500))));
+  --text-color-viz-rank-5: var(--ui-viz-rank-5-text, var(--ui-viz-rank-5, var(--_viz-rank-5, var(--color-cyan-500))));
+  --text-color-viz-rank-6: var(--ui-viz-rank-6-text, var(--ui-viz-rank-6, var(--color-pink-500)));
+  --text-color-viz-rank-7: var(--ui-viz-rank-7-text, var(--ui-viz-rank-7, var(--ui-text-warning)));
+  --text-color-viz-rank-8: var(--ui-viz-rank-8-text, var(--ui-viz-rank-8, var(--color-indigo-400)));
+  --text-color-viz-rank-9: var(--ui-viz-rank-9-text, var(--ui-viz-rank-9, var(--_viz-rank-9, var(--color-teal-400))));
+  --text-color-viz-rank-10: var(--ui-viz-rank-10-text, var(--ui-viz-rank-10, var(--_viz-rank-10, var(--color-rose-400))));
+  --text-color-viz-resource-document: var(--ui-viz-resource-document-text, var(--ui-viz-resource-document, var(--color-blue-500)));
+  --text-color-viz-resource-script: var(--ui-viz-resource-script-text, var(--ui-viz-resource-script, var(--_viz-resource-script, var(--color-orange-500))));
+  --text-color-viz-resource-stylesheet: var(--ui-viz-resource-stylesheet-text, var(--ui-viz-resource-stylesheet, var(--color-purple-500)));
+  --text-color-viz-resource-image: var(--ui-viz-resource-image-text, var(--ui-viz-resource-image, var(--_viz-resource-image, var(--color-cyan-500))));
+  --text-color-viz-resource-font: var(--ui-viz-resource-font-text, var(--ui-viz-resource-font, var(--color-pink-500)));
 }
 
 :root {
   --ui-text-success: var(--ui-color-success-700);
   --ui-text-info: var(--ui-color-info-600);
   --ui-text-warning: var(--ui-color-warning-800);
-  --ui-text-error: var(--ui-color-error-600);
+  --ui-text-error: var(--ui-color-error-700);
 }
 
 .dark {
@@ -157,76 +329,6 @@
   --ui-text-info: var(--ui-info);
   --ui-text-warning: var(--ui-warning);
   --ui-text-error: var(--ui-error);
-}
-
-/* Focused threshold surfaces use the canonical nuxtseo.com greydient family.
-   Runtime variables keep the light and dark versions mode-aware. */
-:root {
-  --greydient-ink: linear-gradient(135deg in oklch, oklch(93% 0.012 300) 0%, oklch(89% 0.022 300) 55%, oklch(85% 0.03 314) 100%);
-  --greydient-blue: linear-gradient(135deg in oklch, oklch(96% 0.014 238) 0%, oklch(90% 0.038 250) 50%, oklch(91% 0.027 276) 100%);
-  --greydient-twilight: linear-gradient(135deg in oklch, oklch(95% 0.015 340) 0%, oklch(90% 0.03 350) 48%, oklch(88% 0.025 300) 100%);
-  --greydient-dawn: linear-gradient(135deg in oklch, oklch(94% 0.02 45) 0%, oklch(91% 0.038 30) 50%, oklch(97% 0.012 66) 100%);
-  --greydient-dusk: linear-gradient(135deg in oklch, oklch(95% 0.018 300) 0%, oklch(89% 0.05 293) 46%, oklch(91% 0.02 286) 100%);
-  --greydient-dusk-vivid: linear-gradient(135deg in oklch, var(--ui-color-primary-950) 0%, var(--ui-color-primary-600) 48%, var(--ui-color-primary-800) 100%);
-  --greydient-mist: linear-gradient(135deg in oklch, oklch(96% 0.012 300) 0%, oklch(93% 0.018 330) 52%, oklch(97% 0.01 350) 100%);
-  --greydient-ash: linear-gradient(135deg in oklch, oklch(95% 0.004 285) 0%, oklch(91% 0.008 285) 50%, oklch(87% 0.012 285) 100%);
-}
-
-.dark {
-  --greydient-ink: linear-gradient(135deg in oklch, oklch(13% 0.02 288) 0%, oklch(21% 0.032 300) 55%, oklch(30% 0.045 316) 100%);
-  --greydient-blue: linear-gradient(135deg in oklch, oklch(17% 0.034 248) 0%, oklch(48% 0.06 252) 50%, oklch(76% 0.032 234) 100%);
-  --greydient-twilight: linear-gradient(135deg in oklch, oklch(17% 0.04 324) 0%, oklch(72% 0.03 350) 48%, oklch(77% 0.032 286) 100%);
-  --greydient-dawn: linear-gradient(135deg in oklch, oklch(30% 0.035 40) 0%, oklch(74% 0.045 24) 50%, oklch(92% 0.018 66) 100%);
-  --greydient-dusk: linear-gradient(135deg in oklch, oklch(20% 0.05 300) 0%, oklch(52% 0.085 292) 46%, oklch(84% 0.028 286) 100%);
-  --greydient-dusk-vivid: linear-gradient(135deg in oklch, var(--ui-color-primary-200) 0%, var(--ui-color-primary-500) 48%, var(--ui-color-primary-300) 100%);
-  --greydient-mist: linear-gradient(135deg in oklch, oklch(66% 0.022 300) 0%, oklch(80% 0.024 330) 52%, oklch(91% 0.014 350) 100%);
-  --greydient-ash: linear-gradient(135deg in oklch, oklch(24% 0.006 285) 0%, oklch(54% 0.01 285) 50%, oklch(82% 0.014 285) 100%);
-}
-
-.ui-atmosphere {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image: var(--_atmo-greydient, var(--greydient-ash));
-  opacity: var(--_atmo-op, 0.6);
-}
-
-.ui-atmosphere[data-intensity="subtle"] { --_atmo-op: 0.45; }
-.ui-atmosphere[data-intensity="ambient"] { --_atmo-op: 0.6; }
-.ui-atmosphere[data-intensity="present"] { --_atmo-op: 0.78; }
-.ui-atmosphere[data-intensity="vivid"] { --_atmo-op: 0.58; }
-.dark .ui-atmosphere[data-intensity="subtle"] { --_atmo-op: 0.14; }
-.dark .ui-atmosphere[data-intensity="ambient"] { --_atmo-op: 0.26; }
-.dark .ui-atmosphere[data-intensity="present"] { --_atmo-op: 0.38; }
-.dark .ui-atmosphere[data-intensity="vivid"] { --_atmo-op: 0.58; }
-
-.ui-atmosphere[data-geometry="sky"] {
-  inset: 0 0 auto;
-  height: 70vh;
-  mask-image: linear-gradient(to bottom, black 0%, transparent 86%);
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 86%);
-}
-
-.ui-atmosphere[data-geometry="bloom"] {
-  mask-image: radial-gradient(58% 50% at 50% 38%, black, transparent 76%);
-  -webkit-mask-image: radial-gradient(58% 50% at 50% 38%, black, transparent 76%);
-}
-
-.ui-atmosphere[data-geometry="wash"] {
-  mask-image: radial-gradient(92% 120% at 16% 22%, black, transparent 76%);
-  -webkit-mask-image: radial-gradient(92% 120% at 16% 22%, black, transparent 76%);
-}
-
-.ui-atmosphere[data-grain]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.5;
-  mix-blend-mode: soft-light;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
 }
 
 :root {
@@ -257,7 +359,7 @@
   /* ═══ Variable-font type axes (Hubot Sans: wght 200–900, wdth 75–125%) ═══
      Single source of truth for every typographic axis the semantic text tokens
      (.text-title/.text-heading/.text-subheading, .font-emphasis/.font-strong,
-     .numerals-display, .eyebrow) read from — tune the whole type system here.
+     .numerals-display) read from — tune the whole type system here.
      Defaults live on :root so the tokens work on marketing surfaces too;
      `.dashboard-theme` overrides to its denser tuning. */
   --wght-body: 430;
@@ -270,7 +372,6 @@
   --wdth-numeral: 95%;
   --tracking-tight: -0.02em;
   --tracking-snug: -0.01em;
-  --tracking-eyebrow: 0.08em;
   /* Heading sizes are role vars too, so .text-title/.text-heading/.text-subheading
      resize per context: editorial defaults here, compact override in .dashboard-theme. */
   --size-title: 1.5rem;
@@ -292,9 +393,9 @@
     0 1px 2px rgb(0 0 0 / 0.03),
     0 1px 5px rgb(0 0 0 / 0.035);
   --_depth-ambient-high:
-    0 1px 1px 0 rgb(0 0 0 / 0.04),
-    0 2px 6px -2px rgb(0 0 0 / 0.06),
-    0 8px 16px -6px rgb(0 0 0 / 0.08);
+    0 1px 2px 0 rgb(0 0 0 / 0.06),
+    0 4px 12px -2px rgb(0 0 0 / 0.1),
+    0 12px 24px -4px rgb(0 0 0 / 0.12);
   /* Inset edge: white top highlight (light-from-above) + dark bottom shade. */
   --_depth-bevel:
     inset 0 1px 0 0 rgb(255 255 255 / 0.06),
@@ -337,6 +438,20 @@
     0 2px 16px -2px color-mix(in oklab, var(--ui-color-primary-500) 18%, transparent),
     var(--_depth-ambient-low),
     inset 0 1.5px 0 0 color-mix(in srgb, var(--ui-color-primary-400) 32%, transparent);
+  --elevation-emphasis-error:
+    0 0 0 1px color-mix(in oklab, var(--ui-color-error-400) 35%, var(--ui-border)),
+    0 2px 16px -2px color-mix(in oklab, var(--ui-color-error-500) 18%, transparent),
+    var(--_depth-ambient-low),
+    inset 0 1.5px 0 0 color-mix(in srgb, var(--ui-color-error-400) 32%, transparent);
+  --elevation-emphasis-warning:
+    0 0 0 1px color-mix(in oklab, var(--ui-color-warning-400) 35%, var(--ui-border)),
+    0 2px 16px -2px color-mix(in oklab, var(--ui-color-warning-500) 18%, transparent),
+    var(--_depth-ambient-low),
+    inset 0 1.5px 0 0 color-mix(in srgb, var(--ui-color-warning-400) 32%, transparent);
+  --elevation-emphasis-neutral:
+    0 0 0 1px var(--ui-border-accented),
+    var(--_depth-ambient-low),
+    var(--_depth-bevel);
   --elevation-hover:
     0 2px 8px -2px color-mix(in oklab, var(--fx-accent) 10%, transparent),
     0 8px 20px -8px color-mix(in oklab, var(--fx-accent) 8%, transparent);
@@ -348,8 +463,59 @@
   --fx-accent: var(--ui-text);
 
   /* Focus ring — an interaction-state token, orthogonal to the elevation
-     ladder. Left standalone; not part of the --elevation-* family. */
-  --shadow-focus: 0 0 0 3px color-mix(in oklab, var(--ui-color-primary-500) 30%, transparent);
+     ladder. Left standalone; not part of the --elevation-* family. The colour
+     is its own token because the ring ships in two forms: a box-shadow halo
+     (--shadow-focus) and the outline every Nuxt UI control draws on
+     `:focus-visible` (see "One focus treatment" below). One tint, both forms.
+     Opaque on purpose: a focus indicator needs 3:1 against the page (WCAG
+     1.4.11), and the old 30% tint measured 1.57:1 on white and 1.28:1 on dark.
+     Primary 500 measures 5.6:1 on white; `.dark` swaps to 400 (5.5:1). */
+  --focus-ring-color: var(--ui-color-primary-500);
+  --shadow-focus: 0 0 0 3px var(--focus-ring-color);
+}
+
+/* ═══ Greydients — the visibility arc ══════════════════════════════════════
+   A curated family of muted, luminous gradients (Nuevo.Tokyo "greydient" genre,
+   derived onto our hue-285 warm-slate + violet). They render the product's core
+   arc — a site moving from UNSEEN to SEEN (unindexed → crawled → discovered →
+   ranked) — as a day-cycle of light. The governing rule: ATMOSPHERE AT THE
+   EDGES, SILENCE AT THE CENTER. Greydients live on threshold + narrative
+   surfaces (auth, hero, empty/preview, share render); the moment real user data
+   appears the near-monochrome discipline takes over. NEVER on dashboard data
+   surfaces (see the Avoid list). Applied only through <UiAtmosphere> / the
+   `.ui-atmosphere` layer below — never as a raw background per surface.
+
+   Kept OUTSIDE @theme (like --elevation-*) so Tailwind never inlines them and
+   the light/dark twin resolves at runtime. Consumed as `background: var(--…)`.
+   Character comes from HUE-TRAVEL + value-shaping at low chroma (≤ 0.04; Dusk's
+   0.085 is the single brand exception), interpolated `in oklch` so the blend
+   stays luminous. Light mode is a pale daylight wash; dark is the dramatic
+   dark→luminous sweep — authored per mode, nothing auto-inverts.
+
+   ink      深夜 unseen      · deep night — OG / share ground, dark cards
+   twilight 黄昏 crawled     · the reference — auth / onboarding front door
+   dawn     暁   discovered  · warm first light — marketing warmth
+   dusk     紫   ranked      · the violet hour — the brand hero (spends color)
+   mist     霞   soft light  · diffuse — the only one calm behind text / previews
+   ash      鼠   baseline    · pure warm-slate grey — neutral rest state */
+:root {
+  --greydient-ink: linear-gradient(135deg in oklch, oklch(93% 0.012 300) 0%, oklch(89% 0.022 300) 55%, oklch(85% 0.03 314) 100%);
+  --greydient-twilight: linear-gradient(135deg in oklch, oklch(95% 0.015 340) 0%, oklch(90% 0.03 350) 48%, oklch(88% 0.025 300) 100%);
+  --greydient-dawn: linear-gradient(135deg in oklch, oklch(94% 0.02 45) 0%, oklch(91% 0.038 30) 50%, oklch(97% 0.012 66) 100%);
+  --greydient-dusk: linear-gradient(135deg in oklch, oklch(95% 0.018 300) 0%, oklch(89% 0.05 293) 46%, oklch(91% 0.02 286) 100%);
+  --greydient-dusk-vivid: linear-gradient(135deg in oklch, var(--ui-color-primary-950) 0%, var(--ui-color-primary-600) 48%, var(--ui-color-primary-800) 100%);
+  --greydient-mist: linear-gradient(135deg in oklch, oklch(96% 0.012 300) 0%, oklch(93% 0.018 330) 52%, oklch(97% 0.01 350) 100%);
+  --greydient-ash: linear-gradient(135deg in oklch, oklch(95% 0.004 285) 0%, oklch(91% 0.008 285) 50%, oklch(87% 0.012 285) 100%);
+}
+
+.dark {
+  --greydient-ink: linear-gradient(135deg in oklch, oklch(13% 0.02 288) 0%, oklch(21% 0.032 300) 55%, oklch(30% 0.045 316) 100%);
+  --greydient-twilight: linear-gradient(135deg in oklch, oklch(17% 0.04 324) 0%, oklch(72% 0.03 350) 48%, oklch(77% 0.032 286) 100%);
+  --greydient-dawn: linear-gradient(135deg in oklch, oklch(30% 0.035 40) 0%, oklch(74% 0.045 24) 50%, oklch(92% 0.018 66) 100%);
+  --greydient-dusk: linear-gradient(135deg in oklch, oklch(20% 0.05 300) 0%, oklch(52% 0.085 292) 46%, oklch(84% 0.028 286) 100%);
+  --greydient-dusk-vivid: linear-gradient(135deg in oklch, var(--ui-color-primary-200) 0%, var(--ui-color-primary-500) 48%, var(--ui-color-primary-300) 100%);
+  --greydient-mist: linear-gradient(135deg in oklch, oklch(66% 0.022 300) 0%, oklch(80% 0.024 330) 52%, oklch(91% 0.014 350) 100%);
+  --greydient-ash: linear-gradient(135deg in oklch, oklch(24% 0.006 285) 0%, oklch(54% 0.01 285) 50%, oklch(82% 0.014 285) 100%);
 }
 
 .dark {
@@ -389,7 +555,7 @@
      wiring them in as-was would have halved padding on ~130 cards). Tighten
      deliberately by overriding the --density-* vars here; UiCard md and
      ProPageZone pick it up everywhere at once. */
-  --elevation-raised: var(--elevation-flat);
+  --elevation-raised: var(--ui-dashboard-elevation-raised, var(--elevation-flat));
 
   /* Compact heading sizes — the dense dashboard runs titles far smaller than the
      editorial defaults. Three distinct tiers: title 16 / heading 13 / sub 12. */
@@ -398,23 +564,32 @@
   --size-subheading: 0.75rem;
 }
 
-/* Dashboard body uses Hubot Sans (variable) tuned to a slightly-above-Regular
-   weight; tabular figures everywhere so numeric columns and KPIs align. */
+/* Tabular figures everywhere so numeric columns and KPIs align. */
 .dashboard-theme,
 .dashboard-theme :where(p, span, div, td, th, li, button, input, label, a) {
-  font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 
+/* Dashboard body uses the body family (Hubot Sans, variable) tuned to a
+   slightly-above-Regular weight. The family is set once here and inherited.
+   Set on each element in the list above, this unlayered rule beat the layered
+   `font-mono` utility, so a mono value in a dashboard span rendered in the
+   body face. */
 .dashboard-theme {
+  font-family: var(--font-sans);
   font-weight: var(--wght-body);
   font-stretch: var(--wdth-body);
 }
 
-.dashboard-theme :where(h1, h2, h3, h4, h5, h6) {
-  font-weight: var(--wght-heading);
-  font-stretch: var(--wdth-heading);
-  letter-spacing: var(--tracking-snug);
+/* In @layer base so @layer components (.text-label) and @layer utilities
+   (tracking-*, font-*) override heading defaults instead of losing to an
+   unlayered rule. */
+@layer base {
+  .dashboard-theme :where(h1, h2, h3, h4, h5, h6) {
+    font-weight: var(--wght-heading);
+    font-stretch: var(--wdth-heading);
+    letter-spacing: var(--tracking-snug);
+  }
 }
 
 /* Drop the 300ms double-tap-zoom delay on interactive controls (touch). Scoped
@@ -424,40 +599,102 @@
   touch-action: manipulation;
 }
 
-.light {
+/* Surface seam. The mode and dashboard blocks below sit in `:where()`, so
+   they carry no specificity: a site's plain `:root` rule sets any surface
+   token in both modes, and its `.dark` rule sets dark, whichever stylesheet
+   loads last. Nuxt UI's own defaults sit in `@layer theme` and still lose to
+   these. Source order decides between these blocks, so the dashboard blocks
+   stay after the mode blocks. */
+:where(.light) {
   color-scheme: light;
   /* Bind surfaces to `--ui-color-neutral-*` (Nuxt UI's neutral alias → the
      hue-292 slate override) rather than stock `--color-neutral-*` (cold hue
      257), so the documented violet warmth reaches marketing/docs too. The
      `.dashboard-theme` blocks below already bind this way (to mauve). */
   --ui-bg: #fff;
+  --ui-bg-sunken: var(--ui-color-neutral-50);
   --ui-bg-muted: var(--ui-color-neutral-50);
   --ui-bg-elevated: var(--ui-color-neutral-100);
   --ui-bg-accented: var(--ui-color-neutral-200);
   --ui-bg-inverted: var(--ui-color-neutral-900);
-  --ui-text-dimmed: oklch(47.5% 0.018 286);
+  /* Component surface seams: default to Nuxt SEO's translucent lifts; opaque-card
+     sites override these on `:root` / `.dark` without selector hacks. */
+  --ui-card-bg: color-mix(in oklab, var(--ui-bg-elevated) 35%, transparent);
+  --ui-card-bg-subtle: color-mix(in oklab, var(--ui-bg-elevated) 5%, transparent);
+  --ui-card-bg-emphasis: color-mix(in oklab, var(--ui-bg-elevated) 50%, transparent);
+  --ui-card-radius: var(--radius-xl);
+  --ui-card-shadow: none;
+  --ui-datalist-bg: color-mix(in oklab, var(--ui-bg-elevated) 50%, transparent);
+  --ui-datalist-radius: var(--radius-lg);
+  --ui-datalist-shadow: none;
+  --ui-stat-card-bg: color-mix(in oklab, var(--ui-bg-elevated) 5%, transparent);
+  --ui-stat-card-shadow: var(--elevation-inset);
+  --ui-stat-legible-bg: var(--ui-bg);
+  --ui-stat-hover-lift: -2px;
+  --ui-strip-bg: color-mix(in oklab, var(--ui-bg-elevated) 5%, transparent);
+  --ui-doorway-bg: color-mix(in oklab, var(--ui-bg-elevated) 20%, transparent);
+  --ui-empty-bg: var(--ui-bg-muted);
+  --ui-empty-border-style: dashed;
+  --ui-segmented-track-bg: color-mix(in oklab, var(--ui-bg-elevated) 85%, transparent);
+  --ui-segmented-active-bg: var(--ui-bg);
+  /* Text seam. These three sit on Nuxt SEO's violet hue, off the neutral
+     ramp; a site re-hues them by setting `--ui-light-text*` (README). */
+  --ui-text-dimmed: var(--ui-light-text-dimmed, oklch(47.5% 0.052 292));
   --ui-text-muted: var(--ui-color-neutral-600);
   --ui-text-toned: var(--ui-color-neutral-700);
-  --ui-text: oklch(37% 0.044 285);
-  --ui-text-highlighted: oklch(21% 0.042 285);
+  --ui-text: var(--ui-light-text, oklch(37% 0.044 285));
+  --ui-text-highlighted: var(--ui-light-text-highlighted, oklch(21% 0.042 285));
   --ui-text-inverted: #fff;
   --ui-border: var(--ui-color-neutral-200);
   --ui-border-muted: var(--ui-color-neutral-100);
   --ui-border-accented: var(--ui-color-neutral-300);
+  --ui-border-control: var(--ui-color-neutral-400);
   --ui-border-inverted: var(--ui-color-neutral-900);
+  /* Brand landing dots (nuxtseo-shared/brand): green = a module shipped it,
+     violet = Pro read it back. The tile is the favicon plate. */
+  --nuxtseo-brand-free: oklch(62.7% 0.194 149.2);
+  --nuxtseo-brand-pro: var(--ui-color-primary-500);
+  /* The Pro climb. Deeper on light ground, where the favicon's pale end disappears. */
+  --nuxtseo-brand-gradient-from: #5b21b6;
+  --nuxtseo-brand-gradient-to: #a68af7;
+  --nuxtseo-brand-tile: oklch(21% 0.042 285);
+  --nuxtseo-brand-tile-ink: oklch(98.4% 0.005 292);
 }
 
-.dark {
+:where(.dark) {
   color-scheme: dark;
   /* Tier ladder in dark: 8.5 → 15 → 21 → 30. The old 7.5 → 13 gap read flat
      on large surfaces; the new deltas give nav / body / elevated cards a
      visible hierarchy without breaking the "no pure black" rule. */
   --ui-bg: var(--ui-color-neutral-950);
+  --ui-bg-sunken: var(--ui-color-neutral-900);
   --ui-bg-muted: var(--ui-color-neutral-900);
   --ui-bg-elevated: var(--ui-color-neutral-800);
   --ui-bg-accented: var(--ui-color-neutral-700);
   --ui-bg-inverted: #fff;
-  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-card-bg: color-mix(in oklab, var(--ui-bg-elevated) 35%, transparent);
+  --ui-card-bg-subtle: color-mix(in oklab, var(--ui-bg-elevated) 5%, transparent);
+  --ui-card-bg-emphasis: color-mix(in oklab, var(--ui-bg-elevated) 50%, transparent);
+  --ui-card-radius: var(--radius-xl);
+  --ui-card-shadow: none;
+  --ui-datalist-bg: color-mix(in oklab, var(--ui-bg-elevated) 50%, transparent);
+  --ui-datalist-radius: var(--radius-lg);
+  --ui-datalist-shadow: none;
+  --ui-stat-card-bg: color-mix(in oklab, var(--ui-bg-elevated) 5%, transparent);
+  --ui-stat-card-shadow: var(--elevation-inset);
+  --ui-stat-legible-bg: var(--ui-bg);
+  --ui-stat-hover-lift: -2px;
+  --ui-strip-bg: color-mix(in oklab, var(--ui-bg-elevated) 5%, transparent);
+  --ui-doorway-bg: color-mix(in oklab, var(--ui-bg-elevated) 20%, transparent);
+  --ui-empty-bg: var(--ui-bg-muted);
+  --ui-empty-border-style: dashed;
+  --ui-segmented-track-bg: color-mix(in oklab, var(--ui-bg) 82%, black);
+  --ui-segmented-active-bg: var(--ui-bg-elevated);
+  --focus-ring-color: var(--ui-color-primary-400);
+  /* Dimmed shares muted's 400 step in dark. The 500 step measured 4.22:1 on
+     bg-default and 2.65:1 on bg-accented, under the 4.5:1 AA floor; 400 holds
+     4.8:1 or more on every surface up to bg-accented. */
+  --ui-text-dimmed: var(--ui-color-neutral-400);
   --ui-text-muted: var(--ui-color-neutral-400);
   --ui-text-toned: var(--ui-color-neutral-300);
   --ui-text: var(--ui-color-neutral-300);
@@ -466,7 +703,14 @@
   --ui-border: var(--ui-color-neutral-800);
   --ui-border-muted: var(--ui-color-neutral-800);
   --ui-border-accented: var(--ui-color-neutral-700);
+  --ui-border-control: var(--ui-color-neutral-500);
   --ui-border-inverted: #fff;
+  --nuxtseo-brand-free: oklch(79.2% 0.209 151.7);
+  --nuxtseo-brand-pro: var(--ui-color-primary-400);
+  --nuxtseo-brand-gradient-from: #6925d5;
+  --nuxtseo-brand-gradient-to: #ddcfff;
+  --nuxtseo-brand-tile: oklch(27% 0.05 292);
+  --nuxtseo-brand-tile-ink: oklch(98.4% 0.005 292);
 }
 
 body {
@@ -550,13 +794,13 @@ html.selection-hl-ready ::-moz-selection {
    bails on these — keep in sync with EXCLUDE in selection-highlight.client.ts).
    Without this the blank above leaves selection invisible there. Placed after the
    blank so it wins the specificity tie. */
-html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .shiki)::selection,
-html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .shiki) ::selection {
+html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .rangi)::selection,
+html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .rangi) ::selection {
   background-color: Highlight;
   color: HighlightText;
 }
-html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .shiki)::-moz-selection,
-html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .shiki) ::-moz-selection {
+html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .rangi)::-moz-selection,
+html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .rangi) ::-moz-selection {
   background-color: Highlight;
   color: HighlightText;
 }
@@ -580,61 +824,13 @@ html.selection-hl-ready :is(input, textarea, [contenteditable], pre, code, .shik
 #selection-hl-layer .mark {
   position: fixed;
   background:
-    repeating-linear-gradient(91deg, transparent 0 9px, var(--mk-streak) 9px 10px),
-    linear-gradient(180deg, transparent 52%, var(--mk-pool) 108%),
-    linear-gradient(94deg, transparent 0, var(--mk-hl) 7px, var(--mk-hl2) 50%, var(--mk-hl) calc(100% - 7px), transparent 100%);
+    repeating-linear-gradient(91deg, transparent 0 9px, var(--mk-streak, transparent) 9px 10px),
+    linear-gradient(180deg, transparent 52%, var(--mk-pool, transparent) 108%),
+    linear-gradient(94deg, transparent 0, var(--mk-hl, transparent) 7px, var(--mk-hl2, transparent) 50%, var(--mk-hl, transparent) calc(100% - 7px), transparent 100%);
   border-radius: 6px 7px 5px 8px;
 }
 #selection-hl-layer.rough .mark {
   filter: url(#selection-hl-rough);
-}
-
-html .light .shiki span {
-  color: var(--shiki-light);
-  background: var(--shiki-light-bg);
-  font-style: var(--shiki-light-font-style);
-  font-weight: var(--shiki-light-font-weight);
-  text-decoration: var(--shiki-light-text-decoration);
-}
-
-html.light .shiki span {
-  color: var(--shiki-light);
-  background: var(--shiki-light-bg);
-  font-style: var(--shiki-light-font-style);
-  font-weight: var(--shiki-light-font-weight);
-  text-decoration: var(--shiki-light-text-decoration);
-}
-
-html .default .shiki span {
-  color: var(--shiki-default);
-  background: var(--shiki-default-bg);
-  font-style: var(--shiki-default-font-style);
-  font-weight: var(--shiki-default-font-weight);
-  text-decoration: var(--shiki-default-text-decoration);
-}
-
-html .shiki span {
-  color: var(--shiki-default);
-  background: var(--shiki-default-bg);
-  font-style: var(--shiki-default-font-style);
-  font-weight: var(--shiki-default-font-weight);
-  text-decoration: var(--shiki-default-text-decoration);
-}
-
-html .dark .shiki span {
-  color: var(--shiki-dark);
-  background: var(--shiki-dark-bg);
-  font-style: var(--shiki-dark-font-style);
-  font-weight: var(--shiki-dark-font-weight);
-  text-decoration: var(--shiki-dark-text-decoration);
-}
-
-html.dark .shiki span {
-  color: var(--shiki-dark);
-  background: var(--shiki-dark-bg);
-  font-style: var(--shiki-dark-font-style);
-  font-weight: var(--shiki-dark-font-weight);
-  text-decoration: var(--shiki-dark-text-decoration);
 }
 
 
@@ -661,6 +857,36 @@ html.dark {
 html {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  /* Reserve the gutter whether or not this page needs to scroll. Without it the
+     document scrollbar appears only on tall pages, and every centred column
+     jumps by its width on the way in and out — Settings shows it plainly:
+     Billing and Notifications overflow, General, Members and API tokens do not,
+     so moving between them shifted the content ~10px each time and read as a
+     glitch. */
+  scrollbar-gutter: stable;
+}
+
+/* A `position: fixed` element is laid out against the initial containing block,
+   which EXCLUDES the gutter reserved above. So `inset-0` on a dim overlay stops
+   ~10px short of the right edge and leaves an undimmed strip beside every
+   modal, measured at 1280, 1440, 1920 and 2560 — the dialog itself then centres
+   inside the short box and sits 5px left of the viewport centre.
+
+   Before the gutter was reserved this only showed on pages tall enough to
+   scroll, which is how it reached prod as "the invite modal looks fixed-width".
+   `100vw` includes the gutter by definition. A fixed element contributes no
+   scrollable overflow, so the extra 10px cannot produce a scrollbar of its
+   own. */
+[data-slot="overlay"] {
+  width: 100vw;
+}
+
+/* Same cause, the centred dialog rather than its overlay: `left-1/2` resolves
+   against that same short containing block, so the dialog lands 5px left of the
+   viewport centre. Matched on the utility itself, because a slideover is also
+   `[data-slot="content"]` and is anchored to an edge on purpose. */
+[data-slot="content"][class*="left-1/2"] {
+  left: 50vw;
 }
 
 ::-webkit-scrollbar {
@@ -720,11 +946,33 @@ html {
    behaviour with no JS. */
 
 /* Brand-tint built-in controls (checkbox / radio / range / progress) so native
-   inputs in prose/MDC and raw markup match the violet primary. `accent-color`
+   inputs in prose and raw markup match the violet primary. `accent-color`
    tracks the active primary, so `.dashboard-theme` keeps it on-palette too.
    Paired with the per-mode `color-scheme` already set on `.light`/`.dark`. */
 :root {
   accent-color: var(--ui-color-primary-500);
+}
+
+/* One focus treatment, and it is the brand's. Every Nuxt UI control focuses
+   with `outline-primary/25`, which reads `--ui-primary` — and `apps/site` sets
+   that variable to near-black in light mode and a pale blue in dark (Nuxt UI's
+   "black as primary" trick). So a focused field drew a 3px translucent
+   near-black halo outside the violet inset ring it also turns on: a grey drop
+   shadow around a violet edge, two treatments arguing. Colour the halo from the
+   focus token, and the halo and the ring become one violet edge at the width
+   DESIGN.md asks for.
+
+   Every colour gets it, not only primary: neutral buttons drew `inverted/25`
+   (1.78:1 on white), and the error, success and info controls drew their own
+   25% tint. The 2px offset puts page colour on both sides of the ring, so it
+   holds 3:1 beside a dark solid button as well as beside the page.
+
+   Matched on Nuxt UI's default focus width: only a control that took that
+   default is repainted, and anything that sets its own outline on purpose
+   keeps it. Unlayered on purpose, so it beats the utility. */
+[class*="focus-visible:outline-3"]:focus-visible {
+  outline-color: var(--focus-ring-color);
+  outline-offset: 2px;
 }
 
 /* Autofill: the UA paints a hard yellow fill that ignores `background-color`.
@@ -762,22 +1010,30 @@ textarea {
    without support ignore the property and keep the round `border-radius`;
    UiCard additionally falls back to Lisse's clip-path (see `useSquircle`). */
 @supports (corner-shape: squircle) {
-  :where(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl) {
+  :where(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, [data-ui-card], [data-ui-surface="card"]) {
     corner-shape: squircle;
+  }
+}
+
+@media (forced-colors: active) {
+  :where([data-ui-card], [data-ui-surface="card"]) {
+    border: 1px solid CanvasText !important;
   }
 }
 
 .page-enter-active,
 .page-leave-active {
-  transition:
-    opacity 0.2s var(--ease-standard),
-    transform 0.2s var(--ease-standard);
+  /* Scope to opacity + transform only: `transition: all` forces the browser to
+     watch every property, and animating `filter: blur()` across a full dashboard
+     subtree (charts + tables) is GPU-expensive and drops frames on every nav.
+     0.12s each way keeps the out-in cross-fade tight (~0.24s total). */
+  transition: opacity 0.12s var(--ease-standard), transform 0.12s var(--ease-standard);
 }
 
 .page-enter-from,
 .page-leave-to {
   opacity: 0;
-  transform: translateY(1rem);
+  transform: translateY(0.5rem);
 }
 
 /* Auth card content entrance (login / onboarding). These pages set
@@ -802,76 +1058,90 @@ textarea {
   animation: auth-content-in 0.28s var(--ease-standard) both;
 }
 
-/* Ambient page glow. The diffuse halo is baked into the gradient itself (soft
-   stops fading to transparent) instead of a `filter: blur(180px)` over a
-   viewport-wide fixed element — a 180px blur is one of the most expensive
-   raster operations and re-rasterizes the whole surface on scroll / theme
-   change. `contain: paint` isolates it from the rest of the page. */
-.gradient {
-  position: fixed;
-  top: 10dvh;
-  width: 100%;
-  height: 60dvh;
-  z-index: -1;
-  background: radial-gradient(60% 60% at 50% 40%, var(--ui-color-primary-200) 0%, color-mix(in oklab, var(--ui-color-primary-300) 60%, transparent) 35%, transparent 70%);
-  opacity: 0.5;
-  contain: paint;
-  pointer-events: none;
-}
-
-.dark .gradient {
-  background: radial-gradient(60% 60% at 50% 40%, var(--ui-color-primary-800) 0%, color-mix(in oklab, var(--ui-color-primary-900) 60%, transparent) 35%, transparent 70%);
-  opacity: 0.18;
-}
-
-@keyframes slide-right {
+/* One-time reveal for a RichSegment `delta` pair (UiRichText) — fades + lifts
+   2px on mount, once, never re-triggers on re-render (a plain `animation`
+   on a freshly-created node runs on mount only, no watcher/class-toggle
+   needed). Ends opaque + untransformed so the reduced-motion override below
+   still lands on the correct final state. */
+@keyframes rich-delta-reveal {
   from {
-    transform: scale(0.6) translateX(100%);
     opacity: 0;
+    transform: translateY(2px);
   }
   to {
-    transform: translateX(0);
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.rich-delta-reveal {
+  animation: rich-delta-reveal 400ms var(--ease-spring) both;
+}
+
+/* One-time dot pulse for UiCoverageNote's `partial` state (evidence still
+   growing) — a single soft expand-and-settle, not the infinite
+   `motion-safe:animate-pulse` UiHealthDot/UiSyncDot use for ongoing status.
+   Ends at its resting scale/opacity. */
+@keyframes coverage-dot-pulse-once {
+  0% {
+    transform: scale(1);
     opacity: 1;
   }
-}
-
-@keyframes pop {
-  from {
-    transform: scale(0);
-    opacity: 0;
+  50% {
+    transform: scale(1.8);
+    opacity: 0.45;
   }
-  to {
+  100% {
     transform: scale(1);
     opacity: 1;
   }
 }
-
-.slide-right {
-  animation: slide-right 400ms var(--ease-spring) forwards;
-}
-
-.pop {
-  animation: pop 400ms var(--ease-spring) forwards;
+.coverage-dot-pulse-once {
+  animation: coverage-dot-pulse-once 900ms var(--ease-standard) 1;
 }
 
 .slide-up-enter-active, .slide-up-leave-active {
-  transition:
-    opacity 0.2s var(--ease-standard),
-    transform 0.2s var(--ease-standard);
+  transition: all 0.2s var(--ease-standard);
 }
 .slide-up-enter-from, .slide-up-leave-to {
   opacity: 0;
   transform: translateY(0.5rem);
 }
 
-/* Unovis chart theming — prevent blinding white grid lines in dark mode */
+/* Height of the x-axis label band under every time-series plot. Mirrors
+   CHART_AXIS_BAND (composables/useChartTickPlan.ts): overlays that stop at the
+   baseline read this, chart margins read the constant. */
+:root {
+  --ui-chart-axis-band: 28px;
+}
+
+/* Unovis draws its axis labels in its own default face (Inter). Charts read
+   the design-system numerals instead: Hubot Sans, tabular (DESIGN.md). */
+:is(.unovis-xy-container, .unovis-single-container) {
+  --vis-font-family: var(--font-sans);
+  --vis-axis-font-family: var(--font-sans);
+}
+
+/* Unovis chart theming — prevent blinding white grid lines in dark mode. */
 .dark :is(.unovis-xy-container, .unovis-single-container) {
   --vis-axis-grid-color: var(--ui-border);
   --vis-axis-tick-color: var(--ui-border);
   --vis-axis-tick-label-color: var(--ui-text-dimmed);
-  --vis-tooltip-background-color: var(--ui-bg-elevated);
+}
+
+/* One tooltip chrome in both modes: the overlay surface `UiChartTooltip`
+   draws (`.ui-popover-content`, `bg-default`, a 1px ring). Light mode used to
+   fall through to Unovis' own white-and-blue chrome. The vars repeat on the
+   tooltip element itself because a tooltip mounted on `document.body`
+   (UiTopEntityStackChart) sits outside every container. */
+:is(.unovis-xy-container, .unovis-single-container, .unovis-tooltip, .vis-tooltip) {
+  --vis-tooltip-background-color: var(--ui-bg);
   --vis-tooltip-border-color: var(--ui-border);
   --vis-tooltip-text-color: var(--ui-text);
+  --vis-tooltip-shadow-color: transparent;
+  --vis-tooltip-box-shadow: var(--elevation-popover);
+  --vis-tooltip-backdrop-filter: none;
+  --vis-tooltip-padding: 6px 8px;
+  --vis-tooltip-border-radius: 6px;
 }
 
 /* SVG ignores font-variant-numeric inheritance from the dashboard root — set it
@@ -887,35 +1157,44 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-/* Mega menu animations — shared across all header dropdown menus */
-@keyframes mega-menu-enter {
-  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+/* ─── Provisional data (texture channel) ───────────────────────────────────
+   Diagonal hatch marking a mark whose observation is INCOMPLETE: the producer
+   hit a row budget, the window is still filling, or the scope was truncated.
+   The value drawn is a floor, not a count.
+
+   Texture is a third encoding channel alongside position and colour. It NEVER
+   carries severity — colour keeps that job (`semanticColors`) and series
+   identity (`proDataVizColors`), so a hatched mark stays readable in greyscale
+   and the two channels never say different things about the same glyph.
+
+   Ink is thinned so a provisional mark RECEDES against its solid neighbour;
+   incomplete must never read as louder than measured. Colour comes from
+   `currentColor`, so callers set `text-*` (or inherit) and the hatch follows.
+
+   Never hand-roll a repeating-linear-gradient at a call site — DESIGN.md
+   ("Data Visualization → Provisional marks") makes these two the only forms. */
+.provisional-hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, currentColor 72%, transparent) 0 1.5px,
+    transparent 1.5px 6px
+  );
 }
 
-@keyframes mega-column-stagger {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Tighter pitch for small glyphs (day pills, legend swatches, table cells).
+   Below ~20px the default pitch collapses to one or two strokes and reads as a
+   smudge rather than a texture. */
+.provisional-hatch-fine {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, currentColor 80%, transparent) 0 1px,
+    transparent 1px 3.5px
+  );
 }
 
-@keyframes mega-item-fade {
-  from { opacity: 0; transform: translateX(-6px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-.mega-menu {
-  animation: mega-menu-enter 0.2s ease-out;
-}
-
-.mega-column {
-  animation: mega-column-stagger 0.25s ease-out backwards;
-  animation-delay: calc(var(--stagger) * 40ms);
-}
-
-.mega-item {
-  animation: mega-item-fade 0.2s ease-out backwards;
-  animation-delay: calc(var(--stagger, 0) * 40ms + var(--item-delay) * 30ms + 80ms);
-}
+/* Header menus have no entrance animation. Opening a menu is a critical
+   interaction, so its panel and rows appear whole on the next frame
+   (DESIGN.md, Site header). */
 
 /* Pro dashboard page container — width + responsive horizontal padding.
    Every pro dashboard page wrapper (ProPage, ProPageHeader, ProSiteFeaturePage,
@@ -928,38 +1207,31 @@ textarea {
   @apply px-4 sm:px-6 lg:px-9;
 }
 
-/* Section accent — module-colored section tints (landing sections, docs headers, module-scoped pages) */
-.section-accent-pink { @apply bg-pink-50 dark:bg-pink-500/5 border-pink-200/50 dark:border-pink-500/10; }
-.section-accent-purple { @apply bg-purple-50 dark:bg-purple-500/5 border-purple-200/50 dark:border-purple-500/10; }
-.section-accent-yellow { @apply bg-yellow-50 dark:bg-yellow-500/5 border-yellow-200/50 dark:border-yellow-500/10; }
-.section-accent-green { @apply bg-green-50 dark:bg-green-500/5 border-green-200/50 dark:border-green-500/10; }
-.section-accent-blue { @apply bg-blue-50 dark:bg-blue-500/5 border-blue-200/50 dark:border-blue-500/10; }
-.section-accent-sky { @apply bg-sky-50 dark:bg-sky-500/5 border-sky-200/50 dark:border-sky-500/10; }
-
 /* Dashboard mauve palette: editorial monochrome tone reserved for /pro/dashboard.
-   Marketing/docs pages stay on the warm-slate neutral (hue 285). */
-.dashboard-theme {
-  --ui-color-neutral-50: var(--color-mauve-50, oklch(98.5% 0 0));
-  --ui-color-neutral-100: var(--color-mauve-100, oklch(96.7% 0.001 286.375));
-  --ui-color-neutral-200: var(--color-mauve-200, oklch(92% 0.004 286.32));
-  --ui-color-neutral-300: var(--color-mauve-300, oklch(87.1% 0.006 286.286));
-  --ui-color-neutral-400: var(--color-mauve-400, oklch(70.5% 0.015 286.067));
-  --ui-color-neutral-500: var(--color-mauve-500, oklch(55.2% 0.016 285.938));
-  --ui-color-neutral-600: var(--color-mauve-600, oklch(44.2% 0.017 285.786));
-  --ui-color-neutral-700: var(--color-mauve-700, oklch(37.4% 0.016 285.822));
-  --ui-color-neutral-800: var(--color-mauve-800, oklch(27.4% 0.006 286.033));
-  --ui-color-neutral-900: var(--color-mauve-900, oklch(21% 0.006 285.885));
-  --ui-color-neutral-950: var(--color-mauve-950, oklch(14.1% 0.005 285.823));
+   Marketing/docs pages stay on the warm-slate neutral (hue 285). A site keeps
+   its own ramp here by setting `--ui-dashboard-neutral-<step>` (README). */
+:where(.dashboard-theme) {
+  --ui-color-neutral-50: var(--ui-dashboard-neutral-50, var(--color-mauve-50, oklch(98.5% 0 0)));
+  --ui-color-neutral-100: var(--ui-dashboard-neutral-100, var(--color-mauve-100, oklch(96.7% 0.001 286.375)));
+  --ui-color-neutral-200: var(--ui-dashboard-neutral-200, var(--color-mauve-200, oklch(92% 0.004 286.32)));
+  --ui-color-neutral-300: var(--ui-dashboard-neutral-300, var(--color-mauve-300, oklch(87.1% 0.006 286.286)));
+  --ui-color-neutral-400: var(--ui-dashboard-neutral-400, var(--color-mauve-400, oklch(70.5% 0.015 286.067)));
+  --ui-color-neutral-500: var(--ui-dashboard-neutral-500, var(--color-mauve-500, oklch(55.2% 0.016 285.938)));
+  --ui-color-neutral-600: var(--ui-dashboard-neutral-600, var(--color-mauve-600, oklch(44.2% 0.017 285.786)));
+  --ui-color-neutral-700: var(--ui-dashboard-neutral-700, var(--color-mauve-700, oklch(37.4% 0.016 285.822)));
+  --ui-color-neutral-800: var(--ui-dashboard-neutral-800, var(--color-mauve-800, oklch(27.4% 0.006 286.033)));
+  --ui-color-neutral-900: var(--ui-dashboard-neutral-900, var(--color-mauve-900, oklch(21% 0.006 285.885)));
+  --ui-color-neutral-950: var(--ui-dashboard-neutral-950, var(--color-mauve-950, oklch(14.1% 0.005 285.823)));
 }
 
-.light.dashboard-theme {
+:where(.light.dashboard-theme) {
   background-color: var(--ui-bg);
   --ui-bg: #fff;
   --ui-bg-muted: var(--ui-color-neutral-50);
   --ui-bg-elevated: var(--ui-color-neutral-100);
   --ui-bg-accented: var(--ui-color-neutral-200);
   --ui-bg-inverted: var(--ui-color-neutral-900);
-  --ui-text-dimmed: oklch(47.5% 0.018 286);
+  --ui-text-dimmed: var(--ui-dashboard-light-text-dimmed, oklch(47.5% 0.018 286));
   --ui-text-muted: var(--ui-color-neutral-600);
   --ui-text-toned: var(--ui-color-neutral-700);
   --ui-text: var(--ui-color-neutral-800);
@@ -971,7 +1243,7 @@ textarea {
   --ui-border-inverted: var(--ui-color-neutral-900);
 }
 
-.dark.dashboard-theme {
+:where(.dark.dashboard-theme) {
   background-color: var(--ui-bg);
   --color-mauve-50: oklch(98.5% 0.002 326);
   --color-mauve-100: oklch(96.4% 0.005 325.6);
@@ -984,20 +1256,13 @@ textarea {
   --color-mauve-800: oklch(24.4% 0.032 320.12);
   --color-mauve-900: oklch(18.9% 0.026 322.12);
   --color-mauve-950: oklch(14.8% 0.018 326);
-  --ui-color-neutral-50: var(--color-mauve-50, oklch(98.5% 0 0));
-  --ui-color-neutral-100: var(--color-mauve-100, oklch(96.7% 0.001 286.375));
-  --ui-color-neutral-200: var(--color-mauve-200, oklch(92% 0.004 286.32));
-  --ui-color-neutral-300: var(--color-mauve-300, oklch(87.1% 0.006 286.286));
-  --ui-color-neutral-400: var(--color-mauve-400, oklch(70.5% 0.015 286.067));
-  --ui-color-neutral-500: var(--color-mauve-500, oklch(55.2% 0.016 285.938));
-  --ui-color-neutral-600: var(--color-mauve-600, oklch(44.2% 0.017 285.786));
-  --ui-color-neutral-700: var(--color-mauve-700, oklch(37.4% 0.016 285.822));
-  --ui-color-neutral-800: var(--color-mauve-800, oklch(27.4% 0.006 286.033));
-  --ui-color-neutral-900: var(--color-mauve-900, oklch(21% 0.006 285.885));
-  --ui-color-neutral-950: var(--color-mauve-950, oklch(14.1% 0.005 285.823));
+  /* `.dashboard-theme` binds `--ui-color-neutral-*` to these steps on this same
+     element, so the dark values above flow through without a second binding. */
 
-  --ui-text-dimmed: var(--ui-color-neutral-500);
-  --ui-text-muted: var(--ui-color-neutral-400);
+  /* Mauve 400 measures 4.48:1 on mauve 700 (bg-accented), so muted and dimmed
+     share one step just above it: 4.6:1 there, 7.7:1 on bg-default. */
+  --ui-text-dimmed: var(--ui-dashboard-dark-text-dimmed, oklch(71.5% 0.032 323));
+  --ui-text-muted: var(--ui-dashboard-dark-text-muted, oklch(71.5% 0.032 323));
   --ui-text-toned: var(--ui-color-neutral-300);
   --ui-text: var(--ui-color-neutral-200);
   --ui-text-highlighted: #fff;
@@ -1034,7 +1299,7 @@ textarea {
 
 /* Marketing links/cards — shared landing-page surfaces built on semantic tokens. */
 .surface-link {
-  @apply relative block h-full rounded-lg ring-1 ring-default bg-default transition-[background-color,box-shadow] hover:ring-accented hover:bg-muted/50;
+  @apply relative block h-full rounded-lg ring-1 ring-default bg-default transition-all hover:ring-accented hover:bg-muted/50;
 }
 
 .surface-stat {
@@ -1055,15 +1320,11 @@ textarea {
 }
 
 .marketing-pill {
-  @apply inline-flex items-center gap-2 rounded-full bg-default text-highlighted ring-1 ring-default shadow-sm transition-[background-color,color,box-shadow];
-}
-
-.marketing-pill-label {
-  @apply inline-flex items-center gap-1 rounded-full bg-inverted text-inverted text-xs font-semibold tracking-wide;
+  @apply inline-flex items-center gap-2 rounded-full bg-default text-highlighted ring-1 ring-default shadow-sm transition-all;
 }
 
 .marketing-label {
-  @apply inline-flex items-center gap-2 rounded-full bg-default ring-1 ring-default text-xs font-semibold tracking-wide text-highlighted;
+  @apply inline-flex items-center gap-2 rounded-full bg-default ring-1 ring-default text-xs font-semibold text-highlighted;
 }
 
 /* Inset surface for nested content (code rows, mini-stats, whispered panels)
@@ -1077,6 +1338,66 @@ textarea {
   background-color: color-mix(in oklab, var(--ui-bg) 50%, var(--ui-bg-muted));
 }
 
+/* ═══ Atmosphere — the greydient application layer ═════════════════════════
+   Rendered through <UiAtmosphere>. Three axes tuned here ONCE:
+     palette   — which --greydient-* (set via --_atmo-greydient)
+     geometry  — sky | bloom | wash | veil  (position + mask)
+     intensity — subtle | ambient | present | vivid (opacity, mode-aware)
+   The .dark overrides are GLOBAL on purpose: a scoped `:global(.dark) .x` rule
+   collapses to a bare `.dark {}` and dims the whole app (learned the hard way).
+   Consumers never hand-roll masks/opacity again — they pick intent. */
+@layer components {
+  .ui-atmosphere {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: var(--_atmo-greydient, var(--greydient-ash));
+    opacity: var(--_atmo-op, 0.6);
+  }
+}
+
+/* intensity → opacity (light) */
+.ui-atmosphere[data-intensity="subtle"] { --_atmo-op: var(--ui-atmosphere-opacity-subtle, 0.45); }
+.ui-atmosphere[data-intensity="ambient"] { --_atmo-op: var(--ui-atmosphere-opacity-ambient, 0.6); }
+.ui-atmosphere[data-intensity="present"] { --_atmo-op: var(--ui-atmosphere-opacity-present, 0.78); }
+.ui-atmosphere[data-intensity="vivid"] { --_atmo-op: var(--ui-atmosphere-opacity-vivid, 0.58); }
+/* intensity → opacity (dark — quieter so data/text stays the signal) */
+.dark .ui-atmosphere[data-intensity="subtle"] { --_atmo-op: var(--ui-atmosphere-opacity-subtle-dark, 0.14); }
+.dark .ui-atmosphere[data-intensity="ambient"] { --_atmo-op: var(--ui-atmosphere-opacity-ambient-dark, 0.26); }
+.dark .ui-atmosphere[data-intensity="present"] { --_atmo-op: var(--ui-atmosphere-opacity-present-dark, 0.38); }
+.dark .ui-atmosphere[data-intensity="vivid"] { --_atmo-op: var(--ui-atmosphere-opacity-vivid-dark, 0.58); }
+
+/* geometry → position + mask */
+.ui-atmosphere[data-geometry="sky"] {
+  inset: 0 0 auto 0;
+  height: 70vh;
+  mask-image: linear-gradient(to bottom, black 0%, transparent 86%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 86%);
+}
+.ui-atmosphere[data-geometry="bloom"][data-bloom-mask] {
+  mask-image: radial-gradient(58% 50% at 50% 38%, black, transparent 76%);
+  -webkit-mask-image: radial-gradient(58% 50% at 50% 38%, black, transparent 76%);
+}
+.ui-atmosphere[data-geometry="wash"] {
+  mask-image: radial-gradient(92% 120% at 16% 22%, black, transparent 76%);
+  -webkit-mask-image: radial-gradient(92% 120% at 16% 22%, black, transparent 76%);
+}
+/* veil = full scrim tint over a faded preview; no mask, softer by default */
+
+/* grain — opt in through `grain` or `designSystem.atmosphere.grain`; static,
+   soft-light so it reads as tooth, not dirt */
+.ui-atmosphere[data-grain]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
 /* ═══ Semantic type tokens ═══════════════════════════════════════════════
    Each bundles every Hubot Sans axis (family + size + weight + width + tracking
    + leading) for its role, all read from the :root wght/wdth/tracking vars — so
@@ -1087,13 +1408,29 @@ textarea {
 /* Page title — the largest in-page heading (page headers, hero metrics). Size is
    a role var so it stays editorial on marketing, compact inside .dashboard-theme. */
 .text-title {
-  font-family: var(--font-display);
+  font-family: var(--font-title);
   font-size: var(--size-title);
   font-weight: var(--wght-title);
   font-stretch: var(--wdth-heading);
   letter-spacing: var(--tracking-tight);
   line-height: 1.15;
-  text-wrap: balance;
+  text-wrap-style: balance;
+}
+
+/* `.text-title` is a plain class, so Tailwind builds no variant of it. A
+   crumb that is body size on a phone and title size beside the page title
+   needs `sm:text-title`, so this ships that one variant at Tailwind's `sm`
+   breakpoint. */
+@media (width >= 40rem) {
+  .sm\:text-title {
+    font-family: var(--font-title);
+    font-size: var(--size-title);
+    font-weight: var(--wght-title);
+    font-stretch: var(--wdth-heading);
+    letter-spacing: var(--tracking-tight);
+    line-height: 1.15;
+    text-wrap-style: balance;
+  }
 }
 
 /* Section heading — groups of cards / a titled region within a page. */
@@ -1140,6 +1477,17 @@ textarea {
   font-feature-settings: 'tnum' 1, 'ss01' 1, 'lnum' 1;
 }
 
+/* Heavier numeral weight step — layers on top of .numerals-display (same
+   family/stretch/tabular features), stepping only the weight up the --wght
+   axis. Same-specificity selector defined after .numerals-display, so source
+   order resolves the font-weight conflict for elements carrying both classes.
+   Use for the side of a pair that should read as the "current" or hero value
+   (a delta's `to`, a lone metric standing in for a whole sentence) — never
+   both sides of a pair at once, that would cancel the emphasis. */
+.numerals-display-heavy {
+  font-weight: var(--wght-heading);
+}
+
 /* Description text — the muted subtitle that sits under a title in page headers
    (PageHeader, ProPageHeader, auth screens). One token so size / leading / color
    stay locked together. Re-based onto text-xs(12) when .text-dense was retired. */
@@ -1157,36 +1505,54 @@ textarea {
 
 /* Label — the dense uppercase-tracked chrome label inside the dashboard:
    column headers, metric/filter labels, stat captions. Consolidates a sprawl
-   of 10–12px uppercase combos (varying weight/tracking) onto one spec. Color
-   stays at the call site (labels read muted/dimmed/default by context). */
+   of 10–12px uppercase combos (varying weight/tracking) onto one spec.
+   Color is a muted DEFAULT baked in: at 10px this is normal text for WCAG, and
+   the old `text-label text-dimmed` idiom measured 4.22:1 on bg-default in dark
+   (3.61 on bg-elevated) — under the 4.5:1 AA floor. Muted lands at 7.67:1 and
+   still recedes behind the data. In @layer components so the call sites that
+   need primary/success/current keep overriding it (an unlayered rule would beat
+   the utility and silently force muted). */
 @layer components {
+  /* Type seam: a site sets `--ui-label-size`, `--ui-label-weight`,
+     `--ui-label-case` and `--ui-label-tracking` at `:root` to retune every
+     label at once (README, Brand seams). Unset, each keeps this spec. */
   .text-label {
-    @apply text-[10px] font-semibold uppercase tracking-wider;
+    font-size: var(--ui-label-size, 10px);
+    font-weight: var(--ui-label-weight, 600);
+    text-transform: var(--ui-label-case, uppercase);
+    letter-spacing: var(--ui-label-tracking, 0.05em);
     color: var(--ui-text-muted);
+  }
+
+  /* Table type seam. Cells read `--ui-table-cell-size` and
+     `--ui-table-cell-leading`; header labels read `--ui-table-head-size`, then
+     the label size. Declared after `.text-label`, so a header carrying both
+     takes the table size. Unset leading inherits, as the old rules did. */
+  .ui-table-cell {
+    font-size: var(--ui-table-cell-size, var(--text-xs));
+    line-height: var(--ui-table-cell-leading, var(--text-xs--line-height));
+  }
+
+  .ui-table-head {
+    font-size: var(--ui-table-head-size, var(--ui-label-size, 10px));
+    line-height: var(--ui-table-head-leading);
+  }
+
+  /* `UiTrend` sizes `xs`; `2xs` sits below, unlayered like `.text-mini`. */
+  .ui-trend-xs {
+    font-size: var(--ui-trend-xs-size, var(--text-xs));
+    line-height: var(--ui-trend-xs-leading, var(--text-xs--line-height));
   }
 }
 
-/* Micro label — the 9px tier below .text-label, for the tiniest tags (table
-   corner flags, inline status pills). Same uppercase-tracked treatment. */
+.ui-trend-2xs {
+  font-size: var(--ui-trend-2xs-size, 10px);
+}
+
+/* Micro label, the 9px tier below .text-label, for the tiniest tags (table
+   corner flags, inline status pills). */
 .text-micro {
-  @apply text-[9px] uppercase tracking-wider;
-}
-
-/* Marketing eyebrow — Hubot Sans uppercase tracked. Reserved for hero/marketing
-   surfaces where the typographic drama earns its space (index.vue, landing
-   pages). Do NOT use in docs — docs lean on weight/tier hierarchy instead.
-   In @layer components so the muted color is an overridable DEFAULT: call sites
-   that add `text-primary-500` (8 in the wild) actually take effect (an unlayered
-   rule would beat the utility and silently force muted). */
-@layer components {
-  .eyebrow {
-    font-family: var(--font-display);
-    letter-spacing: var(--tracking-eyebrow);
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    font-weight: var(--wght-heading);
-    color: var(--ui-text-muted);
-  }
+  @apply text-[9px];
 }
 
 /* Inline code chip — one definition for `<code>` inside prose / UI so the mono
@@ -1206,7 +1572,10 @@ textarea {
    shadow-sm tier is permitted here per DESIGN.pro.md (overlays only). */
 .ui-popover-content {
   background-image: var(--surface-raised);
-  box-shadow: var(--elevation-popover) !important;
+  /* Keep Tailwind's ring utility (--tw-ring-shadow) ahead of the elevation
+     stack: replacing box-shadow outright stripped ring-* from every Nuxt UI
+     dropdown, popover, select and chart tooltip. */
+  box-shadow: var(--tw-ring-shadow, 0 0 #0000), var(--elevation-popover) !important;
   letter-spacing: var(--tracking-data);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
@@ -1220,6 +1589,17 @@ textarea {
   letter-spacing: var(--tracking-data);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
+}
+
+/* Dashboard alerts sit inline on flat hairline surfaces matching UiCard and
+   UiSummaryStrip, so drop overlay-tier bevel/shadow and noisy corner bloom. */
+.dashboard-theme .ui-alert {
+  background-image: none;
+  box-shadow: none;
+}
+
+.dashboard-theme .ui-alert-bloom {
+  opacity: 0;
 }
 
 /* Menu item hover: outline-ring (no bg fill, no layout shift) — matches the
@@ -1270,26 +1650,29 @@ textarea {
   block-size: auto;
 }
 
+/* Calm SWR toolbar progress bar and chart skeleton sweep. Both are gated off
+   under prefers-reduced-motion below. */
+.ui-swr-hairline {
+  background: linear-gradient(90deg, transparent, var(--ui-primary), transparent);
+  animation: ui-swr-slide 1.15s var(--ease-standard) infinite;
+}
+
+.ui-chart-skeleton-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklab, var(--ui-bg) 68%, transparent) 50%,
+    transparent 100%
+  );
+  animation: ui-swr-slide 1.9s var(--ease-standard) infinite;
+}
+
+@keyframes ui-swr-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(300%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .dashboard-theme *,
-  .dashboard-theme *::before,
-  .dashboard-theme *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-
-  .animate-ping,
-  .animate-pulse,
-  .animate-spin {
-    animation: none !important;
-  }
-
-  .transition-transform {
-    transition: none !important;
-  }
-
   .ui-dropdown-item,
   .ui-disclosure::details-content {
     transition: none !important;
@@ -1310,19 +1693,15 @@ textarea {
     animation: none !important;
   }
 
-  .slide-right,
-  .pop,
-  .mega-menu,
-  .mega-column,
-  .mega-item {
+  .rich-delta-reveal,
+  .coverage-dot-pulse-once,
+  .ui-swr-hairline,
+  .ui-chart-skeleton-sheen {
     animation: none !important;
   }
-}
 
-@media (forced-colors: active) {
-  :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: 2px;
+  .ui-chart-skeleton-sheen {
+    display: none;
   }
 }
 
@@ -1358,4 +1737,263 @@ textarea {
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--ui-color-primary-600) 35%, transparent),
     0 0 0 5px color-mix(in srgb, var(--ui-color-primary-500) 45%, transparent);
+}
+
+/* Focused surface (auth screens + onboarding wizard). UiCard's translucent fill
+   (bg-elevated at 5–35%) is tuned for the dashboard's recessed backdrop; on the
+   focused surface's near-white base that leaves cards ~1% off the page, so they
+   read as empty outlines. Make the fill opaque here so onboarding/auth cards are
+   legible. Dashboard cards are outside `.ui-focused` and keep their translucency.
+   The emphasis card's shadow is an inline style and survives this. */
+.ui-focused [data-ui-card] {
+  background-color: var(--ui-bg-elevated);
+}
+
+/* ─────────────────────────────── Docs prose ───────────────────────────────
+   Markdown rendering fixes that belong to the renderer, not to any one page.
+   Every selector keys on a `prose-*` hook added by `prose.*` in
+   `app/app.config.ts`, so one rule reaches docs, learn-seo and recipes, and
+   module Markdown in ~/pkg stays untouched. These rules are unlayered on
+   purpose: Nuxt UI's prose themes ship arbitrary variants such as
+   `[&>code]:border-dashed` in `@layer utilities`, which a layered rule of the
+   same specificity would lose to. */
+
+/* Inline code must never set the page's min-content width. API headings carry
+   type signatures with no break opportunity ("urls:
+   MaybeFunction<MaybePromise<SitemapUrlInput[]>>"), which scrolled the whole
+   document sideways at 390px. */
+code.prose-code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* …except inside a table cell. A cell is sized from its min-content width, and
+   `anywhere` makes that one character, so the auto table layout crushed the
+   Type column of every API table into a four-line sliver at 390px
+   ("string | string[]" read as "stri / ng | / stri / ng[]"). The table root
+   scrolls, so the extra width has somewhere to go: break a token only when the
+   token alone cannot fit, which leaves the column as wide as its longest word.
+   `break-word` is the load-bearing value here — it does not feed back into
+   min-content sizing the way `anywhere` does. */
+:is(.prose-table th, .prose-table td) code.prose-code {
+  overflow-wrap: break-word;
+}
+
+/* A table wider than the article scrolls inside its own container, and nothing
+   at the border said so: the last column of a five-column table just stopped,
+   which reads as a four-column table. Two `local` covers ride with the content
+   and two `scroll` shadows stay pinned to the container, so an edge is shaded
+   exactly while there is more table past it and clean once you reach the end.
+   The shadows sit under the cells, so they show against the body rows; the
+   header keeps its own tinted fill. */
+.prose-table-scroll {
+  background-image:
+    linear-gradient(to right, var(--ui-bg), transparent),
+    linear-gradient(to left, var(--ui-bg), transparent),
+    linear-gradient(to right, color-mix(in oklab, var(--ui-text) 28%, transparent), transparent),
+    linear-gradient(to left, color-mix(in oklab, var(--ui-text) 28%, transparent), transparent);
+  background-position: 0 0, 100% 0, 0 0, 100% 0;
+  background-repeat: no-repeat;
+  background-size: 3rem 100%, 3rem 100%, 1.25rem 100%, 1.25rem 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+
+/* A fenced code block scrolls; it never wraps. Nuxt UI ships the `pre` as
+   `whitespace-pre-wrap wrap-break-word`, which broke a URL, a token or a type
+   signature mid-token with nothing to say the break was not in the code — and
+   because nothing ever overflowed, `overflow-x: auto` never produced a
+   scrollbar (`scrollWidth === clientWidth` on every block measured). Keep the
+   line intact and let the block scroll. Inline code in prose and in table cells
+   still wraps: the rules above are scoped to `code.prose-code`, and a fenced
+   block's `code` child carries no such class. */
+pre.prose-pre {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  overflow-x: auto;
+  /* A sideways flick inside the block must not chain to the page or to the
+     browser's back gesture. */
+  overscroll-behavior-x: contain;
+}
+
+/* The token stream inside a fenced block is never its own surface. Nuxt UI's
+   callout theme fills every descendant `code` with `bg-default`, which is right
+   for an inline pill and wrong for a fenced block: it painted an opaque white
+   band across the block inside a tip callout, ending where the longest line
+   ended, so the block read as a mis-sized inner element. The fill is dropped
+   for every fenced block, not only in a callout, so the next rule that tints
+   `code` cannot leak into one either. */
+pre.prose-pre > code {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+/* The scroll has to announce itself, and it has to do it while the pointer is
+   somewhere else. Two `local` covers ride with the content and two `scroll`
+   shadows stay pinned, so an edge is shaded exactly while there is more code
+   past it — the same treatment the wide-table container carries, keyed to the
+   block's own `bg-muted` surface. The track is drawn too: the document
+   scrollbar palette is a flat grey pair, so a block on `bg-muted` takes a track
+   and thumb mixed from the text colour and reads in both themes. */
+pre.prose-pre {
+  scrollbar-width: thin;
+  scrollbar-color:
+    color-mix(in oklab, var(--ui-text) 32%, transparent)
+    color-mix(in oklab, var(--ui-text) 9%, transparent);
+  background-image:
+    linear-gradient(to right, var(--ui-bg-muted), transparent),
+    linear-gradient(to left, var(--ui-bg-muted), transparent),
+    linear-gradient(to right, color-mix(in oklab, var(--ui-text) 28%, transparent), transparent),
+    linear-gradient(to left, color-mix(in oklab, var(--ui-text) 28%, transparent), transparent);
+  background-position: 0 0, 100% 0, 0 0, 100% 0;
+  background-repeat: no-repeat;
+  background-size: 2rem 100%, 2rem 100%, 1rem 100%, 1rem 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+/* …except inside a callout, which tints its own code block from the callout's
+   hue (see the `div.prose-callout pre` rule below). A cover keyed to `bg-muted`
+   paints a grey smear over that tint at both edges, so there the scrollbar
+   carries the affordance alone. */
+div.prose-callout pre.prose-pre {
+  background-image: none;
+}
+
+pre.prose-pre::-webkit-scrollbar {
+  height: 8px;
+}
+pre.prose-pre::-webkit-scrollbar-track {
+  background-color: color-mix(in oklab, var(--ui-text) 9%, transparent);
+  border-radius: 9999px;
+}
+pre.prose-pre::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--ui-text) 32%, transparent);
+  border-radius: 9999px;
+}
+
+/* The external-link arrow on outbound prose links lives in
+   build/external-links.ts: its own-site hosts are a build option. */
+
+/* Inline code inside a link. `prose.code` is an atomic inline (`inline-block`
+   with its own fill), so the link underline stopped at the pill and the pill's
+   6px side padding read as a gap before the next word ("AiBots  constant").
+   Inside a link the code keeps the mono face and drops the pill, so the
+   underline runs unbroken and the gap disappears. */
+a.prose-link > code {
+  /* `inline-block` is an atomic inline: the link's underline stops at its edge
+     whatever the fill is, so the display change is load-bearing here. */
+  display: inline;
+  background-color: transparent;
+  border-color: transparent;
+  padding-inline: 0;
+  color: inherit;
+}
+
+/* Callout. Nuxt UI lays the icon out as an inline box and expects the first
+   paragraph to be unwrapped (`mdc-unwrap="p"`); comark keeps the `<p>`, so the
+   icon was pushed onto a line of its own. Give it a fixed gutter instead, and
+   flatten the paragraph margins the unwrap used to remove. */
+div.prose-callout:has(> .prose-callout-icon) {
+  padding-inline-start: 2.5rem;
+}
+div.prose-callout > .prose-callout-icon {
+  position: absolute;
+  inset-inline-start: 1rem;
+  top: 0.9375rem;
+  margin-inline-end: 0;
+}
+div.prose-callout > p {
+  margin-block: 0;
+}
+div.prose-callout > p + * {
+  margin-block-start: 0.625rem;
+}
+
+/* Callout body copy is body copy. Nuxt UI tints the whole block with
+   `text-{color}-600 dark:text-{color}-300`, so an info callout read as a blue
+   paragraph and a tip callout as a green one — the hue said "this sentence is
+   special" when it only meant "this is a note". The icon, the hairline border
+   and the low-alpha fill carry the semantic hue; the sentence does not. Links
+   and the icon set their own colour on themselves, so they are untouched. */
+div.prose-callout {
+  color: var(--ui-text);
+}
+
+/* Inline code inside a callout. Nuxt UI fills the pill with `bg-default` and a
+   full border, which punched a hard white hole through the tinted fill and made
+   a package name heavier than the sentence holding it. Derive the pill from the
+   callout it sits in: a faint tint of its own colour, a hairline of the same
+   hue, no second surface. `currentcolor` keeps one rule correct for all nine
+   callout colours and both themes. */
+div.prose-callout :not(pre) > code {
+  background-color: color-mix(in oklab, currentcolor 10%, transparent);
+  border-color: color-mix(in oklab, currentcolor 20%, transparent);
+}
+
+/* A `pre` inside a callout is a real code block, not a pill, so it keeps a
+   surface of its own — but `bg-default` made it a white card floating in the
+   green fill of a tip. Tint it from the callout instead, and let its `code`
+   child stay a bare token stream: the pill treatment above is scoped to
+   inline code for exactly this reason. */
+div.prose-callout pre {
+  background-color: color-mix(in oklab, currentcolor 6%, transparent);
+  border-color: color-mix(in oklab, currentcolor 18%, transparent);
+}
+
+/* Package-manager tabs. Five full-colour brand marks (npm red, yarn blue, pnpm
+   yellow, bun pink) against a near-monochrome page are a wash, not a pop: the
+   strip out-shouted the command it labels. Desaturate every tab until it is the
+   selected one, which is also the one piece of state the strip has to show. */
+.prose-code-tab .prose-code-tab-icon {
+  filter: grayscale(1);
+  opacity: 0.6;
+  transition:
+    filter 150ms var(--ease-standard, ease),
+    opacity 150ms var(--ease-standard, ease);
+}
+.prose-code-tab[data-state='active'] .prose-code-tab-icon {
+  filter: none;
+  opacity: 1;
+}
+
+/* API reference property entries. Every module's API page writes a property as
+   `## `name: Type`{lang="ts"}` followed by a one-item `- Default: x` list. The
+   pill read as a stray chip and the list as a stray bullet, with nothing
+   separating one property from the next. Render the heading as a real entry
+   header over a hairline, and the metadata list as a quiet row. */
+h2.prose-h2:has(> code:only-child),
+h3.prose-h3:has(> code:only-child) {
+  margin-top: 2.5rem;
+  margin-bottom: 0.5rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--ui-border);
+}
+h2.prose-h2:first-child:has(> code:only-child),
+h3.prose-h3:first-child:has(> code:only-child) {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+h2.prose-h2 > code:only-child,
+h3.prose-h3 > code:only-child {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--ui-text-highlighted);
+  font-size: inherit;
+  font-weight: inherit;
+}
+h2.prose-h2:has(> code:only-child) + ul.prose-ul,
+h3.prose-h3:has(> code:only-child) + ul.prose-ul {
+  margin-block: 0;
+  padding-inline-start: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--ui-text-muted);
+}
+h2.prose-h2:has(> code:only-child) + ul.prose-ul > li,
+h3.prose-h3:has(> code:only-child) + ul.prose-ul > li {
+  margin-block: 0;
+  padding-inline-start: 0;
+  line-height: 1.5rem;
 }

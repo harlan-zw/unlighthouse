@@ -9,20 +9,90 @@ const stats = [
 ]
 
 const links = [
-  { to: '/colors', label: 'Colors', icon: 'i-carbon-color-palette', blurb: 'Violet primary, warm slate neutral, semantic surfaces.' },
-  { to: '/typography', label: 'Typography', icon: 'i-carbon-text-creation', blurb: 'Hubot Sans display + body.' },
-  { to: '/buttons', label: 'Buttons', icon: 'i-carbon-cursor-1', blurb: 'UiButton — one primitive, semantic purpose prop, curated icons.' },
-  { to: '/forms', label: 'Forms', icon: 'i-carbon-edit', blurb: 'Inputs, textareas, selects, switches.' },
-  { to: '/status', label: 'Status & indicators', icon: 'i-carbon-circle-packing', blurb: 'UiStatusBadge, UiChip, dots, UiTrend, UiAlert — the color-budget ladder.' },
-  { to: '/skeleton', label: 'Skeleton', icon: 'i-carbon-skill-level-basic', blurb: 'UiSkeleton — text, bar, circle loading shapes.' },
-  { to: '/cards', label: 'Cards', icon: 'i-carbon-template', blurb: 'UCard, UPageCard, UiCard, MetricCard.' },
-  { to: '/elements', label: 'Elements', icon: 'i-carbon-cube', blurb: 'UiNavIcon, UiHelpLabel, UiProgressCircle.' },
-  { to: '/tooltip', label: 'Tooltip', icon: 'i-carbon-information', blurb: 'UiTooltip + UiTooltipGrid for dense delegated grids.' },
-  { to: '/popover', label: 'Popover', icon: 'i-carbon-menu', blurb: 'UiPopover, UDropdownMenu, USelectMenu.' },
-  { to: '/charts', label: 'Charts', icon: 'i-carbon-chart-line', blurb: 'UiChartFrame, UiSparkline, UiChartTooltip.' },
-  { to: '/data-cells', label: 'Table cells', icon: 'i-carbon-grid', blurb: 'TableMetricCell, TablePathCell, TableTrendCell, TableScoreTile.' },
-  { to: '/tables', label: 'Data tables', icon: 'i-carbon-table', blurb: 'UiTable, UiTableShell.' },
-  { to: '/filters', label: 'Filtering', icon: 'i-carbon-filter', blurb: 'UiPillSelect and filter affordances.' },
+  {
+    to: '/colors',
+    label: 'Colors',
+    icon: 'i-carbon-color-palette',
+    blurb: 'Violet primary, warm slate neutral, semantic surfaces.',
+  },
+  {
+    to: '/typography',
+    label: 'Typography',
+    icon: 'i-carbon-text-creation',
+    blurb: 'Hubot Sans display + body.',
+  },
+  {
+    to: '/buttons',
+    label: 'Buttons',
+    icon: 'i-carbon-cursor-1',
+    blurb: 'UiButton — one primitive, semantic purpose prop, curated icons.',
+  },
+  {
+    to: '/forms',
+    label: 'Forms',
+    icon: 'i-carbon-edit',
+    blurb: 'Inputs, textareas, selects, switches.',
+  },
+  {
+    to: '/status',
+    label: 'Status & indicators',
+    icon: 'i-carbon-circle-packing',
+    blurb: 'UiStatusBadge, UiChip, dots, UiTrend, UiAlert — the color-budget ladder.',
+  },
+  {
+    to: '/skeleton',
+    label: 'Skeleton',
+    icon: 'i-carbon-skill-level-basic',
+    blurb: 'UiSkeleton — text, bar, circle loading shapes.',
+  },
+  {
+    to: '/cards',
+    label: 'Cards',
+    icon: 'i-carbon-template',
+    blurb: 'UCard, UPageCard, UiCard, MetricCard.',
+  },
+  {
+    to: '/elements',
+    label: 'Elements',
+    icon: 'i-carbon-cube',
+    blurb: 'UiNavIcon, UiHelpLabel, UiProgressCircle.',
+  },
+  {
+    to: '/tooltip',
+    label: 'Tooltip',
+    icon: 'i-carbon-information',
+    blurb: 'UiTooltip + UiTooltipGrid for dense delegated grids.',
+  },
+  {
+    to: '/popover',
+    label: 'Popover',
+    icon: 'i-carbon-menu',
+    blurb: 'UiPopover, UDropdownMenu, USelectMenu.',
+  },
+  {
+    to: '/charts',
+    label: 'Charts',
+    icon: 'i-carbon-chart-line',
+    blurb: 'UiChartFrame, UiSparkline, UiChartTooltip.',
+  },
+  {
+    to: '/data-cells',
+    label: 'Table cells',
+    icon: 'i-carbon-grid',
+    blurb: 'TableMetricCell, TablePathCell, TableTrendCell, TableScoreTile.',
+  },
+  {
+    to: '/tables',
+    label: 'Data tables',
+    icon: 'i-carbon-table',
+    blurb: 'UiTable, UiTableShell.',
+  },
+  {
+    to: '/filters',
+    label: 'Filtering',
+    icon: 'i-carbon-filter',
+    blurb: 'UiPillSelect and filter affordances.',
+  },
 ]
 </script>
 

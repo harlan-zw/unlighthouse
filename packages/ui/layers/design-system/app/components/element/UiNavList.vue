@@ -5,7 +5,7 @@ import { useRoute } from 'nuxt/app'
 
 const { links, activeMode = 'exact', label, variant = 'default', tone = 'muted' } = defineProps<{
   links: T[]
-  /** Sidebar rows use plain icons. Release labels belong in the page header. */
+  /** Sidebar rows sit every icon on the plate. Release labels belong in the page header. */
   variant?: 'default' | 'sidebar'
   tone?: 'default' | 'muted'
   activeMode?: 'exact' | 'prefix'
@@ -68,12 +68,18 @@ function isActive(link: T) {
         :title="link.title"
       >
         <slot v-if="$slots.icon" name="icon" :link="link" :active="isActive(link)" />
-        <UiIcon
+        <!--
+          A sidebar row with no Source sits its icon on the same 20px plate as
+          `UiSourceLogos size="xs"`, so every row draws one tile and every label
+          starts at the same x. Keep the box and glyph sizes in step with it.
+        -->
+        <span
           v-else-if="link.icon && variant === 'sidebar'"
-          :name="link.icon"
-          class="size-4 shrink-0"
+          class="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-default bg-default"
           aria-hidden="true"
-        />
+        >
+          <UiIcon :name="link.icon" class="size-3.5" />
+        </span>
         <UiNavIcon
           v-else-if="link.icon"
           :icon="link.icon"
@@ -96,10 +102,14 @@ function isActive(link: T) {
           alert. It renders as an unfilled outline chip carrying the verb, so it
           names the action without a tooltip and stays quieter than the filled
           `badge` above (a real worklist count) sitting in the same slot.
+          `trigger-as="child"` makes each mark below the row's flex item. The
+          default span trigger wrapped it, so `ml-auto` and `shrink-0` did
+          nothing, and a long label squeezed the chip onto two lines.
         -->
         <UiTooltip
           v-else-if="link.setup"
           :text="link.setup.tooltip"
+          trigger-as="child"
         >
           <span
             class="ml-auto shrink-0 text-mini font-medium px-1.5 py-px rounded border border-dashed transition-colors"
@@ -120,9 +130,10 @@ function isActive(link: T) {
         <UiTooltip
           v-else-if="link.pending"
           :text="link.pendingTooltip || 'Waiting for data'"
+          trigger-as="child"
         >
           <span
-            class="ml-auto flex items-center"
+            class="ml-auto flex shrink-0 items-center"
             role="img"
             :aria-label="link.pendingTooltip || 'Waiting for data'"
           >
@@ -138,6 +149,7 @@ function isActive(link: T) {
         <UiTooltip
           v-else-if="link.stability && variant !== 'sidebar'"
           :text="link.stability.tooltip"
+          trigger-as="child"
         >
           <span class="ml-auto shrink-0 text-mini font-medium px-1.5 py-px rounded border border-dashed border-default text-muted transition-colors group-hover/navitem:text-default group-hover/navitem:border-accented">
             {{ link.stability.tooltip }}

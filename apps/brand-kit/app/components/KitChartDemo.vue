@@ -87,7 +87,10 @@ const yExtent = computed(() => {
   }
   if (!Number.isFinite(mn))
     mn = 0
-  return { min: mn, max: Math.max(1, mx) }
+  return {
+    min: mn,
+    max: Math.max(1, mx),
+  }
 })
 const yMax = computed(() => yExtent.value.max * 1.05)
 
@@ -151,7 +154,13 @@ const endLabels = computed(() => {
     if (v == null)
       return null
     const y = baseY - (v / yMax.value) * innerH
-    return { key: m.key, label: m.label, color: m.color, y, value: v }
+    return {
+      key: m.key,
+      label: m.label,
+      color: m.color,
+      y,
+      value: v,
+    }
   }).filter((x): x is { key: string, label: string, color: string, y: number, value: number } => !!x)
 })
 
@@ -167,7 +176,9 @@ const rangeFrame = computed(() => {
 })
 
 const dateFmt = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' })
-const hoverDate = computed(() => tooltipData.value ? dateFmt.format(new Date(`${tooltipData.value.date}T00:00:00`)) : '')
+const hoverDate = computed(() => tooltipData.value
+  ? dateFmt.format(new Date(`${tooltipData.value.date}T00:00:00`))
+  : '')
 // Demo "prev" is a parallel series for the same range, shifted -1 year for the label.
 const prevDate = computed(() => {
   const r = tooltipData.value
@@ -189,7 +200,9 @@ function onChartPointerOver(e: MouseEvent) {
   const stepX = width / (props.data.length - 1)
   const idx = Math.max(0, Math.min(props.data.length - 1, Math.round(x / stepX)))
   const row = props.data[idx] ?? null
-  const prev = props.showComparison && idx > 0 ? (props.data[idx - 1] ?? null) : null
+  const prev = props.showComparison && idx > 0
+    ? (props.data[idx - 1] ?? null)
+    : null
   onTooltip(row, prev)
 }
 
@@ -203,7 +216,9 @@ function onChartLeave() {
 }
 
 function fmtVal(n: number | null | undefined): string {
-  return n == null ? '—' : n.toLocaleString('en-US')
+  return n == null
+    ? '—'
+    : n.toLocaleString('en-US')
 }
 </script>
 

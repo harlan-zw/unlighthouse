@@ -1,31 +1,51 @@
 <script setup lang="ts">
+import type { UiTableCellProps, UiTableSize } from '../../shared/table'
 import { computed } from 'vue'
+import { uiTableCellSizeClass, uiTableVisibleFromClass } from '../../shared/table'
 
 const {
   align = 'left',
   size = 'md',
   noPadding = false,
-} = defineProps<{
-  align?: 'left' | 'center' | 'right'
-  size?: 'xs' | 'sm' | 'md'
+  numeric = false,
+  rowHeader = false,
+  visibleFrom,
+  colspan,
+  title,
+} = defineProps<UiTableCellProps & {
+  size?: UiTableSize
   noPadding?: boolean
+  rowHeader?: boolean
+  /** Columns this cell spans, e.g. a full-width note row. */
+  colspan?: number | string
+  /** Native tooltip, e.g. the full value behind a truncated cell. */
+  title?: string
 }>()
 
-const sizes = {
-  xs: 'py-1 h-8',
-  sm: 'py-1 h-10',
-  md: 'py-2 h-10',
-} as const
-
-const textAlign = computed(() => align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left')
+const resolvedAlign = computed(() => numeric ? 'right' : align)
+const textAlign = computed(() => resolvedAlign.value === 'right'
+  ? 'text-right'
+  : resolvedAlign.value === 'center'
+    ? 'text-center'
+    : 'text-left')
 const padClass = computed(() => noPadding ? '' : 'px-3')
 </script>
 
 <template>
-  <td
-    class="text-xs font-normal text-default relative"
-    :class="[sizes[size], padClass, textAlign]"
+  <component
+    :is="rowHeader ? 'th' : 'td'"
+    :scope="rowHeader ? 'row' : undefined"
+    :colspan="colspan"
+    :title="title"
+    class="ui-table-cell font-normal text-default relative"
+    :class="[
+      uiTableCellSizeClass[size],
+      padClass,
+      textAlign,
+      numeric ? 'tabular-nums' : '',
+      visibleFrom ? uiTableVisibleFromClass[visibleFrom] : '',
+    ]"
   >
     <slot />
-  </td>
+  </component>
 </template>

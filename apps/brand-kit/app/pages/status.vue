@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import type { SemanticStatus } from '#design-system/app/composables/semanticColors'
 
-const statuses: SemanticStatus[] = ['success', 'warning', 'error', 'info', 'neutral']
+const statuses: SemanticStatus[] = [
+  'success',
+  'warning',
+  'error',
+  'info',
+  'neutral',
+]
 
 const statusIcon: Record<SemanticStatus, string> = {
   success: 'i-carbon-checkmark',

@@ -41,13 +41,24 @@ export default defineNuxtConfig({
 
   // Reuse the design-system global tokens so the brand-kit renders with the
   // canonical palette, fonts, and elevation system.
-  css: [resolve(designSystem, 'css/global.css')],
+  css: [
+    resolve(designSystem, 'css/global.css'),
+  ],
 
   // `pro` is a custom color used by UiButton/UiChip; declare the full set so
   // Nuxt UI generates its theme classes (mirrors the design-system layer).
   ui: {
     theme: {
-      colors: ['primary', 'secondary', 'tertiary', 'info', 'success', 'warning', 'error', 'pro'],
+      colors: [
+        'primary',
+        'secondary',
+        'tertiary',
+        'info',
+        'success',
+        'warning',
+        'error',
+        'pro',
+      ],
     },
   },
 
@@ -74,7 +85,9 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      meta: [{ name: 'robots', content: 'noindex, nofollow' }],
+      meta: [
+        { name: 'robots', content: 'noindex, nofollow' },
+      ],
     },
   },
 

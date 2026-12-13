@@ -1,8 +1,9 @@
 <script lang="ts" setup>
 import type { MotionValue } from 'motion-v'
 import type { ChartBrushRange } from '../../composables/useChartBrush'
-import type { ChartAnnotation } from '../../utils/chartAnnotations'
-import { computed } from 'vue'
+import type { ChartTooltipPlacement } from '../../composables/useChartHover'
+import type { ChartAnnotation, ChartAnnotationOptions } from '../../utils/chartAnnotations'
+import { computed, ref, watch } from 'vue'
 import { ANNOTATION_TONE_CLASS, annotationsOnDay } from '../../utils/chartAnnotations'
 
 // Bundles the chart's hover tooltip + brush selection overlay into one tag, and
@@ -25,7 +26,7 @@ const props = defineProps<{
   tooltipVisible: boolean
   cardSpring: MotionValue<number>
   cursorYSpring: MotionValue<number>
-  placement?: 'above' | 'below'
+  placement?: ChartTooltipPlacement
   /** Label shown on the leading row of the tooltip (typically the hovered date). */
   hoverLabel: string
   /**
@@ -35,6 +36,8 @@ const props = defineProps<{
    * annotations are silently skipped.
    */
   annotations?: ChartAnnotation[]
+  /** Marker presentation shared by single and stacked annotation popovers. */
+  annotationOptions?: ChartAnnotationOptions
   /**
    * The visible x range [min, max] of the chart. Pass Date objects, ISO strings,
    * or epoch-ms numbers. Used to convert each annotation's `x` value to a CSS
@@ -48,13 +51,32 @@ const props = defineProps<{
    * title. Pass the hovered datum's date; omit to keep annotations marker-only.
    */
   hoverX?: Date | string | number | null
+  /** Hide vertical annotation hairlines at rest; reveal on hover/scrub (compact portfolio cards). */
+  quietAnnotations?: boolean
+  /** Optional synchronized crosshair left percentage (`0..100`) driven by a sibling fleet card. */
+  syncedCrosshairPct?: number | null
 }>()
+
+const emit = defineEmits<{
+  /** Forwarded from the marker overlay: a user-editable annotation was activated. */
+  annotationEdit: [annotation: ChartAnnotation]
+}>()
+
+const annotationInteracting = ref(false)
+// A marker re-keyed under the pointer never sends its leave event, so the
+// flag clears whenever the hover ends too. Else one stale flag hides every
+// later tooltip on this chart.
+watch(() => props.tooltipVisible, (visible) => {
+  if (!visible)
+    annotationInteracting.value = false
+})
 
 /** Annotations on the hovered day — surfaced inside the tooltip (dot + label). */
 const tooltipAnnotations = computed(() =>
   annotationsOnDay(props.annotations ?? [], props.hoverX).map((ann, id) => ({
     id,
     label: ann.label,
+    description: ann.description,
     toneClass: ANNOTATION_TONE_CLASS[ann.tone ?? 'neutral'],
   })),
 )
@@ -65,7 +87,7 @@ const tooltipAnnotations = computed(() =>
     <UiChartTooltip
       :x="cardSpring"
       :y="cursorYSpring"
-      :visible="tooltipVisible"
+      :visible="tooltipVisible && !annotationInteracting"
       :placement="placement"
       :label="hoverLabel"
     >
@@ -77,9 +99,16 @@ const tooltipAnnotations = computed(() =>
            metric rows. Dot carries the semantic tone, label stays neutral text
            (color-budget: colored dot + neutral text). -->
       <div v-if="tooltipAnnotations.length" class="mt-1.5 pt-1.5 border-t border-default space-y-1">
-        <div v-for="ann in tooltipAnnotations" :key="ann.id" class="flex items-center gap-1.5">
-          <span :class="ann.toneClass" class="size-1.5 rounded-full shrink-0" aria-hidden="true" />
-          <span class="text-xs text-muted truncate">{{ ann.label }}</span>
+        <div v-for="ann in tooltipAnnotations" :key="ann.id" class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5">
+          <span :class="ann.toneClass" class="size-1.5 rounded-full shrink-0 mt-1" aria-hidden="true" />
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-default truncate">
+              {{ ann.label }}
+            </p>
+            <p v-if="ann.description" class="text-sm text-muted mt-0.5">
+              {{ ann.description }}
+            </p>
+          </div>
         </div>
       </div>
       <template v-if="$slots['tooltip-footer']" #footer>
@@ -93,7 +122,23 @@ const tooltipAnnotations = computed(() =>
       :selection-width="selectionWidth"
     />
 
+    <!-- Synchronized crosshair hairline mirrored from a sibling card in the fleet. -->
+    <div
+      v-if="syncedCrosshairPct != null"
+      aria-hidden="true"
+      class="pointer-events-none absolute top-0 bottom-(--ui-chart-axis-band) z-[4] w-px opacity-70"
+      :style="{ left: `${syncedCrosshairPct}%`, backgroundColor: 'var(--ui-border-accented)' }"
+    />
+
     <!-- Annotation markers (thin vertical lines + dots) — shared overlay. -->
-    <UiChartAnnotations :annotations="annotations" :x-domain="xDomain" />
+    <UiChartAnnotations
+      :annotations="annotations"
+      :x-domain="xDomain"
+      :options="annotationOptions"
+      :quiet-lines="quietAnnotations"
+      :active-x="hoverX"
+      @edit="emit('annotationEdit', $event)"
+      @interaction-change="annotationInteracting = $event"
+    />
   </ClientOnly>
 </template>

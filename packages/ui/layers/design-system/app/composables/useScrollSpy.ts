@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import { useEventListener, useThrottleFn, useTimeoutFn } from '@vueuse/core'
+import { defaultWindow, useEventListener, useThrottleFn, useTimeoutFn } from '@vueuse/core'
 import { nextTick, onMounted, ref, toValue } from 'vue'
 
 // Define types for the sections
@@ -50,7 +50,9 @@ export function useScrollSpy(sections: MaybeRefOrGetter<SectionInput[]>, options
    * Get section ID from either string or object
    */
   function getSectionId(section: SectionInput): SectionId {
-    return typeof section === 'string' ? section : section.id
+    return typeof section === 'string'
+      ? section
+      : section.id
   }
 
   // Re-arm the "programmatic scroll done" flag after a smooth scroll settles.
@@ -155,10 +157,10 @@ export function useScrollSpy(sections: MaybeRefOrGetter<SectionInput[]>, options
   // Bind listeners synchronously at setup so useEventListener registers its
   // cleanup against the active effect scope (binding inside the async nextTick
   // below would lose the scope and leak the listeners).
-  useEventListener(window, 'scroll', throttledCalculateActiveSection, { passive: true })
-  useEventListener(window, 'mousedown', handleUserInteraction, { passive: true })
-  useEventListener(window, 'keydown', handleUserInteraction, { passive: true })
-  useEventListener(window, 'touchstart', handleUserInteraction, { passive: true })
+  useEventListener(defaultWindow, 'scroll', throttledCalculateActiveSection, { passive: true })
+  useEventListener(defaultWindow, 'mousedown', handleUserInteraction, { passive: true })
+  useEventListener(defaultWindow, 'keydown', handleUserInteraction, { passive: true })
+  useEventListener(defaultWindow, 'touchstart', handleUserInteraction, { passive: true })
 
   // Recalculate shortly after mount to catch dynamic content that shifts offsets.
   const { start: startDeferredRecalc } = useTimeoutFn(calculateActiveSection, 300, { immediate: false })

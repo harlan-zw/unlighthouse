@@ -31,15 +31,19 @@ const statusWord: Record<typeof status['value'], string> = {
 }
 
 const ariaLabel = computed(() => {
-  const value = score == null ? 'No data' : String(score)
+  const value = score == null
+    ? 'No data'
+    : String(score)
   const word = statusWord[status.value]
-  return label ? `${label} ${value}, ${word}` : `${value}, ${word}`
+  return label
+    ? `${label} ${value}, ${word}`
+    : `${value}, ${word}`
 })
 </script>
 
 <template>
   <div
-    class="inline-flex items-center justify-center size-8 rounded-md text-mini font-bold font-mono tabular-nums"
+    class="inline-flex items-center justify-center size-8 rounded-md text-mini font-bold numerals-display"
     :class="bgClass"
     role="img"
     :aria-label="ariaLabel"

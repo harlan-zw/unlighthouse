@@ -8,9 +8,11 @@ const { size = 'xs', tone = 'dimmed' } = defineProps<{
 
 // xs = the dense .text-label tier (10px); sm = a 12px label for popover/list
 // section headings. (Both were 10px before — the sm tier was a dead no-op.)
+// Both follow the label case and tracking seam (`--ui-label-case`,
+// `--ui-label-tracking`), so a sentence-case site sets them once.
 const sizeClass = {
   xs: 'text-label',
-  sm: 'text-xs uppercase tracking-wider font-semibold',
+  sm: 'text-xs font-semibold [text-transform:var(--ui-label-case,uppercase)] [letter-spacing:var(--ui-label-tracking,0.05em)]',
 } as const
 
 const toneClass = {

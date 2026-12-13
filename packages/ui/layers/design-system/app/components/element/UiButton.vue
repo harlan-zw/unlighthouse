@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { ButtonProps } from '@nuxt/ui'
-import type { UiIcon } from '../../shared/ui-icons'
+import type { NavigationDestination } from '../../shared/navigation'
+import type { UiIcon as UiIconName } from '../../shared/ui-icons'
 import type { SlotTextOptions } from '../../utils/slot-text'
-import { logOperationalWarn } from '@unlighthouse/contracts/logging'
-import { useMouseInElement } from '@vueuse/core'
-import { m, useReducedMotion } from 'motion-v'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, useSlots, useTemplateRef, watch } from 'vue'
+import { useMediaQuery, useMounted, useMouseInElement } from '@vueuse/core'
+import { animateValue, m, useReducedMotion } from 'motion-v'
+import { computed, onBeforeUnmount, onMounted, ref, useAttrs, useSlots, useTemplateRef } from 'vue'
+import { readDesignSystemConfig } from '../../composables/design-system-config'
 import { liftPresets } from '../../shared/motion'
-import { resolveUiIcon } from '../../shared/ui-icons'
 
 /**
  * UiButton — the single button primitive. UButton + motion-v lift/press
@@ -16,7 +16,7 @@ import { resolveUiIcon } from '../../shared/ui-icons'
  * `purpose` is the only styling knob — there is no raw `color`/`variant`.
  * Each purpose resolves to a fixed UButton color+variant so button intent is
  * consistent everywhere:
- *   - `cta`       primary commit / page action — inverted neutral solid.
+ *   - `cta`       primary commit / page action — solid, neutral by default.
  *   - `secondary` alternative action — neutral outline.
  *   - `quiet`     low-emphasis: alerts, inline, icon-only, back/nav — neutral ghost.
  *   - `danger`    destructive — error soft (error ghost when icon-only).
@@ -49,9 +49,12 @@ const {
   icon,
   leadingIcon,
   trailingIcon,
-  animatedLabel = false,
+  animatedLabel = true,
   ...buttonProps
 } = defineProps<MotionButtonProps>()
+const emit = defineEmits<{
+  click: [event: MouseEvent]
+}>()
 type Purpose = 'cta' | 'secondary' | 'quiet' | 'danger' | 'link'
 type Intensity = 'subtle' | 'default' | 'cta'
 
@@ -59,16 +62,18 @@ interface MotionExtras {
   purpose?: Purpose
   intensity?: Intensity
   // Curated semantic icon names (raw `i-*` strings still accepted).
-  icon?: UiIcon
-  leadingIcon?: UiIcon
-  trailingIcon?: UiIcon
+  icon?: UiIconName
+  leadingIcon?: UiIconName
+  trailingIcon?: UiIconName
   animatedLabel?: boolean | SlotTextOptions
 }
 
 // UButton props minus the styling knobs purpose now owns and the icon props
 // MotionExtras re-types to the curated `UiIcon` union.
-type MotionButtonProps = Omit<ButtonProps, 'color' | 'variant' | 'icon' | 'leadingIcon' | 'trailingIcon'> & MotionExtras
+type MotionButtonProps = Omit<ButtonProps, 'color' | 'variant' | 'icon' | 'leadingIcon' | 'trailingIcon' | 'onClick' | 'to' | 'href'> & MotionExtras & { to?: NavigationDestination, href?: NavigationDestination }
 
+// Semantic icon role names pass straight to UButton; @nuxt/icon's global aliases
+// resolve them to the active set's id (raw `i-*` ids pass through unchanged).
 const slots = useSlots()
 
 // Icon-only when there is no label content (no default slot, no `label` prop).
@@ -80,26 +85,27 @@ if (import.meta.dev) {
   const attrs = useAttrs()
   onMounted(() => {
     if (isIconOnly.value && !attrs['aria-label'] && !attrs['aria-labelledby'] && !attrs.title) {
-      logOperationalWarn('ui.button_icon_accessible_name_missing', null, {
-        icon,
-        leadingIcon,
-        trailingIcon,
-      }, console)
+      console.warn('[UiButton] icon-only button has no accessible name — pass `aria-label` (or `title`).', { icon, leadingIcon, trailingIcon })
     }
   })
 }
+
+const ctaColor = readDesignSystemConfig().button?.ctaColor ?? 'neutral'
 
 // purpose → resolved UButton color + variant.
 const resolved = computed<{ color: ButtonProps['color'], variant: ButtonProps['variant'] }>(() => {
   switch (purpose) {
     case 'cta':
-      return { color: 'neutral', variant: 'solid' }
+      return { color: ctaColor, variant: 'solid' }
     case 'quiet':
       return { color: 'neutral', variant: 'ghost' }
     case 'link':
       return { color: 'neutral', variant: 'link' }
     case 'danger':
-      return { color: 'error', variant: isIconOnly.value ? 'ghost' : 'soft' }
+      return {
+        color: 'error',
+        variant: isIconOnly.value ? 'ghost' : 'soft',
+      }
     case 'secondary':
     default:
       return { color: 'neutral', variant: 'outline' }
@@ -113,22 +119,31 @@ const variant = computed(() => resolved.value.variant)
 const intensity = computed<Intensity>(() => {
   if (intensityProp)
     return intensityProp
-  if (purpose === 'cta')
-    return (size === 'xl' || size === 'lg' || !size) ? 'cta' : 'default'
+  if (purpose === 'cta') {
+    return (size === 'xl' || size === 'lg' || !size)
+      ? 'cta'
+      : 'default'
+  }
   if (purpose === 'quiet' || purpose === 'link' || size === 'xs')
     return 'subtle'
   return 'default'
 })
 
 const reduced = useReducedMotion()
+const canHover = useMediaQuery('(hover: hover) and (pointer: fine)')
 const wrapperEl = useTemplateRef<HTMLElement>('wrapperEl')
+const shellEl = useTemplateRef<HTMLElement>('shellEl')
 const clipEl = useTemplateRef<HTMLElement>('clipEl')
 const hovered = ref(false)
-const measuredWidth = ref<number | null>(null)
 let resizeObserver: ResizeObserver | undefined
 
 const isDisabled = computed(() => disabled || loading)
-const showFx = computed(() => intensity.value !== 'subtle' && !isDisabled.value)
+// Mount-gated: `canHover` is a media query, so it's false on the server and
+// flips true at hydration on desktop — rendering the v-if FX spans straight
+// from `canHover` mismatches on every desktop pageview. The FX layers are all
+// hover-gated (invisible at rest), so deferring them to post-mount is free.
+const isMounted = useMounted()
+const showFx = computed(() => isMounted.value && canHover.value && intensity.value !== 'subtle' && !isDisabled.value)
 
 // Only attach the mouse tracker when FX render — saves ~100 listeners on
 // dashboards full of subtle/icon buttons.
@@ -149,7 +164,7 @@ const myPct = computed(() => {
 
 const lift = computed(() => {
   // Link is a text affordance, not a surface — never lift/scale on hover.
-  if (reduced.value || purpose === 'link')
+  if (reduced.value || !canHover.value || purpose === 'link')
     return { hover: {}, tap: {}, transition: {} }
   const preset = liftPresets[intensity.value]
   // A full-width button scaling horizontally overflows its container and gets
@@ -166,7 +181,10 @@ const lift = computed(() => {
 })
 
 const wrapperStyle = computed(() => {
-  if (!showFx.value)
+  // Hover capability is only authoritative in the browser. Keep the default
+  // FX variables deterministic through SSR/hydration, then let the mouse
+  // tracker update them; subtle/disabled controls never consume the values.
+  if (intensity.value === 'subtle' || isDisabled.value)
     return undefined
   return {
     '--mb-mx': `${mxPct.value}%`,
@@ -179,18 +197,20 @@ const wrapperStyle = computed(() => {
 // (an inline-flex box blockifies to flex and would otherwise stretch to the
 // column's full width, dragging the halo/spot FX overlays out with it).
 const wrapperClass = computed(() => block ? 'flex w-full' : 'inline-flex w-fit max-w-full')
-const clipMotion = computed(() => {
-  if (block || measuredWidth.value == null)
-    return undefined
-  return { width: measuredWidth.value }
-})
-const leadingIconName = computed(() => loading ? 'loading' : (leadingIcon || icon))
-const trailingIconName = computed(() => resolveUiIcon(trailingIcon))
-const hasLeading = computed(() => !!slots.leading || !!leadingIconName.value)
-const hasTrailing = computed(() => !!slots.trailing)
-const buttonLabel = computed(() => typeof buttonProps.label === 'string' ? buttonProps.label : undefined)
+const leadingIconName = computed(() => loading
+  ? 'loading'
+  : (leadingIcon || icon))
+// `useReducedMotion()` is browser-only knowledge. Gate the initial pose on the
+// same mounted state as the hover FX so SSR and hydration both render the icon
+// at rest. Later keyed icon changes can still animate on motion-enabled clients.
+const leadingInitial = computed(() => isMounted.value && !reduced.value
+  ? { opacity: 0, x: -6, scale: 0.82 }
+  : false)
+const buttonLabel = computed(() => typeof buttonProps.label === 'string'
+  ? buttonProps.label
+  : undefined)
 const shouldAutoAnimateLabel = computed(() => {
-  if (!buttonLabel.value || slots.default || block || animatedLabel === false)
+  if (!buttonLabel.value || slots.default || block || loading || animatedLabel === false)
     return false
   return buttonLabel.value.length <= 24
 })
@@ -198,21 +218,17 @@ const animatedLabelOptions = computed(() => {
   if (!shouldAutoAnimateLabel.value)
     return null
 
-  return typeof animatedLabel === 'object' ? animatedLabel : {}
+  return typeof animatedLabel === 'object'
+    ? animatedLabel
+    : {}
 })
 const hasAnimatedLabel = computed(() => !!animatedLabelOptions.value && !!buttonLabel.value)
 const resolvedButtonProps = computed(() => {
-  const { label, prefetch, noPrefetch, ...rest } = buttonProps
-  return {
-    ...rest,
-    ...(!hasAnimatedLabel.value && { label }),
-    // Vue gives Boolean props a false default. Forwarding both false values to
-    // NuxtLink still counts as specifying both flags and triggers its conflict
-    // warning, so only forward the explicit true intent (noPrefetch wins).
-    ...(noPrefetch ? { noPrefetch: true } : prefetch ? { prefetch: true } : {}),
-  }
+  if (!hasAnimatedLabel.value)
+    return buttonProps
+  const { label: _label, ...rest } = buttonProps
+  return rest
 })
-const hitTargetClass = 'min-h-11 min-w-11 lg:min-h-6 lg:min-w-6'
 
 function buttonEl() {
   return domNode(clipEl.value)?.querySelector<HTMLElement>('.ui-motion-button__btn') ?? null
@@ -232,43 +248,97 @@ function domNode(value: unknown): HTMLElement | null {
   return null
 }
 
-function syncButtonWidth() {
-  if (block)
+// The shell follows the button's width with a spring when the label, an icon
+// or the loading state changes it. At rest the shell has no width of its own,
+// so it hugs the button exactly and a late web font cannot leave it clipped.
+// The ResizeObserver reports the button's border box after layout, so no
+// button forces a layout to measure itself while the page hydrates. The clip
+// does not shrink (`shrink-0`), so a pinned shell never changes the width the
+// observer reads.
+const SHELL_SPRING = {
+  type: 'spring',
+  stiffness: 420,
+  damping: 34,
+  mass: 0.62,
+} as const
+let buttonWidth = 0
+// The width the shell paints now: the latest spring frame while one runs.
+let shellWidth = 0
+let shellAnimation: { stop: () => void } | undefined
+const shellAnimating = ref(false)
+
+function releaseShell(shell: HTMLElement) {
+  shellAnimation?.stop()
+  shellAnimation = undefined
+  shellAnimating.value = false
+  shell.style.width = ''
+}
+
+function followButtonWidth(width: number) {
+  const previous = buttonWidth
+  buttonWidth = width
+  const shell = shellEl.value
+  // The first report only records the width. A hidden button reports 0, and
+  // it must not grow from nothing when it appears.
+  if (!shell || block || !previous || !width || previous === width)
     return
-  const el = buttonEl()
-  if (!el)
+  if (reduced.value) {
+    releaseShell(shell)
     return
-  measuredWidth.value = Math.ceil(el.scrollWidth || el.getBoundingClientRect().width)
+  }
+  // The observer runs after layout and before paint, so the frame paints the
+  // shell at its previous width. A label change during a spring starts the
+  // next spring from the current frame, so nothing here reads layout.
+  const from = shellAnimation ? shellWidth : previous
+  shellAnimation?.stop()
+  shellWidth = from
+  shellAnimating.value = true
+  shell.style.width = `${from}px`
+  shellAnimation = animateValue({
+    keyframes: [
+      from,
+      Math.ceil(width),
+    ],
+    ...SHELL_SPRING,
+    onUpdate: (value: number) => {
+      shellWidth = value
+      shell.style.width = `${value}px`
+    },
+    onComplete: () => {
+      shellAnimation = undefined
+      shellAnimating.value = false
+      shell.style.width = ''
+    },
+  })
 }
 
 onMounted(() => {
-  void nextTick(() => {
-    syncButtonWidth()
-
-    const el = buttonEl()
-    if (!el || typeof ResizeObserver === 'undefined')
+  const el = buttonEl()
+  if (!el || typeof ResizeObserver === 'undefined')
+    return
+  resizeObserver = new ResizeObserver(([entry]) => {
+    if (!entry)
       return
-    resizeObserver = new ResizeObserver(() => syncButtonWidth())
-    resizeObserver.observe(el)
+    // `borderBoxSize` includes the border; the content box left the shell 2px short.
+    const box = entry.borderBoxSize?.[0]
+    followButtonWidth(box
+      ? box.inlineSize
+      : entry.target.getBoundingClientRect().width)
   })
+  resizeObserver.observe(el)
 })
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
+  shellAnimation?.stop()
+  shellAnimating.value = false
 })
-
-watch(
-  () => [buttonLabel.value, loading, icon, leadingIcon, trailingIcon],
-  async () => {
-    await nextTick()
-    syncButtonWidth()
-  },
-)
 </script>
 
 <template>
   <m.div
     ref="wrapperEl"
+    tabindex="-1"
     class="ui-motion-button group/mbtn relative isolate"
     :class="[wrapperClass]"
     :while-hover="isDisabled ? undefined : lift.hover"
@@ -287,18 +357,18 @@ watch(
       aria-hidden="true"
     />
 
-    <!-- Clipper bounds FX overlays to the button shape. Skip overflow:hidden
-         when no FX render so the button's native border-radius isn't cropped. -->
-    <m.div
+    <!-- Only clip the shell while width is actively animating; at rest the
+         button keeps its native border/ring and squircle corners uncropped. -->
+    <div
+      ref="shellEl"
+      tabindex="-1"
       class="ui-motion-button__clip-shell"
-      :class="block ? 'flex w-full' : 'inline-flex'"
-      :animate="clipMotion"
-      :transition="reduced ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34, mass: 0.62 }"
+      :class="[block ? 'flex w-full' : 'inline-flex', { 'ui-motion-button__clip-shell--animating': shellAnimating }]"
     >
       <div
         ref="clipEl"
         class="ui-motion-button__clip relative"
-        :class="[block ? 'flex w-full' : 'inline-flex w-max max-w-none whitespace-nowrap', { 'ui-motion-button__clip--active': showFx }]"
+        :class="block ? 'flex w-full' : 'inline-flex w-max max-w-none shrink-0 whitespace-nowrap'"
       >
         <UButton
           v-bind="{ ...resolvedButtonProps, ...$attrs } as ButtonProps"
@@ -310,17 +380,17 @@ watch(
           :block="block"
           :icon="undefined"
           :leading-icon="undefined"
-          :trailing-icon="trailingIconName"
-          class="ui-motion-button__btn relative z-10 whitespace-nowrap"
-          :class="[hitTargetClass, { 'hover:underline underline-offset-2': purpose === 'link' }]"
+          :trailing-icon="trailingIcon"
+          class="ui-motion-button__btn relative z-10 whitespace-nowrap" :class="[{ 'hover:underline underline-offset-2': purpose === 'link' }]"
+          @click="emit('click', $event)"
         >
-          <template v-if="hasLeading" #leading="slotData">
+          <template v-if="slots.leading || leadingIconName" #leading="slotData">
             <slot v-if="slots.leading" name="leading" v-bind="slotData || {}" />
             <m.span
               v-else-if="leadingIconName"
               :key="leadingIconName"
               class="ui-motion-button__leading inline-flex shrink-0"
-              :initial="reduced ? false : { opacity: 0, x: -6, scale: 0.82 }"
+              :initial="leadingInitial"
               :animate="{ opacity: 1, x: 0, scale: 1 }"
               :transition="reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30, mass: 0.55 }"
             >
@@ -337,12 +407,12 @@ watch(
             <UiSlotText :text="buttonLabel" :options="animatedLabelOptions" />
           </template>
 
-          <!-- Forward every UButton slot. Trailing gets a hover-nudge wrapper. -->
-          <template v-for="(_, name) in ($slots as Record<string, unknown>)" :key="name" #[name]="slotData">
-            <slot v-if="name !== 'leading' && name !== 'trailing'" :name="name" v-bind="slotData || {}" />
+          <!-- Forward other slots without overriding the dedicated icon slots. -->
+          <template v-for="name in Object.keys(slots).filter(name => name !== 'leading' && name !== 'trailing')" :key="name" #[name]="slotData">
+            <slot :name="name" v-bind="slotData || {}" />
           </template>
 
-          <template v-if="hasTrailing" #trailing="slotData">
+          <template v-if="slots.trailing" #trailing="slotData">
             <m.span
               class="inline-flex"
               :animate="{ x: hovered && !reduced ? 1.5 : 0 }"
@@ -353,19 +423,25 @@ watch(
           </template>
         </UButton>
 
+        <!-- FX overlays clip inside their own inset box so they never crop the
+             button's outline ring or squircle corners. -->
         <span
           v-if="showFx"
-          class="ui-motion-button__spot pointer-events-none absolute inset-0"
+          class="ui-motion-button__fx pointer-events-none absolute inset-0 z-20 overflow-hidden"
           aria-hidden="true"
-        />
-
-        <span
-          v-if="showFx && intensity === 'cta'"
-          class="ui-motion-button__shimmer pointer-events-none absolute inset-y-0"
-          aria-hidden="true"
-        />
+        >
+          <span
+            class="ui-motion-button__spot pointer-events-none absolute inset-0"
+            aria-hidden="true"
+          />
+          <span
+            v-if="intensity === 'cta'"
+            class="ui-motion-button__shimmer pointer-events-none absolute inset-y-0"
+            aria-hidden="true"
+          />
+        </span>
       </div>
-    </m.div>
+    </div>
   </m.div>
 </template>
 
@@ -381,21 +457,66 @@ watch(
   initial-value: 50%;
 }
 
-/* Match UButton's native rounded-md (0.375rem) so the clip doesn't crop. */
+/* Match UButton's rounded-lg (0.5rem) and Chrome's native squircle corners so
+   the clip, halo, and FX overlays follow the button shape without cropping. */
 .ui-motion-button {
-  border-radius: 0.375rem;
-}
-.ui-motion-button[data-intensity="cta"] {
   border-radius: 0.5rem;
 }
 
-.ui-motion-button__clip-shell,
-.ui-motion-button__clip--active {
+@supports (corner-shape: squircle) {
+  .ui-motion-button {
+    corner-shape: squircle;
+  }
+  .ui-motion-button:has(.ui-motion-button__btn.rounded-none),
+  .ui-motion-button:has(.ui-motion-button__btn.\!rounded-none),
+  .ui-motion-button:has(.ui-motion-button__btn.rounded-full) {
+    corner-shape: round;
+  }
+}
+
+/* Callers may opt into another corner shape. Every motion layer follows. */
+.ui-motion-button:has(.ui-motion-button__btn.rounded-none),
+.ui-motion-button:has(.ui-motion-button__btn.\!rounded-none) {
+  border-radius: 0;
+}
+.ui-motion-button:has(.ui-motion-button__btn.rounded-md) {
+  border-radius: 0.375rem;
+}
+.ui-motion-button:has(.ui-motion-button__btn.rounded-xl) {
+  border-radius: 0.75rem;
+}
+.ui-motion-button:has(.ui-motion-button__btn.rounded-full) {
+  border-radius: 9999px;
+}
+.ui-motion-button:has(.ui-motion-button__btn.rounded-l-none) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.ui-motion-button:has(.ui-motion-button__btn.rounded-r-none) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.ui-motion-button__clip-shell--animating {
   overflow: hidden;
 }
 
-.ui-motion-button__clip--active {
+/* Focus: the wrapper draws the focus outline at the shared focus token with a
+   2px gap (3:1 or more against the page and the button, WCAG 1.4.11 and 2.4.7)
+   so width transitions never crop it. */
+.ui-motion-button:has(.ui-motion-button__btn:focus-visible) {
+  outline: 3px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+.ui-motion-button__btn:focus-visible {
+  outline: none;
+}
+
+.ui-motion-button__clip-shell,
+.ui-motion-button__clip,
+.ui-motion-button__fx {
   border-radius: inherit;
+  corner-shape: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -412,6 +533,7 @@ watch(
   inset: 0;
   opacity: 0;
   border-radius: inherit;
+  corner-shape: inherit;
   background: transparent;
   box-shadow: var(--elevation-hover);
   transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);

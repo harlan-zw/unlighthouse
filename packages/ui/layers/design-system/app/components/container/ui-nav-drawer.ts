@@ -19,7 +19,9 @@ export interface UiNavDrawer {
 
 export const uiNavDrawerKey: InjectionKey<UiNavDrawer> = Symbol('ui-nav-drawer')
 
-const noop: UiNavDrawer = { keepOpenFor: () => {} }
+const noop: UiNavDrawer = {
+  keepOpenFor: () => {},
+}
 
 export function useNavDrawer(): UiNavDrawer {
   return inject(uiNavDrawerKey, noop)

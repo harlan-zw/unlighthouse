@@ -18,19 +18,52 @@ export interface SemanticColorSet {
   bg: string
   dot: string
   border: string
-  hex: string
+  color: string
 }
 
 /** Full class sets for each semantic status */
 export const semanticColors: Record<SemanticStatus, SemanticColorSet> = {
-  success: { text: 'text-success', bg: 'bg-success/10', dot: 'bg-success', border: 'border-success/20', hex: '#22c55e' },
-  error: { text: 'text-error', bg: 'bg-error/10', dot: 'bg-error', border: 'border-error/20', hex: '#ef4444' },
-  warning: { text: 'text-warning', bg: 'bg-warning/10', dot: 'bg-warning', border: 'border-warning/20', hex: '#eab308' },
-  info: { text: 'text-info', bg: 'bg-info/10', dot: 'bg-info', border: 'border-info/20', hex: '#3b82f6' },
-  // hex is a violet-tinted grey (hue ~292) matching the de-chromatized neutral
-  // ramp, not stock cold blue-slate — so chart neutrals sit with the surface
-  // greys instead of reading cool against them.
-  neutral: { text: 'text-muted', bg: 'bg-accented', dot: 'bg-[var(--ui-border)]', border: 'border-default', hex: '#9e9aa6' },
+  success: {
+    text: 'text-success',
+    bg: 'bg-success/10',
+    dot: 'bg-success',
+    border: 'border-success/20',
+    color: '#22c55e',
+  },
+  error: {
+    text: 'text-error',
+    bg: 'bg-error/10',
+    dot: 'bg-error',
+    border: 'border-error/20',
+    color: '#ef4444',
+  },
+  warning: {
+    text: 'text-warning',
+    bg: 'bg-warning/10',
+    dot: 'bg-warning',
+    border: 'border-warning/20',
+    color: '#eab308',
+  },
+  info: {
+    text: 'text-info',
+    bg: 'bg-info/10',
+    dot: 'bg-info',
+    border: 'border-info/20',
+    color: '#3b82f6',
+  },
+  // color defaults to a violet-tinted grey (hue ~292) matching the de-chromatized
+  // neutral ramp, not stock cold blue-slate, so chart neutrals sit with the
+  // surface greys instead of reading cool against them. A site that extends the
+  // layer sets `--ui-viz-neutral`. It is a CSS colour: mix it with `color-mix()`,
+  // never parse it as hex. Light mode reads a darker `--_viz-neutral`, so
+  // neutral marks clear 3:1 on white (css/global.css).
+  neutral: {
+    text: 'text-muted',
+    bg: 'bg-accented',
+    dot: 'bg-[var(--ui-border)]',
+    border: 'border-default',
+    color: 'var(--ui-viz-neutral, var(--_viz-neutral, #9e9aa6))',
+  },
 }
 
 /** Map dashboard health status to semantic status */
@@ -71,7 +104,7 @@ export function thresholdColors(value: number, good: number, poor: number): Sema
   return semanticColors[thresholdToSemantic(value, good, poor)]
 }
 
-/** Shorthand: get hex color for a threshold value (for chart rendering) */
-export function thresholdHex(value: number, good: number, poor: number): string {
-  return thresholdColors(value, good, poor).hex
+/** Shorthand: the CSS colour for a threshold value, for chart rendering */
+export function thresholdColor(value: number, good: number, poor: number): string {
+  return thresholdColors(value, good, poor).color
 }

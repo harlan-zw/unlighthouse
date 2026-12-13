@@ -35,7 +35,13 @@ function replay() {
   replayKey.value++
 }
 
-const staggerItems = ['Indexed pages', 'Top queries', 'Core Web Vitals', 'Backlinks', 'Competitors']
+const staggerItems = [
+  'Indexed pages',
+  'Top queries',
+  'Core Web Vitals',
+  'Backlinks',
+  'Competitors',
+]
 </script>
 
 <template>

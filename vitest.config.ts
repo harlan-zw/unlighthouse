@@ -86,7 +86,10 @@ const aliasEntries = [
 
 export const alias = aliasEntries.map(([id, path]) => exact(id, path)) satisfies AliasOptions
 export const rolldownAlias: Record<string, string> = Object.fromEntries(
-  aliasEntries.map(([id, path]) => [id, r(path)]),
+  aliasEntries.map(([id, path]) => [
+    id,
+    r(path),
+  ]),
 )
 
 export default defineConfig({

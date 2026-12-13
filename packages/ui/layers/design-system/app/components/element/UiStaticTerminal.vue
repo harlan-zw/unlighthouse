@@ -23,9 +23,13 @@ const { copy, copied } = useClipboard({ legacy: true })
 const copyText = computed(() => (copyLines ?? lines).map(line => line.command).join('\n'))
 const renderedLines = computed(() => lines.map(line => ({
   ...line,
-  noteHtml: line.note ? highlightCode(`# ${line.note}`, 'bash').html : null,
+  noteHtml: line.note
+    ? highlightCode(`# ${line.note}`, 'bash').html
+    : null,
   commandHtml: highlightCode(line.command, line.language ?? language).html,
-  outputHtml: line.output ? highlightCode(line.output, line.outputLanguage ?? 'plain').html : null,
+  outputHtml: line.output
+    ? highlightCode(line.output, line.outputLanguage ?? 'plain').html
+    : null,
 })))
 </script>
 
@@ -48,7 +52,7 @@ const renderedLines = computed(() => lines.map(line => ({
       />
     </div>
 
-    <div class="overflow-x-auto px-3 py-2.5 font-mono text-xs leading-relaxed">
+    <div tabindex="0" class="focus-visible:ring-2 focus-visible:ring-primary overflow-x-auto px-3 py-2.5 font-mono text-xs leading-relaxed">
       <div v-for="(line, index) in renderedLines" :key="index" :class="index > 0 ? 'mt-3' : ''">
         <!-- Rangi escapes source text before creating this token markup. -->
         <!-- eslint-disable-next-line vue/no-v-html -->

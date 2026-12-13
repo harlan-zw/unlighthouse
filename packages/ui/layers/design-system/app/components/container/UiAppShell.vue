@@ -89,13 +89,17 @@ provideUiAppShellNav({ openNav })
       class="hidden lg:flex flex-col shrink-0 fixed top-0 bottom-0 left-0 border-r border-default bg-default"
       :class="sidebarWidth === 56 ? 'w-56' : 'w-64'"
     >
-      <div v-if="slots.brand" class="shrink-0 px-3 pt-4 pb-2">
+      <!-- The nav scroller reserves a scrollbar lane (`.scroll-overlay`), about
+           11px where scrollbars take space. Content cannot paint into that lane,
+           so the brand and footer reserve the same lane instead: search box,
+           nav rows, and footer then end on one right edge on every platform. -->
+      <div v-if="slots.brand" class="shrink-0 overflow-hidden scroll-overlay px-3 pt-4 pb-2">
         <slot name="brand" />
       </div>
-      <div class="flex-1 min-h-0 overflow-y-auto scroll-overlay px-3 py-2 space-y-5">
+      <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scroll-overlay px-3 pt-2 pb-3 space-y-5">
         <slot name="sidebar" />
       </div>
-      <div v-if="slots.footer" class="shrink-0 border-t border-default px-3 py-3">
+      <div v-if="slots.footer" class="shrink-0 overflow-hidden scroll-overlay border-t border-default px-3 py-3">
         <slot name="footer" />
       </div>
     </aside>
@@ -119,7 +123,7 @@ provideUiAppShellNav({ openNav })
       </div>
 
       <div class="flex flex-col" :class="flushContent ? 'flex-1 min-h-0' : 'min-h-screen'">
-        <main id="main-content" tabindex="-1" class="flex-1" :class="flushContent ? 'min-h-0' : (contentClass ?? 'p-4 sm:p-6 lg:p-8')">
+        <main id="main-content" tabindex="-1" class="flex-1" :class="flushContent ? 'flex min-h-0 flex-col overflow-y-auto' : (contentClass ?? 'p-4 sm:p-6 lg:p-8')">
           <slot />
         </main>
         <slot name="bottom" />
@@ -148,7 +152,7 @@ provideUiAppShellNav({ openNav })
             <div v-if="slots.brand" class="shrink-0 px-5 pt-5 pb-2">
               <slot name="brand" />
             </div>
-            <div class="flex-1 min-h-0 overflow-y-auto scroll-overlay px-5 py-2 space-y-5">
+            <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scroll-overlay px-5 pt-2 pb-3 space-y-5">
               <slot name="sidebar" />
             </div>
             <div v-if="slots.footer" class="shrink-0 border-t border-default px-5 py-4">

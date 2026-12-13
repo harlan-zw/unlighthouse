@@ -2,7 +2,8 @@
 import type { ChartBrushRange } from '../../composables/useChartBrush'
 import { AnimatePresence, motion, useReducedMotion } from 'motion-v'
 import { computed } from 'vue'
-import { parseReportingDay } from '../../composables/formatting'
+import { formatReportingDay } from '../../composables/formatting'
+import { CHART_AXIS_BAND } from '../../composables/useChartTickPlan'
 
 // Brush overlay for time-series charts. Pairs with useChartBrush — pass through
 // `dragRange`, `selectionLeft`, `selectionWidth`. Renders:
@@ -26,12 +27,14 @@ function formatDragDate(iso: string): string {
   if (!iso)
     return ''
   // Reporting-day label — UTC frame so it doesn't drift per viewer (ADR-0082).
-  return parseReportingDay(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return formatReportingDay(iso)
 }
 
 // Honour reduced-motion: collapse the entry/exit tween to an instant cut.
 const reduced = useReducedMotion()
-const enterTransition = computed(() => reduced.value ? { duration: 0 } : { duration: 0.15, ease: 'easeOut' as const })
+const enterTransition = computed(() => reduced.value
+  ? { duration: 0 }
+  : { duration: 0.15, ease: 'easeOut' as const })
 
 const startLabel = computed(() => formatDragDate(props.dragRange?.startDate ?? ''))
 const endLabel = computed(() => formatDragDate(props.dragRange?.endDate ?? ''))
@@ -40,7 +43,9 @@ const durationLabel = computed(() => {
   if (!r)
     return ''
   const days = r.endIdx - r.startIdx + 1
-  return `${days} day${days === 1 ? '' : 's'}`
+  return `${days} day${days === 1
+    ? ''
+    : 's'}`
 })
 </script>
 
@@ -53,7 +58,7 @@ const durationLabel = computed(() => {
       :animate="{ opacity: 1 }"
       :exit="{ opacity: 0 }"
       :transition="enterTransition"
-      :style="{ left: `${selectionLeft}px`, width: `${selectionWidth}px`, bottom: `${bottomOffset ?? 36}px` }"
+      :style="{ left: `${selectionLeft}px`, width: `${selectionWidth}px`, bottom: `${bottomOffset ?? CHART_AXIS_BAND}px` }"
       class="absolute top-0 z-10 pointer-events-none bg-primary/10"
     />
     <motion.div
@@ -63,7 +68,7 @@ const durationLabel = computed(() => {
       :animate="{ opacity: 1, y: 0 }"
       :exit="{ opacity: 0, y: 4 }"
       :transition="enterTransition"
-      :style="{ left: `${selectionLeft}px`, bottom: `${bottomOffset ?? 36}px` }"
+      :style="{ left: `${selectionLeft}px`, bottom: `${bottomOffset ?? CHART_AXIS_BAND}px` }"
       class="absolute z-10 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-inverted text-inverted text-mini font-medium tabular-nums whitespace-nowrap pointer-events-none shadow-sm"
     >
       {{ startLabel }}
@@ -75,7 +80,7 @@ const durationLabel = computed(() => {
       :animate="{ opacity: 1, y: 0 }"
       :exit="{ opacity: 0, y: 4 }"
       :transition="enterTransition"
-      :style="{ left: `${selectionLeft + selectionWidth}px`, bottom: `${bottomOffset ?? 36}px` }"
+      :style="{ left: `${selectionLeft + selectionWidth}px`, bottom: `${bottomOffset ?? CHART_AXIS_BAND}px` }"
       class="absolute z-10 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-inverted text-inverted text-mini font-medium tabular-nums whitespace-nowrap pointer-events-none shadow-sm"
     >
       {{ endLabel }}
@@ -88,7 +93,7 @@ const durationLabel = computed(() => {
       :exit="{ opacity: 0, scale: 0.9 }"
       :transition="enterTransition"
       :style="{ left: `${selectionLeft + selectionWidth / 2}px` }"
-      class="absolute top-2 z-10 -translate-x-1/2 px-2 py-0.5 rounded-full bg-primary/90 text-inverted text-label whitespace-nowrap pointer-events-none shadow-sm"
+      class="absolute top-2 z-10 -translate-x-1/2 px-2 py-0.5 rounded-full bg-inverted text-inverted text-label whitespace-nowrap pointer-events-none"
     >
       {{ durationLabel }}
     </motion.div>
