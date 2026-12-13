@@ -1,6 +1,6 @@
 ---
 title: "Docker"
-description: "Docker for the Unlighthouse v1 beta."
+description: "Run unlighthouse-ci inside Docker containers with Node.js 24.13.1+ and Chrome."
 navigation:
   title: "Docker"
 relatedPages:

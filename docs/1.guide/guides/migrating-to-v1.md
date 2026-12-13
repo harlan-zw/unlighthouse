@@ -32,7 +32,7 @@ The v1 `@unlighthouse/core` package exposes adapters and the new core factory.
 Its exports differ from the previous core package.
 Use the host factory for ordinary Node.js integrations.
 
-Nuxt, Vite, and Webpack integration packages were already removed from `main` before this comparison.
+Nuxt, Vite, and webpack integration packages were already removed from `main` before this comparison.
 Their removal is not an additional v1 change.
 
 ## CLI scripts
@@ -183,18 +183,18 @@ host.hooks.hook('scan:complete', ({ scanId, summary }) => {
   console.log(scanId, summary.completed)
 })
 
-const session = await host.start()
-const result = await session.done
+const crawl = await host.start()
+const result = await crawl.done
 console.log(result.scanId, result.summary)
 
 await host.generateClient({ static: true })
 ```
 
-`start()` returns a session after starting the scan.
-Await `session.done` for completion and failures.
-Use `session.stats()` and `session.state()` for progress.
-Use `session.cancel()` to cancel a scan.
-Pause and resume depend on `session.capabilities.pausable`.
+`start()` returns a `CrawlSession` handle for the scan.
+Await `crawl.done` for completion and failures.
+Use `crawl.stats()` and `crawl.state()` for progress.
+Use `crawl.cancel()` to cancel a scan.
+Pause and resume depend on `crawl.capabilities.pausable`.
 
 | Previous API | v1 migration |
 | --- | --- |
@@ -203,7 +203,7 @@ Pause and resume depend on `session.capabilities.pausable`.
 | Provider custom router | No automatic replacement. Use explicit URLs or a custom seed source. |
 | `generateClient(options, context)` | Call `host.generateClient({ static: true })`. |
 | `context.worker.reports` | Read `host.handlerCtx.storage.routes` and report blobs after initialization. |
-| Worker queue and cluster objects | Use session progress and controls. Internal queue APIs have no direct replacement. |
+| Worker queue and cluster objects | Use `CrawlSession` progress and controls. Internal queue APIs have no direct replacement. |
 | `context.logger` or `useLogger()` | Supply and retain a logger through the host factory's `logger` option. |
 
 `host.core` and `host.handlerCtx` require initialized adapters.
@@ -225,7 +225,7 @@ Register supported v1 events on `host.hooks` before starting the scan.
 | `puppeteer:before-goto` and other page hooks | No Puppeteer page replacement. |
 
 The event payloads differ from legacy reports and contexts.
-The `scan:route-complete` event contains metrics, not the complete Lighthouse result.
+The `scan:route-complete` event contains extracted metrics instead of the complete Lighthouse result.
 Read stored report blobs when you need more detail.
 
 Use `onResolvedConfig` to inspect or adjust config before the host derives paths and initializes adapters:

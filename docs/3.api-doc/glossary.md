@@ -1,6 +1,6 @@
 ---
 title: "API Glossary"
-description: "API Glossary for the Unlighthouse v1 beta."
+description: "Definitions for core Unlighthouse runtime, scan, auditor, pack, and storage concepts."
 navigation:
   title: "API Glossary"
 relatedPages:
@@ -22,10 +22,14 @@ The host loads config and connects the Node.js runtime, storage, core, and dashb
 The core coordinates seed URLs, crawling, audits, and stored reports.
 Custom runtimes can construct it with explicit adapters.
 
-## Session
+## Scan
 
-A session represents one scan.
-It exposes a scan identifier, completion promise, events, progress, and supported controls.
+A scan is one run over selected URLs and devices, identified by a `scanId` with stored route metrics and reports.
+
+## CrawlSession
+
+`CrawlSession` is the runtime handle returned by `host.start()` and `core.run()` for an in-flight scan.
+It exposes `scanId`, `done`, `events`, `subscribe`, `stats()`, `state()`, and controls such as `cancel()`.
 
 ## Route Definition
 
@@ -36,8 +40,13 @@ Dynamic templates require concrete URLs from a sitemap, crawler, or explicit URL
 ## Auditor
 
 An auditor produces measurements and reports for one URL and device.
-The local auditor runs Lighthouse through Chrome.
-Other supported backends include PageSpeed Insights, CrUX, and DataForSEO.
+`riplh` is the default auditor; it runs native static analysis and opens a shared headless Chrome browser lazily when runtime signals are needed.
+The `local` auditor runs full Google Lighthouse through Chrome for every route.
+Other supported backends include `cdp-connect`, `remote-lighthouse`, PageSpeed Insights (`psi`), CrUX (`crux`), and DataForSEO (`dataforseo`).
+
+## Pack
+
+A pack pairs declared auditor requirements with a reconciler that outputs a typed report across a scan.
 
 ## Seed Source
 
@@ -46,7 +55,7 @@ The host combines configured URLs, sitemap URLs, and route definitions.
 
 ## Storage
 
-Storage holds scan records, route records, and report blobs.
+Storage holds site records, scan records, route records, pack runs, and report blobs.
 A route result belongs to a scan, URL, and device.
 
 ## Reconciled Report

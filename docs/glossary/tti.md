@@ -19,7 +19,7 @@ relatedPages:
     title: Improving Accuracy
 ---
 
-# Time to Interactive (TTI) - Deprecated
+# Time to Interactive (TTI) (Deprecated)
 
 ::warning
 Time to Interactive (TTI) was **removed from Lighthouse 10** in February 2023. Use [TBT](/glossary/tbt) for lab measurement and [INP](/glossary/inp) for field measurement of interactivity.
@@ -41,19 +41,19 @@ The metric identified a 5-second "quiet window" where no Long Tasks occurred and
 
 [Google removed TTI in Lighthouse 10](https://developer.chrome.com/blog/lighthouse-10-0) because:
 
-**Overly sensitive to outliers** - A single late network request or Long Task could dramatically inflate TTI, even if the page felt interactive.
+**Overly sensitive to outliers**: A single late network request or Long Task could dramatically inflate TTI, even if the page felt interactive.
 
-**Better alternatives exist** - [LCP](/glossary/lcp) and Speed Index better indicate when content feels loaded. [TBT](/glossary/tbt) measures main-thread availability more robustly.
+**Better alternatives exist**: [LCP](/glossary/lcp) and Speed Index better indicate when content feels loaded. [TBT](/glossary/tbt) measures main-thread availability more reliably.
 
-**Poor correlation with real experience** - A page could have terrible TTI but still feel responsive to users, or vice versa.
+**Poor correlation with real experience**: A page could have terrible TTI while still feeling responsive to users, or vice versa.
 
-**Field measurement issues** - TTI required long observation periods and was impractical to measure in real user monitoring.
+**Field measurement issues**: TTI required long observation periods and was impractical to measure in real user monitoring.
 
 ## What Replaced TTI
 
 ### For Lab Testing
 
-**[Total Blocking Time (TBT)](/glossary/tbt)** - Measures cumulative main thread blocking during load. More robust, less sensitive to outliers.
+**[Total Blocking Time (TBT)](/glossary/tbt)**: Measures cumulative main thread blocking during load. More reliable and less sensitive to outliers.
 
 When TTI was removed, its 10% score weight shifted to [CLS](/glossary/cls), making the new Lighthouse weights:
 
@@ -67,7 +67,7 @@ When TTI was removed, its 10% score weight shifted to [CLS](/glossary/cls), maki
 
 ### For Field Measurement
 
-**[Interaction to Next Paint (INP)](/glossary/inp)** - Measures actual interaction responsiveness across the entire page lifecycle. Became a Core Web Vital in March 2024.
+**[Interaction to Next Paint (INP)](/glossary/inp)**: Measures actual interaction responsiveness across the entire page lifecycle. Became a Core Web Vital in March 2024.
 
 ## TTI Thresholds (Historical)
 
@@ -76,7 +76,7 @@ When TTI was active, thresholds were:
 | Score | Rating |
 |-------|--------|
 | ≤ 3.8s | Good |
-| 3.8s - 7.3s | Needs Improvement |
+| 3.8s to 7.3s | Needs Improvement |
 | > 7.3s | Poor |
 
 ## Still Need TTI?

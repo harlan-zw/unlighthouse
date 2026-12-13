@@ -1,6 +1,6 @@
 ---
 title: "Configuration Reference"
-description: "Configuration Reference for the Unlighthouse v1 beta."
+description: "Reference for unlighthouse.config.ts options across scanner, CI, authentication, and route definitions."
 navigation:
   title: "Config Reference"
 relatedPages:

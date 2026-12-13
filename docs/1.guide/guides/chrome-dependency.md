@@ -1,6 +1,6 @@
 ---
 title: "Chrome Dependency"
-description: "Chrome Dependency for the Unlighthouse v1 beta."
+description: "Configure Chrome detection, automatic browser downloads, and shared runtime caches for local audits."
 navigation:
   title: "Chrome Dependency"
 relatedPages:

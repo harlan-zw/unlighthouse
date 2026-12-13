@@ -28,12 +28,12 @@ Time to First Byte measures how long it takes for the browser to receive the fir
 
 TTFB captures the total time for these phases:
 
-- **Redirect time** - Processing any HTTP redirects
-- **Service worker startup** - If applicable
-- **DNS lookup** - Resolving the domain name
-- **Connection setup** - TCP handshake
-- **TLS negotiation** - SSL/HTTPS handshake
-- **Request/response** - Time until first response byte arrives
+- **Redirect time**: Processing any HTTP redirects
+- **Service worker startup**: If applicable
+- **DNS lookup**: Resolving the domain name
+- **Connection setup**: TCP handshake
+- **TLS negotiation**: SSL/HTTPS handshake
+- **Request/response**: Time until first response byte arrives
 
 A high TTFB delays everything downstream: [FCP](/glossary/fcp), [LCP](/glossary/lcp), and full page load.
 
@@ -42,7 +42,7 @@ A high TTFB delays everything downstream: [FCP](/glossary/fcp), [LCP](/glossary/
 | Score | Rating |
 |-------|--------|
 | ≤ 800ms | Good |
-| 800ms - 1800ms | Needs Improvement |
+| 800ms to 1800ms | Needs Improvement |
 | > 1800ms | Poor |
 
 [Google recommends](https://web.dev/articles/ttfb) a TTFB of 800 milliseconds or less.
@@ -60,17 +60,17 @@ Impact of slow TTFB:
 
 ## Common TTFB Issues
 
-**Slow server processing** - Complex database queries, unoptimized code, or insufficient server resources.
+**Slow server processing**: Complex database queries, unoptimized code, or insufficient server resources.
 
-**No caching** - Regenerating responses that could be cached.
+**No caching**: Regenerating responses that could be cached.
 
-**Geographic distance** - Server far from users without CDN.
+**Geographic distance**: Server far from users without CDN.
 
-**DNS resolution** - Slow or unreliable DNS provider.
+**DNS resolution**: Slow or unreliable DNS provider.
 
-**Too many redirects** - Each redirect adds a full round-trip.
+**Too many redirects**: Each redirect adds a full round-trip.
 
-**Missing HTTP/2 or HTTP/3** - Older protocols have more overhead.
+**Missing HTTP/2 or HTTP/3**: Older protocols have more overhead.
 
 ## How to Measure TTFB
 
@@ -79,7 +79,7 @@ Use [Unlighthouse](/guide/getting-started/unlighthouse-cli) to audit TTFB across
 For individual pages:
 
 - Chrome DevTools Network panel (look for "Waiting for server response")
-- [PageSpeed Insights](https://pagespeed.web.dev/) - Shows TTFB in field data
+- [PageSpeed Insights](https://pagespeed.web.dev/): Shows TTFB in field data
 - WebPageTest for detailed waterfall analysis
 
 ### Measure in Browser
@@ -113,14 +113,14 @@ new PerformanceObserver((list) => {
 
 Key optimization strategies:
 
-1. **Use a CDN** - Serve content from edge locations closer to users
-2. **Enable caching** - Cache responses at CDN, server, and application levels
-3. **Optimize server code** - Profile and fix slow database queries, inefficient code
-4. **Upgrade hosting** - More CPU, memory, or faster infrastructure
-5. **Use HTTP/2 or HTTP/3** - Modern protocols reduce connection overhead
-6. **Minimize redirects** - Each redirect adds a full round-trip
-7. **Optimize DNS** - Use a fast, reliable DNS provider
-8. **Preconnect to origins** - `<link rel="preconnect">` for known third-party domains
+1. **Use a CDN**: Serve content from edge locations closer to users
+2. **Enable caching**: Cache responses at CDN, server, and application levels
+3. **Optimize server code**: Profile and fix slow database queries, inefficient code
+4. **Upgrade hosting**: More CPU, memory, or faster infrastructure
+5. **Use HTTP/2 or HTTP/3**: Modern protocols reduce connection overhead
+6. **Minimize redirects**: Each redirect adds a full round-trip
+7. **Optimize DNS**: Use a fast, reliable DNS provider
+8. **Preconnect to origins**: `<link rel="preconnect">` for known third-party domains
 
 ::note
 TTFB is not a Core Web Vital, but it directly impacts [LCP](/glossary/lcp) which is. A slow TTFB makes it nearly impossible to achieve good LCP scores.

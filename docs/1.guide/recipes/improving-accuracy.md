@@ -1,6 +1,6 @@
 ---
 title: "Improving Lighthouse Accuracy"
-description: "Improving Lighthouse Accuracy for the Unlighthouse v1 beta."
+description: "Improve Lighthouse score consistency with multi-sample runs, serial performance audits, and throttling."
 navigation:
   title: "Improving Accuracy"
 relatedPages:

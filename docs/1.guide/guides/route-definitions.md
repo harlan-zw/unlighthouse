@@ -1,6 +1,6 @@
 ---
 title: "Route Definitions"
-description: "Route Definitions for the Unlighthouse v1 beta."
+description: "Map Nuxt and Next.js page directories to route templates with routeDefinitions."
 navigation:
   title: "Route Definitions"
 relatedPages:

@@ -30,33 +30,33 @@ INP tracks the latency of all clicks, taps, and keyboard interactions throughout
 
 The measurement includes:
 
-- **Input delay** - Time from interaction to event handler start
-- **Processing time** - Time to run event handlers
-- **Presentation delay** - Time to render the next frame
+- **Input delay**: Time from interaction to event handler start
+- **Processing time**: Time to run event handlers
+- **Presentation delay**: Time to render the next frame
 
 ## INP Score Thresholds
 
 | Score | Rating |
 |-------|--------|
 | ≤ 200ms | Good |
-| 200ms - 500ms | Needs Improvement |
+| 200ms to 500ms | Needs Improvement |
 | > 500ms | Poor |
 
 [Google recommends](https://web.dev/articles/inp) an INP of 200 milliseconds or less for at least 75% of page visits.
 
 ## INP vs FID
 
-FID only measured the *first* interaction's input delay—ignoring processing and presentation time entirely. A page could have great FID but terrible responsiveness afterward.
+FID only measured the *first* interaction's input delay, ignoring processing and presentation time entirely. A page could have great FID while still feeling sluggish afterward.
 
-INP is more comprehensive:
+INP measures the full interaction:
 
-- Measures *all* interactions, not just the first
+- Measures *all* interactions throughout the page visit
 - Includes the full interaction lifecycle
 - Better represents actual user experience
 
 ## Why INP Matters
 
-Users expect instant feedback. When they click a button and nothing happens for 500ms, they assume it's broken and click again—or leave.
+Users expect instant feedback. When they click a button and nothing happens for 500ms, they assume it is broken and click again, or leave.
 
 Good INP means:
 
@@ -67,15 +67,15 @@ Good INP means:
 
 ## Common INP Issues
 
-**Long JavaScript tasks** - Any task over 50ms blocks the main thread and delays interactions.
+**Long JavaScript tasks**: Any task over 50ms blocks the main thread and delays interactions.
 
-**Heavy event handlers** - Click handlers that do too much work before updating the UI.
+**Heavy event handlers**: Click handlers that do too much work before updating the UI.
 
-**Hydration delays** - SPAs that look interactive but aren't until JavaScript loads.
+**Hydration delays**: SPAs that look interactive before JavaScript finishes loading.
 
-**Third-party scripts** - Analytics, ads, and widgets competing for main thread time.
+**Third-party scripts**: Analytics, ads, and widgets competing for main thread time.
 
-**Large DOM size** - More elements mean slower style recalculation and layout.
+**Large DOM size**: More elements mean slower style recalculation and layout.
 
 ## How to Measure INP
 
@@ -83,10 +83,10 @@ Good INP means:
 
 Measurement tools:
 
-- Chrome User Experience Report (CrUX) - Real user data
-- Web Vitals Chrome extension - Your own interactions
-- [PageSpeed Insights](https://pagespeed.web.dev/) - Field data section
-- Performance panel in DevTools - Interaction traces
+- Chrome User Experience Report (CrUX): Real user data
+- Web Vitals Chrome extension: Your own interactions
+- [PageSpeed Insights](https://pagespeed.web.dev/): Field data section
+- Performance panel in DevTools: Interaction traces
 
 ### Measure in Browser
 
@@ -132,12 +132,12 @@ Lab tools like Lighthouse can't fully measure INP because it requires real user 
 
 Key optimization strategies:
 
-1. **Break up long tasks** - Use `setTimeout` or `scheduler.yield()` to yield to the main thread
-2. **Defer non-critical work** - Move analytics and non-essential code out of interaction handlers
-3. **Use web workers** - Offload heavy computation off the main thread
-4. **Optimize event handlers** - Do the minimum work needed, then update UI
-5. **Reduce DOM size** - Fewer elements mean faster rendering
-6. **Debounce rapid interactions** - Avoid processing every keystroke
+1. **Break up long tasks**: Use `setTimeout` or `scheduler.yield()` to yield to the main thread
+2. **Defer non-critical work**: Move analytics and non-essential code out of interaction handlers
+3. **Use web workers**: Offload heavy computation off the main thread
+4. **Optimize event handlers**: Do the minimum work needed, then update UI
+5. **Reduce DOM size**: Fewer elements mean faster rendering
+6. **Debounce rapid interactions**: Avoid processing every keystroke
 
 ```js
 // Yield to main thread during long tasks

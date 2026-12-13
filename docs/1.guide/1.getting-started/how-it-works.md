@@ -1,6 +1,6 @@
 ---
 title: "How Unlighthouse Works"
-description: "How Unlighthouse Works for the Unlighthouse v1 beta."
+description: "Understand how Unlighthouse loads configuration, discovers URLs, runs audits, and stores scan results."
 navigation:
   title: "How It Works"
 relatedPages:

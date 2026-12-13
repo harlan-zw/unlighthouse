@@ -1,6 +1,6 @@
 ---
 title: "Dashboard and Export Customization"
-description: "Dashboard and Export Customization for the Unlighthouse v1 beta."
+description: "Export static dashboards and customize expanded CSV report columns."
 navigation:
   title: "UI Customization"
 relatedPages:

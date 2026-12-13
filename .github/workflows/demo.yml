@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       urls:
-        description: 'Optional comma-separated paths for a focused mobile and desktop demo scan'
+        description: Optional comma-separated paths for a focused mobile and desktop demo scan
         required: false
         default: ''
   push:
