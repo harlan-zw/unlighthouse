@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   uploaded: vi.fn(),
   output: vi.fn(),
 }))
+const summary = vi.hoisted(() => ({ completed: 1, failed: 0 }))
 vi.mock('../src/reporters', async importOriginal => ({
   ...await importOriginal<object>(),
   outputReport: async (...args: unknown[]) => { state.output(...args) },
@@ -46,7 +47,7 @@ vi.mock('../src/index.ts', () => ({
     start: async () => ({
       scanId: 'scan',
       done: Promise.resolve({
-        summary: { completed: 1, failed: 0 },
+        summary,
       }),
     }),
     handlerCtx: {
@@ -122,21 +123,36 @@ vi.mock('../src/index.ts', () => ({
   }),
 }))
 
-describe('cI backports', () => {
-  it('keeps CSV category labels and configured client columns', async () => {
+describe('runCi', () => {
+  it.each([
+    { failed: 0, flags: [], code: 0 },
+    { failed: 1, flags: [], code: 1 },
+    {
+      failed: 1,
+      flags: ['--no-assert'],
+      code: 1,
+    },
+  ])('exports successful routes and exits $code with $failed failures and flags $flags', async ({ failed, flags, code }) => {
+    summary.failed = failed
     state.reporter = 'csvExpanded'
     state.score = 1
+    state.output.mockClear()
+    state.generated.mockClear()
     try {
-      expect(await runCi({
-        argv: ['node', 'ci'],
+      const exitCode = await runCi({
+        argv: ['node', 'ci', ...flags],
         env: {},
-      })).toBe(0)
+      })
       expect(state.output).toHaveBeenCalledWith('csvExpanded', expect.anything(), 'URL,Score,Performance,FCP,Device\n"/",100,100,123,"mobile"')
+      expect(state.generated).toHaveBeenCalled()
+      expect(exitCode).toBe(code)
     }
     finally {
+      summary.failed = 0
       state.reporter = false
     }
   })
+
   it('awaits Lighthouse server uploads with config and the stored raw report', async () => {
     state.reporter = 'lighthouseServer'
     state.budget = 80

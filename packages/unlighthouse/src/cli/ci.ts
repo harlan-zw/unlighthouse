@@ -99,7 +99,11 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
       return 1
     }
 
-    logger.success(`Unlighthouse has finished scanning ${unlighthouse.resolvedConfig.site}: ${completedCount} routes in ${seconds}s.`)
+    const auditFailed = summary.failed > 0
+    if (auditFailed)
+      logger.error(`Some audits failed for ${unlighthouse.resolvedConfig.site}. ${completedCount} succeeded and ${summary.failed} failed in ${seconds}s.`)
+    else
+      logger.success(`Unlighthouse has finished scanning ${unlighthouse.resolvedConfig.site}: ${completedCount} routes in ${seconds}s.`)
 
     const reporter = resolveCiReporter(options.reporter, unlighthouse.resolvedConfig.ci?.reporter)
     const configuredBudget = unlighthouse.resolvedConfig.ci?.budget
@@ -278,7 +282,9 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
       }
     }
 
-    return budgetFailed ? 1 : 0
+    return auditFailed || budgetFailed
+      ? 1
+      : 0
   }
   finally {
     await unlighthouse.close?.()
