@@ -127,6 +127,37 @@ describe('createRiplhAuditor', () => {
     await auditor.close?.()
   })
 
+  it.each([
+    { limit: undefined, visits: 5 },
+    { limit: 4, visits: 4 },
+  ])('allows $visits Chrome visits on varied pages with maxBrowserRunsPerOrigin=$limit', async ({ limit, visits }) => {
+    const measured: string[] = []
+    const auditor = createRiplhAuditor({
+      fetch: mockHtmlFetch(),
+      maxBrowserRunsPerOrigin: limit,
+      browser: {
+        fingerprint: url => url,
+        async run(ctx) {
+          measured.push(ctx.url)
+          const out = ctx.audit({ url: ctx.url, html: SAMPLE_HTML, options: ctx.options })
+          out.lhr.categories.performance!.score = measured.length % 2 ? 1 : 0.5
+          return { ...out, layer: 'browser' }
+        },
+        applyVerdict: output => output,
+        close: async () => {},
+      },
+    })
+    try {
+      const urls = Array.from({ length: 5 }, (_, i) => `https://example.test/page-${i}`)
+      for (const url of urls)
+        await auditor.audit(url)
+      expect(measured).toEqual(urls.slice(0, visits))
+    }
+    finally {
+      await auditor.close?.()
+    }
+  })
+
   it('bypasses bundle verdict reuse on multi-sample runs under layer=auto and serializes browser perf by default', async () => {
     let inFlight = 0
     let maxInFlight = 0

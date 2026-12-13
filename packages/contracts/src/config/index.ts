@@ -164,7 +164,11 @@ const AuditorProvider = z.discriminatedUnion('name', [
     layer: z.enum(['auto', 'static', 'escalate', 'browser']).optional(),
     /** Maximum script difference for browser result reuse. Lower values require a closer match. Defaults to 0.35. */
     scriptDiffThreshold: z.number().min(0).max(1).optional(),
-    /** In auto mode, reuse the closest result after this many browser runs per origin. Defaults to 4. */
+    /**
+     * Set a fixed Chrome visit budget per origin and device in auto mode.
+     * The default starts at four and can grow to eight when scores vary.
+     * Pages that require Chrome can exceed this budget.
+     */
     maxBrowserRunsPerOrigin: z.number().int().positive().optional(),
     executablePath: z.string().optional(),
     browserWSEndpoint: z.string().optional(),
