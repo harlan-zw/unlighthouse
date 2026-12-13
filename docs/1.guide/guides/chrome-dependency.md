@@ -35,6 +35,7 @@ Clear `CHROME_PATH` to force the downloaded browser.
 Set `chrome.useDownloadFallback: false` to require an installed browser.
 Set `chrome.downloadFallbackVersion` to select a Chrome build.
 Set `chrome.downloadFallbackCacheDir` to select the browser cache directory.
+The CLI checks `~/.unlighthouse` by default. If its permissions fail, Chrome uses the private replacement directory described below.
 
 Lighthouse and Puppeteer download as one prebuilt package before the first audit.
 The dashboard downloads when you open the CLI server or export a static report.

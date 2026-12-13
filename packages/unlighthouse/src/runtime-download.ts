@@ -54,10 +54,10 @@ async function createAndCheckCache(cache: string): Promise<string | undefined> {
   }
 }
 
-export async function prepareRuntimeCache(cacheDir: string | undefined, env: NodeJS.ProcessEnv): Promise<string> {
+export async function prepareRuntimeCache(cacheDir: string | undefined, env: NodeJS.ProcessEnv, defaultDir?: string): Promise<string> {
   const configured = cacheDir ?? env.UNLIGHTHOUSE_RUNTIME_CACHE
   const base = env.XDG_CACHE_HOME ?? join(homedir(), '.cache')
-  let cache = configured ?? join(base, 'unlighthouse', 'runtime')
+  let cache = configured ?? defaultDir ?? join(base, 'unlighthouse', 'runtime')
   let unsafe = await createAndCheckCache(cache)
   if (unsafe && configured === undefined) {
     // Older releases could leave both directories writable. Never trust or chmod their contents.

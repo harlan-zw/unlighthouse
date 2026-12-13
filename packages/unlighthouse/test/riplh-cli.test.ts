@@ -1,13 +1,14 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Browser, computeExecutablePath, detectBrowserPlatform } from '@puppeteer/browsers'
 import { PUPPETEER_REVISIONS } from 'puppeteer-core/internal/revisions.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { resolveAuditor } from '../src/auditor'
 import { createCiCli } from '../src/cli/ci'
 import { parseRootArgs } from '../src/cli/createCli'
 import { parseAuditorOverride, pickOptions } from '../src/cli/util'
+import { resolveConfig } from '../src/config/resolve'
 import { resolveChromeExecutablePath } from '../src/lighthouse-download'
 
 describe('riplh default auditor and CLI flags', () => {
@@ -71,6 +72,68 @@ describe('riplh default auditor and CLI flags', () => {
     expect(ciParsed.options.auditor).toBe('riplh')
     expect(ciParsed.options.layer).toBe('browser')
     expect(parseAuditorOverride(ciParsed.options.auditor, ciParsed.options.layer)).toEqual({ name: 'riplh', layer: 'browser' })
+  })
+
+  it.skipIf(process.platform === 'win32').each([0o700, 0o775])('reuses a private Chrome download after upgrading a default cache with mode %i', async (mode) => {
+    const home = mkdtempSync(join(tmpdir(), 'unlighthouse-chrome-upgrade-'))
+    const original = join(home, '.unlighthouse')
+    const env = {
+      XDG_CACHE_HOME: undefined,
+      UNLIGHTHOUSE_RUNTIME_CACHE: undefined,
+      CHROME_PATH: '',
+      RIPLH_CHROME_PATH: '',
+    }
+    try {
+      vi.stubEnv('HOME', home)
+      expect(homedir()).toBe(home)
+      const paths = [
+        original,
+        join(home, '.unlighthouse-runtime'),
+      ].map((cacheDir) => {
+        mkdirSync(cacheDir, { mode: 0o700 })
+        const executable = computeExecutablePath({
+          browser: Browser.CHROME,
+          buildId: PUPPETEER_REVISIONS.chrome,
+          cacheDir,
+          platform: detectBrowserPlatform()!,
+        })
+        mkdirSync(dirname(executable), { recursive: true })
+        writeFileSync(executable, '')
+        return executable
+      })
+      chmodSync(original, mode)
+      const { config } = await resolveConfig({
+        cwd: home,
+        overrides: {
+          chrome: { useSystem: false },
+        },
+      })
+      const executable = await resolveChromeExecutablePath({
+        chrome: config.chrome,
+        env,
+        resolveRuntimePackage: specifier => specifier,
+      })
+      expect(executable).toBe(paths[mode === 0o700
+        ? 0
+        : 1])
+      if (mode === 0o775) {
+        const explicit = await resolveConfig({
+          cwd: home,
+          overrides: {
+            chrome: { useSystem: false, downloadFallbackCacheDir: original },
+          },
+        })
+        await expect(resolveChromeExecutablePath({
+          chrome: explicit.config.chrome,
+          env,
+          resolveRuntimePackage: specifier => specifier,
+        })).rejects.toThrow(original)
+      }
+    }
+    finally {
+      vi.unstubAllEnvs()
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 
   it('resolves downloaded Chrome from downloadFallbackCacheDir when chrome.useSystem is false', async () => {
