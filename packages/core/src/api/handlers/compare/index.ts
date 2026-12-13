@@ -171,6 +171,7 @@ export const compareDetail: Handler<typeof CompareDetail> = {
     return CompareDetail.output.parse({
       baseScanId: input.baseScanId,
       currentScanId: input.currentScanId,
+      device: input.device,
       summary: {
         totalRoutes: comparison.rows.length,
         changedRoutes: comparison.counts.regressed + comparison.counts.improved + comparison.counts.added + comparison.counts.removed,
