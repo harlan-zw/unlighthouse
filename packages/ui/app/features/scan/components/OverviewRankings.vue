@@ -175,8 +175,8 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
 </script>
 
 <template>
-  <section class="min-w-0 space-y-4" aria-label="Scan rankings">
-    <div class="grid min-w-0 grid-cols-1 gap-4" :class="showTemplates ? 'xl:grid-cols-2' : ''">
+  <section class="min-w-0 space-y-3" aria-label="Scan rankings">
+    <div class="grid min-w-0 grid-cols-1 gap-3" :class="showTemplates ? 'xl:grid-cols-2' : ''">
       <UiCard class="min-w-0 max-w-full" size="sm" flush title="Lowest overall scores">
         <div v-if="!summary" class="p-3 sm:p-4">
           <UiLoadingState :rows="3" />

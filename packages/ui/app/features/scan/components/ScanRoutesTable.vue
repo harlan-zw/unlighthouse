@@ -475,55 +475,51 @@ const columnToggleItems = computed(() => [
 <template>
   <QueryError v-if="resultsError" :error="resultsError" :on-retry="refresh" />
 
-  <div v-else class="route-results space-y-4">
-    <!-- Merged header + summary strip -->
+  <div v-else class="route-results space-y-3">
+    <!-- Compact summary strip (header tabs live in SiteWorkspaceHeader) -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
-        <h1 class="text-title">
-          Routes
-        </h1>
         <template v-if="filtered.length">
-          <span class="text-dimmed">·</span>
-          <span class="font-semibold tabular-nums">
-            {{ summary.count }}<span v-if="filtered.length !== total" class="font-normal text-muted"> / {{ total }}</span>
+          <span class="inline-flex items-baseline gap-1.5">
+            <span class="font-semibold tabular-nums text-default">
+              {{ summary.count }}<span v-if="filtered.length !== total" class="font-normal text-muted"> / {{ total }}</span>
+            </span>
+            <span class="text-xs text-muted">routes</span>
           </span>
-          <span class="text-dimmed">·</span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="size-2 rounded-full" :style="{ backgroundColor: score100Color(summary.avg) }" />
-            avg <span class="font-semibold tabular-nums">{{ summary.avg ?? '—' }}</span>
+          <span class="text-dimmed" aria-hidden="true">·</span>
+          <span class="inline-flex items-center gap-1.5 text-xs text-muted">
+            <span class="size-2 rounded-full" :style="{ backgroundColor: score100Color(summary.avg) }" aria-hidden="true" />
+            avg <span class="font-semibold tabular-nums text-default">{{ summary.avg ?? '—' }}</span>
           </span>
           <template v-if="quick === 'all'">
-            <span class="text-dimmed">·</span>
+            <span class="text-dimmed" aria-hidden="true">·</span>
             <span class="text-xs tabular-nums text-muted">
-              <span class="text-muted">{{ summary.pass }}</span> pass ·
-              <span class="text-warning font-medium">{{ summary.needs }}</span> warn ·
-              <span class="text-error font-medium">{{ summary.poor }}</span> poor
+              <span>{{ summary.pass }}</span> pass ·
+              <span :class="summary.needs > 0 ? 'text-warning font-medium' : ''">{{ summary.needs }}</span> warn ·
+              <span :class="summary.poor > 0 ? 'text-error font-medium' : ''">{{ summary.poor }}</span> poor
             </span>
           </template>
           <template v-else-if="quick === 'failing'">
-            <span class="text-dimmed">·</span>
+            <span class="text-dimmed" aria-hidden="true">·</span>
             <span class="text-xs text-muted">below 90</span>
           </template>
           <template v-else-if="quick === 'poor-cwv'">
-            <span class="text-dimmed">·</span>
-            <span class="text-xs text-muted">poor CWV</span>
+            <span class="text-dimmed" aria-hidden="true">·</span>
+            <span class="text-xs text-muted">poor performance metrics</span>
           </template>
           <template v-else-if="quick === 'failed'">
-            <span class="text-dimmed">·</span>
+            <span class="text-dimmed" aria-hidden="true">·</span>
             <span class="text-xs text-error">failed</span>
           </template>
-          <span v-if="summary.devices.length" class="flex items-center gap-1 text-muted">
-            <UiIcon v-for="d in summary.devices" :key="d" :name="d === 'mobile' ? 'smartphone' : 'monitor'" class="size-3.5" />
-          </span>
         </template>
         <span v-else-if="total > 0" class="text-xs text-muted tabular-nums">
-          · 0 / {{ total }}
+          0 / {{ total }} routes
         </span>
       </div>
       <button
         v-if="filtered.length"
         type="button"
-        class="min-h-11 px-2 -mx-2 text-xs text-muted hover:text-default transition-colors lg:min-h-6 lg:px-0 lg:mx-0"
+        class="min-h-11 rounded-md px-2 -mx-2 text-xs text-muted transition-colors hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer lg:min-h-6 lg:px-1 lg:mx-0"
         :aria-expanded="showAllMetrics"
         aria-controls="route-extra-metrics"
         @click="showAllMetrics = !showAllMetrics"
@@ -546,8 +542,8 @@ const columnToggleItems = computed(() => [
     </UiCard>
 
     <!-- Toolbar -->
-    <div class="flex items-center gap-2.5 flex-wrap">
-      <UInput
+    <div class="flex items-center gap-2 flex-wrap">
+      <UiInput
         v-model="q"
         icon="search"
         name="route-filter"

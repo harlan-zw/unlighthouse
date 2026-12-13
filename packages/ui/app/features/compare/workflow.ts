@@ -10,6 +10,7 @@ import { toast } from 'vue-sonner'
 import { normalizeApiError } from '~/composables/useApiError'
 import {
   compareRowKey,
+  filterComparableCwvP75Rows,
   THRESHOLD_PRESETS,
   thresholdPayload,
 } from '~/features/compare/presentation'
@@ -286,8 +287,8 @@ export function useCompareWorkflow() {
   })
 
   // Auto-pick the newest completed scan with audited routes when ?current is absent.
-  watch(poolScans, (pool) => {
-    if (currentScanId.value || !pool.length)
+  watch([poolScans, currentScanId], ([pool, current]) => {
+    if (current || !pool.length)
       return
     const latest = pool[0]
     if (latest)
@@ -600,7 +601,7 @@ export function useCompareWorkflow() {
       })
     }
     const order = ['lcp', 'cls', 'inp']
-    return order
+    return filterComparableCwvP75Rows(order
       .filter(m => byMetric.has(m))
       .map((m) => {
         const { base, current } = byMetric.get(m)!
@@ -621,13 +622,13 @@ export function useCompareWorkflow() {
           baseCount: base?.coverage?.analysed ?? null,
           currentCount: current?.coverage?.analysed ?? null,
         }
-      })
+      }))
   })
 
   const otherPackChanges = computed(() => {
     if (!packReport.value?.packDiffs)
       return []
-    return packReport.value.packDiffs.filter(p => p.packName !== 'cwv' && p.hasChanges)
+    return packReport.value.packDiffs.filter(p => p.packName !== 'cwv' && p.packName !== 'overview' && p.hasChanges)
   })
 
   let requestVersion = 0

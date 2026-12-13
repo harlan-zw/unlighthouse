@@ -1,12 +1,15 @@
-import type { CompareRouteRow, Device, ScanId } from '@unlighthouse/contracts'
+import type { CompareRouteRow, Device, PackDiff, ScanId } from '@unlighthouse/contracts'
 import type { CompareDetailReport } from '../app/features/compare/presentation'
 import { describe, expect, it } from 'vitest'
 import {
+  buildCheckChangeRows,
   columnSortingState,
   consistentScoreDeltaPoints,
   createComparePresentation,
   cwvVerdictColor,
   describeTriggeredMetrics,
+  filterComparableCwvP75Rows,
+  filterSummaryCategoryDeltas,
   formatCheckDelta,
   formatCompareScanOption,
   formatMetricDelta,
@@ -530,6 +533,122 @@ describe('precision, delta cell formatting, sorting, and route detail triggers',
       deltaText: '0',
       klass: 'text-muted',
       hasData: true,
+    })
+  })
+
+  it('hides empty category deltas, non-comparable CWV p75 rows, and zero-diff or missing-baseline check changes', () => {
+    const visibleCategories = filterSummaryCategoryDeltas([
+      {
+        category: 'performance',
+        label: 'Performance',
+        base: 0.9,
+        current: 0.92,
+        delta: 0.02,
+      },
+      {
+        category: 'agentic-browsing',
+        label: 'Agentic Browsing',
+        base: null,
+        current: null,
+        delta: null,
+      },
+      {
+        category: 'seo',
+        label: 'SEO',
+        base: null,
+        current: 0.95,
+        delta: null,
+      },
+    ])
+    expect(visibleCategories.map(c => c.category)).toEqual(['performance', 'seo'])
+
+    expect(filterComparableCwvP75Rows([
+      { metric: 'lcp', baseP75: null, currentP75: 3500 },
+      { metric: 'cls', baseP75: null, currentP75: 0.08 },
+      { metric: 'inp', baseP75: null, currentP75: null },
+    ])).toEqual([])
+
+    expect(filterComparableCwvP75Rows([
+      { metric: 'lcp', baseP75: 2500, currentP75: 2100 },
+      { metric: 'cls', baseP75: 0.05, currentP75: 0.04 },
+      { metric: 'inp', baseP75: null, currentP75: null },
+    ]).map(r => r.metric)).toEqual(['lcp', 'cls'])
+
+    const makeSummary = (overrides: Partial<NonNullable<PackDiff['baseSummary']>> = {}): NonNullable<PackDiff['baseSummary']> => ({
+      findings: null,
+      routesAnalysed: 10,
+      totalBytesSavable: null,
+      critical: null,
+      serious: null,
+      moderate: null,
+      minor: null,
+      ...overrides,
+    })
+
+    const packDiffs: PackDiff[] = [
+      // Missing baseline pack run -> should never appear as changed
+      {
+        packName: 'a11y-quick-wins',
+        base: null,
+        current: { findings: [] },
+        baseSummary: null,
+        currentSummary: makeSummary({ findings: 9, critical: 2 }),
+        hasChanges: true,
+      },
+      // Overview and CWV are excluded from Check changes
+      {
+        packName: 'overview',
+        base: {},
+        current: {},
+        baseSummary: makeSummary(),
+        currentSummary: makeSummary(),
+        hasChanges: true,
+      },
+      // Unchanged counts (0 diff) -> omitted
+      {
+        packName: 'seo-basics',
+        base: {
+          findings: [1, 2],
+        },
+        current: {
+          findings: [1, 2],
+        },
+        baseSummary: makeSummary({ findings: 2, critical: 0 }),
+        currentSummary: makeSummary({ findings: 2, critical: 0 }),
+        hasChanges: true,
+      },
+      // Metadata-only pack without findings/critical/wasted counts -> omitted
+      {
+        packName: 'insights',
+        base: { insights: [] },
+        current: {
+          insights: [1],
+        },
+        baseSummary: makeSummary(),
+        currentSummary: makeSummary(),
+        hasChanges: true,
+      },
+      // Real count change -> included with canonical Check display label
+      {
+        packName: 'images',
+        base: {
+          findings: [1],
+        },
+        current: {
+          findings: [1, 2, 3],
+        },
+        baseSummary: makeSummary({ findings: 1, totalBytesSavable: 10_000 }),
+        currentSummary: makeSummary({ findings: 3, totalBytesSavable: 25_000 }),
+        hasChanges: true,
+      },
+    ]
+
+    const rows = buildCheckChangeRows(packDiffs, bytes => `${bytes ?? 0}B`)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      label: 'Images',
+      findings: { baseText: '1', currentText: '3', deltaText: '+2' },
+      wasted: { baseText: '10000B', currentText: '25000B', deltaText: '+15000B' },
     })
   })
 })

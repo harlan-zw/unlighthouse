@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { roundedShareLabel, roundedShares } from '#layers/design-system/app/utils/number'
 import LiveResults from '~/features/scan/components/LiveResults.vue'
 import OverviewCwvFixes from '~/features/scan/components/OverviewCwvFixes.vue'
 import OverviewRankings from '~/features/scan/components/OverviewRankings.vue'
@@ -13,7 +14,6 @@ const {
   scanId,
   scanBase,
   scanMeta,
-  siteTitle,
   currentScanIsActive,
   showScanActions,
   showLiveView,
@@ -32,7 +32,6 @@ const {
   cwvStatus,
   refreshCwv,
   packIssueSummaries,
-  previousComparison,
   scanMetaError,
   scanSummaryError,
   refreshScanMeta,
@@ -51,80 +50,132 @@ const {
 
 useScanPageTitle('Overview')
 
-const { fmtDuration, fmtTimestamp } = createFormatters()
 const isStatic = useIsStatic()
+
+const distributionLegend = computed(() => {
+  const segs = distribution.value?.segments ?? []
+  if (!segs.length)
+    return []
+  const rounded = roundedShares(segs.map(s => s.value))
+  return segs.map((seg, i) => ({
+    ...seg,
+    shareLabel: roundedShareLabel(rounded[i]!, seg.value, segs.length > 1),
+  }))
+})
+
+const showSummaryBar = computed(() => Boolean(
+  scanSummary.value
+  || resolvedStatus.value !== 'complete'
+  || scanMeta.value?.throttle === true
+  || scanMeta.value?.ciBranch
+  || layerBreakdown.value.label
+  || failedCount.value > 0
+  || (!isStatic && (showScanActions.value || (scanIsComplete.value && !currentScanIsActive.value)))
+  || (hasMultipleDevices.value && scanHasResults.value && !currentScanIsActive.value),
+))
 </script>
 
 <template>
   <!-- Scan failed to load (unreachable backend / missing scan). -->
   <QueryError v-if="scanMetaError" :error="scanMetaError" :on-retry="refreshScanMeta" />
 
-  <div v-else class="min-w-0 space-y-4">
-    <!-- Header -->
-    <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0 max-w-full">
-        <h1 class="text-title truncate max-w-lg">
-          {{ siteTitle }}
-        </h1>
-        <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-sm text-muted">
-          <ScanStatusBadge :status="resolvedStatus" />
-          <UiChip v-if="hasMultipleDevices" purpose="count">
-            <UiIcon name="smartphone" class="size-2.5 mr-0.5" />
-            <UiIcon name="monitor" class="size-2.5 mr-0.5" />
-            both
-          </UiChip>
-          <UiChip v-else-if="scanMeta?.device" purpose="count">
-            <UiIcon :name="scanMeta.device === 'mobile' ? 'smartphone' : 'monitor'" class="size-2.5 mr-0.5" />
-            {{ scanMeta.device }}
-          </UiChip>
-          <span v-if="scanMeta?.summary?.durationMs != null" class="text-xs tabular-nums">
-            {{ fmtDuration(scanMeta.summary.durationMs) }}
+  <div v-else class="min-w-0 space-y-3">
+    <!-- Single-row overview summary bar -->
+    <div v-if="showSummaryBar" class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-default pb-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <ScanStatusBadge v-if="resolvedStatus !== 'complete'" :status="resolvedStatus" />
+
+        <template v-if="scanSummary">
+          <span class="inline-flex items-baseline gap-1.5">
+            <span class="numerals-display font-semibold text-default">{{ scanSummary.routesScanned }}</span>
+            <span class="text-xs text-muted">Audited routes</span>
           </span>
-          <span v-if="scanMeta?.startedAt" class="text-xs">{{ fmtTimestamp(scanMeta.startedAt) }}</span>
-          <UiChip v-if="scanMeta?.throttle === false" purpose="tag" size="xs">
-            Unthrottled
+
+          <span class="text-dimmed" aria-hidden="true">·</span>
+
+          <span class="inline-flex items-baseline gap-1.5">
+            <span class="text-xs text-muted">Avg</span>
+            <span class="numerals-display font-semibold" :class="scoreToColor(scanSummary.avgScore)">
+              {{ scoreToLabel(scanSummary.avgScore) }}
+            </span>
+          </span>
+
+          <template v-if="distribution && distribution.segments.length">
+            <span class="text-dimmed" aria-hidden="true">·</span>
+            <UiSegmentedBar
+              :segments="distribution.segments"
+              :selected="null"
+              :show-legend="false"
+              selectable
+              label="Score distribution"
+              class="w-28 shrink-0 sm:w-36"
+              @select="onSelectDistributionBand"
+            />
+            <div v-if="distributionLegend.length" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <template v-for="(seg, idx) in distributionLegend" :key="seg.key">
+                <span v-if="idx > 0" class="text-dimmed" aria-hidden="true">|</span>
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-muted transition-colors hover:bg-elevated hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer lg:min-h-6"
+                  @click="onSelectDistributionBand(seg.key)"
+                >
+                  <span class="size-1.5 shrink-0 rounded-full" :style="{ backgroundColor: seg.color }" aria-hidden="true" />
+                  <span>{{ seg.label }}</span>
+                  <span class="numerals-display font-medium text-default">{{ seg.shareLabel }}</span>
+                </button>
+              </template>
+            </div>
+          </template>
+        </template>
+
+        <UiChip v-if="scanMeta?.throttle === true" purpose="tag" size="xs">
+          Throttled
+        </UiChip>
+        <UiChip v-if="scanMeta?.ciBranch" purpose="tag" size="xs" icon="git" mono>
+          {{ scanMeta.ciBranch }}
+        </UiChip>
+        <UiChip v-if="layerBreakdown.label" purpose="count" size="xs" tabular>
+          {{ layerBreakdown.label }}
+        </UiChip>
+        <NuxtLink
+          v-if="failedCount > 0"
+          :to="deviceFilter ? { path: `${scanBase}/routes`, query: { f: 'failed', device: deviceFilter } } : `${scanBase}/routes?f=failed`"
+          class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+        >
+          <UiChip purpose="status" status="error" size="xs" tabular>
+            Failed ({{ failedCount }})
           </UiChip>
-          <UiChip v-if="scanMeta?.ciBranch" purpose="tag" size="xs" icon="git" mono>
-            {{ scanMeta.ciBranch }}
-          </UiChip>
-          <UiChip v-if="layerBreakdown.label" purpose="count" size="xs" tabular>
-            {{ layerBreakdown.label }}
-          </UiChip>
-          <NuxtLink
-            v-if="failedCount > 0"
-            :to="deviceFilter ? { path: `${scanBase}/routes`, query: { f: 'failed', device: deviceFilter } } : `${scanBase}/routes?f=failed`"
-            class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-          >
-            <UiChip purpose="status" status="error" size="xs" tabular>
-              Failed ({{ failedCount }})
-            </UiChip>
-          </NuxtLink>
-        </div>
+        </NuxtLink>
       </div>
-      <div v-if="!isStatic" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-        <ScanActions v-if="showScanActions" />
-        <UiButton
-          v-if="scanIsComplete && !currentScanIsActive && previousComparison"
-          purpose="secondary"
+
+      <div class="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
+        <UTabs
+          v-if="hasMultipleDevices && scanHasResults && !currentScanIsActive"
+          v-model="deviceFilter"
+          :content="false"
           size="sm"
-          icon="compare"
-          :to="previousComparison.to"
-          class="min-h-11 lg:min-h-8"
-        >
-          Compare with previous
-        </UiButton>
-        <UDropdownMenu
-          v-if="scanIsComplete && !currentScanIsActive"
-          :items="exportItems"
-          :content="{ align: 'end' }"
-        >
-          <UiButton purpose="secondary" size="sm" icon="download" trailing-icon="chevron-down" class="min-h-11 lg:min-h-8">
-            Export
+          :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
+          :items="[
+            { value: '', label: 'All' },
+            { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
+            { value: 'desktop', label: 'Desktop', icon: 'monitor' },
+          ]"
+        />
+        <template v-if="!isStatic">
+          <ScanActions v-if="showScanActions" />
+          <UDropdownMenu
+            v-if="scanIsComplete && !currentScanIsActive"
+            :items="exportItems"
+            :content="{ align: 'end' }"
+          >
+            <UiButton purpose="secondary" size="sm" icon="download" trailing-icon="chevron-down" class="min-h-11 lg:min-h-8">
+              Export
+            </UiButton>
+          </UDropdownMenu>
+          <UiButton v-if="scanIsComplete && !currentScanIsActive" purpose="secondary" size="sm" class="min-h-11 lg:min-h-8" :loading="rescanningAll" icon="refresh" @click="handleRescanAll">
+            Rescan all
           </UiButton>
-        </UDropdownMenu>
-        <UiButton v-if="scanIsComplete && !currentScanIsActive" purpose="secondary" size="sm" class="min-h-11 lg:min-h-8" :loading="rescanningAll" icon="refresh" @click="handleRescanAll">
-          Rescan all
-        </UiButton>
+        </template>
       </div>
     </div>
 
@@ -137,49 +188,6 @@ const isStatic = useIsStatic()
 
     <ScanProgress v-if="showLiveView" />
     <LiveResults v-if="showLiveView" />
-
-    <!-- Stats row + inline device filter -->
-    <div v-if="scanSummary" class="flex flex-wrap items-center gap-4 border-b border-default pb-4">
-      <div>
-        <div class="numerals-display text-2xl font-bold">
-          {{ scanSummary.routesScanned }}
-        </div>
-        <div class="text-xs text-muted mt-0.5">
-          Audited routes
-        </div>
-      </div>
-      <div>
-        <div class="numerals-display text-2xl font-bold" :class="scoreToColor(scanSummary.avgScore)">
-          {{ scoreToLabel(scanSummary.avgScore) }}
-        </div>
-        <div class="text-xs text-muted mt-0.5">
-          Avg score
-        </div>
-      </div>
-      <UiSegmentedBar
-        v-if="distribution"
-        :segments="distribution.segments"
-        :selected="null"
-        selectable
-        label="Score distribution"
-        class="min-w-52 flex-1 max-w-md"
-        @select="onSelectDistributionBand"
-      />
-      <div v-if="hasMultipleDevices && scanHasResults && !currentScanIsActive" class="ml-auto flex items-center gap-2">
-        <span class="text-xs text-muted">View as</span>
-        <UTabs
-          v-model="deviceFilter"
-          :content="false"
-          size="sm"
-          :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
-          :items="[
-            { value: '', label: 'All' },
-            { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
-            { value: 'desktop', label: 'Desktop', icon: 'monitor' },
-          ]"
-        />
-      </div>
-    </div>
 
     <!-- Compact horizontal category strip -->
     <template v-if="scanSummary">

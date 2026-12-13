@@ -8,7 +8,6 @@ import { toast } from 'vue-sonner'
 import { estimateScanDuration } from '~/features/scan/estimate'
 import {
   effectivePageCount,
-  RECOMMENDED_PAGE_LIMIT,
   recommendPageLimit,
 } from '~/features/scan/recommendations'
 import { scanLinkPath } from '~/features/scan/scan-links'
@@ -93,7 +92,9 @@ const pageLimitPillOptions: Array<{ label: string, value: string }> = [
   { label: '50', value: '50' },
   { label: '100', value: '100' },
   { label: 'All', value: 'all' },
+  { label: 'Custom', value: 'custom' },
 ]
+const customPageLimitMode = ref(false)
 
 const advancedOpen = ref(false)
 const sampleSize = ref<number>(1)
@@ -150,13 +151,21 @@ const effectiveUrlCount = computed(() => {
 const pageLimitValue = computed(() => pageLimit.value.value)
 const pageLimitPresetModel = computed<string>({
   get() {
+    if (customPageLimitMode.value)
+      return 'custom'
     if (pageLimitValue.value === null)
       return 'all'
     if (pageLimitValue.value === 10 || pageLimitValue.value === 50 || pageLimitValue.value === 100)
       return String(pageLimitValue.value)
-    return ''
+    return 'custom'
   },
   set(value: string) {
+    if (value === 'custom') {
+      customPageLimitMode.value = true
+      void nextTick(focusCustomPageLimit)
+      return
+    }
+    customPageLimitMode.value = false
     if (value === 'all') {
       selectPageLimitPreset(null)
       return
@@ -166,25 +175,30 @@ const pageLimitPresetModel = computed<string>({
       selectPageLimitPreset(parsed)
   },
 })
+const showCustomPageLimitInput = computed(() => pageLimitPresetModel.value === 'custom')
 
-const recommendedPageLimitApplied = computed(() => pageLimit.value._tag === 'Automatic' && pageLimit.value.value === RECOMMENDED_PAGE_LIMIT)
-const hasCustomOptions = computed(() =>
-  pageLimit.value._tag === 'User'
-  || sampleSize.value > 1
-  || selectedCategories.value.length < allCategories.length
-  || Boolean(ciBranch.value || ciHash.value || ciMessage.value),
-)
+const DEVICE_SUMMARY_LABELS: Record<Device | 'both', string> = {
+  both: 'Both',
+  mobile: 'Mobile',
+  desktop: 'Desktop',
+}
 
-const pageScopeSummary = computed(() => {
-  if (!effectiveUrlCount.value)
-    return ''
-  if (scanMode.value === 'page')
-    return '1 page'
-  if (estimatedUrlCount.value && effectiveUrlCount.value < estimatedUrlCount.value)
-    return `${effectiveUrlCount.value} of ${estimatedUrlCount.value} pages`
-  return `${effectiveUrlCount.value} ${effectiveUrlCount.value === 1
-    ? 'page'
-    : 'pages'}`
+const scanOptionsSummary = computed(() => {
+  const parts = [
+    scanMode.value === 'site'
+      ? 'Whole site'
+      : 'One page',
+    DEVICE_SUMMARY_LABELS[device.value],
+  ]
+  if (scanMode.value === 'site' && pageLimitValue.value != null)
+    parts.push(`${pageLimitValue.value} max`)
+  if (sampleSize.value > 1)
+    parts.push(`${sampleSize.value}×`)
+  if (selectedCategories.value.length < allCategories.length)
+    parts.push(`${selectedCategories.value.length}/${allCategories.length} checks`)
+  if (ciBranch.value || ciHash.value || ciMessage.value)
+    parts.push(ciBranch.value.trim() || 'CI')
+  return parts.join(' · ')
 })
 
 const scanEstimate = computed(() => {
@@ -206,13 +220,35 @@ const scanEstimate = computed(() => {
   })
 })
 
-const deviceMatrixSummary = computed(() => {
-  const deviceText = device.value === 'both'
-    ? '2 devices'
-    : `1 ${device.value} device`
+function formatInlineDuration(minSeconds: number, maxSeconds: number): string {
+  const midSeconds = Math.round((minSeconds + maxSeconds) / 2)
+  if (midSeconds < 60)
+    return '<1 min'
+  const minutes = Math.max(1, Math.round(midSeconds / 60))
+  if (minutes < 60)
+    return `~${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const remainder = minutes % 60
+  return remainder
+    ? `~${hours}h ${remainder}m`
+    : `~${hours}h`
+}
+
+const inlineEstimateLabel = computed(() => {
+  if (!scanEstimate.value)
+    return ''
+  return formatInlineDuration(scanEstimate.value.minSeconds, scanEstimate.value.maxSeconds)
+})
+
+const deviceInlineSummary = computed(() => {
+  const label = device.value === 'both'
+    ? 'Mobile & desktop'
+    : device.value === 'mobile'
+      ? 'Mobile'
+      : 'Desktop'
   return sampleSize.value > 1
-    ? `${deviceText} · ${sampleSize.value}×`
-    : deviceText
+    ? `${label} · ${sampleSize.value}×`
+    : label
 })
 
 const scopeChecking = computed(() => preview.value._tag === 'Checking')
@@ -329,19 +365,35 @@ function selectKnownSite(url: string) {
     void runPreview(target)
 }
 
+function focusCustomPageLimit() {
+  const el = document.getElementById('max-routes')
+  if (el instanceof HTMLInputElement)
+    el.focus()
+  else
+    el?.querySelector<HTMLInputElement>('input')?.focus()
+}
+
 function selectPageLimitPreset(value: number | null) {
   pageLimit.value = { _tag: 'User', value }
 }
 
-function updatePageLimit(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) {
+function onCustomPageLimitInput(value: string | number) {
+  if (value === '' || value == null) {
     pageLimit.value = { _tag: 'User', value: null }
     return
   }
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 1)
+    return
   pageLimit.value = {
     _tag: 'User',
-    value: Math.max(1, Math.floor(value)),
+    value: Math.floor(parsed),
   }
+}
+
+function onCustomPageLimitBlur() {
+  if (customPageLimitMode.value && pageLimitValue.value == null)
+    customPageLimitMode.value = false
 }
 
 function handleSiteUrlBlur() {
@@ -492,7 +544,7 @@ async function handleSubmit() {
                 v-if="siteUrl"
                 type="button"
                 aria-label="Clear URL"
-                class="relative inline-flex size-6 items-center justify-center rounded-sm text-dimmed transition-colors hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented after:absolute after:-inset-2 after:content-['']"
+                class="relative inline-flex size-6 items-center justify-center rounded-md text-dimmed transition-colors hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented after:absolute after:-inset-2 after:content-['']"
                 @click="clearSiteUrl"
               >
                 <UiIcon name="close" class="size-3.5" aria-hidden="true" />
@@ -506,7 +558,7 @@ async function handleSubmit() {
             v-for="site in knownSites"
             :key="site.id"
             type="button"
-            class="inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+            class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             :class="normalizedUrl === normalizeSiteUrl(site.url)
               ? 'border-accented bg-elevated text-highlighted font-medium'
               : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -516,197 +568,133 @@ async function handleSubmit() {
             <span>{{ site.name || siteSlug(site.url) }}</span>
           </button>
         </div>
-      </div>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <UFormField name="scan-mode" label="Scope">
-          <UiTogglePill
-            v-model="scanMode"
-            size="sm"
-            :options="scanModeOptions"
-            label="Audit scope"
-            class="w-fit max-w-full"
-          />
-        </UFormField>
+        <p
+          id="site-scope-status"
+          class="flex min-h-5 items-center gap-2 text-xs text-muted"
+          role="status"
+          aria-live="polite"
+        >
+          <template v-if="scopeChecking">
+            <span class="size-1.5 shrink-0 rounded-full bg-dimmed motion-safe:animate-pulse" aria-hidden="true" />
+            <span>Checking…</span>
+          </template>
 
-        <UFormField name="device" label="Device">
-          <UiTogglePill
-            v-model="device"
-            size="sm"
-            :options="deviceOptions"
-            label="Audit device"
-            class="w-fit max-w-full"
-          />
-        </UFormField>
-      </div>
+          <template v-else-if="scanMode === 'page' && normalizedUrl && scanEstimate">
+            <span class="truncate">
+              <span class="font-medium text-default tabular-nums">1</span>
+              target URL ·
+              <span class="tabular-nums">{{ inlineEstimateLabel }}</span>
+            </span>
+          </template>
 
-      <!-- Fixed-height pre-flight plan strip -->
-      <div
-        id="site-scope-status"
-        class="flex min-h-[56px] items-center justify-between gap-3 rounded-md border border-default bg-default/60 px-3 py-2"
-        role="status"
-        aria-live="polite"
-      >
-        <template v-if="scopeChecking">
-          <div class="min-w-0 space-y-1.5">
-            <UiSkeleton class="h-3.5 w-36" />
-            <UiSkeleton class="h-3 w-28" />
-          </div>
-          <div class="shrink-0 space-y-1.5 text-right">
-            <UiSkeleton class="ml-auto h-3.5 w-14" />
-            <UiSkeleton class="ml-auto h-3 w-12" />
-          </div>
-          <span class="sr-only">Checking site scope…</span>
-        </template>
+          <template v-else-if="scanMode === 'page'">
+            <span class="truncate">One page · {{ deviceInlineSummary }}</span>
+          </template>
 
-        <template v-else-if="scanMode === 'page'">
-          <div class="min-w-0 space-y-0.5">
-            <div class="text-xs font-medium text-highlighted">
-              1 target URL · direct audit
-            </div>
-            <div class="text-xs text-muted">
-              {{ normalizedUrl ? 'Skips crawl and audits this URL only.' : 'Enter a page URL to audit directly.' }}
-            </div>
-          </div>
-          <div v-if="scanEstimate" class="shrink-0 text-right">
-            <div class="numerals-display text-sm font-strong text-highlighted">
-              {{ scanEstimate.auditRuns }} {{ scanEstimate.auditRuns === 1 ? 'run' : 'runs' }}
-            </div>
-            <div class="text-xs text-muted tabular-nums">
-              {{ scanEstimate.label }}
-            </div>
-          </div>
-        </template>
-
-        <template v-else-if="preview._tag === 'Ready'">
-          <div class="min-w-0 space-y-0.5">
-            <div class="flex flex-wrap items-baseline gap-x-1.5 text-xs">
-              <span class="font-medium text-highlighted tabular-nums">
-                {{ preview.result.urlCount }} {{ preview.result.source === 'sitemap' ? 'indexable' : 'linked' }} {{ preview.result.urlCount === 1 ? 'URL' : 'URLs' }}
-              </span>
-              <span class="text-muted">
-                {{ preview.result.source === 'sitemap' ? 'from sitemap' : 'from homepage' }}
-              </span>
-            </div>
-            <div class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-              <span v-if="recommendedPageLimitApplied" class="tabular-nums">Capped at {{ RECOMMENDED_PAGE_LIMIT }}</span>
-              <span v-else-if="pageLimitValue && pageLimitValue < preview.result.urlCount" class="tabular-nums">{{ pageScopeSummary }} queued</span>
-              <span v-else>{{ preview.result.source === 'sitemap' ? 'High confidence route list' : 'Homepage link discovery' }}</span>
+          <template v-else-if="preview._tag === 'Ready'">
+            <span class="truncate">
+              <template v-if="effectiveUrlCount && effectiveUrlCount < preview.result.urlCount">
+                <span class="font-medium text-default tabular-nums">{{ effectiveUrlCount }}</span>
+                of
+                <span class="tabular-nums">{{ preview.result.urlCount }}</span>
+                {{ preview.result.source === 'sitemap' ? 'indexable' : 'linked' }} URLs
+              </template>
+              <template v-else>
+                <span class="font-medium text-default tabular-nums">{{ preview.result.urlCount }}</span>
+                {{ preview.result.source === 'sitemap' ? 'indexable' : 'linked' }}
+                {{ preview.result.urlCount === 1 ? 'URL' : 'URLs' }}
+              </template>
+              <template v-if="inlineEstimateLabel">
+                · <span class="tabular-nums">{{ inlineEstimateLabel }}</span>
+              </template>
               <span v-if="preview.result.warnings.includes('cloudflare-trap-links')" class="text-warning">
-                Cloudflare trap links ignored
+                · trap links skipped
               </span>
-            </div>
-          </div>
-          <div v-if="scanEstimate" class="shrink-0 text-right">
-            <div class="numerals-display text-sm font-strong text-highlighted">
-              {{ scanEstimate.auditRuns }} {{ scanEstimate.auditRuns === 1 ? 'run' : 'runs' }}
-            </div>
-            <div class="text-xs text-muted tabular-nums">
-              {{ scanEstimate.label }}
-            </div>
-          </div>
-        </template>
+            </span>
+          </template>
 
-        <template v-else-if="preview._tag === 'Blocked'">
-          <div class="min-w-0 space-y-0.5">
-            <div class="text-xs font-medium text-highlighted">
-              {{ preview.result.reason === 'rate-limited' ? 'Rate limit detected' : 'Cloudflare protection detected' }}
-              <span v-if="preview.result.reason === 'rate-limited' && preview.result.retryAfterSeconds" class="font-normal text-muted">
-                (retry in ~{{ preview.result.retryAfterSeconds }}s)
-              </span>
-            </div>
-            <div class="text-xs text-muted">
-              URL count unavailable; scan settings still work.
-            </div>
-          </div>
-          <div class="shrink-0 text-right">
-            <div class="numerals-display text-xs font-medium text-muted">
-              {{ deviceMatrixSummary }}
-            </div>
-            <div class="text-xs text-dimmed">
-              {{ selectedCategories.length }}/{{ allCategories.length }} checks
-            </div>
-          </div>
-        </template>
+          <template v-else-if="preview._tag === 'Blocked'">
+            <span class="truncate">
+              <span class="text-warning">{{ preview.result.reason === 'rate-limited' ? 'Rate limit active' : 'Cloudflare protection active' }}</span>
+              · discovery runs at scan start
+            </span>
+          </template>
 
-        <template v-else-if="preview._tag === 'Unavailable'">
-          <div class="min-w-0 space-y-0.5">
-            <div class="text-xs font-medium text-highlighted">
-              URL estimate unavailable
-            </div>
-            <div class="text-xs text-muted">
-              Discovery runs at scan start.
-            </div>
-          </div>
-          <div class="shrink-0 text-right">
-            <div class="numerals-display text-xs font-medium text-muted">
-              {{ deviceMatrixSummary }}
-            </div>
-            <div class="text-xs text-dimmed">
-              {{ selectedCategories.length }}/{{ allCategories.length }} checks
-            </div>
-          </div>
-        </template>
+          <template v-else-if="preview._tag === 'Unavailable'">
+            <span class="truncate">URL count unavailable · discovery runs at scan start</span>
+          </template>
 
-        <template v-else>
-          <div class="min-w-0 space-y-0.5">
-            <div class="text-xs font-medium text-highlighted">
-              Sitewide discovery
-            </div>
-            <div class="text-xs text-muted">
-              {{ normalizedUrl ? 'Preparing scope check…' : 'Enter a site URL to preview route count.' }}
-            </div>
-          </div>
-          <div class="shrink-0 text-right">
-            <div class="numerals-display text-xs font-medium text-muted">
-              {{ deviceMatrixSummary }}
-            </div>
-            <div class="text-xs text-dimmed">
-              {{ selectedCategories.length }}/{{ allCategories.length }} checks
-            </div>
-          </div>
-        </template>
+          <template v-else>
+            <span class="truncate">Whole site · {{ deviceInlineSummary }}</span>
+          </template>
+        </p>
       </div>
 
       <UiDisclosure v-model:open="advancedOpen" label="Scan options">
         <template #actions>
-          <span v-if="hasCustomOptions" class="ml-auto text-xs text-highlighted">customized</span>
-          <span v-else-if="recommendedPageLimitApplied" class="ml-auto text-xs text-muted">{{ RECOMMENDED_PAGE_LIMIT }} page limit</span>
+          <UiChip v-if="!advancedOpen" purpose="count" size="xs" tabular class="ml-auto max-w-full">
+            <span class="truncate">{{ scanOptionsSummary }}</span>
+          </UiChip>
         </template>
 
         <div id="scan-advanced-options" class="space-y-4 rounded-lg border border-default bg-default/60 p-3">
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <UFormField v-if="scanMode === 'site'" name="max-routes" label="Page limit" :hint="pageScopeSummary || (pageLimitValue == null ? 'All' : undefined)">
-              <div class="space-y-2">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <UFormField name="scan-mode" label="Scope">
+              <UiTogglePill
+                v-model="scanMode"
+                size="xs"
+                :options="scanModeOptions"
+                label="Audit scope"
+                class="w-fit max-w-full"
+              />
+            </UFormField>
+
+            <UFormField name="device" label="Device">
+              <UiTogglePill
+                v-model="device"
+                size="xs"
+                :options="deviceOptions"
+                label="Audit device"
+                class="w-fit max-w-full"
+              />
+            </UFormField>
+          </div>
+
+          <div class="flex flex-wrap items-start gap-x-6 gap-y-3">
+            <UFormField v-if="scanMode === 'site'" name="max-routes" label="Page limit">
+              <div class="flex flex-wrap items-center gap-2">
                 <UiTogglePill
                   v-model="pageLimitPresetModel"
-                  size="sm"
+                  size="xs"
                   :options="pageLimitPillOptions"
-                  label="Page limit presets"
+                  label="Page limit"
                   class="w-fit max-w-full"
                 />
-                <UInputNumber
+                <UiInput
+                  v-if="showCustomPageLimitInput"
                   id="max-routes"
-                  :model-value="pageLimitValue ?? undefined"
+                  :model-value="pageLimitValue ?? ''"
                   name="max-routes"
-                  aria-label="Maximum pages to audit"
-                  placeholder="All"
-                  size="sm"
+                  type="number"
+                  inputmode="numeric"
+                  aria-label="Custom page limit"
+                  placeholder="25"
+                  size="xs"
                   :min="1"
                   :max="estimatedUrlCount || undefined"
-                  :step="10"
-                  :step-snapping="false"
-                  class="w-full"
-                  :ui="{ base: 'min-h-11 lg:min-h-8 font-mono' }"
-                  @update:model-value="updatePageLimit"
+                  class="w-24 font-mono"
+                  :ui="{ base: 'min-h-11 sm:min-h-6 sm:h-[26px] font-mono' }"
+                  @update:model-value="onCustomPageLimitInput"
+                  @blur="onCustomPageLimitBlur"
                 />
               </div>
             </UFormField>
 
-            <UFormField name="sample-size" label="Repeat runs" :class="scanMode !== 'site' ? 'sm:col-span-2' : ''">
+            <UFormField name="sample-size" label="Repeat runs">
               <UiTogglePill
                 v-model="sampleSize"
-                size="sm"
+                size="xs"
                 :options="sampleSizePillOptions"
                 label="Repeat runs"
                 class="w-fit max-w-full"
@@ -734,7 +722,7 @@ async function handleSubmit() {
                   :disabled="selectedCategories.length === 1 && selectedCategories.includes(cat.value)"
                 >
                 <span
-                  class="inline-flex min-h-11 lg:min-h-8 items-center gap-1.5 rounded-md border border-default px-2.5 py-1 text-xs text-muted opacity-75 transition-colors hover:bg-elevated/50 peer-checked:opacity-100 peer-checked:border-accented peer-checked:bg-elevated peer-checked:text-highlighted peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--ui-border-accented)"
+                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default px-2.5 py-1 text-xs text-muted opacity-75 transition-colors hover:bg-elevated/50 peer-checked:opacity-100 peer-checked:border-accented peer-checked:bg-elevated peer-checked:text-highlighted peer-checked:font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
                 >
                   <UiIcon :name="selectedCategories.includes(cat.value) ? 'check' : cat.icon" class="size-3.5 shrink-0" aria-hidden="true" />
                   <span>{{ cat.label }}</span>
@@ -775,15 +763,15 @@ async function handleSubmit() {
       />
 
       <div
-        class="flex flex-col-reverse gap-2 border-t border-default pt-3 sm:flex-row sm:items-center"
-        :class="hideCancel ? '' : 'sm:justify-end'"
+        class="flex items-center gap-2 border-t border-default pt-3"
+        :class="hideCancel ? '' : 'justify-end'"
       >
         <UiButton
           v-if="!hideCancel"
           type="button"
           purpose="secondary"
           size="md"
-          class="min-h-11 sm:min-h-9"
+          class="min-h-11 sm:min-h-8"
           @click="handleCancel"
         >
           Cancel
@@ -792,7 +780,7 @@ async function handleSubmit() {
           type="submit"
           purpose="cta"
           size="md"
-          class="min-h-11 sm:min-h-9"
+          class="min-h-11 sm:min-h-8"
           :loading="loading"
           :disabled="!canRunScan"
           :aria-busy="loading"

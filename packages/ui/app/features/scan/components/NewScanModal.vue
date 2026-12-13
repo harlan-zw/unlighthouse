@@ -12,7 +12,7 @@ watch(() => route.fullPath, () => {
 </script>
 
 <template>
-  <UModal v-if="!isStatic" v-model:open="isOpen" title="Run scan" :ui="{ content: 'sm:max-w-xl', body: 'p-4 sm:p-4' }">
+  <UModal v-if="!isStatic" v-model:open="isOpen" title="Run scan" :ui="{ content: 'sm:max-w-lg', body: 'p-4 sm:p-4' }">
     <template #body>
       <NewScanForm
         v-if="isOpen"
