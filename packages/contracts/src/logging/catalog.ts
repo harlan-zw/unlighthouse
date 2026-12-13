@@ -30,6 +30,8 @@ export const OPERATIONAL_LOG_CATALOG = {
   'cli.shutdown_auditor_close_failed': 'CLI shutdown failed while closing the auditor',
   'cli.shutdown_db_close_failed': 'CLI shutdown failed while closing the storage handle',
   'cli.compare_baseline_missing': 'CLI compare mode could not find a previous scan baseline',
+  'github_action.pr_context_parse_failed': 'GitHub Action could not parse the event payload for PR comment context',
+  'github_action.response_body_read_failed': 'GitHub Action could not read an HTTP response body for diagnostics',
   'seeds.sitemap_wire_failed': 'Host failed to wire sitemap seed source during startup',
   'seeds.sitemap_fetch_failed': 'Sitemap seed source failed to fetch or parse sitemap routes',
   'seeds.sitemap_origin_mismatch': 'Sitemap routes were ignored because their origin differs from the configured site',

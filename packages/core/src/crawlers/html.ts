@@ -38,6 +38,7 @@ export interface HtmlCrawlerOptions {
 type HtmlResult
   = | { _tag: 'Ok', url: string, html: string, doc: PrefetchedHtmlDocument }
     | { _tag: 'Skip' }
+    | { _tag: 'Download', message: string }
     | { _tag: 'Err', error: Error }
 
 function hasExplicitUserAgent(config?: FetchConfig): boolean {
@@ -82,7 +83,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     headers['user-agent'] = DEFAULT_CRAWLER_USER_AGENT
   let state: CrawlerState = 'idle'
 
-  async function fetchHtml(input: string, signal: AbortSignal, isSeed: boolean, allows?: (url: string) => boolean): Promise<HtmlResult> {
+  async function fetchHtml(input: string, signal: AbortSignal, allows?: (url: string) => boolean): Promise<HtmlResult> {
     const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_HTML_TIMEOUT_MS)])
     const credentialOrigin = new URL(opts.site ?? input).origin
     try {
@@ -139,10 +140,10 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         }
         if (!/text\/html|application\/xhtml\+xml/.test(contentType)) {
           await response.body?.cancel()
-          // Links can point to downloads. Seeds explicitly request an audit.
-          if (!isSeed && contentType && response.status === 200)
-            return { _tag: 'Skip' }
-          throw new Error(`Expected HTML from ${url}. Received ${contentType || 'no content type'}.`)
+          const message = `Expected HTML from ${url}. Received ${contentType || 'no content type'}.`
+          if (contentType && response.status === 200)
+            return { _tag: 'Download', message }
+          throw new Error(message)
         }
         const reader = response.body?.getReader()
         const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8'
@@ -206,6 +207,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     const pending: string[] = []
     const discovered = new Set<string>()
     const seedKeys = new Set<string>()
+    const linkedDownloads = new Map<string, string>()
     const audited = new Set<string>()
     const tasks = new Set<Promise<void>>()
     const waiters = new Set<() => void>()
@@ -241,8 +243,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         return
       // Invalid seeds remain fatal configuration errors, rather than empty scans.
       const key = normaliseUrl(raw) ?? raw
-      if (discovered.has(key))
+      if (discovered.has(key)) {
+        // A sitemap may request a URL after we already skipped it as a linked download.
+        if (seed && !seedKeys.has(key)) {
+          seedKeys.add(key)
+          const message = linkedDownloads.get(key)
+          if (message)
+            emit({ type: 'url-failed', url: key, error: new Error(message) })
+        }
         return
+      }
       if (seed)
         emit({ type: 'url-discovered', url: raw, from })
       const parsed = new URL(raw)
@@ -294,15 +304,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       }
     }
     const visit = async (input: string) => {
-      // Once the route budget is full and i18n filtering is off, skip fetching HTML
-      // for link discovery and audit the URL directly.
-      if (discovered.size >= limit && !runOpts.ignoreI18nPages) {
-        await runAuditAndDelay(input)
-        return
-      }
-      const result = await fetchHtml(input, signal, seedKeys.has(input), runOpts.allows)
+      const result = await fetchHtml(input, signal, runOpts.allows)
       if (signal.aborted || result._tag === 'Skip')
         return
+      if (result._tag === 'Download') {
+        if (seedKeys.has(input))
+          emit({ type: 'url-failed', url: input, error: new Error(result.message) })
+        else if (!seedsDone)
+          linkedDownloads.set(input, result.message)
+        return
+      }
       if (result._tag === 'Err') {
         emit({ type: 'url-failed', url: input, error: result.error })
         return

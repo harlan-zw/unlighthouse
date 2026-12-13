@@ -8,6 +8,8 @@ Composite GitHub Action wrapper around [`unlighthouse-ci`](https://unlighthouse.
 
 ## Usage
 
+Comparisons require the v1 CLI. Set `unlighthouse-version` to `beta` or a specific v1 release.
+
 ```yaml
 # .github/workflows/perf.yml
 name: Unlighthouse

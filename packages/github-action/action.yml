@@ -37,7 +37,7 @@ inputs:
     required: false
     default: .
   github-token:
-    description: 'Token used to post the PR comment. Defaults to `${{ github.token }}`.'
+    description: Token for PR comments. Defaults to the workflow token.
     required: false
     default: ${{ github.token }}
 
