@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { overviewDistributionRows, parseOverviewFixes } from '~/features/scan/overview-diagnostics'
 import { useScanBase } from '~/features/scan/route-context'
+import { scanLinkPath } from '~/features/scan/scan-links'
 import { resolveScanOverviewStatus } from '~/features/scan/status-presentation'
 import { useScanStore } from '~/stores/scan'
 
@@ -225,7 +226,7 @@ export function useScanOverview() {
       return
     }
     toast.success('Rescan started')
-    router.push(`/sites/${route.params.siteId}/scans/${result.data.scanId}/overview`)
+    router.push(scanLinkPath(String(route.params.siteId), result.data.scanId))
   }
 
   const categories = computed(() => {

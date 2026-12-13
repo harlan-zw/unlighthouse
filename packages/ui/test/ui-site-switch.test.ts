@@ -14,6 +14,19 @@ describe('site switching', () => {
     })
   })
 
+  it('opens the same scan root when switching from scan overview', () => {
+    expect(siteSwitchDestination({
+      path: '/sites/old.test/scans/old-id',
+    }, 'new.test', 'new-id')).toEqual({
+      path: '/sites/new.test/scans/new-id',
+    })
+    expect(siteSwitchDestination({
+      path: '/sites/old.test/scans/old-id/overview',
+    }, 'new.test', 'new-id')).toEqual({
+      path: '/sites/new.test/scans/new-id',
+    })
+  })
+
   it('opens the same scan section on the destination scan', () => {
     expect(siteSwitchDestination({
       path: '/sites/old.test/scans/old-id/packs/cwv',
@@ -31,6 +44,7 @@ describe('site switching', () => {
   })
 
   it('opens site history when no destination scan exists', () => {
+    expect(siteSwitchDestination({ path: '/sites/old.test/scans/old-id' }, 'localhost:3000')).toEqual({ path: '/sites/localhost%3A3000' })
     expect(siteSwitchDestination({ path: '/sites/old.test/scans/old-id/overview' }, 'localhost:3000')).toEqual({ path: '/sites/localhost%3A3000' })
   })
 

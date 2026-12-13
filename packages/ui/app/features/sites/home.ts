@@ -2,6 +2,7 @@ import type { Category } from '@unlighthouse/contracts'
 import type { Site } from '~/features/sites/registry'
 import type { ScanRow } from '~/features/sites/scan-pairs'
 import { computed } from 'vue'
+import { scanLinkPath } from '~/features/scan/scan-links'
 import { useScanStore } from '~/stores/scan'
 import { siteSlug } from '~/utils/site'
 
@@ -149,7 +150,7 @@ export function useSitesHome() {
   function openActiveScan() {
     if (!store.scanId)
       return
-    router.push(`/sites/${siteSlug(store.site || '')}/scans/${store.scanId}/overview`)
+    router.push(scanLinkPath(siteSlug(store.site || ''), store.scanId))
   }
 
   function openSite(row: SiteHomeRow) {

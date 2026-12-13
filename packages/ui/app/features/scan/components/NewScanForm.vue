@@ -11,6 +11,7 @@ import {
   RECOMMENDED_PAGE_LIMIT,
   recommendPageLimit,
 } from '~/features/scan/recommendations'
+import { scanLinkPath } from '~/features/scan/scan-links'
 import { useScanStore } from '~/stores/scan'
 import { normalizeSiteUrl } from '~/utils/site-url'
 
@@ -245,13 +246,13 @@ async function handleSubmit() {
       ciBuild,
     })
     toast.success('Scan started', { description: url })
-    router.push(`/sites/${siteSlug(url)}/scans/${result.scanId}/overview`)
+    router.push(scanLinkPath(siteSlug(url), result.scanId))
   }
   catch (error) {
     if (error instanceof Error && error.name === 'ACTIVE_SCAN_CONFLICT') {
       toast.error('Scan already running', { description: 'Open the active scan or cancel it before starting another.' })
       if (store.scanId)
-        router.push(`/sites/${siteSlug(store.site || url)}/scans/${store.scanId}/overview`)
+        router.push(scanLinkPath(siteSlug(store.site || url), store.scanId))
     }
     else {
       const message = normalizeApiError(error).message.replace(/[.\s]+$/, '')

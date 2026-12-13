@@ -1,76 +1,17 @@
 <script setup lang="ts">
-import { toast } from 'vue-sonner'
-import { siteSwitchDestination } from '~/features/navigation/site-switch'
-import { siteSlug } from '~/utils/site'
+import { useSiteMenu } from '~/features/navigation/useSiteMenu'
 
-const route = useRoute()
-const router = useRouter()
-const api = useApi()
-const switching = ref(false)
-const slug = computed(() => String(route.params.siteId || ''))
-const { data, error, status, refresh } = useApiQuery('sites.list', () => ({}))
-const sites = computed(() => (data.value?.sites ?? []).map(site => ({
-  label: site.name || siteSlug(site.url),
-  slug: siteSlug(site.url),
-  url: site.url,
-  description: siteSlug(site.url),
-  group: site.group,
-})))
-const currentSite = computed(() => sites.value.find(site => site.slug === slug.value))
-const name = computed(() => currentSite.value?.label || slug.value)
-const items = computed(() => {
-  const grouped = new Map<string, typeof sites.value>()
-  for (const site of sites.value) {
-    const group = site.group || ''
-    const bucket = grouped.get(group) ?? []
-    bucket.push(site)
-    grouped.set(group, bucket)
-  }
-  return [
-    ...grouped.entries(),
-  ].map(([group, bucket]) => [
-    ...(group || grouped.size > 1
-      ? [
-          {
-            type: 'label' as const,
-            label: group || 'Ungrouped',
-            slug: `group:${group}`,
-            url: '',
-            description: '',
-            group,
-          },
-        ]
-      : []),
-    ...bucket,
-  ])
-})
-
-async function switchSite(value: string) {
-  const target = sites.value.find(site => site.slug === value)
-  if (!target || value === slug.value || switching.value)
-    return
-  switching.value = true
-  const source = {
-    path: route.path,
-    query: { ...route.query },
-    hash: route.hash,
-  }
-  const history = route.params.scanId
-    ? await api['history.list']({ site: target.url, page: 1, pageSize: 1 })
-        .then(data => ({ _tag: 'ok' as const, data }))
-        .catch(error => ({
-          _tag: 'err' as const,
-          error: normalizeApiError(error),
-        }))
-    : undefined
-  if (history?._tag === 'err')
-    toast.error('Could not load scan history. Opening the site.', { description: history.error.message })
-  const latestScanId = history?._tag === 'ok'
-    ? history.data.items[0]?.scanId
-    : undefined
-  await router.push(siteSwitchDestination(source, value, latestScanId))
-    .finally(() => { switching.value = false })
-}
+const {
+  slug,
+  sites,
+  name,
+  selectItems,
+  error,
+  status,
+  refresh,
+  switching,
+  switchSite,
+} = useSiteMenu()
 </script>
 
 <template>
@@ -78,7 +19,7 @@ async function switchSite(value: string) {
     <USelectMenu
       v-if="sites.length > 1 && !error"
       :model-value="slug"
-      :items="items"
+      :items="selectItems"
       value-key="slug"
       :filter-fields="['label', 'description']"
       :search-input="{ placeholder: 'Search sites' }"

@@ -9,6 +9,7 @@ import { normalizeApiError } from '~/composables/useApiError'
 import { compareRowKey } from '~/features/compare/presentation'
 import { comparePairCompatibility, didComparePairChange, parseCompareQueryState } from '~/features/compare/state'
 import { optionalScanId, routeParamString } from '~/features/scan/route-context'
+import { scanLinkPath } from '~/features/scan/scan-links'
 import { hasMultipleDevicesForScans } from '~/features/sites/scan-pairs'
 import { originOf } from '~/features/sites/site-url'
 import { siteSlug } from '~/utils/site'
@@ -642,7 +643,7 @@ export function useCompareWorkflow() {
   function gotoOverview(id: string | undefined) {
     if (!id)
       return
-    router.push(`/sites/${siteId.value}/scans/${id}/routes`)
+    router.push(scanLinkPath(siteId.value, id))
   }
 
   return {

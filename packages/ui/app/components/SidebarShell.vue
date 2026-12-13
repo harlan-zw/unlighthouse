@@ -63,8 +63,8 @@ function toggleColorMode() {
           <Brand />
           <UiButton purpose="quiet" icon="close" aria-label="Close navigation menu" class="min-h-11 min-w-11 shrink-0 justify-center" @click="closeNav" />
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto scroll-overlay py-2 space-y-5">
-          <AppSidebar />
+        <div class="min-h-0 flex-1 overflow-y-auto scroll-overlay pt-2 pb-3">
+          <AppSidebar @navigate="closeNav" />
         </div>
         <div class="-mx-5 -mb-3 shrink-0 border-t border-default px-5 py-4">
           <Footer />

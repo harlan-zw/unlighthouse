@@ -10,7 +10,8 @@ const section = computed(() => {
   if (inPack.value)
     return packs.value?.packs.find(pack => pack.name === route.params.pack)?.ui.tab || String(route.params.pack)
   if (route.params.scanId) {
-    return route.path.endsWith('/overview')
+    const seg = route.path.match(/\/scans\/[^/]+\/([^/]+)/)?.[1] || 'overview'
+    return seg === 'overview'
       ? 'Overview'
       : 'Routes'
   }
@@ -28,7 +29,7 @@ const section = computed(() => {
 </script>
 
 <template>
-  <header class="z-20 flex min-h-14 shrink-0 items-center gap-2 border-b border-default bg-default px-4 sm:px-6" :class="!inSite && 'lg:hidden'">
+  <header class="z-20 flex min-h-14 shrink-0 items-center gap-2 border-b border-default bg-default px-4 sm:px-6 lg:hidden">
     <UiButton v-if="nav" purpose="quiet" icon="menu" class="-ml-2 min-h-11 min-w-11 justify-center lg:hidden" aria-label="Open navigation menu" @click="nav.openNav()" />
     <nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 items-center gap-2">
       <template v-if="inSite">

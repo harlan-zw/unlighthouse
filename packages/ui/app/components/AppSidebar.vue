@@ -1,36 +1,36 @@
 <script setup lang="ts">
-import { useNavDrawer } from '#layers/design-system/app/components/container/ui-nav-drawer'
 import { ICON_ROLES } from '#layers/design-system/shared/icons'
+import SidebarNavSection from '~/features/navigation/components/SidebarNavSection.vue'
+import SidebarSiteBar from '~/features/navigation/components/SidebarSiteBar.vue'
+import { scanLinkPath } from '~/features/scan/scan-links'
 import { siteSlug } from '~/utils/site'
+
+const emit = defineEmits<{ navigate: [] }>()
 
 const route = useRoute()
 const isStatic = useIsStatic()
-const { keepOpenFor } = useNavDrawer()
 const siteId = computed(() => route.params.siteId as string | undefined)
 const scanId = computed(() => route.params.scanId as string | undefined)
-const inScan = computed(() => !!scanId.value && !!siteId.value)
-const inAgents = computed(() => route.path === '/agents')
-const lastBrowse = useState('navigation:last-browse', () => '/')
-watch(() => route.fullPath, () => {
-  if (!inAgents.value)
-    lastBrowse.value = route.fullPath
-}, { immediate: true })
+const inSite = computed(() => Boolean(siteId.value))
+const inScan = computed(() => Boolean(scanId.value && siteId.value))
 
 const { data: sitesData, error: sitesError, status: sitesStatus, refresh: refreshSites } = useApiQuery('sites.list', () => ({}))
 const sites = computed(() => sitesData.value?.sites ?? [])
 const currentSite = computed(() => sites.value.find(site => siteSlug(site.url) === siteId.value))
-const agentDestination = computed(() => ({
-  path: '/agents',
-  query: currentSite.value
-    ? { site: currentSite.value.url }
-    : inAgents.value
-      ? route.query
-      : {},
-}))
-const modes = computed(() => [
-  { label: 'Browse', to: lastBrowse.value, active: !inAgents.value },
-  { label: 'Agents', to: agentDestination.value, active: inAgents.value },
-])
+const currentSiteUrl = computed(() => currentSite.value?.url || (siteId.value
+  ? `https://${siteId.value}`
+  : ''))
+
+// Fetch the most recent scan when browsing site history so the sidebar offers a 1-click jump.
+const { data: latestScanData } = useApiQuery(
+  'history.list',
+  () => ({ site: currentSiteUrl.value, page: 1, pageSize: 1 }),
+  {
+    enabled: computed(() => inSite.value && !inScan.value && Boolean(currentSiteUrl.value)),
+  },
+)
+const latestSiteScanId = computed(() => latestScanData.value?.items?.[0]?.scanId)
+
 const nav = computed(() => [
   {
     label: 'Sites',
@@ -44,18 +44,54 @@ const nav = computed(() => [
       ]
     : []),
 ])
+
 const siteLinks = computed(() => sites.value.map(site => ({
   label: site.name || siteSlug(site.url),
   to: `/sites/${encodeURIComponent(siteSlug(site.url))}`,
   domain: siteSlug(site.url),
   active: () => siteId.value === siteSlug(site.url),
 })))
-const scanBase = computed(() => `/sites/${encodeURIComponent(siteId.value || '')}/scans/${scanId.value}`)
-const scanSeg = computed(() => route.path.match(/\/scans\/[^/]+\/([^/]+)/)?.[1] || 'routes')
+
+const encodedSiteId = computed(() => encodeURIComponent(siteId.value || ''))
+const scanBase = computed(() => `/sites/${encodedSiteId.value}/scans/${scanId.value}`)
+const scanSeg = computed(() => route.path.match(/\/scans\/[^/]+\/([^/]+)/)?.[1] || 'overview')
+
+const siteOnlyLinks = computed(() => [
+  {
+    label: 'Scan history',
+    to: `/sites/${encodedSiteId.value}`,
+    icon: 'history',
+    active: (path: string) => path.replace(/\/$/, '') === `/sites/${encodedSiteId.value}`,
+  },
+  ...(latestSiteScanId.value
+    ? [
+        {
+          label: 'Latest scan',
+          to: scanLinkPath(encodedSiteId.value, latestSiteScanId.value),
+          icon: 'radar',
+        },
+      ]
+    : []),
+  ...(!isStatic
+    ? [
+        {
+          label: 'Compare scans',
+          to: `/sites/${encodedSiteId.value}/compare`,
+          icon: 'compare',
+        },
+        {
+          label: 'Run scan',
+          to: `/scan/new?url=${encodeURIComponent(currentSiteUrl.value)}`,
+          icon: 'add',
+        },
+      ]
+    : []),
+])
+
 const topScanLinks = computed(() => [
   {
     label: 'Overview',
-    to: `${scanBase.value}/overview`,
+    to: scanLinkPath(encodedSiteId.value, scanId.value || ''),
     icon: 'layout',
     active: () => scanSeg.value === 'overview',
   },
@@ -66,6 +102,7 @@ const topScanLinks = computed(() => [
     active: () => ['routes', 'route'].includes(scanSeg.value),
   },
 ])
+
 const PACK_ORDER = [
   'cwv',
   'insights',
@@ -77,6 +114,7 @@ const PACK_ORDER = [
   'crux',
   'agentic-browsing',
 ]
+
 const { data: packListData } = useApiQuery('pack.list', () => ({}), { enabled: inScan })
 const packLinks = computed(() => [
   ...(packListData.value?.packs ?? []),
@@ -101,63 +139,75 @@ const packLinks = computed(() => [
       : 'archive',
     active: () => route.params.pack === pack.name,
   })))
+
 const compareLinks = computed(() => isStatic
   ? []
   : [
       {
         label: 'Compare scans',
-        to: `/sites/${encodeURIComponent(siteId.value || '')}/compare?current=${scanId.value}`,
+        to: `/sites/${encodedSiteId.value}/compare?current=${scanId.value}`,
         icon: 'compare',
       },
     ])
-const agentLinks = computed(() => [
+
+const railLinks = computed(() => [
   {
-    label: 'MCP',
-    to: `/agents${route.query.site
-      ? `?site=${encodeURIComponent(String(route.query.site))}`
-      : ''}#mcp`,
+    label: 'Agents',
+    to: currentSite.value
+      ? `/agents?site=${encodeURIComponent(currentSite.value.url)}`
+      : '/agents',
     icon: 'terminal',
-    active: () => route.hash !== '#skill',
-  },
-  {
-    label: 'Skill',
-    to: `/agents${route.query.site
-      ? `?site=${encodeURIComponent(String(route.query.site))}`
-      : ''}#skill`,
-    icon: 'book',
-    active: () => route.hash === '#skill',
+    active: (path: string) => path === '/agents',
   },
 ])
+
+function onNavigate() {
+  emit('navigate')
+}
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col gap-4">
-    <nav aria-label="Workspace modes" class="flex items-center gap-4">
-      <NuxtLink v-for="mode in modes" :key="mode.label" :to="mode.to" :aria-current="mode.active ? 'page' : undefined" class="flex min-h-11 min-w-11 items-center px-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-8" :class="mode.active ? 'font-semibold text-highlighted' : 'text-muted hover:text-default'" @click="keepOpenFor(mode.to)">
-        <span class="border-b py-1" :class="mode.active ? 'border-inverted' : 'border-transparent'">{{ mode.label }}</span>
-      </NuxtLink>
-    </nav>
-    <UiNavList v-if="inAgents" :links="agentLinks" variant="sidebar" label="Agent setup" />
-    <template v-else-if="inScan">
-      <UiNavList :links="[{ label: 'All sites', to: '/', icon: 'back' }, { label: 'Scan history', to: `/sites/${encodeURIComponent(siteId || '')}`, icon: 'history' }]" variant="sidebar" label="Site navigation" />
-      <div class="space-y-2 border-t border-default pt-4">
-        <span class="px-1 text-sm text-muted font-mono">{{ scanId?.slice(0, 8) }}</span>
-        <UiNavList :links="topScanLinks" variant="sidebar" label="Scan navigation" />
+  <!-- Matches nuxtseo.com ProSidebar density + pinned/section/bottom-rail structure -->
+  <div class="flex min-h-full flex-col gap-3 lg:[&_nav]:space-y-0 lg:[&_nav_a]:py-1 lg:[&_nav_a]:text-[13px]">
+    <template v-if="inSite">
+      <div class="shrink-0">
+        <SidebarSiteBar @navigate="onNavigate" />
+        <UiNavList v-if="!inScan" :links="siteOnlyLinks" variant="sidebar" tone="default" label="Site navigation" @click="onNavigate" />
       </div>
-      <div v-if="packLinks.length" class="space-y-2">
-        <h2 class="px-1 text-sm font-medium text-muted">
-          Packs
-        </h2>
-        <UiNavList :links="packLinks" variant="sidebar" label="Scan packs" />
-      </div>
-      <UiNavList :links="compareLinks" variant="sidebar" label="Scan comparison" />
+
+      <template v-if="inScan">
+        <div class="shrink-0 space-y-1.5">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-medium text-dimmed dark:text-muted">Scan</span>
+            <span class="font-mono text-[11px] text-dimmed">{{ scanId?.slice(0, 8) }}</span>
+          </div>
+          <UiNavList :links="topScanLinks" variant="sidebar" tone="default" label="Scan navigation" @click="onNavigate" />
+        </div>
+
+        <SidebarNavSection
+          v-if="packLinks.length"
+          group-id="packs"
+          label="Packs"
+          :links="packLinks"
+          @navigate="onNavigate"
+        />
+
+        <UiNavList
+          v-if="compareLinks.length"
+          :links="compareLinks"
+          variant="sidebar"
+          tone="default"
+          label="Scan comparison"
+          @click="onNavigate"
+        />
+      </template>
     </template>
+
     <template v-else>
-      <UiNavList :links="nav" variant="sidebar" label="Primary navigation" />
-      <div class="space-y-2 border-t border-default pt-4">
-        <h2 class="px-1 text-sm font-medium text-muted">
-          Sites
-        </h2>
+      <UiNavList :links="nav" variant="sidebar" tone="default" class="shrink-0" label="Primary navigation" @click="onNavigate" />
+
+      <div class="space-y-1.5 border-t border-default pt-3">
+        <span class="px-1 text-xs font-medium text-dimmed dark:text-muted">Sites</span>
         <div v-if="sitesError" class="space-y-2 px-1 text-sm text-error" role="alert">
           <p>Can't reach the scan host</p>
           <UiButton purpose="quiet" icon="refresh" @click="() => refreshSites()">
@@ -165,15 +215,21 @@ const agentLinks = computed(() => [
           </UiButton>
         </div>
         <UiSkeleton v-else-if="sitesStatus === 'pending' && !sites.length" class="h-11 w-full" />
-        <UiNavList v-else-if="siteLinks.length" :links="siteLinks" variant="sidebar" label="Sites">
+        <UiNavList v-else-if="siteLinks.length" :links="siteLinks" variant="sidebar" tone="default" label="Sites" @click="onNavigate">
           <template #icon="{ link }">
-            <UiFavicon :domain="link.domain" :size="18" alt="" />
+            <span class="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-default bg-default">
+              <UiFavicon :domain="link.domain" :size="12" alt="" />
+            </span>
           </template>
         </UiNavList>
-        <NuxtLink v-else to="/" class="flex min-h-11 items-center px-1 text-sm text-muted hover:text-default">
+        <NuxtLink v-else to="/" class="flex min-h-11 items-center px-1 text-sm text-muted hover:text-default" @click="onNavigate">
           Add site
         </NuxtLink>
       </div>
     </template>
+
+    <div class="-mx-5 mt-auto shrink-0 border-t border-default px-5 pt-3 pb-2 lg:-mx-3 lg:px-3 lg:pt-2 lg:pb-1">
+      <UiNavList :links="railLinks" variant="sidebar" label="Workspace tools" @click="onNavigate" />
+    </div>
   </div>
 </template>

@@ -5,5 +5,5 @@
 // site overview, scan redirect) stays consistent.
 
 export function scanLinkPath(siteSlug: string, scanId: string): string {
-  return `/sites/${siteSlug}/scans/${scanId}/overview`
+  return `/sites/${siteSlug}/scans/${scanId}`
 }
