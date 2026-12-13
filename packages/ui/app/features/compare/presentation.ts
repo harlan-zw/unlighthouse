@@ -45,24 +45,92 @@ export const SHORT_LABEL: Record<string, string> = {
 }
 
 export const CATEGORY_METRICS: CompareMetric[] = [
-  { key: 'scorePerformance', label: 'Performance', score: true, thresholdKey: 'performance' },
-  { key: 'scoreAccessibility', label: 'Accessibility', score: true, thresholdKey: 'accessibility' },
-  { key: 'scoreSeo', label: 'SEO', score: true, thresholdKey: 'seo' },
-  { key: 'scoreBestPractices', label: 'Best Practices', score: true, thresholdKey: 'best-practices' },
-  { key: 'scoreAgenticBrowsing', label: 'Agentic', score: true, thresholdKey: 'agentic-browsing', hint: 'Agentic Browsing is displayed as a Lighthouse fraction; deltas use the raw 0-1 score.' },
+  {
+    key: 'scorePerformance',
+    label: 'Performance',
+    score: true,
+    thresholdKey: 'performance',
+  },
+  {
+    key: 'scoreAccessibility',
+    label: 'Accessibility',
+    score: true,
+    thresholdKey: 'accessibility',
+  },
+  {
+    key: 'scoreSeo',
+    label: 'SEO',
+    score: true,
+    thresholdKey: 'seo',
+  },
+  {
+    key: 'scoreBestPractices',
+    label: 'Best Practices',
+    score: true,
+    thresholdKey: 'best-practices',
+  },
+  {
+    key: 'scoreAgenticBrowsing',
+    label: 'Agentic',
+    score: true,
+    thresholdKey: 'agentic-browsing',
+    hint: 'Agentic Browsing is displayed as a Lighthouse fraction; deltas use the raw 0-1 score.',
+  },
 ]
 
 export const PERFORMANCE_METRICS: CompareMetric[] = [
-  { key: 'lcp', label: 'LCP', score: false, thresholdKey: 'lcp', hint: 'Largest Contentful Paint — when the main content paints. Good < 2.5s.' },
-  { key: 'cls', label: 'CLS', score: false, thresholdKey: 'cls', hint: 'Cumulative Layout Shift — visual stability. Good < 0.1.' },
-  { key: 'inp', label: 'INP', score: false, thresholdKey: 'inp', hint: 'Interaction to Next Paint — responsiveness. Good < 200ms.' },
+  {
+    key: 'lcp',
+    label: 'LCP',
+    score: false,
+    thresholdKey: 'lcp',
+    hint: 'Largest Contentful Paint — when the main content paints. Good < 2.5s.',
+  },
+  {
+    key: 'cls',
+    label: 'CLS',
+    score: false,
+    thresholdKey: 'cls',
+    hint: 'Cumulative Layout Shift — visual stability. Good < 0.1.',
+  },
+  {
+    key: 'inp',
+    label: 'INP',
+    score: false,
+    thresholdKey: 'inp',
+    hint: 'Interaction to Next Paint — responsiveness. Good < 200ms.',
+  },
 ]
 
 export const DIAGNOSTIC_METRICS: CompareMetric[] = [
-  { key: 'fcp', label: 'FCP', score: false, thresholdKey: 'fcp', hint: 'First Contentful Paint — useful for triage when LCP regressed.' },
-  { key: 'tbt', label: 'TBT', score: false, thresholdKey: 'tbt', hint: 'Total Blocking Time — lab-only INP precursor.' },
-  { key: 'ttfb', label: 'TTFB', score: false, thresholdKey: 'ttfb', hint: 'Time to First Byte — server-side signal.' },
-  { key: 'si', label: 'SI', score: false, thresholdKey: 'si', hint: 'Speed Index — deprecated by Google, still in LH scoring.' },
+  {
+    key: 'fcp',
+    label: 'FCP',
+    score: false,
+    thresholdKey: 'fcp',
+    hint: 'First Contentful Paint — useful for triage when LCP regressed.',
+  },
+  {
+    key: 'tbt',
+    label: 'TBT',
+    score: false,
+    thresholdKey: 'tbt',
+    hint: 'Total Blocking Time — lab-only INP precursor.',
+  },
+  {
+    key: 'ttfb',
+    label: 'TTFB',
+    score: false,
+    thresholdKey: 'ttfb',
+    hint: 'Time to First Byte — server-side signal.',
+  },
+  {
+    key: 'si',
+    label: 'SI',
+    score: false,
+    thresholdKey: 'si',
+    hint: 'Speed Index — deprecated by Google, still in LH scoring.',
+  },
 ]
 
 export const SORT_OPTIONS = [
@@ -111,9 +179,14 @@ export function statusBadge(status: string): BadgeTone {
 export function deltaClass(value: number | null | undefined, isScore: boolean): string {
   if (value == null || value === 0)
     return 'text-muted'
-  if (isScore)
-    return value > 0 ? 'text-success' : 'text-error'
-  return value < 0 ? 'text-success' : 'text-error'
+  if (isScore) {
+    return value > 0
+      ? 'text-success'
+      : 'text-error'
+  }
+  return value < 0
+    ? 'text-success'
+    : 'text-error'
 }
 
 function effectiveThreshold(thresholds: Record<string, string>, key: string): number | null {
@@ -137,20 +210,41 @@ export function createComparePresentation(deps: {
     const threshold = effectiveThreshold(deps.thresholds, thresholdKey)
     if (threshold != null && Math.abs(value) <= threshold)
       return { klass: 'text-muted', mutedByThreshold: true }
-    return { klass: deltaClass(value, isScore), mutedByThreshold: false }
+    return {
+      klass: deltaClass(value, isScore),
+      mutedByThreshold: false,
+    }
   }
 
   function rowScoreCell(row: CompareRouteRow, key: MetricKey, thresholdKey: string): RowScoreCell {
-    if (row.status === 'added')
-      return { value: String(deps.fmtScore(row.current?.[key])), klass: 'text-info', mutedByThreshold: false }
-    if (row.status === 'removed')
-      return { value: String(deps.fmtScore(row.base?.[key])), klass: 'text-warning', mutedByThreshold: false }
+    if (row.status === 'added') {
+      return {
+        value: String(deps.fmtScore(row.current?.[key])),
+        klass: 'text-info',
+        mutedByThreshold: false,
+      }
+    }
+    if (row.status === 'removed') {
+      return {
+        value: String(deps.fmtScore(row.base?.[key])),
+        klass: 'text-warning',
+        mutedByThreshold: false,
+      }
+    }
     const delta = row.deltas?.[key]
     if (delta != null && delta !== 0) {
       const { klass, mutedByThreshold } = deltaClassWithThreshold(delta, true, thresholdKey)
-      return { value: deps.fmtDelta(delta, true), klass, mutedByThreshold }
+      return {
+        value: deps.fmtDelta(delta, true),
+        klass,
+        mutedByThreshold,
+      }
     }
-    return { value: String(deps.fmtScore(row.current?.[key])), klass: 'text-muted', mutedByThreshold: false }
+    return {
+      value: String(deps.fmtScore(row.current?.[key])),
+      klass: 'text-muted',
+      mutedByThreshold: false,
+    }
   }
 
   return {

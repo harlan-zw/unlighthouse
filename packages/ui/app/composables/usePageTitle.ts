@@ -17,7 +17,9 @@ export function formatTitleSite(value: string | null | undefined): string {
     const url = new URL(raw)
     const host = url.hostname.replace(/^www\./, '')
     const path = url.pathname.replace(/\/$/, '')
-    return path && path !== '/' ? `${host}${path}` : host
+    return path && path !== '/'
+      ? `${host}${path}`
+      : host
   }
   catch (_err) {
     return raw.replace(/^https?:\/\//, '').replace(/\/$/, '')
@@ -38,12 +40,18 @@ export function formatTitleRoutePath(value: string | null | undefined): string {
 }
 
 export function usePageTitle(title?: MaybeRefOrGetter<string | null | undefined>) {
-  const pageTitle = computed(() => normalizeTitle(title === undefined ? APP_TITLE : toValue(title)))
-  const fullTitle = computed(() => pageTitle.value === APP_TITLE ? APP_TITLE : `${pageTitle.value} | ${APP_TITLE}`)
+  const pageTitle = computed(() => normalizeTitle(title === undefined
+    ? APP_TITLE
+    : toValue(title)))
+  const fullTitle = computed(() => pageTitle.value === APP_TITLE
+    ? APP_TITLE
+    : `${pageTitle.value} | ${APP_TITLE}`)
 
   useHead({
     title: pageTitle,
-    titleTemplate: titleChunk => titleChunk && titleChunk !== APP_TITLE ? `${titleChunk} | ${APP_TITLE}` : APP_TITLE,
+    titleTemplate: titleChunk => titleChunk && titleChunk !== APP_TITLE
+      ? `${titleChunk} | ${APP_TITLE}`
+      : APP_TITLE,
   })
   useSeoMeta({
     ogTitle: fullTitle,
@@ -56,6 +64,8 @@ export function useScanPageTitle(section: MaybeRefOrGetter<string | null | undef
   usePageTitle(computed(() => {
     const sectionTitle = normalizeTitle(toValue(section))
     const siteTitle = formatTitleSite(route.params.siteId as string | undefined)
-    return siteTitle ? `${sectionTitle} - ${siteTitle}` : sectionTitle
+    return siteTitle
+      ? `${sectionTitle} - ${siteTitle}`
+      : sectionTitle
   }))
 }

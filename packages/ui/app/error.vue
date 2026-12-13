@@ -53,9 +53,9 @@ const errorMessage = computed(() => {
         Open dashboard
       </UiButton>
 
-      <Disclosure v-if="error.stack" label="Technical details" class="mt-8 text-left text-muted hover:text-default">
+      <UiDisclosure v-if="error.stack" label="Technical details" class="mt-8 text-left text-muted hover:text-default">
         <CodeBlock :code="error.stack" class="mt-2" max-height="12rem" />
-      </Disclosure>
+      </UiDisclosure>
     </div>
   </main>
 </template>

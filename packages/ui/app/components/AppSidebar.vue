@@ -19,14 +19,30 @@ watch(() => route.fullPath, () => {
 const { data: sitesData, error: sitesError, status: sitesStatus, refresh: refreshSites } = useApiQuery('sites.list', () => ({}))
 const sites = computed(() => sitesData.value?.sites ?? [])
 const currentSite = computed(() => sites.value.find(site => siteSlug(site.url) === siteId.value))
-const agentDestination = computed(() => ({ path: '/agents', query: currentSite.value ? { site: currentSite.value.url } : inAgents.value ? route.query : {} }))
+const agentDestination = computed(() => ({
+  path: '/agents',
+  query: currentSite.value
+    ? { site: currentSite.value.url }
+    : inAgents.value
+      ? route.query
+      : {},
+}))
 const modes = computed(() => [
   { label: 'Browse', to: lastBrowse.value, active: !inAgents.value },
   { label: 'Agents', to: agentDestination.value, active: inAgents.value },
 ])
 const nav = computed(() => [
-  { label: 'Sites', to: '/', icon: 'layout', active: (path: string) => path === '/' },
-  ...(!isStatic ? [{ label: 'Run scan', to: '/scan/new', icon: 'add' }] : []),
+  {
+    label: 'Sites',
+    to: '/',
+    icon: 'layout',
+    active: (path: string) => path === '/',
+  },
+  ...(!isStatic
+    ? [
+        { label: 'Run scan', to: '/scan/new', icon: 'add' },
+      ]
+    : []),
 ])
 const siteLinks = computed(() => sites.value.map(site => ({
   label: site.name || siteSlug(site.url),
@@ -37,36 +53,80 @@ const siteLinks = computed(() => sites.value.map(site => ({
 const scanBase = computed(() => `/sites/${encodeURIComponent(siteId.value || '')}/scans/${scanId.value}`)
 const scanSeg = computed(() => route.path.match(/\/scans\/[^/]+\/([^/]+)/)?.[1] || 'routes')
 const topScanLinks = computed(() => [
-  { label: 'Overview', to: `${scanBase.value}/overview`, icon: 'layout', active: () => scanSeg.value === 'overview' },
-  { label: 'Routes', to: `${scanBase.value}/routes`, icon: 'list', active: () => ['routes', 'route'].includes(scanSeg.value) },
+  {
+    label: 'Overview',
+    to: `${scanBase.value}/overview`,
+    icon: 'layout',
+    active: () => scanSeg.value === 'overview',
+  },
+  {
+    label: 'Routes',
+    to: `${scanBase.value}/routes`,
+    icon: 'list',
+    active: () => ['routes', 'route'].includes(scanSeg.value),
+  },
 ])
-const PACK_ORDER = ['cwv', 'insights', 'images', 'js-bundle', 'a11y-quick-wins', 'seo-basics', 'best-practices', 'crux', 'agentic-browsing']
+const PACK_ORDER = [
+  'cwv',
+  'insights',
+  'images',
+  'js-bundle',
+  'a11y-quick-wins',
+  'seo-basics',
+  'best-practices',
+  'crux',
+  'agentic-browsing',
+]
 const { data: packListData } = useApiQuery('pack.list', () => ({}), { enabled: inScan })
-const packLinks = computed(() => [...(packListData.value?.packs ?? [])]
+const packLinks = computed(() => [
+  ...(packListData.value?.packs ?? []),
+]
   .filter(pack => pack.name !== 'overview')
   .sort((a, b) => {
     const ai = PACK_ORDER.indexOf(a.name)
     const bi = PACK_ORDER.indexOf(b.name)
     return ai !== -1 || bi !== -1
-      ? (ai === -1 ? PACK_ORDER.length : ai) - (bi === -1 ? PACK_ORDER.length : bi)
+      ? (ai === -1
+          ? PACK_ORDER.length
+          : ai) - (bi === -1
+          ? PACK_ORDER.length
+          : bi)
       : a.name.localeCompare(b.name)
   })
   .map(pack => ({
     label: pack.ui.tab,
     to: `${scanBase.value}/packs/${pack.name}`,
-    icon: pack.ui.icon && pack.ui.icon in ICON_ROLES ? pack.ui.icon : 'archive',
+    icon: pack.ui.icon && pack.ui.icon in ICON_ROLES
+      ? pack.ui.icon
+      : 'archive',
     active: () => route.params.pack === pack.name,
   })))
 const compareLinks = computed(() => isStatic
   ? []
-  : [{
-      label: 'Compare scans',
-      to: `/sites/${encodeURIComponent(siteId.value || '')}/compare?current=${scanId.value}`,
-      icon: 'compare',
-    }])
+  : [
+      {
+        label: 'Compare scans',
+        to: `/sites/${encodeURIComponent(siteId.value || '')}/compare?current=${scanId.value}`,
+        icon: 'compare',
+      },
+    ])
 const agentLinks = computed(() => [
-  { label: 'MCP', to: `/agents${route.query.site ? `?site=${encodeURIComponent(String(route.query.site))}` : ''}#mcp`, icon: 'terminal', active: () => route.hash !== '#skill' },
-  { label: 'Skill', to: `/agents${route.query.site ? `?site=${encodeURIComponent(String(route.query.site))}` : ''}#skill`, icon: 'book', active: () => route.hash === '#skill' },
+  {
+    label: 'MCP',
+    to: `/agents${route.query.site
+      ? `?site=${encodeURIComponent(String(route.query.site))}`
+      : ''}#mcp`,
+    icon: 'terminal',
+    active: () => route.hash !== '#skill',
+  },
+  {
+    label: 'Skill',
+    to: `/agents${route.query.site
+      ? `?site=${encodeURIComponent(String(route.query.site))}`
+      : ''}#skill`,
+    icon: 'book',
+    active: () => route.hash === '#skill',
+  },
 ])
 </script>
 

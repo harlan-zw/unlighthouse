@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CompareRouteRow } from '@unlighthouse/contracts'
-import type { UiTableColumn } from '#layers/design-system/app/utils/ui-table'
+import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { useMediaQuery } from '@vueuse/core'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import {
@@ -82,21 +82,29 @@ const {
 const deviceSelection = computed({
   get: () => deviceFilter.value || 'all',
   set: (value: 'all' | 'mobile' | 'desktop') => {
-    deviceFilter.value = value === 'all' ? '' : value
+    deviceFilter.value = value === 'all'
+      ? ''
+      : value
   },
 })
 
-const routeSetNotice = computed(() => report.value ? comparisonRouteSetNotice(report.value.summary) : null)
+const routeSetNotice = computed(() => report.value
+  ? comparisonRouteSetNotice(report.value.summary)
+  : null)
 const hasActiveFilters = computed(() => statusFilter.value !== 'all' || deviceFilter.value !== '' || urlFilter.value !== '' || sortKey.value !== 'delta-perf-desc')
 const pairHasPartialDeviceOverlap = computed(() => pairCompatibility.value._tag === 'ready'
   && (pairCompatibility.value.baseOnlyDevices.length > 0 || pairCompatibility.value.currentOnlyDevices.length > 0))
 const sharedDeviceLabel = computed(() => pairCompatibility.value._tag === 'ready'
-  ? pairCompatibility.value.sharedDevices.map(device => device === 'mobile' ? 'Mobile' : 'Desktop').join(' and ')
+  ? pairCompatibility.value.sharedDevices.map(device => device === 'mobile'
+      ? 'Mobile'
+      : 'Desktop').join(' and ')
   : '')
 
 usePageTitle(computed(() => {
   const siteTitle = formatTitleSite(currentMeta.value?.site)
-  return siteTitle ? `Compare Scans - ${siteTitle}` : 'Compare Scans'
+  return siteTitle
+    ? `Compare Scans - ${siteTitle}`
+    : 'Compare Scans'
 }))
 
 const { deltaClassWithThreshold, rowScoreCell } = createComparePresentation({
@@ -134,7 +142,8 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
       id: 'path',
       header: 'Path',
       enableSorting: false,
-      meta: { headClass: 'min-w-[200px]', cellClass: 'font-mono text-xs' },
+      headClass: 'min-w-[200px]',
+      cellClass: 'font-mono text-xs',
       cell: ({ row }) => h('span', {
         'class': 'block truncate max-w-[400px]',
         'aria-label': `Route ${row.original.url}`,
@@ -144,8 +153,12 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
       id: 'status',
       header: 'Status',
       enableSorting: false,
-      meta: { headClass: 'w-20' },
-      cell: ({ row }) => h(UiStatusBadgeCmp, { status: compareStatusSemantic(row.original.status), label: row.original.status, class: 'capitalize' }),
+      headClass: 'w-20',
+      cell: ({ row }) => h(UiStatusBadgeCmp, {
+        status: compareStatusSemantic(row.original.status),
+        label: row.original.status,
+        class: 'capitalize',
+      }),
     },
   ]
   if (hasMultipleDevices.value) {
@@ -153,13 +166,18 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
       id: 'device',
       header: 'Dev',
       enableSorting: false,
-      meta: { align: 'center', headClass: 'w-24' },
+      align: 'center',
+      headClass: 'w-24',
       cell: ({ row }) => h('span', { class: 'inline-flex items-center gap-1 text-xs text-muted' }, [
         h(IconCmp, {
-          name: row.original.device === 'mobile' ? 'smartphone' : 'monitor',
+          name: row.original.device === 'mobile'
+            ? 'smartphone'
+            : 'monitor',
           class: 'size-3.5',
         }),
-        row.original.device === 'mobile' ? 'Mobile' : 'Desktop',
+        row.original.device === 'mobile'
+          ? 'Mobile'
+          : 'Desktop',
       ]),
     })
   }
@@ -168,12 +186,17 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
       id: m.key,
       header: SHORT_LABEL[m.key] ?? m.label,
       enableSorting: false,
-      meta: { align: 'right', headClass: 'w-16' },
+      align: 'right',
+      headClass: 'w-16',
       cell: ({ row }) => {
         const c = rowScoreCell(row.original, m.key, m.thresholdKey)
-        return h('span', { class: ['tabular-nums text-xs', c.klass] }, [
+        return h('span', {
+          class: ['tabular-nums text-xs', c.klass],
+        }, [
           c.value,
-          c.mutedByThreshold ? h('span', { class: 'sr-only' }, ' (inside the noise threshold)') : null,
+          c.mutedByThreshold
+            ? h('span', { class: 'sr-only' }, ' (inside the noise threshold)')
+            : null,
         ])
       },
     })
@@ -264,77 +287,74 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
               </button>
             </div>
           </div>
-
-          <div id="compare-direction-title" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-default pt-2 text-xs">
-            <strong class="font-medium text-default">Current − Base</strong>
-            <span class="text-muted">Higher scores improve; lower timings and CLS improve.</span>
-            <span class="inline-flex items-center gap-1 text-success"><span aria-hidden="true">↑</span> score or <span aria-hidden="true">↓</span> timing = improved</span>
-            <span class="inline-flex items-center gap-1 text-error"><span aria-hidden="true">↓</span> score or <span aria-hidden="true">↑</span> timing = regressed</span>
-          </div>
         </section>
 
-        <div class="grid grid-cols-2 content-start gap-2" aria-label="Comparison tools">
-          <UiPopover>
-            <UiButton purpose="secondary" size="sm" block icon="sliders">
-              Thresholds
+        <div class="flex flex-col gap-2" aria-label="Comparison tools">
+          <div class="flex flex-wrap items-center gap-2">
+            <UiPopover>
+              <UiButton purpose="secondary" size="sm" icon="sliders">
+                Thresholds
+              </UiButton>
+              <template #panel>
+                <div class="w-[min(24rem,calc(100vw-2rem))] space-y-3 p-4">
+                  <div>
+                    <h2 class="text-sm font-semibold">
+                      Regression thresholds
+                    </h2>
+                    <p class="text-xs text-muted">
+                      Empty uses CI defaults. Deltas inside a threshold render as noise.
+                    </p>
+                  </div>
+
+                  <UiAlert status="warning" icon="info">
+                    Performance metrics can vary between parallel single-sample runs. Run with <code class="code-inline text-xs">--samples 3</code> for stability.
+                  </UiAlert>
+
+                  <div class="space-y-3 text-xs">
+                    <div>
+                      <div class="text-label mb-1.5 text-muted">
+                        Category scores (0–1)
+                      </div>
+                      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label class="space-y-1"><span class="text-muted">Performance</span><UInput v-model="thresholds.performance" name="threshold-performance" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                        <label class="space-y-1"><span class="text-muted">Accessibility</span><UInput v-model="thresholds.accessibility" name="threshold-accessibility" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                        <label class="space-y-1"><span class="text-muted">SEO</span><UInput v-model="thresholds.seo" name="threshold-seo" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                        <label class="space-y-1"><span class="text-muted">Best Practices</span><UInput v-model="thresholds['best-practices']" name="threshold-best-practices" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                        <label class="space-y-1"><span class="text-muted">Agentic</span><UInput v-model="thresholds['agentic-browsing']" name="threshold-agentic-browsing" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div class="text-label mb-1.5 text-muted">
+                        Performance metrics
+                      </div>
+                      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label class="space-y-1"><span class="text-muted">LCP (ms)</span><UInput v-model="thresholds.lcp" name="threshold-lcp" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="500" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                        <label class="space-y-1"><span class="text-muted">CLS</span><UInput v-model="thresholds.cls" name="threshold-cls" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.1" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                        <label class="space-y-1"><span class="text-muted">INP (ms)</span><UInput v-model="thresholds.inp" name="threshold-inp" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="200" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <UiButton purpose="cta" size="sm" block :disabled="pairCompatibility._tag !== 'ready'" @click="handleCompare">
+                    Apply thresholds
+                  </UiButton>
+                </div>
+              </template>
+            </UiPopover>
+
+            <UiButton purpose="secondary" size="sm" :loading="copyingLink" :disabled="copyingLink || !currentScanId" icon="link" @click="copyLink">
+              Copy link
             </UiButton>
-            <template #panel>
-              <div class="w-[min(24rem,calc(100vw-2rem))] space-y-3 p-4">
-                <div>
-                  <h2 class="text-sm font-semibold">
-                    Regression thresholds
-                  </h2>
-                  <p class="text-xs text-muted">
-                    Empty uses CI defaults. Deltas inside a threshold render as noise.
-                  </p>
-                </div>
-
-                <UiAlert status="warning" icon="info">
-                  Performance metrics can vary between parallel single-sample runs. Run with <code class="code-inline text-xs">--samples 3</code> for stability.
-                </UiAlert>
-
-                <div class="space-y-3 text-xs">
-                  <div>
-                    <div class="text-label mb-1.5 text-muted">
-                      Category scores (0–1)
-                    </div>
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <label class="space-y-1"><span class="text-muted">Performance</span><UInput v-model="thresholds.performance" name="threshold-performance" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                      <label class="space-y-1"><span class="text-muted">Accessibility</span><UInput v-model="thresholds.accessibility" name="threshold-accessibility" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                      <label class="space-y-1"><span class="text-muted">SEO</span><UInput v-model="thresholds.seo" name="threshold-seo" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                      <label class="space-y-1"><span class="text-muted">Best Practices</span><UInput v-model="thresholds['best-practices']" name="threshold-best-practices" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                      <label class="space-y-1"><span class="text-muted">Agentic</span><UInput v-model="thresholds['agentic-browsing']" name="threshold-agentic-browsing" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.05" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div class="text-label mb-1.5 text-muted">
-                      Performance metrics
-                    </div>
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <label class="space-y-1"><span class="flex justify-between text-muted">LCP (ms)<span class="italic text-muted/70">≈ 300ms noise</span></span><UInput v-model="thresholds.lcp" name="threshold-lcp" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="500" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                      <label class="space-y-1"><span class="flex justify-between text-muted">CLS<span class="italic text-muted/70">≈ 0.02 noise</span></span><UInput v-model="thresholds.cls" name="threshold-cls" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="0.1" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                      <label class="space-y-1"><span class="flex justify-between text-muted">INP (ms)<span class="italic text-muted/70">≈ 100ms noise</span></span><UInput v-model="thresholds.inp" name="threshold-inp" type="number" inputmode="decimal" step="any" autocomplete="off" placeholder="200" size="xs" class="min-h-11 w-full sm:min-h-8" /></label>
-                    </div>
-                  </div>
-                </div>
-
-                <UiButton purpose="cta" size="sm" block :disabled="pairCompatibility._tag !== 'ready'" @click="handleCompare">
-                  Apply thresholds
-                </UiButton>
-              </div>
-            </template>
-          </UiPopover>
-
-          <UiButton purpose="secondary" size="sm" block :loading="copyingLink" :disabled="copyingLink || !currentScanId" icon="link" @click="copyLink">
-            Copy link
-          </UiButton>
-          <UiButton purpose="secondary" size="sm" block :loading="copyingMarkdown" :disabled="copyingMarkdown || !report" icon="copy" @click="copyAsMarkdown">
-            Copy markdown
-          </UiButton>
-          <UiButton purpose="cta" size="sm" block :loading="comparing" :disabled="pairCompatibility._tag !== 'ready' || comparing" icon="refresh" @click="handleCompare">
-            Compare scans
-          </UiButton>
+            <UiButton purpose="secondary" size="sm" :loading="copyingMarkdown" :disabled="copyingMarkdown || !report" icon="copy" @click="copyAsMarkdown">
+              Copy markdown
+            </UiButton>
+          </div>
+          <UiHelpLabel
+            text="Current − Base"
+            tooltip="Higher scores and lower timings/CLS improve."
+            class="self-end text-xs text-muted"
+          />
         </div>
       </div>
     </div>
@@ -519,7 +539,7 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
             <UiIcon name="info" class="size-3" />
           </UiTooltip>
         </div>
-        <span class="ml-auto text-xs text-muted italic">
+        <span class="ml-auto text-xs text-muted">
           p75 across measured URLs
         </span>
       </div>
@@ -614,7 +634,6 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
           <span class="text-muted text-xs">
             {{ otherPackChanges.map(p => p.packName).join(', ') }}
           </span>
-          <span class="ml-auto text-xs text-muted italic">{{ showPackDetails ? 'expanded' : 'collapsed' }}</span>
         </button>
         <div v-if="showPackDetails" id="compare-pack-details" class="px-4 py-3 bg-default/20 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div v-for="pack in otherPackChanges" :key="pack.packName" class="rounded-lg border border-default bg-default p-3 space-y-2">
@@ -638,11 +657,11 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
               </div>
               <div v-if="(pack.baseSummary?.critical ?? 0) || (pack.currentSummary?.critical ?? 0)" class="flex justify-between">
                 <span class="text-muted">Critical</span>
-                <span class="tabular-nums">{{ pack.baseSummary?.critical ?? 0 }} → <span :class="(pack.currentSummary?.critical ?? 0) > (pack.baseSummary?.critical ?? 0) ? 'text-error' : 'text-success'">{{ pack.currentSummary?.critical ?? 0 }}</span></span>
+                <span class="tabular-nums">{{ pack.baseSummary?.critical ?? 0 }} <UiIcon name="next" class="size-2.5 inline mx-0.5 text-muted/40" /> <span :class="(pack.currentSummary?.critical ?? 0) > (pack.baseSummary?.critical ?? 0) ? 'text-error' : 'text-success'">{{ pack.currentSummary?.critical ?? 0 }}</span></span>
               </div>
               <div v-if="(pack.baseSummary?.serious ?? 0) || (pack.currentSummary?.serious ?? 0)" class="flex justify-between">
                 <span class="text-muted">Serious</span>
-                <span class="tabular-nums">{{ pack.baseSummary?.serious ?? 0 }} → <span :class="(pack.currentSummary?.serious ?? 0) > (pack.baseSummary?.serious ?? 0) ? 'text-error' : 'text-success'">{{ pack.currentSummary?.serious ?? 0 }}</span></span>
+                <span class="tabular-nums">{{ pack.baseSummary?.serious ?? 0 }} <UiIcon name="next" class="size-2.5 inline mx-0.5 text-muted/40" /> <span :class="(pack.currentSummary?.serious ?? 0) > (pack.baseSummary?.serious ?? 0) ? 'text-error' : 'text-success'">{{ pack.currentSummary?.serious ?? 0 }}</span></span>
               </div>
               <div v-if="(pack.baseSummary?.totalBytesSavable ?? 0) || (pack.currentSummary?.totalBytesSavable ?? 0)" class="flex justify-between">
                 <span class="text-muted">Wasted bytes</span>
@@ -664,6 +683,7 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
         <SplitterPanel :default-size="62" :min-size="35" class="min-w-0">
           <div class="h-full overflow-auto">
             <UiTable
+              label="Route changes"
               :columns="compareColumns"
               :data="report.routes.items"
               :row-id="(r) => rowKey(r)"
@@ -672,7 +692,7 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
               :row-class="(r) => selectedRowKey === rowKey(r) ? 'bg-elevated' : ''"
               @row-click="(r) => { selectedRowKey = rowKey(r) }"
             >
-              <template #empty-component>
+              <template #empty>
                 <div class="flex min-h-48 flex-col items-center justify-center gap-3 px-4 text-center">
                   <div>
                     <p class="font-medium text-default">

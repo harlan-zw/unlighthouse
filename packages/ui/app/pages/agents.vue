@@ -8,7 +8,9 @@ usePageTitle('Agents')
 
 const route = useRoute()
 const root = useState('agents:project-root', () => '')
-const site = ref(typeof route.query.site === 'string' ? route.query.site : '')
+const site = ref(typeof route.query.site === 'string'
+  ? route.query.site
+  : '')
 watch(() => route.query.site, (value) => {
   if (typeof value === 'string')
     site.value = value
@@ -22,12 +24,22 @@ const rootError = computed(() => parsedSetup.value._tag === 'InvalidRoot'
 const siteError = computed(() => parsedSetup.value._tag === 'InvalidSite'
   ? 'Enter a URL starting with http:// or https://.'
   : undefined)
-const setup = computed(() => parsedSetup.value._tag === 'Ready' ? parsedSetup.value.setup : null)
+const setup = computed(() => parsedSetup.value._tag === 'Ready'
+  ? parsedSetup.value.setup
+  : null)
 const ready = computed(() => setup.value !== null)
-const shell = computed(() => setup.value ? agentShell(setup.value) : '')
-const command = computed(() => setup.value ? buildClaudeCommand(setup.value) : '')
-const config = computed(() => setup.value ? buildMcpConfig(setup.value) : '')
-const prompt = computed(() => setup.value ? buildAgentPrompt(setup.value) : '')
+const shell = computed(() => setup.value
+  ? agentShell(setup.value)
+  : '')
+const command = computed(() => setup.value
+  ? buildClaudeCommand(setup.value)
+  : '')
+const config = computed(() => setup.value
+  ? buildMcpConfig(setup.value)
+  : '')
+const prompt = computed(() => setup.value
+  ? buildAgentPrompt(setup.value)
+  : '')
 
 function copySetupPrompt() {
   if (setup.value)
@@ -64,17 +76,17 @@ async function copyText(text: string) {
 
     <UiCard id="mcp">
       <template #header>
-        <h2 class="break-words font-strong text-default">
-          MCP
-        </h2>
-        <p class="text-sm text-muted mt-1">
-          Read scan history, run audit packs, and inspect routes from your agent.
-        </p>
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="break-words font-strong text-default">
+            MCP
+          </h2>
+          <UiHelpLabel
+            text="Local stdio"
+            tooltip="Requires local unlighthouse-mcp. When Site URL is omitted, Unlighthouse selects the site with the most stored scans."
+          />
+        </div>
       </template>
-      <div class="space-y-6">
-        <p class="text-sm text-muted">
-          Use your v1 installation of Unlighthouse. The local <CodeBlock inline code="unlighthouse-mcp" /> executable must be available to your MCP client.
-        </p>
+      <div class="space-y-5">
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Project root" required :error="rootError" hint="Absolute path">
             <UInput v-model="root" placeholder="/absolute/path/to/project" class="w-full font-mono" :ui="{ base: 'min-h-11 lg:min-h-10' }" :spellcheck="false" autocomplete="off" />
@@ -88,47 +100,28 @@ async function copyText(text: string) {
             </datalist>
           </UFormField>
         </div>
-        <p class="text-sm text-muted">
-          Use the project root that contains your Unlighthouse config and scan output.
-          If you omit the site, Unlighthouse selects the site with the most stored scans.
-        </p>
-        <UiButton purpose="cta" icon="copy" :disabled="!ready" @click="copySetupPrompt">
-          Copy setup prompt
-        </UiButton>
-        <p class="text-sm text-muted">
-          Paste the prompt into an agent that can run terminal commands.
-        </p>
-        <Disclosure v-if="ready" label="View setup prompt">
-          <CodeBlock :code="prompt" tabindex="0" role="region" aria-label="Setup prompt" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
-        </Disclosure>
 
-        <div v-if="ready" class="space-y-6 border-t border-default pt-6">
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-heading">
-                Claude Code
-              </h3>
-              <UiButton purpose="quiet" size="sm" icon="copy" @click="copyText(command)">
-                Copy command
-              </UiButton>
-            </div>
-            <p class="text-sm text-muted">
-              Run this command in {{ shell }}. Use the MCP config below for other shells.
-            </p>
+        <div class="flex flex-wrap items-center gap-3">
+          <UiButton purpose="cta" icon="copy" :disabled="!ready" @click="copySetupPrompt">
+            Copy setup prompt
+          </UiButton>
+        </div>
+
+        <UiDisclosure v-if="ready" label="View setup prompt">
+          <CodeBlock :code="prompt" tabindex="0" role="region" aria-label="Setup prompt" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+        </UiDisclosure>
+
+        <div v-if="ready" class="space-y-5 border-t border-default pt-5">
+          <div class="space-y-2">
+            <h3 class="text-heading">
+              Claude Code
+            </h3>
             <UiStaticTerminal class="agent-setup-terminal" :lines="[{ command }]" :cwd="root.trim()" :title="shell" />
           </div>
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-heading">
-                MCP config
-              </h3>
-              <UiButton purpose="quiet" size="sm" icon="copy" @click="copyText(config)">
-                Copy config
-              </UiButton>
-            </div>
-            <p class="text-sm text-muted">
-              Merge this into your client's MCP config. Restart or reconnect the client after saving.
-            </p>
+          <div class="space-y-2">
+            <h3 class="text-heading">
+              MCP config
+            </h3>
             <UiStaticTerminal class="agent-setup-terminal" :lines="[{ command: config, prompt: false, language: 'json' }]" title="MCP config" language="json" :cwd="root.trim()" />
           </div>
         </div>
@@ -137,40 +130,29 @@ async function copyText(text: string) {
 
     <UiCard id="skill">
       <template #header>
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
             <h2 class="break-words font-strong text-default">
               Skill
             </h2>
-            <p class="text-sm text-muted mt-1">
-              Give your agent the scan summary, audit pack, and route inspection workflow.
-            </p>
+            <UiHelpLabel
+              text="SKILL.md"
+              tooltip="Save as SKILL.md in your agent's skill directory after connecting MCP."
+            />
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <UiButton purpose="secondary" icon="copy" @click="copyText(agentSkill)">
-              Copy instructions
-            </UiButton>
-          </div>
+          <UiButton purpose="secondary" size="sm" icon="copy" @click="copyText(agentSkill)">
+            Copy instructions
+          </UiButton>
         </div>
       </template>
-      <div class="space-y-4">
-        <p class="text-sm text-muted">
-          Save these instructions as <CodeBlock inline code="SKILL.md" /> in your agent's skill directory.
-          Follow your client's skill setup guide. Connect MCP before using the skill.
-        </p>
-        <Disclosure label="View SKILL.md">
-          <CodeBlock :code="agentSkill" tabindex="0" role="region" aria-label="Skill" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
-        </Disclosure>
-      </div>
+      <UiDisclosure label="View SKILL.md">
+        <CodeBlock :code="agentSkill" tabindex="0" role="region" aria-label="Skill" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+      </UiDisclosure>
     </UiCard>
   </div>
 </template>
 
 <style scoped>
-.agent-setup-terminal :deep(.ui-static-terminal__copy) {
-  display: none;
-}
-
 .agent-setup-terminal :deep(pre),
 .agent-setup-terminal :deep(pre code) {
   white-space: pre-wrap;

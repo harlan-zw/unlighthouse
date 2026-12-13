@@ -15,7 +15,14 @@ function scan(scanId: string, startedAt: string, overrides: Partial<Scan> = {}):
     ciBranch: null,
     ciCommit: null,
     ciCommitMessage: null,
-    summary: { routes: 1, completed: 1, failed: 0, scoreAverage: 0.8, scoresByCategory: { performance: 0.8 }, durationMs: 1000 },
+    summary: {
+      routes: 1,
+      completed: 1,
+      failed: 0,
+      scoreAverage: 0.8,
+      scoresByCategory: { performance: 0.8 },
+      durationMs: 1000,
+    },
     ...overrides,
   }
 }
@@ -40,23 +47,36 @@ describe('loaded history comparison links', () => {
     { startedAt: 'invalid' },
     { summary: null },
   ])('rejects an ineligible baseline %j', (override) => {
-    expect(comparisonForLoadedScan(current, [scan('candidate', older.startedAt, override)], 'mobile')).toBeNull()
+    expect(comparisonForLoadedScan(current, [
+      scan('candidate', older.startedAt, override),
+    ], 'mobile')).toBeNull()
   })
 
   it('preserves a current branch restriction and rejects incomplete current scans', () => {
     const branchCurrent = { ...current, ciBranch: 'v1' }
-    expect(comparisonForLoadedScan(branchCurrent, [{ ...older, ciBranch: 'main' }], 'mobile')).toBeNull()
+    expect(comparisonForLoadedScan(branchCurrent, [
+      { ...older, ciBranch: 'main' },
+    ], 'mobile')).toBeNull()
     expect(comparisonForLoadedScan({ ...current, status: 'error' }, [older], 'mobile')).toBeNull()
   })
 
   it('supports the selected device of a matrix scan without crossing device IDs', () => {
-    const matrix = { ...current, summary: { ...current.summary!, devices: ['mobile', 'desktop'] as const } }
+    const matrix = {
+      ...current,
+      summary: {
+        ...current.summary!,
+        devices: ['mobile', 'desktop'] as const,
+      },
+    }
     const desktop = { ...older, device: 'desktop' as const }
     expect(comparisonForLoadedScan(matrix, [older, desktop], 'desktop')).toMatchObject({ base: desktop, device: 'desktop' })
   })
 
   it('uses deterministic IDs for tied eligible baselines and does not invent absent history', () => {
-    expect(comparisonForLoadedScan(current, [older, { ...older, scanId: 'a' }], 'mobile')?.base.scanId).toBe('a')
+    expect(comparisonForLoadedScan(current, [
+      older,
+      { ...older, scanId: 'a' },
+    ], 'mobile')?.base.scanId).toBe('a')
     expect(comparisonForLoadedScan(older, [older], 'mobile')).toBeNull()
     expect(latestLoadedComparison([older, newer, current], 'mobile')?.current.scanId).toBe('newer')
   })

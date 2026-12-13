@@ -1,11 +1,4 @@
 <script setup lang="ts">
-// D-051: composes the DS UiProgressCircle for the ring geometry instead of
-// duplicating the circumference/dashoffset SVG math. UiProgressCircle has no
-// per-instance color prop (its arc is a fixed `stroke-primary-300` utility),
-// so the score color rides in via a locally-scoped `--ui-color-primary-300`
-// CSS-var override — contained to this component's own subtree, doesn't leak.
-// One unavoidable visual delta from composing rather than duplicating: the DS
-// primitive's arc cap is `butt`, not the previous hand-rolled `round`.
 const props = withDefaults(defineProps<{
   score: number | null
   size?: 'sm' | 'md' | 'lg'
@@ -32,18 +25,19 @@ const fontSize = computed(() => {
 })
 
 const color = computed(() => scoreToRingColor(props.score))
-const percent = computed(() => (props.score === null ? 0 : Math.round(props.score * 100)))
+const percent = computed(() => (props.score === null
+  ? 0
+  : Math.round(props.score * 100)))
 </script>
 
 <template>
-  <div
-    class="relative inline-flex items-center justify-center"
-    :style="{ '--ui-color-primary-300': color }"
-  >
+  <div class="relative inline-flex items-center justify-center">
     <UiProgressCircle
       :percent="percent"
       :size="dimensions"
       :stroke-size="strokeWidth"
+      :color="color"
+      rounded
       :label="label"
     />
     <span

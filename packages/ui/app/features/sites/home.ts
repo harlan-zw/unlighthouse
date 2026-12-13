@@ -100,22 +100,39 @@ export function useSitesHome() {
   const rows = computed<SiteHomeRow[]>(() => {
     const registered = registeredSites.value.map(site =>
       buildRow(
-        { registered: true, site, name: site.name || siteSlug(site.url), url: site.url, group: site.group },
+        {
+          registered: true,
+          site,
+          name: site.name || siteSlug(site.url),
+          url: site.url,
+          group: site.group,
+        },
         byOrigin.value.get(originOf(site.url)) ?? [],
       ),
     )
 
-    const unregistered = [...byOrigin.value.keys()]
+    const unregistered = [
+      ...byOrigin.value.keys(),
+    ]
       .filter(origin => !registeredOrigins.value.has(origin))
       .map(origin => buildRow(
-        { registered: false, site: null, name: siteSlug(origin), url: origin, group: null },
+        {
+          registered: false,
+          site: null,
+          name: siteSlug(origin),
+          url: origin,
+          group: null,
+        },
         byOrigin.value.get(origin) ?? [],
       ))
       // Most-recently-scanned orphan origin first. The registry itself
       // (curated, so it keeps its own order) always leads the list.
       .sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''))
 
-    return [...registered, ...unregistered]
+    return [
+      ...registered,
+      ...unregistered,
+    ]
   })
 
   const isEmpty = computed(() => historyStatus.value !== 'pending' && !rows.value.length && !store.isActive)

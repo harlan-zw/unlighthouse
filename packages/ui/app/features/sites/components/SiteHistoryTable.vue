@@ -4,7 +4,7 @@
 
 import type { SortingState } from '@tanstack/vue-table'
 import type { ScanId } from '@unlighthouse/contracts'
-import type { UiTableColumn } from '#layers/design-system/app/utils/ui-table'
+import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import type { LoadedComparison } from '../history-baselines'
 import type { DevicePair, ScanRow } from '../scan-pairs'
 
@@ -31,12 +31,18 @@ function categoryPct(scan: ScanRow | null, device: 'mobile' | 'desktop', key: st
   // this helper takes a free-form string key, so widen the lookup
   // surface explicitly. Cleaner than constraining `key` to Category
   // for a single dynamic call site.
-  const summary = scan ? scoreSummaryForDevice(scan, device) : null
+  const summary = scan
+    ? scoreSummaryForDevice(scan, device)
+    : null
   const raw = (summary?.scoresByCategory as Record<string, number | undefined> | undefined)?.[key]
-  return raw == null ? null : Math.round(raw * 100)
+  return raw == null
+    ? null
+    : Math.round(raw * 100)
 }
 
-const sorting = ref<SortingState>([{ id: 'startedAt', desc: true }])
+const sorting = ref<SortingState>([
+  { id: 'startedAt', desc: true },
+])
 
 const columns: UiTableColumn<DevicePair>[] = [
   {
@@ -63,20 +69,35 @@ const columns: UiTableColumn<DevicePair>[] = [
       // When every found page was audited (the normal case), show one number —
       // "22/22" reads like something was skipped. Only show "done/all" when they
       // genuinely differ (older scans, or a scan that didn't finish).
-      const label = all > 0 && done !== all ? `${done}/${all}` : `${done || all}`
+      const label = all > 0 && done !== all
+        ? `${done}/${all}`
+        : `${done || all}`
       return h('span', {
         class: isEmpty ? 'text-xs tabular-nums text-muted' : 'text-xs tabular-nums',
-        title: isEmpty ? 'Scan completed structurally but no URLs were audited' : `${done} audited of ${all} discovered URL and device entries`,
+        title: isEmpty
+          ? 'Scan completed structurally but no URLs were audited'
+          : `${done} audited of ${all} discovered URL and device entries`,
       }, label)
     },
     sortFn: (a, b) => (a.original.completed ?? 0) - (b.original.completed ?? 0),
   },
-  ...(['performance', 'accessibility', 'best-practices', 'seo'] as const).map(key => ({
+  ...([
+    'performance',
+    'accessibility',
+    'best-practices',
+    'seo',
+  ] as const).map(key => ({
     id: key,
     accessorFn: (row: DevicePair) => Math.max(categoryPct(row.mobile, 'mobile', key) ?? -1, categoryPct(row.desktop, 'desktop', key) ?? -1),
-    meta: { align: 'center' },
+    align: 'center',
     header: () => {
-      const label = key === 'best-practices' ? 'Best' : key === 'performance' ? 'Perf' : key === 'accessibility' ? 'A11y' : 'SEO'
+      const label = key === 'best-practices'
+        ? 'Best'
+        : key === 'performance'
+          ? 'Perf'
+          : key === 'accessibility'
+            ? 'A11y'
+            : 'SEO'
       return h('div', { class: 'text-center' }, [
         h('div', { class: 'text-xs font-semibold' }, label),
         h('div', { class: 'text-xs text-muted font-normal mt-0.5' }, 'M | D'),
@@ -86,9 +107,17 @@ const columns: UiTableColumn<DevicePair>[] = [
       const m = categoryPct(row.original.mobile, 'mobile', key)
       const d = categoryPct(row.original.desktop, 'desktop', key)
       return h('div', { class: 'flex items-center justify-center gap-1.5 tabular-nums text-sm font-medium' }, [
-        h('span', { class: m == null ? 'text-muted/50' : scoreToColor(m / 100) }, m ?? '—'),
+        h('span', {
+          class: m == null
+            ? 'text-muted/50'
+            : scoreToColor(m / 100),
+        }, m ?? '—'),
         h('span', { class: 'text-muted/30 text-xs' }, '|'),
-        h('span', { class: d == null ? 'text-muted/50' : scoreToColor(d / 100) }, d ?? '—'),
+        h('span', {
+          class: d == null
+            ? 'text-muted/50'
+            : scoreToColor(d / 100),
+        }, d ?? '—'),
       ])
     },
     sortFn: (a, b) => {
@@ -101,7 +130,8 @@ const columns: UiTableColumn<DevicePair>[] = [
     id: 'status',
     header: 'Status',
     enableSorting: false,
-    meta: { align: 'center', headClass: 'w-24' },
+    align: 'center',
+    headClass: 'w-24',
     cell: ({ row }) => {
       const s = statusForPair(row.original)
       return h(UiStatusBadgeC, { status: s.status, label: s.label, class: 'capitalize' })
@@ -120,6 +150,7 @@ function primaryScanId(pair: DevicePair): ScanId {
 <template>
   <UiTable
     v-model:sorting="sorting"
+    label="Scan history"
     :columns="columns"
     :data="pairs"
     enable-sorting

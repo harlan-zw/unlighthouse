@@ -5,7 +5,9 @@ export function normalizeSiteUrl(value: string): string | null {
     return null
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(input) && !/^https?:\/\//i.test(input))
     return null
-  const candidate = /^https?:\/\//i.test(input) ? input : `https://${input}`
+  const candidate = /^https?:\/\//i.test(input)
+    ? input
+    : `https://${input}`
   // URL parsing is not consistent across our runtimes here: Chromium
   // percent-encodes spaces in a hostname while Node rejects them, and both
   // silently strip tabs/newlines from an authority. Reject raw whitespace in

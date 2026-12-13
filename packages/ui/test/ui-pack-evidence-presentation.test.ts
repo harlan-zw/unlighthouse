@@ -26,7 +26,13 @@ describe('pack evidence presentation', () => {
     expect(formatInsightSavings('FCP', null)).toBe('—')
   })
   it('retains the origin population and collection period of field measurements', () => {
-    expect(performanceSourceDetails({ _tag: 'field', auditor: 'crux', scope: 'origin', scopeUrl: 'https://example.com', collectionPeriod: { firstDate: '2026-09-01', lastDate: '2026-09-28' } })).toEqual([
+    expect(performanceSourceDetails({
+      _tag: 'field',
+      auditor: 'crux',
+      scope: 'origin',
+      scopeUrl: 'https://example.com',
+      collectionPeriod: { firstDate: '2026-09-01', lastDate: '2026-09-28' },
+    })).toEqual([
       'Origin field data',
       'https://example.com',
       'crux',

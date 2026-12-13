@@ -8,7 +8,11 @@ describe('scan event stream', () => {
       scanId: 'scan-id',
       requestFrame: callback => callback(),
       async* tailEvents() {
-        yield { event: 'scan:complete', payload: { scanId: 'scan-id' }, timestamp }
+        yield {
+          event: 'scan:complete',
+          payload: { scanId: 'scan-id' },
+          timestamp,
+        }
       },
     })
 

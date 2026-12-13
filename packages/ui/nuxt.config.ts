@@ -12,8 +12,18 @@ export default defineNuxtConfig({
       },
       link: [
         { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
-        { rel: 'icon', type: 'image/png', href: '/icon-16x16.png', sizes: '16x16' },
-        { rel: 'icon', type: 'image/png', href: '/icon-32x32.png', sizes: '32x32' },
+        {
+          rel: 'icon',
+          type: 'image/png',
+          href: '/icon-16x16.png',
+          sizes: '16x16',
+        },
+        {
+          rel: 'icon',
+          type: 'image/png',
+          href: '/icon-32x32.png',
+          sizes: '32x32',
+        },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
         { rel: 'manifest', href: '/site.webmanifest' },
       ],
@@ -22,7 +32,12 @@ export default defineNuxtConfig({
   // The UI is built on the canonical unlighthouse design-system layer: tokens,
   // fonts, motion, primitives, and @nuxt/ui theme all come from that layer.
   extends: ['./layers/design-system'],
-  modules: ['@nuxt/ui', '@nuxtjs/color-mode', '@nuxt/icon', 'nuxt-use-query'],
+  modules: [
+    '@nuxt/ui',
+    '@nuxtjs/color-mode',
+    '@nuxt/icon',
+    'nuxt-use-query',
+  ],
   colorMode: {
     preference: 'system',
     fallback: 'dark',
@@ -74,6 +89,7 @@ export default defineNuxtConfig({
   // hostnames stay out of the repo. Unset → Vite default (localhost only).
   vite: {
     optimizeDeps: {
+      exclude: ['@tanstack/vue-table', '@tanstack/table-core'],
       include: [
         '@vueuse/core',
         'reka-ui',

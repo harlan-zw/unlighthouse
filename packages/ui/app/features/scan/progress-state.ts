@@ -29,7 +29,9 @@ export function createScanProgressState() {
   const scanned = ref(0)
   const failed = ref(0)
   const total = ref(0)
-  const percent = computed(() => total.value > 0 ? Math.round((scanned.value / total.value) * 100) : 0)
+  const percent = computed(() => total.value > 0
+    ? Math.round((scanned.value / total.value) * 100)
+    : 0)
 
   const logs = ref<LogEntry[]>([])
   const MAX_LOGS = 500
@@ -42,7 +44,9 @@ export function createScanProgressState() {
   const passCount = ref(0)
   const needsWorkCount = ref(0)
   const poorCount = ref(0)
-  const avgPerfScore = computed(() => scoreCount.value > 0 ? scoreSum.value / scoreCount.value : null)
+  const avgPerfScore = computed(() => scoreCount.value > 0
+    ? scoreSum.value / scoreCount.value
+    : null)
 
   const etaMs = computed<number | null>(() => {
     if (!startedAt.value || scanned.value === 0 || total.value === 0)
@@ -59,7 +63,12 @@ export function createScanProgressState() {
   const isFinished = computed(() => ['complete', 'cancelled', 'error'].includes(status.value))
 
   function addLog(level: LogEntry['level'], message: string) {
-    logs.value.push({ id: ++logId, timestamp: Date.now(), level, message })
+    logs.value.push({
+      id: ++logId,
+      timestamp: Date.now(),
+      level,
+      message,
+    })
     if (logs.value.length > MAX_LOGS)
       logs.value = logs.value.slice(-MAX_LOGS)
   }
@@ -69,7 +78,9 @@ export function createScanProgressState() {
       return 'Unknown error'
     if (typeof errorValue === 'string')
       return errorValue
-    const code = errorValue.code ? `[${errorValue.code}] ` : ''
+    const code = errorValue.code
+      ? `[${errorValue.code}] `
+      : ''
     const retry = errorValue.retryable ? ' Retryable.' : ''
     return `${code}${errorValue.message || 'Unknown error'}${retry}`
   }
@@ -126,7 +137,11 @@ export function createScanProgressState() {
   function applyRouteComplete(data: ScanEventPayloads['scan:route-complete']) {
     const score = data.metrics?.scorePerformance ?? null
     recentRoutes.value = [
-      { url: data.url, score, timestamp: Date.now() },
+      {
+        url: data.url,
+        score,
+        timestamp: Date.now(),
+      },
       ...recentRoutes.value,
     ].slice(0, 20)
 
@@ -165,7 +180,9 @@ export function createScanProgressState() {
 
   function applyCancelled(data: ScanEventPayloads['scan:cancelled']) {
     status.value = 'cancelled'
-    addLog('warn', `Scan cancelled${data?.reason ? `: ${data.reason}` : ''}`)
+    addLog('warn', `Scan cancelled${data?.reason
+      ? `: ${data.reason}`
+      : ''}`)
   }
 
   function applyError(data: ScanEventPayloads['scan:error']) {
@@ -175,7 +192,11 @@ export function createScanProgressState() {
   }
 
   function applyLog(data: ScanEventPayloads['log']) {
-    const level = data.level === 'error' ? 'error' : data.level === 'warn' ? 'warn' : 'info'
+    const level = data.level === 'error'
+      ? 'error'
+      : data.level === 'warn'
+        ? 'warn'
+        : 'info'
     addLog(level, data.message)
   }
 
@@ -218,7 +239,11 @@ export function createScanProgressState() {
     recentRoutes.value = items
       .slice(-20)
       .reverse()
-      .map(r => ({ url: r.url, score: r.scorePerformance ?? null, timestamp: Date.now() }))
+      .map(r => ({
+        url: r.url,
+        score: r.scorePerformance ?? null,
+        timestamp: Date.now(),
+      }))
   }
 
   function hydrateActive(id: ScanId, snapshot: ActiveScanSnapshot | null) {

@@ -32,15 +32,24 @@ export function createFormatters() {
       return '—'
     if (isScore) {
       const n = (v * 100).toFixed(1)
-      return v > 0 ? `+${n}` : n
+      return v > 0
+        ? `+${n}`
+        : n
     }
     if (metric === 'cls') {
       const n = v.toFixed(3)
-      return v > 0 ? `+${n}` : n
+      return v > 0
+        ? `+${n}`
+        : n
     }
-    if (Math.abs(v) >= 1000)
-      return `${v > 0 ? '+' : ''}${(v / 1000).toFixed(1)}s`
-    return `${v > 0 ? '+' : ''}${Math.round(v)}ms`
+    if (Math.abs(v) >= 1000) {
+      return `${v > 0
+        ? '+'
+        : ''}${(v / 1000).toFixed(1)}s`
+    }
+    return `${v > 0
+      ? '+'
+      : ''}${Math.round(v)}ms`
   }
 
   // Picks between score and ms format based on metric kind. Used by
@@ -50,7 +59,9 @@ export function createFormatters() {
       return fmtScore(v)
     if (v == null)
       return '—'
-    return metric === 'cls' ? v.toFixed(3) : fmtMs(v)
+    return metric === 'cls'
+      ? v.toFixed(3)
+      : fmtMs(v)
   }
 
   // Byte sizes used by pack reports (wasted bytes) and the asset
@@ -79,7 +90,9 @@ export function createFormatters() {
   function fmtRelTime(iso: string | number | null | undefined): string {
     if (iso == null)
       return '—'
-    const ms = typeof iso === 'number' ? iso : Date.parse(iso)
+    const ms = typeof iso === 'number'
+      ? iso
+      : Date.parse(iso)
     if (Number.isNaN(ms))
       return '—'
     const diff = Date.now() - ms
@@ -108,8 +121,11 @@ export function createFormatters() {
       return `${Math.round(ms / 1000)}s`
     const m = Math.floor(ms / 60_000)
     const s = Math.round((ms % 60_000) / 1000)
-    if (m < 60)
-      return s ? `${m}m ${s}s` : `${m}m`
+    if (m < 60) {
+      return s
+        ? `${m}m ${s}s`
+        : `${m}m`
+    }
     const h = Math.floor(m / 60)
     return `${h}h ${m % 60}m`
   }

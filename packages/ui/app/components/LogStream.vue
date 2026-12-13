@@ -39,11 +39,6 @@ watch(() => props.count, () => {
   <div class="rounded-lg border border-default bg-elevated text-default font-mono text-xs overflow-hidden">
     <div class="flex items-center justify-between px-3 py-1.5 bg-muted/60 border-b border-default">
       <div class="flex items-center gap-2">
-        <div class="flex gap-1" aria-hidden="true">
-          <div class="size-2.5 rounded-full bg-error/60" />
-          <div class="size-2.5 rounded-full bg-warning/60" />
-          <div class="size-2.5 rounded-full bg-success/60" />
-        </div>
         <span class="text-dimmed text-xs">{{ title }}</span>
       </div>
       <div class="flex items-center gap-3">

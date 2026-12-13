@@ -37,13 +37,17 @@ function durationLabel(seconds: number): string {
   if (seconds < 3_600)
     return `${Math.max(1, Math.round(seconds / 60))} min`
   const hours = seconds / 3_600
-  return hours < 10 ? `${hours.toFixed(1)} hr` : `${Math.round(hours)} hr`
+  return hours < 10
+    ? `${hours.toFixed(1)} hr`
+    : `${Math.round(hours)} hr`
 }
 
 function rangeLabel(minSeconds: number, maxSeconds: number): string {
   const min = durationLabel(minSeconds)
   const max = durationLabel(maxSeconds)
-  return min === max ? `About ${max}` : `${min} to ${max}`
+  return min === max
+    ? `About ${max}`
+    : `${min} to ${max}`
 }
 
 export function estimateScanDuration(input: ScanEstimateInput): ScanDurationEstimate {
@@ -54,7 +58,9 @@ export function estimateScanDuration(input: ScanEstimateInput): ScanDurationEsti
   // Browser startup, navigation, and report assembly remain even for one
   // category, so narrowing cannot reduce runtime below 35% of a full audit.
   const categoryFactor = Math.max(0.35, Math.min(1, selectedWeight))
-  const discoverySeconds = urls > 1 ? Math.min(90, 5 + Math.ceil(urls / 10)) : 0
+  const discoverySeconds = urls > 1
+    ? Math.min(90, 5 + Math.ceil(urls / 10))
+    : 0
   const minSeconds = Math.ceil(urls * samples * profile.min * categoryFactor + discoverySeconds)
   const maxSeconds = Math.ceil(urls * samples * profile.max * categoryFactor + discoverySeconds * 2)
   const categoryCount = input.categories.length
@@ -64,10 +70,18 @@ export function estimateScanDuration(input: ScanEstimateInput): ScanDurationEsti
     maxSeconds,
     auditRuns: urls * samples * profile.profiles,
     factors: [
-      `${urls} ${urls === 1 ? 'URL' : 'URLs'}`,
-      input.device === 'both' ? '2 devices' : `1 ${input.device} device`,
-      `${samples} ${samples === 1 ? 'sample' : 'samples'}`,
-      `${categoryCount} ${categoryCount === 1 ? 'category' : 'categories'}`,
+      `${urls} ${urls === 1
+        ? 'URL'
+        : 'URLs'}`,
+      input.device === 'both'
+        ? '2 devices'
+        : `1 ${input.device} device`,
+      `${samples} ${samples === 1
+        ? 'sample'
+        : 'samples'}`,
+      `${categoryCount} ${categoryCount === 1
+        ? 'category'
+        : 'categories'}`,
     ],
     label: rangeLabel(minSeconds, maxSeconds),
   }

@@ -10,16 +10,23 @@ const { healthy } = useBackendHealth()
 const isStatic = useIsStatic()
 const fluid = computed(() => route.meta.fluid === true)
 const content = useTemplateRef<HTMLElement>('content')
-watch([() => route.path, () => route.hash], async () => {
+watch([
+  () => route.path,
+  () => route.hash,
+], async () => {
   await nextTick()
-  const target = route.hash ? document.getElementById(route.hash.slice(1)) : null
+  const target = route.hash
+    ? document.getElementById(route.hash.slice(1))
+    : null
   if (target && content.value?.contains(target))
     target.scrollIntoView({ block: 'start' })
   else
     content.value?.scrollTo({ top: 0 })
 })
 function toggleColorMode() {
-  colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
+  colorMode.preference = colorMode.value === 'dark'
+    ? 'light'
+    : 'dark'
 }
 </script>
 

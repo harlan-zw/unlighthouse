@@ -15,11 +15,36 @@ type CategoryScoreDisplayMode = 'gauge' | 'fraction'
 // AGGREGATES (per CONTEXT.md), not a 1:1 mirror of pack.list, so there's no
 // generated source to collapse onto here.
 const CATEGORY_DEFS = [
-  { key: 'performance', label: 'Performance', icon: 'gauge', path: 'packs/cwv' },
-  { key: 'seo', label: 'SEO', icon: 'search', path: 'packs/seo-basics' },
-  { key: 'accessibility', label: 'Accessibility', icon: 'accessibility', path: 'packs/a11y-quick-wins' },
-  { key: 'best-practices', label: 'Best Practices', icon: 'shield-check', path: 'packs/best-practices' },
-  { key: 'agentic-browsing', label: 'Agentic Browsing', icon: 'bot', path: 'packs/agentic-browsing' },
+  {
+    key: 'performance',
+    label: 'Performance',
+    icon: 'gauge',
+    path: 'packs/cwv',
+  },
+  {
+    key: 'seo',
+    label: 'SEO',
+    icon: 'search',
+    path: 'packs/seo-basics',
+  },
+  {
+    key: 'accessibility',
+    label: 'Accessibility',
+    icon: 'accessibility',
+    path: 'packs/a11y-quick-wins',
+  },
+  {
+    key: 'best-practices',
+    label: 'Best Practices',
+    icon: 'shield-check',
+    path: 'packs/best-practices',
+  },
+  {
+    key: 'agentic-browsing',
+    label: 'Agentic Browsing',
+    icon: 'bot',
+    path: 'packs/agentic-browsing',
+  },
 ] as const
 
 function scoreColorFromRing(scoreToRingColor: (score: number | null) => string, score: number | null): string {
@@ -67,7 +92,12 @@ export function useScanOverview() {
 
   async function startPollingIfActive() {
     const status = await optionalApiRead('scan.status', api['scan.status']({ scanId: scanId.value }))
-    if (status && ['starting', 'discovering', 'scanning', 'paused'].includes(status.status)) {
+    if (status && [
+      'starting',
+      'discovering',
+      'scanning',
+      'paused',
+    ].includes(status.status)) {
       store.hydrateActive(scanId.value, { ...status, site: scanMeta.value?.site })
       await store.refreshProgress()
       if (!wsEnabled)
@@ -100,7 +130,12 @@ export function useScanOverview() {
   // so the live view + WS/poll subscription engage in place, same as a scan
   // started from this tab.
   watch(remoteStatus, (status) => {
-    if (status && ['starting', 'discovering', 'scanning', 'paused'].includes(status.status)) {
+    if (status && [
+      'starting',
+      'discovering',
+      'scanning',
+      'paused',
+    ].includes(status.status)) {
       store.hydrateActive(scanId.value, { ...status, site: scanMeta.value?.site })
       void store.refreshProgress()
     }
@@ -111,18 +146,28 @@ export function useScanOverview() {
       metaStatus: scanMeta.value?.status,
       hasSummary: Boolean(scanMeta.value?.summary),
       isCurrent: isCurrentScan.value,
-      storeStatus: store.status === 'idle' ? null : store.status,
+      storeStatus: store.status === 'idle'
+        ? null
+        : store.status,
       remoteStatus: remoteStatus.value?.status,
     })
   })
 
   const scanIsComplete = computed(() => resolvedStatus.value === 'complete')
   const scanHasResults = computed(() => ['complete', 'cancelled', 'error'].includes(resolvedStatus.value))
-  const initialDevice = typeof route.query.device === 'string' ? route.query.device : ''
-  const deviceFilter = ref<DeviceFilter>(initialDevice === 'mobile' || initialDevice === 'desktop' ? initialDevice : '')
-  watch(deviceFilter, device => router.replace({ query: { ...route.query, device: device || undefined } }))
+  const initialDevice = typeof route.query.device === 'string'
+    ? route.query.device
+    : ''
+  const deviceFilter = ref<DeviceFilter>(initialDevice === 'mobile' || initialDevice === 'desktop'
+    ? initialDevice
+    : '')
+  watch(deviceFilter, device => router.replace({
+    query: { ...route.query, device: device || undefined },
+  }))
   watch(() => route.query.device, (device) => {
-    const next = device === 'mobile' || device === 'desktop' ? device : ''
+    const next = device === 'mobile' || device === 'desktop'
+      ? device
+      : ''
     if (deviceFilter.value !== next)
       deviceFilter.value = next
   })
@@ -133,8 +178,18 @@ export function useScanOverview() {
   const { data: deviceProbe } = useNuxtAsyncQuery<{ mobile: boolean, desktop: boolean }>(
     async () => {
       const [mobile, desktop] = await Promise.all([
-        optionalApiRead('scan.results', api['scan.results']({ scanId: scanId.value, device: 'mobile', page: 1, pageSize: 1 })),
-        optionalApiRead('scan.results', api['scan.results']({ scanId: scanId.value, device: 'desktop', page: 1, pageSize: 1 })),
+        optionalApiRead('scan.results', api['scan.results']({
+          scanId: scanId.value,
+          device: 'mobile',
+          page: 1,
+          pageSize: 1,
+        })),
+        optionalApiRead('scan.results', api['scan.results']({
+          scanId: scanId.value,
+          device: 'desktop',
+          page: 1,
+          pageSize: 1,
+        })),
       ])
       return { mobile: (mobile?.total ?? 0) > 0, desktop: (desktop?.total ?? 0) > 0 }
     },
@@ -155,7 +210,9 @@ export function useScanOverview() {
   const { data: cwvPack, error: cwvError, status: cwvStatus, refresh: refreshCwv } = useApiQuery(
     'pack.run',
     () => ({ scanId: scanId.value, pack: 'cwv', device: deviceFilter.value || undefined }),
-    { enabled: computed(() => scanHasResults.value && !showLiveView.value) },
+    {
+      enabled: computed(() => scanHasResults.value && !showLiveView.value),
+    },
   )
   const cwvFixes = computed(() => parseOverviewFixes(cwvPack.value?.report))
 
@@ -178,7 +235,9 @@ export function useScanOverview() {
     return CATEGORY_DEFS.map(category => ({
       ...category,
       score: averages[category.key] ?? null,
-      categoryScoreDisplayMode: displayModes[category.key] ?? (category.key === 'agentic-browsing' ? 'fraction' : 'gauge'),
+      categoryScoreDisplayMode: displayModes[category.key] ?? (category.key === 'agentic-browsing'
+        ? 'fraction'
+        : 'gauge'),
       fraction: fractions[category.key] ?? null,
     }))
   })
@@ -196,28 +255,13 @@ export function useScanOverview() {
     }
     return {
       total,
-      segments: overviewDistributionRows(total, distribution).map(row => ({ ...row, ...bands[row.band] })),
+      segments: overviewDistributionRows(total, distribution).map(row => ({
+        key: row.band,
+        value: row.count,
+        ...row,
+        ...bands[row.band],
+      })),
     }
-  })
-
-  const donutArcs = computed(() => {
-    if (!distribution.value)
-      return []
-    const segments = distribution.value.segments
-    const total = segments.reduce((sum, segment) => sum + segment.count, 0) || 1
-    const gap = 0.02
-    const totalGap = gap * segments.length
-    const available = 1 - totalGap
-    let offset = -0.25
-    return segments.map((segment) => {
-      const ratio = (segment.count / total) * available
-      const circumference = 2 * Math.PI * 40
-      const dashLen = ratio * circumference
-      const gapLen = circumference - dashLen
-      const rotation = offset * 360
-      offset += ratio + gap
-      return { ...segment, dashLen, gapLen, rotation }
-    })
   })
 
   function scoreColor(score: number | null): string {
@@ -225,8 +269,11 @@ export function useScanOverview() {
   }
 
   function categoryScoreLabel(category: { score: number | null, categoryScoreDisplayMode: CategoryScoreDisplayMode, fraction: { passing: number, total: number } | null }): string | number {
-    if (category.categoryScoreDisplayMode === 'fraction')
-      return category.fraction && category.fraction.total > 0 ? `${category.fraction.passing}/${category.fraction.total}` : 'Unavailable'
+    if (category.categoryScoreDisplayMode === 'fraction') {
+      return category.fraction && category.fraction.total > 0
+        ? `${category.fraction.passing}/${category.fraction.total}`
+        : 'Unavailable'
+    }
     return scoreToLabel(category.score)
   }
 
@@ -262,7 +309,6 @@ export function useScanOverview() {
     rescanningAll,
     categories,
     distribution,
-    donutArcs,
     scoreToColor,
     scoreToLabel,
     scoreColor,

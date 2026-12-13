@@ -10,7 +10,7 @@ useScanPageTitle('Routes')
 
 <template>
   <div class="space-y-4">
-    <h1 class="text-xl font-bold tracking-tight">
+    <h1 class="text-title">
       Routes
     </h1>
     <ScanRoutesTable />

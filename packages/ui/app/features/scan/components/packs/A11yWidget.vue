@@ -7,8 +7,6 @@ const props = defineProps<{ report: unknown, scanBase?: string }>()
 
 const report = computed(() => A11yReportSchema.parse(props.report))
 
-// FindingsAccordion exposes the cross-pack finding fields; `topElements` is
-// a11y-specific, so narrow it in script before the template iterates it.
 type TopElement = A11yReport['findings'][number]['topElements'][number]
 function isTopElement(value: unknown): value is TopElement {
   if (!value || typeof value !== 'object')
@@ -24,27 +22,32 @@ function isTopElement(value: unknown): value is TopElement {
 }
 
 function topElementsOf(finding: Record<string, unknown>): TopElement[] {
-  return Array.isArray(finding.topElements) ? finding.topElements.filter(isTopElement) : []
+  return Array.isArray(finding.topElements)
+    ? finding.topElements.filter(isTopElement)
+    : []
 }
+
+const limitsTooltip = computed(() => {
+  const parts = ['Automated checks do not cover every accessibility requirement.']
+  if (report.value.findings.some(f => f.elementCount === 0))
+    parts.push('Some failed checks have no element details.')
+  return parts.join(' ')
+})
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-end">
-      <UiButton purpose="link" size="sm" icon="list" :to="`${scanBase}/routes?sort=scoreAccessibility:asc`">
-        View routes
-      </UiButton>
-    </div>
-
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <UiStat card title="Reported element violations" :value="report.totalViolations" value-class="text-error" :animated-value="false" />
-      <UiStat card title="Critical Rules" :value="report.severityCounts.critical" :value-class="report.severityCounts.critical > 0 ? 'text-error' : 'text-success'" :animated-value="false" />
-      <UiStat card title="Unique Rules" :value="report.findings.length" :animated-value="false" />
-      <UiStat card title="Routes Analysed" :value="report.routesAnalysed" value-class="text-success" :animated-value="false" />
+      <UiStat card title="Reported element violations" :value="report.totalViolations" :value-class="report.totalViolations > 0 ? 'text-error' : undefined" :animated-value="false" />
+      <UiStat card title="Critical rules" :value="report.severityCounts.critical" :value-class="report.severityCounts.critical > 0 ? 'text-error' : undefined" :animated-value="false" />
+      <UiStat card title="Unique rules" :value="report.findings.length" :animated-value="false" />
+      <UiStat card title="Routes analysed" :value="report.routesAnalysed" :animated-value="false" />
     </div>
 
-    <!-- Findings: shared accordion + a11y-specific element preview body slot
-         for fix-hint + element snippets. -->
+    <div class="flex justify-end">
+      <UiHelpLabel text="Check limits" :tooltip="limitsTooltip" />
+    </div>
+
     <FindingsAccordion :findings="report.findings" title="Accessibility Issues">
       <template #finding-body="{ finding }">
         <p v-if="finding.description" class="text-muted text-xs">
@@ -65,11 +68,5 @@ function topElementsOf(finding: Record<string, unknown>): TopElement[] {
     </FindingsAccordion>
 
     <ReportCoverage :coverage="report.coverage" :findings="report.findings.length" />
-    <p v-if="report.findings.some(finding => finding.elementCount === 0)" class="text-sm text-muted">
-      Some failed checks have no element details.
-    </p>
-    <p class="text-sm text-muted">
-      Automated checks do not cover every accessibility requirement.
-    </p>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { OverviewReport } from '@unlighthouse/contracts/packs'
-import type { UiTableColumn } from '#layers/design-system/app/utils/ui-table'
+import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { computed, h } from 'vue'
 import { NuxtLink, UiTooltip } from '#components'
 import { formatNumber } from '#layers/design-system/app/composables/formatting'
@@ -25,7 +25,7 @@ const routeColumns: UiTableColumn<WorstRoute>[] = [
   {
     accessorKey: 'url',
     header: 'Route',
-    meta: { cellClass: 'max-w-40' },
+    cellClass: 'max-w-40',
     cell: ({ row }) => {
       const entry = row.original
       const path = overviewRoutePath(entry.url)
@@ -33,9 +33,13 @@ const routeColumns: UiTableColumn<WorstRoute>[] = [
       return h(UiTooltip, { text: entry.url, triggerAs: 'child' }, {
         default: () => h(NuxtLink, {
           'to': scanRouteLink(props.scanBase, path, device, entry.url),
-          'aria-label': `View report for ${entry.url}${device ? ` (${device})` : ''}`,
+          'aria-label': `View report for ${entry.url}${device
+            ? ` (${device})`
+            : ''}`,
           'class': 'flex min-h-11 min-w-0 items-center rounded-md font-mono text-sm text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-        }, { default: () => h('span', { class: 'truncate' }, path) }),
+        }, {
+          default: () => h('span', { class: 'truncate' }, path),
+        }),
       })
     },
   },
@@ -47,7 +51,7 @@ const routeColumns: UiTableColumn<WorstRoute>[] = [
   {
     accessorKey: 'score',
     header: 'Overall score',
-    meta: { align: 'right' },
+    align: 'right',
     cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${scoreToColor(row.original.score)}` }, scoreToLabel(row.original.score)),
   },
 ]
@@ -56,7 +60,7 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
   {
     accessorKey: 'routeName',
     header: 'Template',
-    meta: { cellClass: 'max-w-40' },
+    cellClass: 'max-w-40',
     cell: ({ row }) => h(UiTooltip, { text: row.original.routeName ?? 'Unmatched routes' }, {
       default: () => h('span', { class: 'block truncate font-mono text-sm' }, row.original.routeName ?? 'Unmatched routes'),
     }),
@@ -64,13 +68,13 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
   {
     accessorKey: 'routes',
     header: 'URL/device entries',
-    meta: { align: 'right' },
+    align: 'right',
     cell: ({ row }) => h('span', { class: 'text-sm tabular-nums' }, formatNumber(row.original.routes)),
   },
   {
     accessorKey: 'avgScore',
     header: 'Overall score',
-    meta: { align: 'right' },
+    align: 'right',
     cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${scoreToColor(row.original.avgScore)}` }, scoreToLabel(row.original.avgScore)),
   },
 ]
@@ -78,11 +82,14 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
 
 <template>
   <section class="min-w-0 space-y-4" aria-label="Scan rankings">
-    <p class="text-sm text-muted">
-      Overall score averages Performance, Accessibility, SEO, and Best Practices when scores exist.
-    </p>
     <div class="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
-      <UiCard class="min-w-0 max-w-full" title="Lowest overall scores" description="Up to 5 audited URL/device entries, ranked by overall score.">
+      <UiCard class="min-w-0 max-w-full" title="Lowest overall scores">
+        <template #actions>
+          <UiHelpLabel
+            text="Top 5"
+            tooltip="Up to 5 audited URL/device entries, ranked by overall score (average of Performance, Accessibility, SEO, and Best Practices)."
+          />
+        </template>
         <UiLoadingState v-if="!summary" :rows="3" />
         <template v-else>
           <p v-if="loading" role="status" class="mb-3 text-sm text-muted">
@@ -94,7 +101,13 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
           </p>
         </template>
       </UiCard>
-      <UiCard class="min-w-0 max-w-full" title="Template groups" description="Up to 5 groups, ranked by average overall score.">
+      <UiCard class="min-w-0 max-w-full" title="Template groups">
+        <template #actions>
+          <UiHelpLabel
+            text="Top 5"
+            tooltip="Up to 5 groups, ranked by average overall score."
+          />
+        </template>
         <UiLoadingState v-if="!summary" :rows="3" />
         <template v-else>
           <p v-if="loading" role="status" class="mb-3 text-sm text-muted">

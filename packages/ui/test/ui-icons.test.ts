@@ -8,11 +8,15 @@ const require = createRequire(new URL('../package.json', import.meta.url))
 const lucide = require('@iconify-json/lucide/icons.json') as Parameters<typeof getIconData>[0]
 
 function lucideNameFromResolved(id: string) {
-  return id.startsWith('i-lucide-') ? id.slice('i-lucide-'.length) : null
+  return id.startsWith('i-lucide-')
+    ? id.slice('i-lucide-'.length)
+    : null
 }
 
 function lucideNameFromBundleEntry(id: string) {
-  return id.startsWith('lucide:') ? id.slice('lucide:'.length) : null
+  return id.startsWith('lucide:')
+    ? id.slice('lucide:'.length)
+    : null
 }
 
 describe('ui icon registry', () => {
@@ -46,7 +50,9 @@ describe('ui icon registry', () => {
 
     for (const [alias, role] of Object.entries(ICON_ALIASES)) {
       const resolved = resolveUiIcon(role)
-      const name = resolved ? lucideNameFromResolved(resolved) : null
+      const name = resolved
+        ? lucideNameFromResolved(resolved)
+        : null
       if (!name)
         continue
 

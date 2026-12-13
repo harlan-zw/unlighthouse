@@ -21,7 +21,12 @@ type TailEvents = (scanId: ScanId) => AsyncIterable<TailEvent>
 
 export type EventSeverityFilter = 'all' | 'error' | 'complete' | 'progress'
 
-const TERMINAL_EVENTS = new Set(['scan:complete', 'scan:cancelled', 'scan:error', 'scan:failed'])
+const TERMINAL_EVENTS = new Set([
+  'scan:complete',
+  'scan:cancelled',
+  'scan:error',
+  'scan:failed',
+])
 const DEFAULT_MAX_EVENTS = 1000
 
 export function createScanEventStream(deps: {
@@ -98,7 +103,9 @@ export function createScanEventStream(deps: {
         id: eventSeq++,
         event: name,
         payload,
-        timestamp: evt.timestamp ? Date.parse(evt.timestamp) : Date.now(),
+        timestamp: evt.timestamp
+          ? Date.parse(evt.timestamp)
+          : Date.now(),
         json,
       })
 
@@ -126,7 +133,9 @@ export function createScanEventStream(deps: {
       catch (err: unknown) {
         if (stopping)
           break
-        streamError.value = err instanceof Error ? err.message : 'The event stream disconnected.'
+        streamError.value = err instanceof Error
+          ? err.message
+          : 'The event stream disconnected.'
       }
       finally {
         connected.value = false

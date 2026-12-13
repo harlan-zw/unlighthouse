@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SeoReport } from '@unlighthouse/contracts/packs'
-import type { UiTableColumn } from '#layers/design-system/app/utils/ui-table'
+import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { SeoReportSchema } from '@unlighthouse/contracts/packs'
 import { h } from 'vue'
 import ReportCoverage from '~/features/scan/components/ReportCoverage.vue'
@@ -14,57 +14,64 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
   {
     accessorKey: 'url',
     header: 'URL',
-    meta: { headClass: 'min-w-[18rem]' },
+    headClass: 'min-w-[18rem]',
     cell: ({ row }) => h('span', { class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words' }, row.original.url),
   },
   {
     accessorKey: 'passes',
     header: 'Passes',
-    meta: { align: 'right', headClass: 'w-20' },
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-success' }, String(row.original.passes)),
+    align: 'right',
+    headClass: 'w-20',
+    cell: ({ row }) => h('span', { class: 'tabular-nums text-muted' }, String(row.original.passes)),
   },
   {
     accessorKey: 'fails',
     header: 'Fails',
-    meta: { align: 'right', headClass: 'w-20' },
-    cell: ({ row }) => h('span', { class: `tabular-nums ${row.original.fails > 0 ? 'text-error' : ''}` }, String(row.original.fails)),
+    align: 'right',
+    headClass: 'w-20',
+    cell: ({ row }) => h('span', { class: `tabular-nums ${row.original.fails > 0
+      ? 'font-medium text-error'
+      : 'text-muted'}` }, String(row.original.fails)),
   },
   {
     accessorKey: 'crawlability',
-    header: 'Crawlability checks',
-    meta: { headClass: 'w-20' },
-    cell: ({ row }) => h('span', { class: row.original.crawlability === 'pass' ? 'text-success' : row.original.crawlability === 'fail' ? 'text-error' : 'text-muted' }, row.original.crawlability === 'unknown' ? 'Unavailable' : row.original.crawlability === 'pass' ? 'Passed' : 'Failed'),
+    header: 'Crawlable',
+    headClass: 'w-24',
+    cell: ({ row }) => h('span', {
+      class: row.original.crawlability === 'fail'
+        ? 'font-medium text-error'
+        : 'text-muted',
+    }, row.original.crawlability === 'unknown'
+      ? 'Unavailable'
+      : row.original.crawlability === 'pass'
+        ? 'Passed'
+        : 'Failed'),
   },
 ]
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-end">
-      <UiButton purpose="link" size="sm" icon="list" :to="`${scanBase}/routes?sort=scoreSeo:asc`">
-        View routes
-      </UiButton>
-    </div>
-
-    <p class="text-sm text-muted">
-      Based on Lighthouse is-crawlable, HTTP status, and robots.txt checks.
-    </p>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <UiStat card title="Crawlability checks" :value="report.crawlabilityPercent ?? 'Unavailable'" :suffix="report.crawlabilityPercent == null ? '' : '%'" :animated-value="false" />
-      <UiStat card title="URLs passing crawlability checks" :value="report.passingCrawlabilityRoutes" :animated-value="false" />
-      <UiStat card title="URLs with crawlability failures" :value="report.failingCrawlabilityRoutes" :animated-value="false" />
-      <UiStat card title="URLs with unavailable crawlability checks" :value="report.unknownCrawlabilityRoutes" :animated-value="false" />
+      <UiStat card title="Crawlable" :value="report.crawlabilityPercent ?? 'Unavailable'" :suffix="report.crawlabilityPercent == null ? '' : '%'" :animated-value="false" />
+      <UiStat card title="Passing" :value="report.passingCrawlabilityRoutes" :animated-value="false" />
+      <UiStat card title="Failing" :value="report.failingCrawlabilityRoutes" :value-class="report.failingCrawlabilityRoutes > 0 ? 'text-error' : undefined" :animated-value="false" />
+      <UiStat card title="Unavailable" :value="report.unknownCrawlabilityRoutes" :animated-value="false" />
     </div>
 
-    <!-- Findings via the shared accordion. -->
     <FindingsAccordion :findings="report.findings" title="SEO Issues" />
 
-    <!-- Per-route checks table (SEO-specific again). -->
     <UiCard v-if="report.routeChecks.length" size="sm">
       <template #header>
-        <h2 class="text-label text-muted">
-          Route Checks
-        </h2>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-heading text-default">
+            Route Checks
+          </h2>
+          <UiHelpLabel
+            text="Crawlability"
+            tooltip="Based on Lighthouse is-crawlable, HTTP status, and robots.txt checks."
+          />
+        </div>
       </template>
       <UiTable
         :columns="routeCheckColumns"

@@ -35,7 +35,9 @@ const WIDGETS: Record<string, Component> = {
 const route = useRoute()
 const { scanId, scanBase } = useScanBase()
 const packName = computed(() => route.params.pack as string)
-const device = computed(() => route.query.device === 'mobile' || route.query.device === 'desktop' ? route.query.device : undefined)
+const device = computed(() => route.query.device === 'mobile' || route.query.device === 'desktop'
+  ? route.query.device
+  : undefined)
 
 // pack.list drives both tab metadata (title, version badge) and pack-name
 // validation — a route param that doesn't match a registered pack gets a
@@ -63,6 +65,20 @@ const title = computed(() => packMeta.value?.ui.tab ?? packName.value)
 // other non-terminal value) means "about to load", not "no report", so
 // treat it as pending too rather than letting PackPageShell read it as the
 // empty state.
+const PACK_ROUTES_SORT: Record<string, string> = {
+  'cwv': 'scorePerformance:asc',
+  'a11y-quick-wins': 'scoreAccessibility:asc',
+  'seo-basics': 'scoreSeo:asc',
+  'best-practices': 'scoreBestPractices:asc',
+  'agentic-browsing': 'scoreAgenticBrowsing:asc',
+}
+const routesTo = computed(() => {
+  const sort = PACK_ROUTES_SORT[packName.value]
+  return sort
+    ? `${scanBase.value}/routes?sort=${sort}`
+    : `${scanBase.value}/routes`
+})
+
 const shellStatus = computed(() => {
   if (listStatus.value === 'pending' || listStatus.value === 'idle')
     return 'pending'
@@ -91,9 +107,8 @@ function retry() {
   <PackPageShell
     v-else
     :title="title"
-    :pack="packName"
-    :version="packMeta?.version"
     :device="device"
+    :routes-to="routesTo"
     :status="shellStatus"
     :error="shellError"
     :on-retry="retry"

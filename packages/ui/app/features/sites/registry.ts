@@ -20,8 +20,12 @@ export function useSitesRegistry() {
 
   // Both write paths invalidate the list, so it refetches automatically
   // instead of the old manual `refresh()` after each call.
-  const createSite = useApiMutation('sites.create', { invalidates: ['sites.list'] })
-  const deleteSiteMutation = useApiMutation('sites.delete', { invalidates: ['sites.list'] })
+  const createSite = useApiMutation('sites.create', {
+    invalidates: ['sites.list'],
+  })
+  const deleteSiteMutation = useApiMutation('sites.delete', {
+    invalidates: ['sites.list'],
+  })
 
   const editing = ref<Site | null>(null)
   const formOpen = ref(false)
@@ -102,7 +106,10 @@ export function useSitesRegistry() {
   }
 
   function scanSite(url: string) {
-    router.push({ path: '/scan/new', query: { url } })
+    router.push({
+      path: '/scan/new',
+      query: { url },
+    })
   }
 
   const groupSuggestions = computed(() => {

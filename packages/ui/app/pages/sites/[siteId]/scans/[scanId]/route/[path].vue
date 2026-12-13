@@ -117,8 +117,7 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
           v-model="deviceFilter"
           :content="false"
           size="sm"
-          color="neutral"
-          :ui="{ indicator: 'hidden', trigger: 'min-h-11 min-w-11 data-[state=active]:bg-inverted data-[state=active]:text-inverted' }"
+          :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
           :items="availableDevices.map(d => ({ value: d, label: d.charAt(0).toUpperCase() + d.slice(1), icon: d === 'mobile' ? 'smartphone' : 'monitor' }))"
         />
       </div>
@@ -179,29 +178,24 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
         </div>
       </UiCard>
 
-      <!-- Runtime Error -->
-      <div v-if="routeData.provenance?.runtimeError" class="border border-error/30 bg-error/5 rounded-lg p-4">
-        <div class="flex items-center gap-2 text-sm font-medium text-error">
-          <UiIcon name="warning" class="size-4" />
-          Runtime Error: {{ routeData.provenance.runtimeError.code }}
-        </div>
-        <p class="text-xs text-muted mt-1">
-          {{ routeData.provenance.runtimeError.message }}
-        </p>
-      </div>
+      <UiAlert
+        v-if="routeData.provenance?.runtimeError"
+        status="error"
+        :title="`Runtime Error: ${routeData.provenance.runtimeError.code}`"
+        :description="routeData.provenance.runtimeError.message"
+      />
 
-      <!-- Warnings -->
-      <div v-if="routeData.provenance?.warnings?.length" class="border border-warning/30 bg-warning/5 rounded-lg p-4">
-        <div class="flex items-center gap-2 text-sm font-medium text-warning mb-2">
-          <UiIcon name="caution" class="size-4" />
-          Warnings ({{ routeData.provenance.warnings.length }})
-        </div>
-        <ul class="text-xs text-muted space-y-1">
+      <UiAlert
+        v-if="routeData.provenance?.warnings?.length"
+        status="warning"
+        :title="`Warnings (${routeData.provenance.warnings.length})`"
+      >
+        <ul class="mt-1 space-y-1 text-xs text-muted">
           <li v-for="(w, i) in routeData.provenance.warnings" :key="i">
             {{ w }}
           </li>
         </ul>
-      </div>
+      </UiAlert>
 
       <!-- Category Scores -->
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" :class="scores.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
@@ -222,34 +216,23 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
       </div>
 
       <!-- Performance metrics -->
-      <UiCard size="sm">
-        <template #header>
-          <h2 class="text-label text-dimmed">
-            Performance metrics
-          </h2>
-        </template>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-4">
-          <div v-for="m in metrics" :key="m.label" class="rounded-lg border border-default p-4 text-center">
-            <div class="text-xs text-muted mb-1">
-              {{ m.label }}
+      <UiCard size="sm" title="Performance metrics">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div v-for="m in metrics" :key="m.label" class="rounded-lg border border-default p-3 text-center">
+            <div class="flex items-center justify-center gap-1 text-xs text-muted mb-1">
+              <UiHelpLabel :text="m.label" :tooltip="m.description" />
             </div>
             <div class="numerals-display text-xl" :class="metricColor(m.label, m.value)">
               {{ formatMetric(m.value, m.unit) }}
-            </div>
-            <div class="text-sm text-muted mt-1">
-              {{ m.description }}
             </div>
           </div>
         </div>
       </UiCard>
 
       <UiCard v-if="routeData.provenance" size="sm">
-        <UCollapsible>
-          <UiButton purpose="quiet" class="w-full justify-between min-h-11" trailing-icon="chevron-down">
-            Measurement details
-          </UiButton>
-          <template #content>
-            <dl class="grid gap-4 pt-4 text-sm sm:grid-cols-2">
+        <UiDisclosure label="Measurement details">
+          <div class="space-y-4">
+            <dl class="grid gap-4 text-sm sm:grid-cols-2">
               <div v-if="routeData.provenance.capturedAt">
                 <dt class="text-muted">
                   Captured at
@@ -297,14 +280,10 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
                 </dd>
               </div>
             </dl>
-          </template>
-        </UCollapsible>
+            <MeasurementSources v-if="routeData.provenance.performanceSource" :sources="[routeData.provenance.performanceSource]" />
+          </div>
+        </UiDisclosure>
       </UiCard>
-
-      <MeasurementSources v-if="routeData.provenance.performanceSource" :sources="[routeData.provenance.performanceSource]" />
-      <p v-else class="text-sm text-muted">
-        Measurement source unavailable
-      </p>
 
       <!-- Category Sections -->
       <template v-for="cat in categoryAudits" :key="cat.id">
@@ -330,7 +309,7 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
             <UAccordion v-if="cat.failing.length" :items="cat.failing.map(a => ({ ...a, value: a.id }))" type="multiple" class="w-full">
               <template #default="{ item: audit }">
                 <div class="flex items-center gap-2 text-left text-sm">
-                  <UiChip purpose="status" :status="severityColor(audit.severity)" class="w-12 justify-center shrink-0">
+                  <UiChip purpose="status" :status="severityColor(audit.severity)" class="shrink-0">
                     {{ audit.severity }}
                   </UiChip>
                   <span>{{ audit.title || audit.id }}</span>
@@ -385,14 +364,7 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
             <USeparator v-if="cat.failing.length && (cat.passing.length || cat.otherGroups.length)" />
 
             <!-- Passed audits (collapsible) -->
-            <Disclosure v-if="cat.passing.length">
-              <template #summary>
-                <UiIcon name="success" class="size-4 text-success" />
-                <span class="text-success font-medium">Passed audits</span>
-                <UiChip purpose="status" status="success">
-                  {{ cat.passing.length }}
-                </UiChip>
-              </template>
+            <UiDisclosure v-if="cat.passing.length" label="Passed audits" :count="cat.passing.length">
               <UAccordion :items="cat.passing.map(a => ({ ...a, value: a.id }))" type="multiple" class="w-full mt-2">
                 <template #default="{ item: audit }">
                   <div class="flex items-center gap-2 text-left text-sm">
@@ -429,18 +401,11 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
                   </div>
                 </template>
               </UAccordion>
-            </Disclosure>
+            </UiDisclosure>
 
             <!-- Not Applicable (collapsible) -->
-            <Disclosure v-for="group in cat.otherGroups" :key="group.label">
-              <template #summary>
-                <UiIcon name="minus" class="size-4 text-muted" />
-                <span :class="group.status === 'error' ? 'text-error' : 'text-muted'">{{ group.label }}</span>
-                <UiChip purpose="count">
-                  {{ group.audits.length }}
-                </UiChip>
-              </template>
-              <div class="space-y-0.5 pt-2 pl-6">
+            <UiDisclosure v-for="group in cat.otherGroups" :key="group.label" :label="group.label" :count="group.audits.length">
+              <div class="space-y-0.5 pl-4">
                 <div v-for="audit in group.audits" :key="audit.id" class="space-y-1 py-2 text-sm text-muted">
                   <p>{{ audit.title || audit.id }}</p>
                   <p v-if="audit.displayValue" class="text-xs">
@@ -457,7 +422,7 @@ useScanPageTitle(computed(() => `Route ${formatTitleRoutePath(routePath)}`))
                   </p>
                 </div>
               </div>
-            </Disclosure>
+            </UiDisclosure>
           </div>
         </UiCard>
       </template>

@@ -2,13 +2,15 @@
 const colorMode = useColorMode()
 
 function toggleColorMode() {
-  colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
+  colorMode.preference = colorMode.value === 'dark'
+    ? 'light'
+    : 'dark'
 }
 </script>
 
 <template>
   <div class="relative isolate min-h-dvh bg-default text-default">
-    <UiAtmosphere preset="front-door" palette="blue" />
+    <UiAtmosphere preset="front-door" />
 
     <a
       href="#main-content"

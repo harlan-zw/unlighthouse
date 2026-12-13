@@ -36,7 +36,6 @@ const {
   rescanningAll,
   categories,
   distribution,
-  donutArcs,
   scoreToColor,
   scoreToLabel,
   scoreColor,
@@ -94,11 +93,6 @@ const isStatic = useIsStatic()
           </UiButton>
 
           <template #body>
-            <div class="mb-3 flex justify-end">
-              <UiButton purpose="quiet" icon="close" aria-label="Close events" @click="eventsOpen = false">
-                Close events
-              </UiButton>
-            </div>
             <EventStreamPanel v-if="eventsOpen" :scan-id="scanId" :scan-base="scanBase" />
           </template>
         </UDrawer>
@@ -148,88 +142,58 @@ const isStatic = useIsStatic()
     </div>
 
     <!-- Stats row -->
-    <div v-if="scanSummary" class="flex items-center gap-8 border-b border-default pb-6">
+    <div v-if="scanSummary" class="flex flex-wrap items-center gap-8 border-b border-default pb-6">
       <div>
-        <div class="text-3xl font-bold tabular-nums">
+        <div class="numerals-display text-3xl font-bold">
           {{ scanSummary.routesScanned }}
         </div>
         <div class="text-xs text-muted mt-0.5">
-          Audited URL/device entries
+          Audited entries
         </div>
       </div>
       <div>
-        <div class="text-3xl font-bold tabular-nums" :class="scoreToColor(scanSummary.avgScore)">
+        <div class="numerals-display text-3xl font-bold" :class="scoreToColor(scanSummary.avgScore)">
           {{ scoreToLabel(scanSummary.avgScore) }}
         </div>
         <div class="text-xs text-muted mt-0.5">
-          Avg Score
+          Avg score
         </div>
       </div>
-      <DistributionBar v-if="distribution" :segments="distribution.segments" class="flex-1 max-w-xs" />
+      <UiSegmentedBar
+        v-if="distribution"
+        :segments="distribution.segments"
+        label="Score distribution"
+        class="min-w-60 flex-1 max-w-md"
+      />
     </div>
 
-    <!-- Charts row -->
-    <div v-if="scanSummary" class="grid gap-6 lg:grid-cols-5">
-      <!-- Category scores - horizontal bars -->
-      <div class="lg:col-span-3">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-muted mb-3">
-          Category Scores
-        </h2>
-        <div class="rounded-lg border border-default px-4 py-4 space-y-4">
-          <div v-for="cat in categories.filter(c => c.score != null)" :key="cat.key" class="flex items-center gap-3">
-            <span class="text-xs text-muted w-24 shrink-0 truncate">{{ cat.label }}</span>
-            <div class="flex-1 h-5 bg-elevated rounded overflow-hidden">
-              <div
-                class="h-full rounded"
-                :style="{ width: `${(cat.score ?? 0) * 100}%`, backgroundColor: scoreColor(cat.score) }"
-              />
-            </div>
-            <span class="text-sm font-bold text-default tabular-nums w-8 text-right">
-              {{ categoryScoreLabel(cat) }}
-            </span>
+    <!-- Category breakdown (bars + direct navigation) -->
+    <UiCard v-if="scanSummary" title="Category scores" size="sm">
+      <div v-if="categories.some(c => c.score != null)" class="divide-y divide-default -mx-4 -my-3">
+        <NuxtLink
+          v-for="cat in categories.filter(c => c.score != null || (c.fraction && c.fraction.total > 0))"
+          :key="cat.key"
+          :to="`${scanBase}/${cat.path}`"
+          class="flex items-center gap-4 px-4 py-3 hover:bg-elevated/60 transition-colors"
+        >
+          <UiIcon :name="cat.icon" class="size-4 text-muted shrink-0" />
+          <span class="text-sm font-medium w-32 shrink-0 truncate">{{ cat.label }}</span>
+          <div class="flex-1 h-2 rounded-full bg-elevated overflow-hidden">
+            <div
+              class="h-full rounded-full"
+              :style="{ width: `${(cat.score ?? 0) * 100}%`, backgroundColor: scoreColor(cat.score) }"
+            />
           </div>
-          <div v-if="categories.every(c => c.score == null)" class="text-sm text-muted text-center py-4">
-            Run routes to calculate category scores.
-          </div>
-        </div>
+          <span class="numerals-display text-sm font-bold text-default w-10 text-right shrink-0">
+            {{ categoryScoreLabel(cat) }}
+          </span>
+          <UiIcon name="chevron-right" class="size-4 text-dimmed shrink-0" />
+        </NuxtLink>
       </div>
-
-      <!-- Donut chart -->
-      <div v-if="distribution" class="lg:col-span-2">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-muted mb-3">
-          Score Distribution
-        </h2>
-        <div class="rounded-lg border border-default px-4 py-4 flex items-center gap-6 justify-center">
-          <div class="relative shrink-0">
-            <svg viewBox="0 0 100 100" class="size-32" aria-hidden="true" focusable="false">
-              <circle cx="50" cy="50" r="40" fill="none" stroke="var(--ui-border)" stroke-width="10" />
-              <circle
-                v-for="(arc, i) in donutArcs"
-                :key="i"
-                cx="50" cy="50" r="40"
-                fill="none"
-                :stroke="arc.color"
-                stroke-width="10"
-                stroke-linecap="round"
-                :stroke-dasharray="`${arc.dashLen} ${arc.gapLen}`"
-                :transform="`rotate(${arc.rotation} 50 50)`"
-              />
-            </svg>
-            <div class="absolute inset-0 flex flex-col items-center justify-center">
-              <span class="numerals-display text-2xl">{{ distribution.total }}</span>
-              <span class="text-xs text-muted">entries</span>
-            </div>
-          </div>
-          <div class="flex flex-col gap-3">
-            <div v-for="seg in distribution.segments" :key="seg.label" class="flex items-center gap-2.5">
-              <span class="size-2.5 rounded-full shrink-0" :style="{ backgroundColor: seg.color }" />
-              <span class="text-xs text-muted w-20">{{ seg.label }}</span>
-              <span class="text-sm font-semibold tabular-nums">{{ seg.count }}</span>
-            </div>
-          </div>
-        </div>
+      <div v-else class="text-sm text-muted text-center py-4">
+        Run routes to calculate category scores.
       </div>
-    </div>
+    </UiCard>
 
     <template v-if="!showLiveView && scanHasResults">
       <OverviewRankings
@@ -248,39 +212,6 @@ const isStatic = useIsStatic()
         :on-retry="refreshCwv"
       />
     </template>
-
-    <!-- Categories — only when the scan is finished. During a live scan
-         these links would lead to pages with zero data; LiveResults
-         above covers the in-flight view. -->
-    <section v-if="!showLiveView">
-      <h2 class="text-xs font-semibold uppercase tracking-wider text-muted mb-3">
-        Categories
-      </h2>
-      <div class="divide-y divide-default rounded-lg border border-default">
-        <NuxtLink
-          v-for="cat in categories"
-          :key="cat.key"
-          :to="`${scanBase}/${cat.path}`"
-          class="flex items-center gap-4 px-4 py-3.5 hover:bg-elevated/50 transition-colors"
-        >
-          <UiIcon :name="cat.icon" class="size-4 text-muted" />
-          <span class="text-sm font-medium flex-1">{{ cat.label }}</span>
-          <template v-if="cat.score != null">
-            <div class="w-28 h-1.5 rounded-full bg-elevated overflow-hidden hidden sm:block">
-              <div
-                class="h-full rounded-full"
-                :style="{ width: `${cat.score * 100}%`, backgroundColor: scoreColor(cat.score) }"
-              />
-            </div>
-            <span class="text-sm font-bold text-default tabular-nums w-8 text-right">
-              {{ categoryScoreLabel(cat) }}
-            </span>
-          </template>
-          <span v-else class="text-sm text-muted/40">—</span>
-          <UiIcon name="chevron-right" class="size-4 text-muted/50" />
-        </NuxtLink>
-      </div>
-    </section>
 
     <!-- Results error / loading — error checked first so a failed results
          fetch isn't masked by the loading copy. -->

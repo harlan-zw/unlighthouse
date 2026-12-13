@@ -13,23 +13,28 @@ const props = defineProps<{
   device?: 'mobile' | 'desktop'
   onRetry: () => void
 }>()
-const packLink = computed(() => ({ path: `${props.scanBase}/packs/cwv`, query: props.device ? { device: props.device } : {} }))
+const packLink = computed(() => ({
+  path: `${props.scanBase}/packs/cwv`,
+  query: props.device
+    ? { device: props.device }
+    : {},
+}))
 </script>
 
 <template>
   <UiCard title="Lighthouse insights">
     <template #actions>
-      <UiButton purpose="link" :to="packLink" class="min-h-11">
-        View performance metrics
-      </UiButton>
+      <div class="flex items-center gap-3">
+        <UiHelpLabel
+          text="Max savings"
+          :tooltip="device ? 'Maximum estimated savings on one route. Estimates are not additive.' : 'Maximum estimated savings on one route. Uses mobile when both devices exist. Estimates are not additive.'"
+        />
+        <UiButton purpose="link" :to="packLink" class="min-h-11">
+          View performance metrics
+        </UiButton>
+      </div>
     </template>
     <div class="space-y-4">
-      <p class="text-sm text-muted">
-        Maximum estimated savings on one route. Estimates are not additive.
-      </p>
-      <p v-if="!device" class="text-sm text-muted">
-        For combined results, fixes use mobile when both devices exist.
-      </p>
       <QueryError v-if="error" :error="error" :on-retry="onRetry" />
       <div v-else-if="(status === 'idle' || status === 'pending') && fixes._tag !== 'Ready'" class="space-y-3" role="status">
         <UiLoadingState :rows="3" />

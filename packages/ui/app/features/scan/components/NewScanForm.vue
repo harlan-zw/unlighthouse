@@ -99,7 +99,9 @@ const estimatedUrlCount = computed(() => {
     return null
   if (scanMode.value === 'page')
     return 1
-  return preview.value._tag === 'Ready' ? preview.value.result.urlCount : null
+  return preview.value._tag === 'Ready'
+    ? preview.value.result.urlCount
+    : null
 })
 const effectiveUrlCount = computed(() => {
   if (!estimatedUrlCount.value)
@@ -118,7 +120,9 @@ const pageScopeSummary = computed(() => {
     return '1 page'
   if (estimatedUrlCount.value && effectiveUrlCount.value < estimatedUrlCount.value)
     return `${effectiveUrlCount.value} of ${estimatedUrlCount.value} pages`
-  return `${effectiveUrlCount.value} ${effectiveUrlCount.value === 1 ? 'page' : 'pages'}`
+  return `${effectiveUrlCount.value} ${effectiveUrlCount.value === 1
+    ? 'page'
+    : 'pages'}`
 })
 const scanEstimate = computed(() => {
   if (scanMode.value === 'page' || !effectiveUrlCount.value)
@@ -150,7 +154,9 @@ function validateSiteUrl(requireValue = false): boolean {
 }
 
 function focusActiveUrlInput() {
-  document.getElementById(scanMode.value === 'site' ? 'site-url-site' : 'site-url-page')?.focus()
+  document.getElementById(scanMode.value === 'site'
+    ? 'site-url-site'
+    : 'site-url-page')?.focus()
 }
 
 watch([siteUrl, scanMode], () => {
@@ -165,7 +171,10 @@ watch([siteUrl, scanMode], () => {
 function updatePageLimit(value: number | null) {
   if (value == null || !Number.isFinite(value))
     return
-  pageLimit.value = { _tag: 'User', value: Math.max(1, Math.floor(value)) }
+  pageLimit.value = {
+    _tag: 'User',
+    value: Math.max(1, Math.floor(value)),
+  }
 }
 
 async function handleSiteUrlBlur() {
@@ -207,7 +216,9 @@ async function handleSubmit() {
     return
 
   const url = normalizedUrl.value!
-  const deviceValue: Device | [Device, ...Device[]] = device.value === 'both' ? ['mobile', 'desktop'] : device.value
+  const deviceValue: Device | [Device, ...Device[]] = device.value === 'both'
+    ? ['mobile', 'desktop']
+    : device.value
   const ciBuild = (ciBranch.value || ciHash.value || ciMessage.value)
     ? {
         branch: ciBranch.value || undefined,
@@ -224,8 +235,12 @@ async function handleSubmit() {
     const result = await store.startScan(url, {
       device: deviceValue,
       mode: scanMode.value,
-      sampleSize: sampleSize.value > 1 ? sampleSize.value : undefined,
-      maxRoutes: scanMode.value === 'site' ? pageLimitValue.value ?? undefined : undefined,
+      sampleSize: sampleSize.value > 1
+        ? sampleSize.value
+        : undefined,
+      maxRoutes: scanMode.value === 'site'
+        ? pageLimitValue.value ?? undefined
+        : undefined,
       categories,
       ciBuild,
     })
@@ -280,9 +295,6 @@ async function handleSubmit() {
     <UiCard :size="focused ? 'md' : 'lg'" :emphasis="emphasis">
       <form :class="focused ? 'space-y-5' : 'space-y-6'" @submit.prevent="handleSubmit">
         <div v-if="scanMode === 'site'" class="space-y-4" role="tabpanel" aria-label="Whole site">
-          <p v-if="!focused" class="text-sm leading-relaxed text-muted">
-            Discover indexable URLs from the sitemap, then audit the site. Runtime grows with the number of pages.
-          </p>
           <UFormField name="site-url-site" label="Site URL" required :error="siteUrlError || undefined">
             <UInput
               id="site-url-site"
@@ -301,15 +313,12 @@ async function handleSubmit() {
               :ui="{ base: 'min-h-11' }"
               @blur="handleSiteUrlBlur"
             />
-            <template v-if="!focused" #help>
-              Start at the homepage. Sitemaps provide the most reliable count.
-            </template>
           </UFormField>
 
           <div
             v-if="scopeChecking || preview._tag !== 'Idle'"
             id="site-scope-status"
-            :class="focused ? 'text-sm' : 'rounded-lg border border-default bg-elevated/45 px-3.5 py-3'"
+            :class="focused ? 'text-sm' : 'rounded-lg border border-default bg-muted/50 px-3.5 py-2.5'"
             role="status"
             aria-live="polite"
           >
@@ -320,64 +329,37 @@ async function handleSubmit() {
             <template v-else-if="preview._tag === 'Ready'">
               <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
                 <span class="font-medium text-highlighted">
-                  <template v-if="preview.result.source === 'sitemap'">
-                    {{ preview.result.urlCount }} likely indexable {{ preview.result.urlCount === 1 ? 'URL' : 'URLs' }}
-                  </template>
-                  <template v-else>
-                    {{ preview.result.urlCount }} linked {{ preview.result.urlCount === 1 ? 'URL' : 'URLs' }}
-                  </template>
+                  {{ preview.result.urlCount }} {{ preview.result.source === 'sitemap' ? 'indexable' : 'linked' }} {{ preview.result.urlCount === 1 ? 'URL' : 'URLs' }}
                 </span>
                 <span class="text-muted">
                   {{ preview.result.source === 'sitemap' ? 'from sitemap' : 'from homepage' }}
                 </span>
+                <span v-if="recommendedPageLimitApplied" class="text-muted">
+                  · capped at 100
+                </span>
               </div>
-              <p v-if="preview.result.warnings.includes('cloudflare-trap-links')" class="mt-1 text-sm leading-relaxed text-warning">
+              <p v-if="preview.result.warnings.includes('cloudflare-trap-links')" class="mt-1 text-xs text-warning">
                 Cloudflare trap links ignored.
-              </p>
-              <p v-else-if="!focused" class="mt-1 text-sm leading-relaxed text-muted">
-                <template v-if="preview.result.source === 'sitemap'">
-                  Sitemap count, high confidence.
-                </template>
-                <template v-else>
-                  Homepage links, a lower-bound estimate.
-                </template>
-              </p>
-              <p v-if="recommendedPageLimitApplied" class="mt-2 flex items-center gap-1.5 text-sm font-medium text-highlighted">
-                <UiIcon name="check" class="size-4 text-success" aria-hidden="true" />
-                Limited to 100 pages. Change in Advanced.
               </p>
             </template>
             <template v-else-if="preview._tag === 'Blocked'">
-              <div class="text-sm font-medium text-highlighted">
-                {{ preview.result.reason === 'rate-limited' ? 'Rate limit detected' : 'Cloudflare protection detected' }}
-              </div>
-              <p class="mt-1 text-sm leading-relaxed text-muted">
-                <template v-if="preview.result.reason === 'rate-limited'">
-                  The site asked discovery to slow down<span v-if="preview.result.retryAfterSeconds"> for about {{ preview.result.retryAfterSeconds }} seconds</span>. Scan settings still work.
+              <p class="text-sm text-muted">
+                <span class="font-medium text-highlighted">{{ preview.result.reason === 'rate-limited' ? 'Rate limit detected' : 'Cloudflare protection detected' }}</span>
+                <template v-if="preview.result.reason === 'rate-limited' && preview.result.retryAfterSeconds">
+                  (retry in ~{{ preview.result.retryAfterSeconds }}s)
                 </template>
-                <template v-else-if="preview.result.reason === 'cloudflare-trap'">
-                  Cloudflare honeytrap links replaced the real navigation. Scan settings still work, but the URL count cannot be trusted.
-                </template>
-                <template v-else>
-                  A managed challenge blocked discovery. Scan settings still work, but the URL count is unavailable.
-                </template>
+                · URL count unavailable; scan settings still work.
               </p>
             </template>
             <template v-else>
-              <div class="text-sm font-medium text-highlighted">
-                Estimate unavailable
-              </div>
-              <p class="mt-1 text-sm leading-relaxed text-muted">
-                Scan settings still work. We will discover URLs when the scan starts.
+              <p class="text-sm text-muted">
+                URL estimate unavailable. Discovery runs at scan start.
               </p>
             </template>
           </div>
         </div>
 
         <div v-else class="space-y-4" role="tabpanel" aria-label="One page">
-          <p v-if="!focused" class="text-sm leading-relaxed text-muted">
-            Audit one exact URL. Best for checking a landing page or a change before release.
-          </p>
           <UFormField name="site-url-page" label="Page URL" required :error="siteUrlError || undefined">
             <UInput
               id="site-url-page"
@@ -396,9 +378,6 @@ async function handleSubmit() {
               :ui="{ base: 'min-h-11' }"
               @blur="validateSiteUrl()"
             />
-            <template v-if="!focused" #help>
-              Only this page is audited. No sitemap or link discovery.
-            </template>
           </UFormField>
         </div>
 
@@ -407,11 +386,8 @@ async function handleSubmit() {
             v-model="device"
             :options="deviceOptions"
             label="Audit device"
-            class="scan-device-toggle w-fit max-w-full"
+            class="w-fit max-w-full"
           />
-          <template v-if="!focused" #help>
-            Both audits each URL with mobile and desktop profiles.
-          </template>
         </UFormField>
 
         <div>
@@ -434,7 +410,7 @@ async function handleSubmit() {
             class="flex flex-col gap-6"
             :class="focused ? 'pt-3' : 'pt-4 pl-6'"
           >
-            <UFormField v-if="showPageLimit" name="max-routes" label="Page limit">
+            <UFormField v-if="showPageLimit" name="max-routes" label="Page limit" :hint="pageScopeSummary">
               <UInputNumber
                 id="max-routes"
                 :model-value="pageLimitValue"
@@ -449,9 +425,6 @@ async function handleSubmit() {
                 :ui="{ base: 'min-h-11 font-mono' }"
                 @update:model-value="updatePageLimit"
               />
-              <template #help>
-                {{ pageScopeSummary }} selected. Increase this for broader coverage or lower it for a faster scan.
-              </template>
             </UFormField>
 
             <UFormField name="sample-size" label="Repeat runs">
@@ -464,9 +437,6 @@ async function handleSubmit() {
                 :ui="{ base: 'min-h-11' }"
                 @update:model-value="(value) => sampleSize = Number(value)"
               />
-              <template #help>
-                {{ scanMode === 'site' ? 'Repeat runs multiply the work for every URL.' : 'Repeat this page to smooth noisy performance results.' }}
-              </template>
             </UFormField>
 
             <fieldset class="space-y-2">
@@ -496,9 +466,6 @@ async function handleSubmit() {
                   </span>
                 </label>
               </div>
-              <p class="text-sm text-muted">
-                Fewer categories reduce runtime. At least one must stay selected.
-              </p>
             </fieldset>
 
             <div class="space-y-2">
@@ -516,9 +483,6 @@ async function handleSubmit() {
               <UFormField name="ci-message" label="Commit message" hint="optional">
                 <UInput id="ci-message" v-model="ciMessage" name="ci-message" placeholder="Improve scan reporting" autocomplete="off" class="w-full text-sm" :ui="{ base: 'min-h-11' }" />
               </UFormField>
-              <p class="text-sm text-muted">
-                Pin this scan to a deploy for branch and commit comparisons.
-              </p>
             </div>
           </div>
         </div>
@@ -535,27 +499,18 @@ async function handleSubmit() {
 
         <div
           v-if="scanEstimate"
-          class="scan-estimate-summary relative overflow-hidden rounded-xl border border-accented bg-elevated px-4 py-3.5 shadow-sm"
+          class="scan-estimate-summary flex items-center justify-between gap-4 rounded-lg border border-default bg-muted/50 px-4 py-3"
           role="status"
           aria-live="polite"
         >
-          <div class="flex items-start gap-3">
-            <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accented text-highlighted">
-              <UiIcon name="timer" class="size-4.5" aria-hidden="true" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                Estimated scan time
-              </p>
-              <div class="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <span class="font-mono text-xl font-semibold tracking-tight text-highlighted">{{ scanEstimate.label }}</span>
-                <span class="text-sm font-medium text-default">{{ pageScopeSummary }}</span>
-              </div>
-              <p class="mt-1 text-xs leading-relaxed text-muted">
-                {{ scanEstimate.factors.slice(1).join(' · ') }}. Actual time varies by page weight and machine capacity.
-              </p>
-            </div>
+          <div class="flex items-baseline gap-3">
+            <span class="numerals-display text-lg text-highlighted">{{ scanEstimate.label }}</span>
+            <span class="text-sm text-muted">{{ pageScopeSummary }}</span>
           </div>
+          <UiHelpLabel
+            text="Estimated time"
+            :tooltip="`${scanEstimate.factors.slice(1).join(' · ')}. Actual time varies by page weight and machine capacity.`"
+          />
         </div>
 
         <div class="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center">

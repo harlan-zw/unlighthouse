@@ -47,7 +47,9 @@ export function resolveRuntimeWebsocketUrl(
 ): string {
   if (isStatic)
     return ''
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const protocol = location.protocol === 'https:'
+    ? 'wss:'
+    : 'ws:'
   return rebaseEmbeddedUrl(embedded?.websocketUrl, location, protocol) ?? configuredUrl
 }
 

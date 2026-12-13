@@ -13,7 +13,9 @@ function scan(status: Scan['status'], completed = 0): Scan {
     device: 'mobile',
     status,
     startedAt: '2026-08-10T00:00:00.000Z',
-    completedAt: status === 'complete' || status === 'cancelled' ? '2026-08-10T00:01:00.000Z' : null,
+    completedAt: status === 'complete' || status === 'cancelled'
+      ? '2026-08-10T00:01:00.000Z'
+      : null,
     ciBranch: null,
     ciCommit: null,
     ciCommitMessage: null,

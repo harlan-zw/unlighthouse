@@ -12,7 +12,9 @@ export function scanRouteLink(scanBase: string, path: string, device?: string, r
     query.set('device', device)
   if (recordedUrl)
     query.set('url', recordedUrl)
-  const suffix = query.size ? `?${query}` : ''
+  const suffix = query.size
+    ? `?${query}`
+    : ''
   return `${scanBase}/route/${encodeURIComponent(path)}${suffix}`
 }
 
@@ -26,10 +28,14 @@ export function parseRecordedRouteUrl(path: string, value: unknown, site?: strin
     if (url.origin !== new URL(site).origin)
       return undefined
     // This is the persisted normaliseRoute order, including SPA hash routes.
-    const normalized = `${url.pathname}${url.hash.startsWith('#/') ? url.hash : ''}${url.search}`
+    const normalized = `${url.pathname}${url.hash.startsWith('#/')
+      ? url.hash
+      : ''}${url.search}`
     // Audit workers also persist pathname-only rows. Both conventions retain
     // the exact recorded URL, including its query, after site/path agreement.
-    return normalized === path || url.pathname === path ? value : undefined
+    return normalized === path || url.pathname === path
+      ? value
+      : undefined
   }
   catch {
     // Invalid optional URL query has no navigation authority. Fall back to
@@ -41,7 +47,9 @@ export function parseRecordedRouteUrl(path: string, value: unknown, site?: strin
 // Vue Router has already decoded the route parameter. Decoding a second time
 // changes persisted %2F sequences and throws for literal percent characters.
 export function routeDetailPath(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? value.join('/') : value ?? ''
+  return Array.isArray(value)
+    ? value.join('/')
+    : value ?? ''
 }
 
 export function resolveAffectedRouteLink(
@@ -60,5 +68,7 @@ export function resolveAffectedRouteLink(
   if (matches.some(row => row.path !== first.path || row.url !== first.url))
     return undefined
   const devices = new Set(matches.map(row => row.device))
-  return scanRouteLink(scanBase, first.path, device ?? (devices.size === 1 ? first.device : undefined), first.url)
+  return scanRouteLink(scanBase, first.path, device ?? (devices.size === 1
+    ? first.device
+    : undefined), first.url)
 }

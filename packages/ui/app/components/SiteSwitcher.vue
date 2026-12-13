@@ -26,8 +26,21 @@ const items = computed(() => {
     bucket.push(site)
     grouped.set(group, bucket)
   }
-  return [...grouped.entries()].map(([group, bucket]) => [
-    ...(group || grouped.size > 1 ? [{ type: 'label' as const, label: group || 'Ungrouped', slug: `group:${group}`, url: '', description: '', group }] : []),
+  return [
+    ...grouped.entries(),
+  ].map(([group, bucket]) => [
+    ...(group || grouped.size > 1
+      ? [
+          {
+            type: 'label' as const,
+            label: group || 'Ungrouped',
+            slug: `group:${group}`,
+            url: '',
+            description: '',
+            group,
+          },
+        ]
+      : []),
     ...bucket,
   ])
 })
@@ -37,15 +50,24 @@ async function switchSite(value: string) {
   if (!target || value === slug.value || switching.value)
     return
   switching.value = true
-  const source = { path: route.path, query: { ...route.query }, hash: route.hash }
+  const source = {
+    path: route.path,
+    query: { ...route.query },
+    hash: route.hash,
+  }
   const history = route.params.scanId
     ? await api['history.list']({ site: target.url, page: 1, pageSize: 1 })
         .then(data => ({ _tag: 'ok' as const, data }))
-        .catch(error => ({ _tag: 'err' as const, error: normalizeApiError(error) }))
+        .catch(error => ({
+          _tag: 'err' as const,
+          error: normalizeApiError(error),
+        }))
     : undefined
   if (history?._tag === 'err')
     toast.error('Could not load scan history. Opening the site.', { description: history.error.message })
-  const latestScanId = history?._tag === 'ok' ? history.data.items[0]?.scanId : undefined
+  const latestScanId = history?._tag === 'ok'
+    ? history.data.items[0]?.scanId
+    : undefined
   await router.push(siteSwitchDestination(source, value, latestScanId))
     .finally(() => { switching.value = false })
 }

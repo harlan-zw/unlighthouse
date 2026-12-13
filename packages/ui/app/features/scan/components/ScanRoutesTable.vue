@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { UiTableColumn } from '#layers/design-system/app/utils/ui-table'
+import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import type { RouteRow } from '~/features/scan/routes-table'
 import { useMediaQuery } from '@vueuse/core'
 import { visibleRouteColumns } from '~/features/scan/route-columns'
@@ -60,16 +60,33 @@ const columnChoices = ref<Record<string, boolean>>({})
 
 function routeActionItems(row: RouteRow) {
   const items = [
-    { label: 'View details', icon: 'chart-bar', onSelect: () => openRoute(row) },
-    { label: 'Open page', icon: 'external', to: row.url, target: '_blank' },
-    { label: 'Copy URL', icon: 'copy', onSelect: () => copyRouteUrl(row) },
+    {
+      label: 'View report',
+      icon: 'chart-bar',
+      onSelect: () => openRoute(row),
+    },
+    {
+      label: 'Open page',
+      icon: 'external',
+      to: row.url,
+      target: '_blank',
+    },
+    {
+      label: 'Copy URL',
+      icon: 'copy',
+      onSelect: () => copyRouteUrl(row),
+    },
   ]
   if (isStatic)
     return items
   return [
     ...items,
     { type: 'separator' as const },
-    { label: 'Rescan route', icon: 'refresh', onSelect: () => rescanRoute(row) },
+    {
+      label: 'Rescan route',
+      icon: 'refresh',
+      onSelect: () => rescanRoute(row),
+    },
   ]
 }
 
@@ -79,7 +96,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       id: 'thumbnail',
       header: 'Screenshot',
       enableSorting: false,
-      meta: { headClass: 'w-[140px]' },
+      headClass: 'w-[140px]',
       cell: ({ row }) => {
         const path = row.original.path || row.original.url
         const src = screenshotUrl(scanId.value, path, row.original.device)
@@ -101,7 +118,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
     {
       accessorKey: 'path',
       header: 'Path',
-      meta: { headClass: 'min-w-0 md:min-w-[200px]' },
+      headClass: 'min-w-0 md:min-w-[200px]',
       cell: ({ row }) => {
         const label = row.original.path || row.original.url
         return h(UiTooltipC, { text: label, triggerAs: 'child' }, () => h(NuxtLinkC, {
@@ -118,13 +135,18 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       accessorKey: 'device',
       header: () => h('span', { class: 'sr-only md:not-sr-only' }, 'Device'),
       enableSorting: false,
-      meta: { align: 'center', headClass: 'w-16' },
+      align: 'center',
+      headClass: 'w-16',
       cell: ({ row }) => h('span', { class: 'inline-flex items-center gap-1 text-sm text-muted' }, [
         h(UiIconC, {
-          name: row.original.device === 'mobile' ? 'smartphone' : 'monitor',
+          name: row.original.device === 'mobile'
+            ? 'smartphone'
+            : 'monitor',
           class: 'size-3.5',
         }),
-        h('span', { class: 'sr-only md:not-sr-only' }, row.original.device === 'mobile' ? 'Mobile' : 'Desktop'),
+        h('span', { class: 'sr-only md:not-sr-only' }, row.original.device === 'mobile'
+          ? 'Mobile'
+          : 'Desktop'),
       ]),
     })
   }
@@ -136,7 +158,8 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       accessorKey: 'auditor',
       header: 'Auditor',
       enableSorting: false,
-      meta: { align: 'center', headClass: 'w-20' },
+      align: 'center',
+      headClass: 'w-20',
       cell: ({ row }) => {
         const auditor = row.original.auditor
         if (!auditor)
@@ -147,12 +170,15 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
   }
 
   for (const s of SCORE_COLS) {
+    if (s.key === 'scoreAgenticBrowsing' && !allRows.value.some(row => row.scoreAgenticBrowsing != null))
+      continue
     cols.push({
       id: s.key,
       accessorFn: (row: RouteRow) => (row[s.key] as number | null) ?? undefined,
       header: s.label,
       sortUndefined: 'last',
-      meta: { align: 'right', headClass: 'w-16' },
+      align: 'right',
+      headClass: 'w-16',
       cell: ({ row }) => {
         const score = row.original[s.key] as number | null
         return h('span', { class: `text-sm font-bold tabular-nums ${scoreToColor(score)}` }, scoreToLabel(score))
@@ -168,11 +194,14 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
           return undefined
         const prev = prevMap.value?.get(`${row.device}:${row.path || row.url}`)
         const cur = overallScore(row)
-        return prev == null || cur == null ? undefined : cur - prev
+        return prev == null || cur == null
+          ? undefined
+          : cur - prev
       },
       header: 'Δ',
       sortUndefined: 'last',
-      meta: { align: 'right', headClass: 'w-16' },
+      align: 'right',
+      headClass: 'w-16',
       cell: ({ row }) => {
         if (row.original.device !== previousDevice.value)
           return h('span', { class: 'text-sm text-muted' }, '—')
@@ -185,7 +214,13 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
           return h('span', { class: 'text-muted' }, '—')
         // Raw point delta (not a ratio), so UiTrend renders in 'number' mode —
         // 'percent' would divide by the previous score, which is the wrong signal here.
-        return h(UiTrendC, { value: cur - prev, format: 'number', showSign: true, colored: true, size: 'xs' })
+        return h(UiTrendC, {
+          value: cur - prev,
+          format: 'number',
+          showSign: true,
+          colored: true,
+          size: 'xs',
+        })
       },
     })
   }
@@ -196,7 +231,8 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       accessorFn: (row: RouteRow) => (row[m.key] as number | null) ?? undefined,
       header: m.label,
       sortUndefined: 'last',
-      meta: { align: 'right', headClass: 'w-20' },
+      align: 'right',
+      headClass: 'w-20',
       cell: ({ row }) => h('span', { class: `tabular-nums text-sm font-medium ${cwvColor(m.key, row.original[m.key] as number | null)}` }, formatMetric(row.original[m.key] as number | null, m.unit)),
     })
   }
@@ -205,17 +241,24 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
 })
 
 function columnId(column: UiTableColumn<RouteRow>): string {
-  return column.id ?? ('accessorKey' in column ? String(column.accessorKey) : '')
+  return column.id ?? ('accessorKey' in column
+    ? String(column.accessorKey)
+    : '')
 }
 
 const visibleIds = computed(() => visibleRouteColumns(allColumns.value.map(columnId), mobile.value, columnChoices.value, sorting.value))
 const tableRef = ref<{ table: { setColumnVisibility: (visibility: Record<string, boolean>) => void } } | null>(null)
 watch([tableRef, visibleIds], ([instance, ids]) => {
-  instance?.table.setColumnVisibility(Object.fromEntries(allColumns.value.map(column => [columnId(column), ids.includes(columnId(column))])))
+  instance?.table.setColumnVisibility(Object.fromEntries(allColumns.value.map(column => [
+    columnId(column),
+    ids.includes(columnId(column)),
+  ])))
 }, { flush: 'post', immediate: true })
 const hiddenSort = computed(() => sorting.value.find(sort => !visibleIds.value.includes(sort.id)))
 const columnToggleItems = computed(() => [
-  [{ label: 'Toggle columns', type: 'label' as const }],
+  [
+    { label: 'Toggle columns', type: 'label' as const },
+  ],
   allColumns.value.map((column) => {
     const id = columnId(column)
     return {
@@ -243,7 +286,7 @@ const columnToggleItems = computed(() => [
         </span>
         <span v-if="quick === 'all'" class="text-muted text-xs tabular-nums">
           <span class="text-success font-medium">{{ summary.pass }}</span> pass ·
-          <span class="text-warning font-medium">{{ summary.needs }}</span> Needs improvement ·
+          <span class="text-warning font-medium">{{ summary.needs }}</span> needs improvement ·
           <span class="text-error font-medium">{{ summary.poor }}</span> poor
         </span>
         <span v-else-if="quick === 'failing'" class="text-muted text-xs">
@@ -261,19 +304,15 @@ const columnToggleItems = computed(() => [
       </button>
     </div>
 
-    <!-- Performance metrics with a cross-URL p75 and distribution.
-         percentiles across the visible routes). LCP/CLS/TBT/INP mirrors the
-         PERFORMANCE_COLS below; FCP/SI/TTFB stay behind "More metrics". -->
-    <div v-if="filtered.length" id="route-extra-metrics" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <!-- Performance metrics summary grid, collapsed by default so the routes table sits above the fold. -->
+    <div v-if="filtered.length && showAllMetrics" id="route-extra-metrics" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <MetricStatCard label="Largest Contentful Paint" :values="filtered.map(r => r.lcp)" :thresholds="PERFORMANCE_THRESHOLDS.lcp" :format="(v: number) => formatMetric(v, 'ms')" />
       <MetricStatCard label="Cumulative Layout Shift" :values="filtered.map(r => r.cls)" :thresholds="PERFORMANCE_THRESHOLDS.cls" :format="(v: number) => formatMetric(v, '')" />
       <MetricStatCard label="Total Blocking Time" :values="filtered.map(r => r.tbt)" :thresholds="PERFORMANCE_THRESHOLDS.tbt" :format="(v: number) => formatMetric(v, 'ms')" />
       <MetricStatCard label="Interaction to Next Paint" :values="filtered.map(r => r.inp)" :thresholds="PERFORMANCE_THRESHOLDS.inp" :format="(v: number) => formatMetric(v, 'ms')" />
-      <template v-if="showAllMetrics">
-        <MetricStatCard label="First Contentful Paint" :values="filtered.map(r => r.fcp)" :thresholds="PERFORMANCE_THRESHOLDS.fcp" :format="(v: number) => formatMetric(v, 'ms')" />
-        <MetricStatCard label="Speed Index" :values="filtered.map(r => r.si)" :thresholds="PERFORMANCE_THRESHOLDS.si" :format="(v: number) => formatMetric(v, 'ms')" />
-        <MetricStatCard label="Time to First Byte" :values="filtered.map(r => r.ttfb)" :thresholds="PERFORMANCE_THRESHOLDS.ttfb" :format="(v: number) => formatMetric(v, 'ms')" />
-      </template>
+      <MetricStatCard label="First Contentful Paint" :values="filtered.map(r => r.fcp)" :thresholds="PERFORMANCE_THRESHOLDS.fcp" :format="(v: number) => formatMetric(v, 'ms')" />
+      <MetricStatCard label="Speed Index" :values="filtered.map(r => r.si)" :thresholds="PERFORMANCE_THRESHOLDS.si" :format="(v: number) => formatMetric(v, 'ms')" />
+      <MetricStatCard label="Time to First Byte" :values="filtered.map(r => r.ttfb)" :thresholds="PERFORMANCE_THRESHOLDS.ttfb" :format="(v: number) => formatMetric(v, 'ms')" />
     </div>
 
     <!-- Toolbar -->
@@ -291,7 +330,7 @@ const columnToggleItems = computed(() => [
       />
 
       <!-- Quick filters -->
-      <UiPillSelect v-model="quick" :options="QUICK_FILTERS.map(f => ({ label: f.label, value: f.key }))" />
+      <UiTogglePill v-model="quick" size="xs" :options="QUICK_FILTERS.map(f => ({ label: f.label, value: f.key }))" />
 
       <UiChip purpose="count" size="sm" tabular>
         {{ filtered.length }}<span v-if="filtered.length !== total" class="text-muted/70"> / {{ total }}</span>
@@ -354,7 +393,7 @@ const columnToggleItems = computed(() => [
           </UDropdownMenu>
         </template>
 
-        <template #empty-component>
+        <template #empty>
           <p v-if="store.isActive">
             Routes will appear as they are scanned...
           </p>

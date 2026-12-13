@@ -26,7 +26,9 @@ const showAllImages = ref(false)
 const allImageFindings = computed(() => report.value?.findings ?? [])
 const hiddenImageCount = computed(() => Math.max(0, allImageFindings.value.length - IMAGE_CAP))
 const imageItems = computed(() =>
-  (showAllImages.value ? allImageFindings.value : allImageFindings.value.slice(0, IMAGE_CAP))
+  (showAllImages.value
+    ? allImageFindings.value
+    : allImageFindings.value.slice(0, IMAGE_CAP))
     .map(f => ({ ...f, value: f.imageUrl })),
 )
 
@@ -38,28 +40,21 @@ function hideBrokenImage(event: Event): void {
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-end">
-      <UiButton purpose="link" size="sm" icon="list" :to="`${scanBase}/routes`">
-        View routes
-      </UiButton>
-    </div>
-
     <UiCard v-if="report.findings?.length" size="sm">
       <QueryError v-if="linksError" :error="linksError" :on-retry="refreshLinks" />
       <p v-else-if="linksPending" role="status" class="pb-2 text-sm text-muted">
         Loading affected route links
       </p>
       <template #header>
-        <h3 class="text-label text-dimmed flex items-center gap-2">
-          <UiIcon name="image" class="size-4" />
-          Image Optimization
+        <h2 class="text-heading text-default flex items-center gap-2">
+          Image optimization
           <UiChip purpose="count">
             {{ report.findings.length }} issues
           </UiChip>
           <UiChip v-if="report.totalBytesSavable > 0" purpose="status" status="warning">
             {{ fmtBytes(report.totalBytesSavable) }} savable
           </UiChip>
-        </h3>
+        </h2>
       </template>
       <div v-if="report.severityCounts" class="flex gap-2 flex-wrap mb-4">
         <UiChip v-if="report.severityCounts.critical > 0" purpose="status" status="error">
