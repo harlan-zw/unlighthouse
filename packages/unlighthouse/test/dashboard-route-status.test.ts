@@ -11,6 +11,7 @@ describe('dashboard SPA route status', () => {
     '/sites/example.com',
     '/sites/example.com/compare',
     '/sites/example.com/compare?base=base-id&current=current-id',
+    '/sites/example.com/scans/scan-id',
     '/sites/example.com/scans/scan-id/overview',
     '/sites/example.com/scans/scan-id/routes',
     '/sites/example.com/scans/scan-id/route/%2Fblog',

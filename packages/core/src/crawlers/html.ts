@@ -271,8 +271,13 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         if (seed && !seedKeys.has(key)) {
           seedKeys.add(key)
           const message = linkedDownloads.get(key)
-          if (message)
-            emit({ type: 'url-failed', url: key, error: new Error(message) })
+          if (message) {
+            emit({
+              type: 'url-failed',
+              url: key,
+              error: new Error(message),
+            })
+          }
         }
         return
       }
@@ -336,10 +341,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       if (signal.aborted || result._tag === 'Skip')
         return
       if (result._tag === 'Download') {
-        if (seedKeys.has(input))
-          emit({ type: 'url-failed', url: input, error: new Error(result.message) })
-        else if (!seedsDone)
+        if (seedKeys.has(input)) {
+          emit({
+            type: 'url-failed',
+            url: input,
+            error: new Error(result.message),
+          })
+        }
+        else if (!seedsDone) {
           linkedDownloads.set(input, result.message)
+        }
         return
       }
       if (result._tag === 'Err') {

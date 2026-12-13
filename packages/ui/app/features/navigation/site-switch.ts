@@ -13,11 +13,13 @@ export function siteSwitchDestination(route: SiteSwitchRoute, slug: string, late
   if (scanSection) {
     if (!latestScanId)
       return { path: base }
-    const section = scanSection[1] || 'routes'
-    const preservedSection = section === 'overview' || section === 'routes' || /^packs\/[^/]+$/.test(section)
-      ? section
-      : 'routes'
-    return { path: `${base}/scans/${encodeURIComponent(latestScanId)}/${preservedSection}` }
+    const section = (scanSection[1] || '').replace(/\/$/, '')
+    const scanBase = `${base}/scans/${encodeURIComponent(latestScanId)}`
+    if (!section || section === 'overview')
+      return { path: scanBase }
+    if (section === 'routes' || /^packs\/[^/]+$/.test(section))
+      return { path: `${scanBase}/${section}` }
+    return { path: `${scanBase}/routes` }
   }
   if (/^\/sites\/[^/]+\/compare$/.test(route.path))
     return { path: `${base}/compare` }

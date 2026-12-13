@@ -747,15 +747,23 @@ describe('createUnlighthouseCore orchestration', () => {
     const core = createUnlighthouseCore({
       config: baseConfig,
       auditor: passingAuditor(),
-      seeds: manualSeeds({ urls: [root] }),
+      seeds: manualSeeds({
+        urls: [root],
+      }),
       crawler: htmlCrawler({
         fetch: async input => String(input) === root
-          ? new Response('<a href="/missing">Broken</a><a href="/missing">Again</a>', { headers: { 'content-type': 'text/html' } })
+          ? new Response('<a href="/missing">Broken</a><a href="/missing">Again</a>', {
+              headers: { 'content-type': 'text/html' },
+            })
           : new Response('Not found', { status: 404 }),
       }),
       storage,
     })
-    const session = core.run({ overrides: { device: ['mobile', 'desktop'] } })
+    const session = core.run({
+      overrides: {
+        device: ['mobile', 'desktop'],
+      },
+    })
     const events: HookEvent[] = []
     session.subscribe(event => events.push(event))
     const { summary } = await session.done

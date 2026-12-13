@@ -233,9 +233,18 @@ describe('hTML crawler', () => {
   it.each([undefined, 4])('checks downloads and excluded redirects with a route limit of %s', async (maxRoutes) => {
     const site = await fixture({
       '/': '<a href="/download">PDF</a><a href="/old">Old</a>',
-      '/download': { status: 200, headers: { 'content-type': 'application/pdf' } },
-      '/old': { status: 302, headers: { location: '/excluded' } },
-      '/specified': { status: 200, headers: { 'content-type': 'application/json' } },
+      '/download': {
+        status: 200,
+        headers: { 'content-type': 'application/pdf' },
+      },
+      '/old': {
+        status: 302,
+        headers: { location: '/excluded' },
+      },
+      '/specified': {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      },
     })
     try {
       const failed: string[] = []
@@ -260,7 +269,10 @@ describe('hTML crawler', () => {
   it.each(['before', 'after'])('reports a non-HTML seed once when it arrives %s link discovery', async (order) => {
     const site = await fixture({
       '/': '<a href="/data">Data</a><a href="/end">End</a>',
-      '/data': { status: 200, headers: { 'content-type': 'application/json' } },
+      '/data': {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      },
       '/end': '<p>Done</p>',
     })
     const end = Promise.withResolvers<void>()
@@ -295,7 +307,10 @@ describe('hTML crawler', () => {
   it.each([204, 205])('rejects HTTP %i even with HTML headers', async (status) => {
     const site = await fixture({
       '/': '<a href="/empty">Empty</a>',
-      '/empty': { status, headers: { 'content-type': 'text/html' } },
+      '/empty': {
+        status,
+        headers: { 'content-type': 'text/html' },
+      },
     })
     try {
       const events: CrawlEvent[] = []

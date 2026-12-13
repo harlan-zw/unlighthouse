@@ -214,7 +214,7 @@ export function useSiteOverview() {
       return
     }
     toast.success('Rescan started')
-    router.push(`/sites/${slug}/scans/${result.data.scanId}/overview`)
+    router.push(scanLinkPath(slug, result.data.scanId))
   }
 
   const deleteMutation = useApiMutation('scan.delete', {
