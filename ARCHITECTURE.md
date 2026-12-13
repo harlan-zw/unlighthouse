@@ -176,6 +176,8 @@ The CLI downloads exact dependency versions when a feature needs them.
 
 Downloads use `UNLIGHTHOUSE_RUNTIME_CACHE`, or `$XDG_CACHE_HOME/unlighthouse/runtime`.
 Without XDG settings, the cache uses `~/.cache/unlighthouse/runtime`.
+If the default fails permission checks, downloads use `$XDG_CACHE_HOME/unlighthouse-runtime` or `~/.unlighthouse-runtime` when XDG is unset.
+Explicit cache paths and the new directory must pass the same checks.
 Package installs use temporary folders, process locks, and atomic publication.
 Completed downloads work offline. The first use needs network access.
 Pure runtime dependencies are bundled with their license notices.

@@ -30,7 +30,7 @@ export interface RuntimeDownloadOptions {
 }
 
 /** POSIX executable caches must not be replaceable by another local account. */
-export async function prepareRuntimeCache(cache: string): Promise<void> {
+async function createAndCheckCache(cache: string): Promise<string | undefined> {
   cache = resolve(cache)
   await mkdir(cache, { recursive: true, mode: 0o700 })
   if (!process.getuid)
@@ -45,7 +45,7 @@ export async function prepareRuntimeCache(cache: string): Promise<void> {
       const publicRoot = directory === root && !info.isSymbolicLink() && (info.mode & 0o077) !== 0
       const stickyParent = directory !== root && (info.mode & 0o1000) !== 0
       if (!trustedOwner || publicRoot || (writable && !stickyParent))
-        throw new Error(`Runtime cache is not protected: ${directory}. Use a private directory with protected parents.`)
+        return directory
       const parent = dirname(directory)
       if (parent === directory)
         break
@@ -54,8 +54,21 @@ export async function prepareRuntimeCache(cache: string): Promise<void> {
   }
 }
 
-export function runtimeCacheDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  return env.UNLIGHTHOUSE_RUNTIME_CACHE ?? join(env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'unlighthouse', 'runtime')
+export async function prepareRuntimeCache(cacheDir: string | undefined, env: NodeJS.ProcessEnv): Promise<string> {
+  const configured = cacheDir ?? env.UNLIGHTHOUSE_RUNTIME_CACHE
+  const base = env.XDG_CACHE_HOME ?? join(homedir(), '.cache')
+  let cache = configured ?? join(base, 'unlighthouse', 'runtime')
+  let unsafe = await createAndCheckCache(cache)
+  if (unsafe && configured === undefined) {
+    // Older releases could leave both directories writable. Never trust or chmod their contents.
+    cache = env.XDG_CACHE_HOME
+      ? join(base, 'unlighthouse-runtime')
+      : join(homedir(), '.unlighthouse-runtime')
+    unsafe = await createAndCheckCache(cache)
+  }
+  if (unsafe)
+    throw new Error(`Runtime cache is not protected: ${unsafe}. Use a private directory with protected parents.`)
+  return cache
 }
 
 export function npmCommand(env: NodeJS.ProcessEnv): { command: string, prefix: string[] } {
@@ -272,8 +285,7 @@ export async function downloadRuntimePackages(packages: Record<string, string>, 
       ? [policy]
       : []),
   ])).digest('hex').slice(0, 20)
-  const cache = options.cacheDir ?? runtimeCacheDirectory(env)
-  await prepareRuntimeCache(cache)
+  const cache = await prepareRuntimeCache(options.cacheDir, env)
   const destination = join(cache, key)
   const ready = join(destination, 'ready')
   const resolve = (directory = destination) => {

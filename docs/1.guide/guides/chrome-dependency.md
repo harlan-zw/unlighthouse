@@ -50,5 +50,8 @@ The standalone Core package keeps the dependencies supplied by its host.
 
 Set `UNLIGHTHOUSE_RUNTIME_CACHE` to select the shared dependency cache.
 The default follows `XDG_CACHE_HOME`, or uses `~/.cache/unlighthouse/runtime`.
+If the default fails permission checks, Unlighthouse uses `$XDG_CACHE_HOME/unlighthouse-runtime` or `~/.unlighthouse-runtime` when XDG is unset.
+It checks the new directory before use and downloads the required files again.
+Explicit cache paths must pass the same checks. Unlighthouse never redirects them.
 
 `puppeteerOptions.executablePath` has no effect on the v1 local auditor.

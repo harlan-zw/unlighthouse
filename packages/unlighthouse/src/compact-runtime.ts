@@ -9,17 +9,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { unzipSync } from 'fflate'
 import { fetchAuditArtifact, verifyAuditArchive } from './audit-artifact'
 import { auditArtifactPin, hasNpmDownloadConfig, parseAuditArtifact } from './audit-download-config'
-import { downloadRuntimePackages, prepareRuntimeCache, runtimeCacheDirectory, withRuntimeDownloadLock } from './runtime-download'
+import { downloadRuntimePackages, prepareRuntimeCache, withRuntimeDownloadLock } from './runtime-download'
+
+interface ExtractionOptions extends Pick<RuntimeDownloadOptions, 'cacheDir' | 'env' | 'signal'> {
+  maxBytes?: number
+}
 
 /** Bounded, atomic extraction protects shared caches from interrupted or invalid downloads. */
-export async function extractAuditRuntime(destination: string, readArchive: () => Promise<Uint8Array>, options: { signal?: AbortSignal, maxBytes?: number } = {}): Promise<(specifier: string) => string> {
+export async function extractAuditRuntime(sha256: string, readArchive: () => Promise<Uint8Array>, options: ExtractionOptions = {}): Promise<(specifier: string) => string> {
+  options.signal?.throwIfAborted()
+  const cache = await prepareRuntimeCache(options.cacheDir, {
+    ...process.env,
+    ...options.env,
+  })
+  const destination = join(cache, `audit-${sha256}`)
   const ready = join(destination, 'ready')
   const resolver = () => {
     const require = createRequire(join(destination, 'package.json'))
     return (specifier: string) => pathToFileURL(require.resolve(specifier)).href
   }
-  options.signal?.throwIfAborted()
-  await prepareRuntimeCache(dirname(destination))
   if (existsSync(ready))
     return resolver()
   return withRuntimeDownloadLock(`${destination}.lock`, async () => {
@@ -84,8 +92,7 @@ export async function downloadAuditRuntime(options: AuditRuntimeDownloadOptions 
     ...options.env,
   }
   const url = options.url ?? env.UNLIGHTHOUSE_RUNTIME_URL
-  const destination = join(options.cacheDir ?? runtimeCacheDirectory(env), `audit-${artifact.sha256}`)
-  return extractAuditRuntime(destination, async () => {
+  return extractAuditRuntime(artifact.sha256, async () => {
     if (!url && (options.install || hasNpmDownloadConfig(env))) {
       const resolve = await downloadRuntimePackages({ '@unlighthouse/lighthouse-runtime': artifact.version }, {
         ...options,
