@@ -37,7 +37,8 @@ export function useSiteMenu() {
     () => ({ page: 1, pageSize: 200 }),
     {
       key: () => `sitemenu:history:${slug.value}`,
-      enabled: computed(() => Boolean(slug.value) && !currentSite.value),
+      // Wait for sites.list to resolve before deciding the origin is unregistered.
+      enabled: computed(() => Boolean(data.value) && Boolean(slug.value) && !currentSite.value),
       staleTime: 60_000,
     },
   )
