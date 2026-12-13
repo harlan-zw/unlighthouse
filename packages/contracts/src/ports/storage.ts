@@ -121,6 +121,8 @@ export interface FindPreviousQuery {
   device: Device
   branch?: string
   excludeScanId?: string
+  beforeStartedAt?: string
+  allowCrossBranch?: boolean
 }
 
 export interface ScanRepository {

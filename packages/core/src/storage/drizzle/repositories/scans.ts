@@ -13,9 +13,32 @@ import type {
 import type { DrizzleDatabase, IdempotentWriteExecutor } from '../types'
 import { scans } from '@unlighthouse/contracts/drizzle'
 import { ScanSchema } from '@unlighthouse/contracts/types/atoms'
-import { and, desc, eq, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, ne, sql } from 'drizzle-orm'
 
 const DEFAULT_PAGE_SIZE = 50
+
+function isStrictlyBefore(candidateIso: string, targetIso: string): boolean {
+  const candidateMs = Date.parse(candidateIso)
+  const targetMs = Date.parse(targetIso)
+  if (Number.isFinite(candidateMs) && Number.isFinite(targetMs))
+    return candidateMs < targetMs
+  return candidateIso < targetIso
+}
+
+function compareNewestFirst(a: Pick<ScanRow, 'startedAt' | 'createdAtMs'>, b: Pick<ScanRow, 'startedAt' | 'createdAtMs'>): number {
+  const aMs = Date.parse(a.startedAt)
+  const bMs = Date.parse(b.startedAt)
+  if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+    if (bMs !== aMs)
+      return bMs - aMs
+  }
+  else if (b.startedAt !== a.startedAt) {
+    return b.startedAt > a.startedAt
+      ? 1
+      : -1
+  }
+  return b.createdAtMs - a.createdAtMs
+}
 
 function rowToScan(row: ScanRow): Scan {
   const { createdAtMs: _ignored, ...rest } = row
@@ -74,23 +97,46 @@ export function createScanRepository(db: DrizzleDatabase, retryIdempotentWrite?:
     async findPrevious(q: FindPreviousQuery): Promise<Scan | null> {
       const conditions = [
         eq(scans.site, q.site),
-        eq(scans.device, q.device),
         eq(scans.status, 'complete'),
+        isNotNull(scans.summary),
       ]
-      if (q.branch !== undefined)
+      if (q.branch !== undefined && !q.allowCrossBranch)
         conditions.push(eq(scans.ciBranch, q.branch))
       if (q.excludeScanId !== undefined)
         conditions.push(ne(scans.scanId, q.excludeScanId))
 
-      const [row] = await db
+      const rows = await db
         .select<ScanRow>()
         .from(scans)
         .where(and(...conditions))
         .orderBy(desc(scans.startedAt), desc(scans.createdAtMs))
-        .limit(1)
 
-      return row
-        ? rowToScan(row)
+      const eligible = rows
+        .filter((row) => {
+          const devices = row.summary?.devices?.length
+            ? row.summary.devices
+            : [row.device]
+          if (!devices.includes(q.device))
+            return false
+          if ((row.summary?.completed ?? 0) <= 0)
+            return false
+          if (q.beforeStartedAt !== undefined && !isStrictlyBefore(row.startedAt, q.beforeStartedAt))
+            return false
+          return true
+        })
+        .sort(compareNewestFirst)
+
+      if (q.branch !== undefined) {
+        const sameBranch = eligible.find(row => row.ciBranch === q.branch)
+        if (sameBranch)
+          return rowToScan(sameBranch)
+        if (!q.allowCrossBranch)
+          return null
+      }
+
+      const best = eligible[0]
+      return best
+        ? rowToScan(best)
         : null
     },
 

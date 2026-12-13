@@ -8,7 +8,7 @@ Scope: dashboard navigation. Terms follow existing routes, contracts, and the re
 | --- | --- | --- | --- | --- | --- |
 | Site | Workspace | sites.list | Sites | Many | Site |
 | Scan | Site | history.list | Scans | Many | Scan |
-| Pack | Workspace | pack.list | Scans | Many registered recipes | Pack |
+| Check | Workspace | pack.list | Scans | Many registered checks | Check |
 | Browse | Workspace | Sidebar navigation | UI | One mode | Browse |
 | Agents | Workspace | Agent setup page | UI | One mode | Agents |
 | MCP | Agents | packages/mcp | MCP | One transport | MCP |
@@ -30,14 +30,14 @@ Collisions: none in the navigation scope.
 **Never:** session when referring to a Scan.
 **Casing:** Scan in headings, scan in prose.
 
-### Pack
-**Is:** a registered Unlighthouse recipe that analyzes scan results and produces a pack report.
-**Use for:** pack.list entries and scan pack pages.
-**Never:** plugin when referring to a Pack.
-**Casing:** Pack in headings, pack in prose.
+### Check
+**Is:** a registered Unlighthouse analysis that inspects scan results and produces a check report.
+**Use for:** UI check navigation, check summaries, and scan check pages. Keep internal command and route identifiers (`pack.list`, `pack.run`, `/packs/`) unchanged.
+**Never:** plugin, or user-facing Pack when referring to a Check.
+**Casing:** Check in headings, check in prose.
 
 ### Browse
-**Is:** the mode for Sites, Scans, and Packs.
+**Is:** the mode for Sites, Scans, and Checks.
 **Use for:** sidebar mode navigation.
 **Never:** Explorer as a replacement mode label.
 **Casing:** Browse.
@@ -62,7 +62,10 @@ Collisions: none in the navigation scope.
 
 ## Banned
 
-Bans apply only to replacement labels for these concepts, not frozen identifiers or existing audit names.
+Bans apply to user-facing labels. Internal command and route identifiers (`pack.list`, `pack.run`, `/packs/`) and existing Lighthouse audit names stay unchanged.
+
+- Never use `Pack` or `Packs` in user-facing UI labels; use `Check` or `Checks`.
+- Never use `entries` or `URL/device entries` for routes; use `routes`, `audited routes`, or `URLs` for URL-scoped metrics.
 
 ## Open questions
 

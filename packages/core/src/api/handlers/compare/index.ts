@@ -1,6 +1,6 @@
 // compare.* handlers operate on the v2 Storage port (ScanRoute rows).
 
-import type { ScanId } from '@unlighthouse/contracts/types/atoms'
+import type { Category, Device, Scan, ScanId, ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { Handler, HandlerCtx } from '../types'
 import { CompareDetail, CompareFindPrevious, CompareMarkdown, CompareRun } from '@unlighthouse/contracts/commands'
 import {
@@ -8,9 +8,59 @@ import {
   compareRoutes,
   selectDetailRows,
 } from '../../../comparison/policy'
+import { aggregateScores } from '../../../scan/route-audit'
 import { loadScanRoutes } from '../scan-routes'
 import { renderCompareMarkdown } from './markdown'
 import { computePackDiffs } from './pack-diffs'
+
+function earlierIso(a: string, b: string): string {
+  const aMs = Date.parse(a)
+  const bMs = Date.parse(b)
+  if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+    return aMs <= bMs
+      ? a
+      : b
+  }
+  return a <= b
+    ? a
+    : b
+}
+
+function summaryForCompareDevice(
+  scan: Scan | null,
+  scopedRoutes: ScanRoute[],
+  device: Device,
+): { scoreAverage: number | null, scoresByCategory: Partial<Record<Category, number>> } {
+  const byDevice = scan?.summary?.scoresByDevice?.[device]
+  if (byDevice) {
+    return {
+      scoreAverage: byDevice.scoreAverage,
+      scoresByCategory: byDevice.scoresByCategory,
+    }
+  }
+
+  if (scan?.summary) {
+    const devices = scan.summary.devices
+    const singleMatchingDevice = (!devices || (devices.length === 1 && devices[0] === device))
+      && scan.device === device
+    if (singleMatchingDevice) {
+      return {
+        scoreAverage: scan.summary.scoreAverage,
+        scoresByCategory: scan.summary.scoresByCategory,
+      }
+    }
+  }
+
+  if (scopedRoutes.length > 0) {
+    const aggregated = aggregateScores(scopedRoutes)
+    return {
+      scoreAverage: aggregated.scoreAverage,
+      scoresByCategory: aggregated.scoresByCategory,
+    }
+  }
+
+  return { scoreAverage: null, scoresByCategory: {} }
+}
 
 async function runCompare(ctx: HandlerCtx, baseScanId: ScanId, currentScanId: ScanId, thresholds?: Record<string, number>) {
   const [baseRoutes, currentRoutes] = await Promise.all([
@@ -78,9 +128,16 @@ export const compareDetail: Handler<typeof CompareDetail> = {
       ctx.storage.scans.get(input.currentScanId),
     ])
 
+    const scopedBaseRoutes = input.device
+      ? baseRoutes.filter(route => route.device === input.device)
+      : baseRoutes
+    const scopedCurrentRoutes = input.device
+      ? currentRoutes.filter(route => route.device === input.device)
+      : currentRoutes
+
     const comparison = compareRoutes({
-      baseRoutes,
-      currentRoutes,
+      baseRoutes: scopedBaseRoutes,
+      currentRoutes: scopedCurrentRoutes,
       thresholds: input.thresholds,
     })
     const filtered = selectDetailRows(comparison.rows, input.filter ?? {}, input.sort || 'delta-perf-desc')
@@ -91,11 +148,24 @@ export const compareDetail: Handler<typeof CompareDetail> = {
     const start = (page - 1) * pageSize
     const items = filtered.slice(start, start + pageSize)
 
-    const baseAvg = baseScan?.summary?.scoreAverage ?? null
-    const currentAvg = currentScan?.summary?.scoreAverage ?? null
+    const baseSummary = input.device
+      ? summaryForCompareDevice(baseScan, scopedBaseRoutes, input.device)
+      : {
+          scoreAverage: baseScan?.summary?.scoreAverage ?? null,
+          scoresByCategory: baseScan?.summary?.scoresByCategory,
+        }
+    const currentSummary = input.device
+      ? summaryForCompareDevice(currentScan, scopedCurrentRoutes, input.device)
+      : {
+          scoreAverage: currentScan?.summary?.scoreAverage ?? null,
+          scoresByCategory: currentScan?.summary?.scoresByCategory,
+        }
+
+    const baseAvg = baseSummary.scoreAverage
+    const currentAvg = currentSummary.scoreAverage
     const categoryDeltas = categoryDeltasFromSummaries(
-      baseScan?.summary?.scoresByCategory,
-      currentScan?.summary?.scoresByCategory,
+      baseSummary.scoresByCategory,
+      currentSummary.scoresByCategory,
     )
 
     return CompareDetail.output.parse({
@@ -154,11 +224,27 @@ export const compareMarkdown: Handler<typeof CompareMarkdown> = {
 export const compareFindPrevious: Handler<typeof CompareFindPrevious> = {
   command: CompareFindPrevious,
   async run(input, ctx) {
+    let beforeStartedAt = input.beforeStartedAt
+    if (input.currentScanId) {
+      const currentScan = await ctx.storage.scans.get(input.currentScanId)
+      if (!currentScan) {
+        if (!beforeStartedAt)
+          return CompareFindPrevious.output.parse({ scanId: null })
+      }
+      else {
+        beforeStartedAt = beforeStartedAt
+          ? earlierIso(beforeStartedAt, currentScan.startedAt)
+          : currentScan.startedAt
+      }
+    }
+
     const previous = await ctx.storage.scans.findPrevious({
       site: input.site,
       device: input.device,
       branch: input.branch,
-      excludeScanId: input.excludeScanId,
+      excludeScanId: input.excludeScanId ?? input.currentScanId,
+      beforeStartedAt,
+      allowCrossBranch: input.allowCrossBranch,
     })
     return CompareFindPrevious.output.parse({ scanId: previous?.scanId ?? null })
   },

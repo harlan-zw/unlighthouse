@@ -33,13 +33,13 @@ Generic UI primitives, tokens, fonts, motion, chart helpers, formatters, and des
 
 Primitives must render with prop fixtures alone: no `useFetch`, no API client, no auth or billing state. Domain data arrives via props or slots.
 
-### 2. App-global — `packages/ui/app/components/`
+### 2. App-global (`packages/ui/app/components/`)
 
 Unlighthouse-wide components shared across two or more unrelated features. Auto-imported under their bare name (`<AppSidebar>`, `<QueryError>`, `<SidebarShell>`). This is where a feature component graduates to once a second feature needs it.
 
-### 3. Feature-local — `packages/ui/app/features/<feature>/components/`
+### 3. Feature-local (`packages/ui/app/features/<feature>/components/`)
 
-Components scoped to a single feature (`scan`, `sites`, `compare`, `dashboard`). **Not auto-imported** — import them explicitly: `import ScoreRing from '~/features/scan/components/ScoreRing.vue'`. The explicit import is the signal that the component is feature-private; promote to app-global only when a second, unrelated feature imports it.
+Components scoped to a single feature (`scan`, `sites`, `compare`, `dashboard`). **Not auto-imported**: import them explicitly (`import ScoreRing from '~/features/scan/components/ScoreRing.vue'`). The explicit import signals that the component is feature-private; promote to app-global only when a second, unrelated feature imports it.
 
 ### Placement decision
 
@@ -56,7 +56,7 @@ Before building any primitive from scratch, check the DS layer first. A hand-rol
 
 ---
 
-## Component bans — use the wrapper, not the raw primitive
+## Component bans: use the wrapper, not the raw primitive
 
 The DS layer ships opinionated wrappers around Nuxt UI primitives so chrome (shadow, ring, motion, semantics) stays consistent. Raw primitives bypass the design system and are review hard-rejects.
 
@@ -87,7 +87,7 @@ UI strings, empty states, error messages and tooltips read like CLI output, not 
 | "Configure scan settings" | "Set throttling, device, and route discovery" |
 | "Welcome! Let's get started" | "Connect a site to run your first audit" |
 | "There was an error" | "Scan failed: connection refused on `:3000`. Check the server is running and retry." |
-| "Good job!" | "92 — passing" |
+| "Good job!" | "92, passing" |
 
 **Rules:**
 - Lead with the noun and the number. State what is, not what could be.
@@ -96,8 +96,8 @@ UI strings, empty states, error messages and tooltips read like CLI output, not 
 - "View report" is canonical for opening a scan result. No "Learn more", "Get started", "Discover", "Unlock".
 - Error strings name the failure and the next action in one sentence.
 - Button labels are `verb + object`: `Run scan`, `Export results`, `View report`. Never `OK`, `Submit`, or bare verbs.
-- Score copy pairs number with status: `92 — passing` not `Good`.
-- Severity labels: `critical / serious / moderate / minor / info` — match audit conventions, don't soften.
+- Score copy pairs number with status: `92, passing` not `Good`.
+- Severity labels: `critical / serious / moderate / minor / info`. Match audit conventions; do not soften.
 
 ---
 
@@ -125,10 +125,10 @@ Light **and** dark. `colorMode.preference: 'system'`. Every surface must resolve
 ui: { colors: { primary: 'violet', neutral: 'slate', pro: 'violet' } }
 ```
 
-Both `slate` (neutral) and `violet` (primary) are OKLCH scales at hue 292, so neutrals carry a faint violet cast and brand color sits in the same family. The interface reads editorial and professional — closer to Stripe / Linear / Notion than a colorful SaaS dashboard.
+Both `slate` (neutral) and `violet` (primary) are OKLCH scales at hue 292, so neutrals carry a faint violet cast and brand color sits in the same family. The interface reads editorial and professional, closer to Stripe, Linear, or Notion than a colorful SaaS dashboard.
 
-- **Primary CTAs** resolve to inverted neutral (`bg-inverted` / `text-inverted`) — near-white on dark, dark slate on light. The "lit from above" Vercel / Linear pattern. The CTA reads as a typographic moment, not a colored splash.
-- **Saturated violet is reserved for `color="pro"`** — purchase / upgrade moments only. It is intentionally *not* expressible through `UiButton`'s `purpose` prop; you must drop to a raw `color="pro"` to use it.
+- **Primary CTAs** resolve to inverted neutral (`bg-inverted` / `text-inverted`), near-white on dark and dark slate on light. The "lit from above" Vercel / Linear pattern. The CTA reads as a typographic moment, not a colored splash.
+- **Saturated violet is reserved for `color="pro"`**: purchase and upgrade moments only. It is intentionally *not* expressible through `UiButton`'s `purpose` prop; you must drop to a raw `color="pro"` to use it.
 - **Active nav, selected rows, hovered links** use `text-highlighted` and `bg-elevated`, never a saturated tint.
 
 ### Semantic tokens (never hardcode hex)
@@ -150,7 +150,7 @@ Saturated color in chrome is permitted only when it encodes information. Source 
 | Status (`success / error / warning / info / neutral`) | `semanticColors`, `thresholdToSemantic(value, good, poor)`, `thresholdHex(...)` |
 | Health rollup (`healthy / attention / issues / unknown`) | `healthToSemantic`, `healthColors` |
 | Chart series identity | `dataVizColors` (`vizColorMap`) |
-| Lighthouse score → color / label | `useScoreColor()` (app) — `scoreToColor`, `scoreToBg`, `scoreToRingColor`, `scoreToLabel` |
+| Lighthouse score → color / label | `useScoreColor()` (app): `scoreToColor`, `scoreToBg`, `scoreToRingColor`, `scoreToLabel` |
 
 Lighthouse thresholds: `>= 0.9` success, `>= 0.5` warning, `< 0.5` error.
 
@@ -164,10 +164,10 @@ Before adding any non-neutral color: does it encode a status, a health state, or
 
 | Token | Font | Usage |
 |-------|------|-------|
-| `--font-sans` / `--font-display` | Hubot Sans (variable, wght 200–900, wdth 75–125%) | Body, UI, headings |
+| `--font-sans` / `--font-display` | Hubot Sans (variable, wght 200 to 900, wdth 75 to 125%) | Body, UI, headings |
 | `--font-mono` | Fira Code | URLs, route paths, status codes, raw audit output |
 
-Hubot Sans is a single variable family driving both body and display via axis tokens — there is no separate display font. Avoid the top-5 web fonts (Inter, Roboto, Open Sans, Lato, Montserrat) and bare `system-ui`.
+Hubot Sans is a single variable family driving both body and display via axis tokens; there is no separate display font. Avoid the top 5 web fonts (Inter, Roboto, Open Sans, Lato, Montserrat) and bare `system-ui`.
 
 **Type axes** (`:root` in `css/global.css`, the single source of truth):
 
@@ -180,7 +180,7 @@ Hubot Sans is a single variable family driving both body and display via axis to
 
 `.dashboard-theme` overrides the size tokens to a denser tier (title 1rem / heading 0.8125rem / sub 0.75rem) and sets tabular numerals globally. Use the semantic text classes (`.text-title`, `.text-heading`, `.text-subheading`, `.numerals-display`, `.eyebrow`) so context retunes them automatically.
 
-Use `tabular-nums` / `.numerals-display` on every columnar or hero number — scores, durations, byte counts, percentages. Type scale is rem-fixed; this is application UI, avoid `clamp()` fluid scales in dashboard text. With chrome stripped of saturation, typography carries the hierarchy color used to provide — lean on size, weight, and width axes.
+Use `tabular-nums` / `.numerals-display` on every columnar or hero number: scores, durations, byte counts, and percentages. Type scale is rem-fixed; this is application UI, so avoid `clamp()` fluid scales in dashboard text. With chrome stripped of saturation, typography carries the hierarchy color used to provide; lean on size, weight, and width axes.
 
 ---
 
@@ -192,17 +192,17 @@ Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build an
 
 | Preset | Use |
 |--------|-----|
-| `--elevation-inset` | Recessed carved edge — resting stat cards, skeletons |
-| `--elevation-flat` | 1px hairline, zero lift — dashboard cards, table shells |
-| `--elevation-raised` | Resting drop shadow + bevel — marketing cards, hover |
-| `--elevation-overlay` | Atmospheric shadow — modals, drawers, alerts |
-| `--elevation-popover` | Atmospheric + brand bevel — tooltips, popovers, dropdowns |
-| `--elevation-emphasis` | The one in-page contrast move — max one surface per page |
+| `--elevation-inset` | Recessed carved edge: resting stat cards, skeletons |
+| `--elevation-flat` | 1px hairline, zero lift: dashboard cards, table shells |
+| `--elevation-raised` | Resting drop shadow + bevel: marketing cards, hover |
+| `--elevation-overlay` | Atmospheric shadow: modals, drawers, alerts |
+| `--elevation-popover` | Atmospheric + brand bevel: tooltips, popovers, dropdowns |
+| `--elevation-emphasis` | The one in-page contrast move: max one surface per page |
 | `--elevation-hover` | Accent-tinted halo, hover-only |
 
-`.dashboard-theme` remaps `--elevation-raised` → `--elevation-flat`, so dashboard cards resolve to a hairline ring and sit flat instead of floating. `--shadow-focus` is the standalone focus ring, orthogonal to the ladder.
+`.dashboard-theme` remaps `--elevation-raised` to `--elevation-flat`, so dashboard cards resolve to a hairline ring and sit flat instead of floating. `--shadow-focus` is the standalone focus ring, orthogonal to the ladder.
 
-**Radius** — `--ui-radius: 0.5rem`. `rounded-full` for dots / avatars / status pills; `rounded-md` for badges / buttons / inputs; `rounded-lg` for cards / panels / modals / tooltips / popovers. `rounded-xl` / `rounded-2xl` are absent by design — if a surface looks soft, drop a tier.
+**Radius:** `--ui-radius: 0.5rem`. `rounded-full` for dots, avatars, and status pills; `rounded-md` for badges, buttons, and inputs; `rounded-lg` for cards, panels, modals, tooltips, and popovers. `rounded-xl` and `rounded-2xl` are absent by design; if a surface looks soft, drop a tier.
 
 ---
 
@@ -218,15 +218,15 @@ Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build an
 | `danger` | Destructive | error soft (ghost when icon-only) |
 | `link` | Tertiary action below a cta/secondary | neutral link, no chrome |
 
-`cta` at `lg`/`xl` gets the full cursor-tracked CTA motion; smaller and `quiet` buttons stay subtle. For the saturated violet purchase button, drop to a raw `<UButton color="pro" variant="solid">` — `purpose` deliberately can't express brand violet.
+`cta` at `lg`/`xl` gets the full cursor-tracked CTA motion; smaller and `quiet` buttons stay subtle. For the saturated violet purchase button, drop to a raw `<UButton color="pro" variant="solid">`: `purpose` deliberately can't express brand violet.
 
 ---
 
 ## Spacing, density & motion
 
-4pt base grid: `1 2 3 4 6 8 12 16`. Avoid `5 7 9 10 11`. Density tokens (`--density-card-padding`, `--density-element-gap`, `--density-section-gap`) are the central knobs consumed by `UiCard` — tune there, not per-page. Dashboards use the compact end; reserve generous spacing (`py-12`+) for onboarding / marketing surfaces.
+4pt base grid: `1 2 3 4 6 8 12 16`. Avoid `5 7 9 10 11`. Density tokens (`--density-card-padding`, `--density-element-gap`, `--density-section-gap`) are the central knobs consumed by `UiCard`: tune there, not per-page. Dashboards use the compact end; reserve generous spacing (`py-12`+) for onboarding and marketing surfaces.
 
-Motion-v is imported directly in components (`import { m } from 'motion-v'`) — there is no Nuxt module in this version. Easing tokens:
+Motion-v is imported directly in components (`import { m } from 'motion-v'`); there is no Nuxt module in this version. Easing tokens:
 
 ```css
 --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
@@ -234,13 +234,13 @@ Motion-v is imported directly in components (`import { m } from 'motion-v'`) —
 --ease-exit:     cubic-bezier(0.4, 0, 1, 1);
 ```
 
-Hover/toggle 150–200ms standard; enter 200ms standard; leave 100–150ms exit; reveal-with-overshoot 400ms spring. No animation over 400ms in dashboard surfaces. Stagger only on initial load, never on data refresh. `prefers-reduced-motion` collapses entrances to instant opacity. Focus uses `focus-visible:ring-2`, never `focus:`.
+Hover/toggle 150 to 200ms standard; enter 200ms standard; leave 100 to 150ms exit; reveal-with-overshoot 400ms spring. No animation over 400ms in dashboard surfaces. Stagger only on initial load, never on data refresh. `prefers-reduced-motion` collapses entrances to instant opacity. Focus uses `focus-visible:ring-2`, never `focus:`.
 
 ---
 
 ## Data visualization
 
-Charts and sparklines come from the DS layer — `UiSparkline`, `UiStat` / `UiStats`, `UiTrend`, `UiTable*`, plus the chart-frame helpers (`UiChartFrame`, `UiChartTooltip`, `useChartHover`, `useChartBrush`, `useChartTickPlan`). Series colors resolve through `dataVizColors`; metric/score color through `useScoreColor`. A sparkline without a legend uses a neutral token. Distribution histograms color bars by threshold band via the semantic palette. Never hand-roll a chart primitive the layer already ships.
+Charts and sparklines come from the DS layer (`UiSparkline`, `UiStat` / `UiStats`, `UiTrend`, `UiTable*`), plus the chart-frame helpers (`UiChartFrame`, `UiChartTooltip`, `useChartHover`, `useChartBrush`, `useChartTickPlan`). Series colors resolve through `dataVizColors`; metric and score colors resolve through `useScoreColor`. A sparkline without a legend uses a neutral token. Distribution histograms color bars by threshold band via the semantic palette. Never hand-roll a chart primitive the layer already ships.
 
 ---
 
@@ -264,9 +264,9 @@ Display values go through shared formatters, never inline `toFixed` / `Intl` cal
 Rules not enforced by components:
 
 - Use DS wrappers, never the raw banned primitives (see Component bans).
-- No new components in `layers/design-system/` — it is a mirror; app UI goes in `app/components/` or `app/features/*/components/`.
+- No new components in `layers/design-system/`: it is a mirror; app UI goes in `app/components/` or `app/features/*/components/`.
 - Check the DS layer before hand-rolling any primitive (sparkline, ring, stat, skeleton, table).
-- No `text-gray-*` / `slate-*` / `zinc-*` / `stone-*` literals — use semantic `--ui-*` tokens. Both light and dark must resolve.
+- No `text-gray-*` / `slate-*` / `zinc-*` / `stone-*` literals: use semantic `--ui-*` tokens. Both light and dark must resolve.
 - No hardcoded hex / rgb / rgba in templates; status color goes through `semanticColors` / `dataVizColors` / `useScoreColor`. Inline `:style` for *computed geometry* (width / height / left) or *sourced colors* is fine.
 - No `bg-white` / `text-black`, no `backdrop-blur`, no glass or mesh. Decorative gradients are restricted to canonical `UiAtmosphere` threshold surfaces.
 - No drop shadows on cards beyond the elevation presets; overlays use `--elevation-popover`.
@@ -290,7 +290,7 @@ Rules not enforced by components:
 - **Light + dark via `system`.** The dashboard is an SPA (`ssr: false`) with `colorMode.preference: 'system'`. Every surface resolves through semantic tokens; no per-mode class pairs.
 - **Violet primary, slate neutral, both at hue 292.** Neutrals carry a faint violet cast so the interface reads editorial. Saturated violet is reserved for `color="pro"` (purchase moments); standard CTAs invert to neutral (`bg-inverted`).
 - **`UiButton` is purpose-driven.** `cta / secondary / quiet / danger / link` map to fixed color+variant pairs; there is no raw `color`/`variant` knob. Brand violet requires dropping to a raw `UButton color="pro"`.
-- **Hubot Sans is the only family.** One variable font (wght 200–900, wdth 75–125%) drives body and display via axis tokens; Fira Code for mono. No separate display family.
+- **Hubot Sans is the only family.** One variable font (wght 200 to 900, wdth 75 to 125%) drives body and display via axis tokens; Fira Code for mono. No separate display family.
 - **Two-tier elevation in CSS vars.** Components reference `--elevation-*` presets only; `.dashboard-theme` remaps `raised → flat` so dense data surfaces sit on a hairline ring.
 - **`.dashboard-theme` must wrap the app root.** It was applied nowhere, so every card rendered at editorial elevation/type scale; `packages/ui/app/app.vue` now wraps `NuxtLayout`/`NuxtPage` in it, inside `UApp`.
 - **Text budget and disclosure.** Keep card headers, section headers, and controls free of inline prose descriptions or decorative eyebrows. Move methodology, score formulas, and scope caveats into `UiHelpLabel` or collapsed `UiDisclosure`.
@@ -301,4 +301,5 @@ Rules not enforced by components:
 Local patterns that remain candidates for upstreaming:
 
 - A threshold-aware muted variant of `UiTableTrendCell` (compare's noise-threshold pattern, currently in `features/compare/presentation.ts`).
-- The findings-accordion pattern (severity + count + expandable route list), shared across pack reports via `FindingsAccordion.vue`.
+- **Check terminology in UI.** User-facing copy uses `Check` and `Checks` (`Issues by check`, `Check changes`, `View Insights`). Internal command, config, and route identifiers (`pack.list`, `pack.run`, `/packs/[pack]`) stay unchanged.
+- The findings-accordion pattern (severity + count + expandable route list), shared across check reports via `FindingsAccordion.vue`.

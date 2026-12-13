@@ -24,12 +24,13 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Copy action | Copy instructions | Agent setup controls |
 | Setup prompt disclosure | View setup prompt | Agent setup disclosure |
 | Setup prompt region | Setup prompt | Agent setup accessible region |
+| Audited route count | Audited routes | Scan Overview |
 | Route ranking | Lowest overall scores | Scan Overview |
-| Route ranking scope | Up to 5 audited URL/device entries, ranked by overall score. | Scan Overview |
+| Route ranking scope | Up to 5 audited routes, ranked by overall score. | Scan Overview |
 | Overall score | Overall score | Route and template rankings |
 | Templates | Template groups | Scan Overview |
 | Template ranking scope | Up to 5 groups, ranked by average overall score. | Scan Overview |
-| Entry count | URL/device entries | Template ranking |
+| Route count | Routes | Template ranking |
 | Unmatched group | Unmatched routes | Template ranking |
 | Score basis | Overall score averages Performance, Accessibility, SEO, and Best Practices when scores exist. | Scan Overview |
 | Empty route ranking | No scored routes in this view. | Scan Overview |
@@ -38,19 +39,22 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Fix ranking | Lighthouse insights | Scan Overview |
 | Savings scope | Maximum estimated savings on one route. Estimates are not additive. | Scan Overview |
 | Combined fixes scope | For combined results, fixes use mobile when both devices exist. | Scan Overview |
-| Selected pack scope | Pack totals summarize audited URLs for {device}. | Pack page |
+| Insights check link | View Insights | Scan Overview |
+| Issue summary heading | Issues by check | Scan Overview |
+| Check changes heading | Check changes | Compare page |
+| Selected check scope | Check totals summarize audited URLs for {device}. | Check page |
 | CWV action | View performance metrics | Scan Overview |
 | Fix loading | Loading performance metrics | Scan Overview |
 | Fix refresh | Refreshing performance metrics | Scan Overview |
 | Empty fixes | No estimated fixes in this report. | Scan Overview |
 | Unavailable fixes | Performance metrics report unavailable | Scan Overview |
 | Measurement disclosure | Measurement details | Route detail |
-| Affected links loading | Loading affected route links | Pack findings |
+| Affected links loading | Loading affected route links | Check findings |
 | Measurement fields | Captured at; Lighthouse version; Benchmark index; User agent; Audit duration; Lighthouse warnings; Recorded device | Route detail |
 | History comparison | Compare with older scan | Site history |
 | Comparison scope | Comparisons use older completed scans for the selected device from loaded history. | Site history |
 | Missing loaded baseline | No older eligible scan in loaded history. | Site history |
-| Performance metrics | Performance metrics | Mixed metric headings and cwv pack |
+| Performance metrics | Performance metrics | Mixed metric headings and cwv check |
 | Performance history | Performance metrics history | Comparison summary |
 | Performance comparison | Performance metrics comparison | Comparison table |
 | Poor performance filter | Poor performance metrics | Routes table |
@@ -65,8 +69,8 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Unknown audit results | Unknown audit results | Unrecoverable historical results |
 | Missing category reports | No reports available for this category | No eligible reports were read |
 | Empty available findings | No findings in available reports | Available reports contain no displayed findings |
-| Partial report coverage | Reports available for {analysed} of {eligible} entries | Pack summaries |
-| Missing reports | {missing} reports unavailable | Partial pack summaries |
+| Partial report coverage | Reports available for {analysed} of {eligible} routes | Check summaries |
+| Missing reports | {missing} reports unavailable | Partial check summaries |
 | Manual assessment reminder | Automated checks do not cover every accessibility requirement. | Accessibility summary |
 | Reported accessibility elements | Reported element violations | Supplied element instances, separate from failed rules |
 | Missing accessibility element details | Some failed checks have no element details. | Accessibility findings without supplied element instances |
@@ -75,16 +79,16 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Matching ratings | Lab and field ratings match | CrUX comparison |
 | Rating difference context | These sources measure different conditions. Check the collection period and URL or origin scope. | CrUX comparison |
 | Matching rating context | Both sources use the same rating band for this metric. | CrUX comparison |
-| Crawlability heading | Crawlability checks | SEO pack |
-| Passing crawlability | URLs passing crawlability checks | SEO pack |
-| Failing crawlability | URLs with crawlability failures | SEO pack |
-| Unknown crawlability | URLs with unavailable crawlability checks | SEO pack |
-| Crawlability scope | Based on Lighthouse is-crawlable, HTTP status, and robots.txt checks. | SEO pack |
-| Insights grouping | Insights | Insights pack |
-| Insight estimates | Estimated savings by metric | Insights pack |
+| Crawlability heading | Crawlability checks | SEO check |
+| Passing crawlability | URLs passing crawlability checks | SEO check |
+| Failing crawlability | URLs with crawlability failures | SEO check |
+| Unknown crawlability | URLs with unavailable crawlability checks | SEO check |
+| Crawlability scope | Based on Lighthouse is-crawlable, HTTP status, and robots.txt checks. | SEO check |
+| Insights grouping | Insights | Insights check |
+| Insight estimates | Estimated savings by metric | Insights check |
 | Insight time estimate | {metric}: {value} ms | Timing metric savings |
 | Insight shift estimate | CLS: {value} | Dimensionless CLS savings |
-| Insight totals disclosure | Totals add estimates across URLs. Estimates across metrics are not additive. | Insights pack |
+| Insight totals disclosure | Totals add estimates across URLs. Estimates across metrics are not additive. | Insights check |
 | Source lab | Lighthouse lab results | Proven Lighthouse lab measurements |
 | Source field | CrUX field data | Real-user measurements |
 | Source mixed | Mixed measurement sources | Mixed-source summaries |
@@ -98,7 +102,7 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Performance trends scope | Performance metrics trends appear after two scans have field or lab data. | Site history |
 | Performance sample context | Performance metrics can vary between parallel single-sample runs. Run with --samples 3 for stability. | Comparison settings |
 | CSV report description | Per-route scores and performance metrics for spreadsheet tools. | Report downloads |
-| Metric coverage | Measurements available for {analysed} of {eligible} entries | Performance metrics |
+| Metric coverage | Measurements available for {analysed} of {eligible} URLs | Performance metrics |
 | Missing measurements | {missing} measurements unavailable | Performance metrics |
 | Source details | Source details | Performance metrics |
 | Missing collection period | Collection period unavailable | Field measurements |
@@ -121,6 +125,8 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 Follow the existing Voice & Copy section in DESIGN.md.
 Setup instructions must match the installed v1 CLI and MCP tool names.
 Skill setup uses a manually saved SKILL.md unless an installer ships.
+Internal command and route identifiers (`pack.list`, `pack.run`, `/packs/`) stay unchanged while UI labels use Check and Checks.
+Do not add redundant "Top 5" labels alongside headings whose ranking scope already states the 5-item limit.
 
 ## Banned language
 
@@ -128,6 +134,9 @@ Skill setup uses a manually saved SKILL.md unless an installer ships.
 | --- | --- | --- |
 | Hosted MCP connection | Local MCP server | The v1 MCP transport is stdio |
 | Install Skill automatically | Save SKILL.md | No Skill installer ships |
+| entries / URL/device entries | routes / audited routes / URLs | Users read routes or URLs, not internal storage pairs |
+| Pack / Packs (in UI labels) | Check / Checks | UI labels use Check and Checks while internal pack.* identifiers stay unchanged |
+| Top 5 (with Lowest overall scores) | Up to 5 audited routes, ranked by overall score. | Avoids redundant labels on ranked overview cards |
 
 ## Open questions
 
