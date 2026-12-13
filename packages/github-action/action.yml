@@ -37,7 +37,7 @@ inputs:
     required: false
     default: .
   github-token:
-    description: 'Token used to post the PR comment. Defaults to `${{ github.token }}`.'
+    description: Token for PR comments. Defaults to the workflow token.
     required: false
     default: ${{ github.token }}
 
@@ -52,6 +52,10 @@ outputs:
 runs:
   using: composite
   steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
     - id: run
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -65,4 +69,4 @@ runs:
         UNLIGHTHOUSE_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
-        node "${{ github.action_path }}/dist/main.mjs"
+        node "$GITHUB_ACTION_PATH/src/main.ts"

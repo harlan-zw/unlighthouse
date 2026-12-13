@@ -37,6 +37,8 @@ export interface HtmlCrawlerOptions {
 
 type HtmlResult
   = | { _tag: 'Ok', url: string, html: string, doc: PrefetchedHtmlDocument }
+    | { _tag: 'Skip' }
+    | { _tag: 'Download', message: string }
     | { _tag: 'Err', error: Error }
 
 function hasExplicitUserAgent(config?: FetchConfig): boolean {
@@ -90,8 +92,10 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       for (const [key, value] of Object.entries(opts.fetchConfig?.defaultQueryParams || {}))
         url.searchParams.set(key, String(value))
       for (let redirects = 0; redirects <= 5; redirects++) {
-        if (!['http:', 'https:'].includes(url.protocol) || (allows && !allows(url.toString())))
-          throw new Error(`Redirect target is excluded: ${url}`)
+        if (!['http:', 'https:'].includes(url.protocol))
+          throw new Error(`Unsupported redirect protocol ${url.protocol}`)
+        if (allows && !allows(url.toString()))
+          return { _tag: 'Skip' }
         // Every redirect rechecks the origin before sending configured credentials.
         const requestHeaders = url.origin === credentialOrigin ? headers : { 'user-agent': headers['user-agent']! }
         const request = async (): Promise<{ response: Response, ttfbMs: number }> => {
@@ -130,9 +134,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
           continue
         }
         const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
-        if (!response.ok || !/text\/html|application\/xhtml\+xml/.test(contentType)) {
+        if (!response.ok || response.status === 204 || response.status === 205) {
           await response.body?.cancel()
           throw new Error(`HTML request failed: ${response.status} ${url}`)
+        }
+        if (!/text\/html|application\/xhtml\+xml/.test(contentType)) {
+          await response.body?.cancel()
+          const message = `Expected HTML from ${url}. Received ${contentType || 'no content type'}.`
+          if (contentType && response.status === 200)
+            return { _tag: 'Download', message }
+          throw new Error(message)
         }
         const reader = response.body?.getReader()
         const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8'
@@ -196,6 +207,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
     const pending: string[] = []
     const discovered = new Set<string>()
     const seedKeys = new Set<string>()
+    const linkedDownloads = new Map<string, string>()
     const audited = new Set<string>()
     const tasks = new Set<Promise<void>>()
     const waiters = new Set<() => void>()
@@ -231,8 +243,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         return
       // Invalid seeds remain fatal configuration errors, rather than empty scans.
       const key = normaliseUrl(raw) ?? raw
-      if (discovered.has(key))
+      if (discovered.has(key)) {
+        // A sitemap may request a URL after we already skipped it as a linked download.
+        if (seed && !seedKeys.has(key)) {
+          seedKeys.add(key)
+          const message = linkedDownloads.get(key)
+          if (message)
+            emit({ type: 'url-failed', url: key, error: new Error(message) })
+        }
         return
+      }
       if (seed)
         emit({ type: 'url-discovered', url: raw, from })
       const parsed = new URL(raw)
@@ -284,15 +304,16 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       }
     }
     const visit = async (input: string) => {
-      // Once the route budget is full and i18n filtering is off, skip fetching HTML
-      // for link discovery and audit the URL directly.
-      if (discovered.size >= limit && !runOpts.ignoreI18nPages) {
-        await runAuditAndDelay(input)
+      const result = await fetchHtml(input, signal, runOpts.allows)
+      if (signal.aborted || result._tag === 'Skip')
+        return
+      if (result._tag === 'Download') {
+        if (seedKeys.has(input))
+          emit({ type: 'url-failed', url: input, error: new Error(result.message) })
+        else if (!seedsDone)
+          linkedDownloads.set(input, result.message)
         return
       }
-      const result = await fetchHtml(input, signal, runOpts.allows)
-      if (signal.aborted)
-        return
       if (result._tag === 'Err') {
         emit({ type: 'url-failed', url: input, error: result.error })
         return

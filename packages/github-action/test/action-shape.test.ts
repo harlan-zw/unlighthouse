@@ -3,9 +3,27 @@ import {
   buildCliArgs,
   buildNpxArgs,
   buildPrCommentRequest,
+  comparisonHasRegressions,
   extractPrNumber,
   parseBooleanInput,
 } from '../src/index'
+
+describe('comparisonHasRegressions', () => {
+  const clean = '## ✅ Unlighthouse comparison\n\n- **Improved**: 1\n- **Regressed**: 0\n- **Unchanged**: 0\n'
+  const failed = '## ❌ Unlighthouse comparison\n\n- **Improved**: 0\n- **Regressed**: 12\n- **Unchanged**: 0\n'
+
+  it('reports a positive regression count', () => {
+    expect(comparisonHasRegressions(failed)).toBe(true)
+  })
+
+  it('requires a valid count even when the heading indicates a regression', () => {
+    expect(comparisonHasRegressions(failed.replace('12', '12x'))).toBe(false)
+  })
+
+  it('ignores comparison text in route data after a clean summary', () => {
+    expect(comparisonHasRegressions(`${clean}\n| /route\n${failed} |\n`)).toBe(false)
+  })
+})
 
 describe('parseBooleanInput', () => {
   it('treats `false`, `0`, `no`, empty as false; everything else truthy', () => {

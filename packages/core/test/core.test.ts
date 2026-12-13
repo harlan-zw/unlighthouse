@@ -17,7 +17,9 @@ import type { HookEvent } from '@unlighthouse/contracts/hooks'
 import { gzipSync } from 'node:zlib'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createUnlighthouseCore } from '@unlighthouse/core'
+import { htmlCrawler } from '@unlighthouse/core/crawlers'
 import { reapStaleScans } from '@unlighthouse/core/runtime'
+import { manualSeeds } from '@unlighthouse/core/seeds'
 import { memoryStorage } from '@unlighthouse/core/storage/memory'
 import { describe, expect, it } from 'vitest'
 import { testUrl } from '../../../test/helpers/contracts'
@@ -703,6 +705,34 @@ describe('createUnlighthouseCore orchestration', () => {
     expect(scan?.ciBranch).toBeNull()
     expect(scan?.ciCommit).toBeNull()
     expect(scan?.ciCommitMessage).toBeNull()
+  })
+
+  it('counts a broken link once per device and keeps the successful routes', async () => {
+    const storage = memoryStorage()
+    const root = 'https://example.com/'
+    const core = createUnlighthouseCore({
+      config: baseConfig,
+      auditor: passingAuditor(),
+      seeds: manualSeeds({ urls: [root] }),
+      crawler: htmlCrawler({
+        fetch: async input => String(input) === root
+          ? new Response('<a href="/missing">Broken</a><a href="/missing">Again</a>', { headers: { 'content-type': 'text/html' } })
+          : new Response('Not found', { status: 404 }),
+      }),
+      storage,
+    })
+    const session = core.run({ overrides: { device: ['mobile', 'desktop'] } })
+    const events: HookEvent[] = []
+    session.subscribe(event => events.push(event))
+    const { summary } = await session.done
+
+    expect(summary).toMatchObject({
+      routes: 4,
+      completed: 2,
+      failed: 2,
+    })
+    expect((await storage.scans.get(session.scanId))?.summary?.failed).toBe(2)
+    expect(events.filter(e => e.event === 'scan:route-failed').map(e => e.payload.url)).toEqual([`${root}missing`])
   })
 
   it('audit error: emits scan:route-failed, completes with stats.failed=1', async () => {
