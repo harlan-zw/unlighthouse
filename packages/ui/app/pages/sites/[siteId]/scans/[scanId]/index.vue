@@ -312,6 +312,6 @@ const categoryFillerClasses = computed(() => {
          fetch isn't masked by the loading copy. -->
     <QueryError v-if="scanSummaryError" :error="scanSummaryError" :on-retry="refreshSummary" />
     <UiLoadingState v-else-if="!scanSummary && !showLiveView && scanHasResults" :rows="3" />
-    <UiEmptyState v-else-if="!scanSummary && !showLiveView" icon="radar" title="Scan in progress or not found." compact />
+    <UiEmptyState v-else-if="!scanSummary && !showLiveView" icon="activity" title="Scan in progress or not found." compact />
   </div>
 </template>

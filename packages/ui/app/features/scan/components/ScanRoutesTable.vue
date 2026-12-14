@@ -701,7 +701,7 @@ const columnToggleItems = computed(() => [
       <template #empty>
         <UiEmptyState
           v-if="store.isActive"
-          icon="radar"
+          icon="activity"
           title="Routes will appear as they are scanned…"
           compact
         />

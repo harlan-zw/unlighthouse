@@ -52,7 +52,7 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
 
     <UiLoadingState v-else-if="loading" :rows="3" />
 
-    <UiEmptyState v-else-if="isEmpty" icon="radar" :title="isStatic ? 'No scans were included for this site.' : 'Run a scan to build this site\'s history.'" compact>
+    <UiEmptyState v-else-if="isEmpty" icon="activity" :title="isStatic ? 'No scans were included for this site.' : 'Run a scan to build this site\'s history.'" compact>
       <UiButton v-if="!isStatic" purpose="cta" size="sm" @click="openRunScan(siteUrl)">
         Run scan
       </UiButton>

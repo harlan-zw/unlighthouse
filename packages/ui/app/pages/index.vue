@@ -314,7 +314,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
     <!-- Empty state -->
     <UiEmptyState
       v-else-if="isEmpty"
-      icon="radar"
+      icon="globe"
       :title="isStatic ? 'No sites in this report.' : 'Connect a site to run your first audit'"
       compact
     >
