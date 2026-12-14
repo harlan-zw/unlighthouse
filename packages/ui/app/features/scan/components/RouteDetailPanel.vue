@@ -238,7 +238,7 @@ const measurementFacts = computed<FactItem[]>(() => {
                 :href="routeData.route.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 font-mono hover:underline lg:min-h-6"
+                class="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-md font-mono hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-6"
               >
                 <span class="truncate">{{ routeData.route.url }}</span>
                 <UiIcon name="external" class="size-3 shrink-0" />
@@ -346,15 +346,16 @@ const measurementFacts = computed<FactItem[]>(() => {
         <UiCard
           size="sm"
           title="Performance metrics"
+          title-tag="h2"
           :class="hasScreenshot ? (inSlideover ? 'md:col-span-2' : 'lg:col-span-2') : 'max-w-3xl'"
         >
-          <div class="space-y-3">
-            <div>
-              <div class="text-mini font-medium text-muted mb-1.5">
+          <div class="divide-y divide-default">
+            <div class="pb-3">
+              <div class="text-mini font-medium text-muted mb-2">
                 Core Web Vitals
               </div>
-              <div class="grid gap-3" :class="cwvMetrics.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'">
-                <div v-for="m in cwvMetrics" :key="m.label" class="rounded-md border border-default p-3 text-center">
+              <div class="grid divide-x divide-default" :class="cwvMetrics.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'">
+                <div v-for="m in cwvMetrics" :key="m.label" class="px-2 py-1 text-center">
                   <div class="flex justify-center text-xs text-muted mb-1">
                     <UiHelpLabel v-if="m.description" :text="m.label" :tooltip="m.description" />
                     <span v-else>{{ m.label }}</span>
@@ -366,12 +367,12 @@ const measurementFacts = computed<FactItem[]>(() => {
               </div>
             </div>
 
-            <div>
-              <div class="text-mini font-medium text-muted mb-1.5">
+            <div class="pt-3">
+              <div class="text-mini font-medium text-muted mb-2">
                 Diagnostic metrics
               </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div v-for="m in secondaryMetrics" :key="m.label" class="rounded-md border border-default p-3 text-center">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-y-3 sm:divide-x divide-default">
+                <div v-for="m in secondaryMetrics" :key="m.label" class="px-2 py-1 text-center">
                   <div class="flex justify-center text-xs text-muted mb-0.5">
                     <UiHelpLabel v-if="m.description" :text="m.label" :tooltip="m.description" />
                     <span v-else>{{ m.label }}</span>
@@ -568,10 +569,10 @@ const measurementFacts = computed<FactItem[]>(() => {
                 {{ cat.label }}
               </h2>
               <div class="flex items-center gap-2">
-                <UiChip purpose="status" status="error" size="sm">
+                <UiChip purpose="status" status="error" size="sm" tabular>
                   {{ cat.failing.length }} failing
                 </UiChip>
-                <UiChip v-if="cat.passing.length" purpose="status" status="neutral" size="sm">
+                <UiChip v-if="cat.passing.length" purpose="status" status="neutral" size="sm" tabular>
                   {{ cat.passing.length }} passed
                 </UiChip>
               </div>
@@ -721,7 +722,7 @@ const measurementFacts = computed<FactItem[]>(() => {
       </template>
 
       <!-- Stack Packs -->
-      <UiCard v-if="routeData.stackPacks?.length" size="sm" title="Framework Recommendations" title-tag="h2">
+      <UiCard v-if="routeData.stackPacks?.length" size="sm" title="Framework recommendations" title-tag="h2">
         <div v-for="pack in routeData.stackPacks" :key="pack.id" class="mb-4 last:mb-0">
           <div class="text-sm font-medium mb-1">
             {{ pack.title }}
@@ -733,7 +734,7 @@ const measurementFacts = computed<FactItem[]>(() => {
       </UiCard>
 
       <!-- Entities -->
-      <UiCard v-if="routeData.entities?.length" size="sm" title="Third-Party Entities" title-tag="h2">
+      <UiCard v-if="routeData.entities?.length" size="sm" title="Third-party entities" title-tag="h2">
         <div class="flex flex-wrap gap-2">
           <UiChip v-for="entity in routeData.entities" :key="entity.name" :purpose="entity.isFirstParty ? 'status' : 'count'" :status="entity.isFirstParty ? 'info' : 'neutral'">
             {{ entity.name }}

@@ -137,7 +137,7 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
         <li v-for="(fix, index) in fixes.fixes" :key="fixKey(fix)" class="px-3 py-2 sm:px-4">
           <button
             type="button"
-            class="flex w-full min-h-11 lg:min-h-9 min-w-0 items-center justify-between gap-3 rounded-md px-2 py-1 text-left hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented cursor-pointer"
+            class="flex w-full min-h-11 lg:min-h-9 min-w-0 items-center justify-between gap-3 rounded-md px-2 py-1 text-left hover:bg-(--ui-hover-bg) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented cursor-pointer"
             :aria-expanded="fix.routes.length ? isExpanded(fix) : undefined"
             @click="toggleFix(fix)"
           >
@@ -165,7 +165,7 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
                 <UiTooltip :text="r" trigger-as="child">
                   <NuxtLink
                     :to="routeToLink(r)"
-                    class="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
+                    class="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                     @click="onFixRouteClick($event, r, fix.routes)"
                   >
                     <span class="truncate">{{ fallbackRoutePath(r) }}</span>

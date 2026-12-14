@@ -238,7 +238,7 @@ const webmcpFacts = computed<FactItem[]>(() => {
     </template>
 
     <template v-else>
-      <UiStats variant="card" :data="headlineStats" />
+      <UiStats variant="card" class="bg-(--ui-card-bg)" :data="headlineStats" />
 
       <UiCard v-if="report.llmsTxt || report.webmcp" size="sm">
         <div class="grid gap-4 sm:grid-cols-2 sm:divide-x sm:divide-default">
@@ -258,7 +258,7 @@ const webmcpFacts = computed<FactItem[]>(() => {
         </div>
       </UiCard>
 
-      <UiCard v-if="report.findings?.length" size="sm" flush title="Audit Findings" title-tag="h2">
+      <UiCard v-if="report.findings?.length" size="sm" flush title="Audit findings" title-tag="h2">
         <template #actions>
           <UiChip purpose="count" tabular>
             {{ report.findings.length }}
@@ -296,7 +296,7 @@ const webmcpFacts = computed<FactItem[]>(() => {
                   <NuxtLink
                     v-if="affectedRouteLink(r)"
                     :to="affectedRouteLink(r)"
-                    class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
+                    class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                     @click="onRouteClick($event, r, finding.failingRoutes)"
                   >
                     {{ r }}

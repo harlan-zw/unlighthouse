@@ -177,11 +177,11 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
 
 <template>
   <div class="space-y-4">
-    <UiStats variant="card" :data="stats" />
+    <UiStats variant="card" class="bg-(--ui-card-bg)" :data="stats" />
 
     <FindingsAccordion :findings="report.findings" />
 
-    <UiCard v-if="report.routeChecks.length" size="sm" flush title="Route Checks" title-tag="h2">
+    <UiCard v-if="report.routeChecks.length" size="sm" flush title="Route checks" title-tag="h2">
       <UiTable
         size="sm"
         enable-sorting
@@ -190,7 +190,7 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
         :data="report.routeChecks"
         :row-id="row => row.url"
         disable-pagination
-        label="Route Checks"
+        label="Route checks"
         class="min-w-0 max-w-full"
         @row-click="inspectRouteCheck"
       />

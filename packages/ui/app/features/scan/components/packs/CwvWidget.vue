@@ -157,7 +157,7 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
         v-for="m in report.metrics"
         :key="m.metric"
         size="sm"
-        class="cursor-pointer transition-colors hover:border-accented"
+        class="cursor-pointer [&_[data-ui-card]]:transition-colors hover:[&_[data-ui-card]]:border-accented"
         @click="onMetricCardClick($event, m.metric)"
       >
         <div class="space-y-2">
@@ -224,7 +224,7 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
                 <UiTooltip :text="r" trigger-as="child">
                   <NuxtLink
                     :to="routeToLink(r)"
-                    class="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
+                    class="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                     @click="onFixRouteClick($event, r, fix.routes)"
                   >
                     <span class="truncate">{{ fallbackPath(r) }}</span>

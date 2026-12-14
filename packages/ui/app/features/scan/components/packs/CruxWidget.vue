@@ -81,7 +81,7 @@ function severityToStatus(severity: string): 'warning' | 'error' | 'neutral' {
 function severityLabel(severity: string): string {
   switch (severity) {
     case 'good': return 'Good'
-    case 'needsImprovement': return 'Needs work'
+    case 'needsImprovement': return 'Needs improvement'
     case 'poor': return 'Poor'
     default: return 'Unknown'
   }
@@ -224,7 +224,7 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
   },
   {
     accessorKey: 'formFactor',
-    header: 'Form Factor',
+    header: 'Form factor',
     headClass: 'w-28',
     cell: ({ row }) => h('span', { class: 'text-xs text-muted' }, row.original.formFactor),
   },
@@ -326,23 +326,23 @@ function sectionScopeSummary(entries: GapEntry[]): string | null {
 const gapSections = computed(() => [
   {
     key: 'goodLabPoorField',
-    title: 'Lab good · field poor',
-    tooltip: 'Different measurement conditions. Check collection period and URL or origin scope.',
+    title: 'Lab rating good; field rating poor',
+    tooltip: 'These sources measure different conditions. Check the collection period and URL or origin scope.',
     status: 'error' as const,
     entries: report.value.gapAnalysis.goodLabPoorField,
     scopeSummary: sectionScopeSummary(report.value.gapAnalysis.goodLabPoorField),
   },
   {
     key: 'poorLabGoodField',
-    title: 'Lab poor · field good',
-    tooltip: 'Different measurement conditions. Check collection period and URL or origin scope.',
+    title: 'Lab rating poor; field rating good',
+    tooltip: 'These sources measure different conditions. Check the collection period and URL or origin scope.',
     status: 'warning' as const,
     entries: report.value.gapAnalysis.poorLabGoodField,
     scopeSummary: sectionScopeSummary(report.value.gapAnalysis.poorLabGoodField),
   },
   {
     key: 'aligned',
-    title: 'Lab and field match',
+    title: 'Lab and field ratings match',
     tooltip: 'Both sources use the same rating band for this metric.',
     status: 'neutral' as const,
     entries: report.value.gapAnalysis.aligned,
@@ -359,7 +359,7 @@ const gapSections = computed(() => [
         <UiSegmentedBar :segments="ratingDistribution" label="Field rating distribution" />
       </div>
 
-      <UiCard size="sm" flush title="Field Data by Route" title-tag="h2">
+      <UiCard size="sm" flush title="Field data by route" title-tag="h2">
         <template #actions>
           <UiChip purpose="count" tabular>
             {{ fieldFindings.length }}
@@ -374,7 +374,7 @@ const gapSections = computed(() => [
           :row-id="row => `${row.url}:${row.formFactor}`"
           :page-size="20"
           class="min-w-0 max-w-full"
-          label="Field Data by Route"
+          label="Field data by route"
           @row-click="inspectCruxRow"
         />
       </UiCard>
@@ -399,7 +399,7 @@ const gapSections = computed(() => [
                   <NuxtLink
                     v-if="linkForCruxUrl(g.url, g.formFactor)"
                     :to="linkForCruxUrl(g.url, g.formFactor)"
-                    class="font-mono truncate block max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md"
+                    class="font-mono flex min-h-11 lg:min-h-0 items-center truncate max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md"
                     @click="onGapRouteClick($event, g, section.entries)"
                   >
                     {{ g.url }}

@@ -720,7 +720,7 @@ async function handleSubmit() {
                   :disabled="selectedCategories.length === 1 && selectedCategories.includes(cat.value)"
                 >
                 <span
-                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default bg-transparent px-3 py-1 text-xs text-muted transition-colors hover:border-accented hover:text-default peer-checked:border-accented peer-checked:bg-(--ui-segmented-active-bg) peer-checked:text-highlighted peer-checked:font-medium peer-checked:shadow-(--elevation-flat) peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
+                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default bg-transparent px-3 py-1 text-xs text-muted transition-colors hover:border-accented hover:bg-(--ui-hover-bg) hover:text-default peer-checked:border-accented peer-checked:bg-(--ui-segmented-active-bg) peer-checked:text-highlighted peer-checked:font-medium peer-checked:shadow-(--elevation-flat) peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
                 >
                   <UiIcon :name="selectedCategories.includes(cat.value) ? 'check' : cat.icon" class="size-3.5 shrink-0" aria-hidden="true" />
                   <span>{{ cat.label }}</span>

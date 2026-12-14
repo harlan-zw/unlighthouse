@@ -131,7 +131,7 @@ function showMoreMetricRoutes(insightId: string, metric: string, routes: Readonl
                     <NuxtLink
                       v-if="affectedRouteLink(wr.url)"
                       :to="affectedRouteLink(wr.url)"
-                      class="inline-flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
+                      class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                       @click="onRouteClick($event, wr.url, routes ?? [])"
                     >
                       {{ wr.url }}<span v-if="wr.savings && wr.savings > 0" class="ml-1.5 text-dimmed tabular-nums">· {{ formatInsightSavings(String(metric), wr.savings) }}</span>

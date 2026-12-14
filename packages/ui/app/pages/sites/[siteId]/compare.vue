@@ -207,9 +207,75 @@ const sharedDeviceLabel = computed(() =>
 usePageTitle(computed(() => {
   const siteTitle = formatTitleSite(currentMeta.value?.site || resolvedSiteUrl.value)
   return siteTitle
-    ? `Compare Scans - ${siteTitle}`
-    : 'Compare Scans'
+    ? `Compare scans - ${siteTitle}`
+    : 'Compare scans'
 }))
+
+interface StatusFilterChip {
+  value: Parameters<typeof toggleStatusFilter>[0]
+  label: string
+  count: number
+  countClass: string
+}
+
+const statusFilterChips = computed<StatusFilterChip[]>(() => {
+  if (!report.value)
+    return []
+  const s = report.value.summary
+  const chips: StatusFilterChip[] = [
+    {
+      value: 'all',
+      label: 'Total',
+      count: s.totalRoutes,
+      countClass: 'text-default',
+    },
+  ]
+  if (s.changedRoutes || statusFilter.value === 'changed') {
+    chips.push({
+      value: 'changed',
+      label: 'Changed',
+      count: s.changedRoutes,
+      countClass: 'text-default',
+    })
+  }
+  chips.push(
+    {
+      value: 'regressed',
+      label: 'Regressed',
+      count: s.regressedRoutes,
+      countClass: s.regressedRoutes > 0
+        ? 'text-error'
+        : 'text-muted',
+    },
+    {
+      value: 'improved',
+      label: 'Improved',
+      count: s.improvedRoutes,
+      countClass: s.improvedRoutes > 0
+        ? 'text-success'
+        : 'text-muted',
+    },
+  )
+  if (s.addedRoutes || statusFilter.value === 'added') {
+    chips.push({
+      value: 'added',
+      label: 'Added',
+      count: s.addedRoutes,
+      countClass: 'text-default',
+    })
+  }
+  if (s.removedRoutes || statusFilter.value === 'removed') {
+    chips.push({
+      value: 'removed',
+      label: 'Removed',
+      count: s.removedRoutes,
+      countClass: s.removedRoutes > 0
+        ? 'text-warning'
+        : 'text-muted',
+    })
+  }
+  return chips
+})
 
 const presentation = computed(() => createComparePresentation({
   thresholds: appliedThresholds,
@@ -689,8 +755,9 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
           </div>
           <UiStats
             v-if="singleScanCategoryStats.length"
-            variant="card"
+            variant="inline"
             layout="grid"
+            class="gap-3 border-t border-default pt-3"
             :data="singleScanCategoryStats"
           />
         </div>
@@ -816,81 +883,18 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
 
               <div class="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter routes by change status">
                 <button
+                  v-for="chip in statusFilterChips"
+                  :key="chip.value"
                   type="button"
                   class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                  :class="statusFilter === 'all' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                  :aria-pressed="statusFilter === 'all'"
-                  @click="toggleStatusFilter('all')"
+                  :class="statusFilter === chip.value
+                    ? 'border-accented bg-(--ui-segmented-active-bg) text-highlighted font-medium shadow-(--elevation-flat)'
+                    : 'border-default bg-transparent text-muted hover:bg-(--ui-hover-bg) hover:text-default'"
+                  :aria-pressed="statusFilter === chip.value"
+                  @click="toggleStatusFilter(chip.value)"
                 >
-                  <span>Total</span>
-                  <span class="numerals-display font-semibold text-default">{{ report.summary.totalRoutes }}</span>
-                </button>
-
-                <button
-                  v-if="report.summary.changedRoutes || statusFilter === 'changed'"
-                  type="button"
-                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                  :class="statusFilter === 'changed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                  :aria-pressed="statusFilter === 'changed'"
-                  @click="toggleStatusFilter('changed')"
-                >
-                  <span>Changed</span>
-                  <span class="numerals-display font-semibold text-default">{{ report.summary.changedRoutes }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                  :class="statusFilter === 'regressed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                  :aria-pressed="statusFilter === 'regressed'"
-                  @click="toggleStatusFilter('regressed')"
-                >
-                  <span>Regressed</span>
-                  <span
-                    class="numerals-display font-semibold"
-                    :class="report.summary.regressedRoutes > 0 ? 'text-error' : 'text-muted'"
-                  >{{ report.summary.regressedRoutes }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                  :class="statusFilter === 'improved' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                  :aria-pressed="statusFilter === 'improved'"
-                  @click="toggleStatusFilter('improved')"
-                >
-                  <span>Improved</span>
-                  <span
-                    class="numerals-display font-semibold"
-                    :class="report.summary.improvedRoutes > 0 ? 'text-success' : 'text-muted'"
-                  >{{ report.summary.improvedRoutes }}</span>
-                </button>
-
-                <button
-                  v-if="report.summary.addedRoutes || statusFilter === 'added'"
-                  type="button"
-                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                  :class="statusFilter === 'added' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                  :aria-pressed="statusFilter === 'added'"
-                  @click="toggleStatusFilter('added')"
-                >
-                  <span>Added</span>
-                  <span class="numerals-display font-semibold text-default">{{ report.summary.addedRoutes }}</span>
-                </button>
-
-                <button
-                  v-if="report.summary.removedRoutes || statusFilter === 'removed'"
-                  type="button"
-                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                  :class="statusFilter === 'removed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                  :aria-pressed="statusFilter === 'removed'"
-                  @click="toggleStatusFilter('removed')"
-                >
-                  <span>Removed</span>
-                  <span
-                    class="numerals-display font-semibold"
-                    :class="report.summary.removedRoutes > 0 ? 'text-warning' : 'text-muted'"
-                  >{{ report.summary.removedRoutes }}</span>
+                  <span>{{ chip.label }}</span>
+                  <span class="numerals-display font-semibold" :class="chip.countClass">{{ chip.count }}</span>
                 </button>
               </div>
 
@@ -968,7 +972,6 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
 
           <UiTableShell
             compact
-            bordered
             size="xs"
             label="Check changes"
             class="min-w-0"

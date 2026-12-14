@@ -301,7 +301,7 @@ const diagnosticRows = computed(() =>
 
     <!-- Metric breakdown table -->
     <UiTableShell
-      bordered
+      :bordered="inSlideover"
       compact
       size="sm"
       label="Route metric comparison"
@@ -321,7 +321,7 @@ const diagnosticRows = computed(() =>
       </template>
 
       <template v-for="group in detailGroupRows" :key="group.id">
-        <tr class="border-b border-default bg-elevated/40">
+        <tr class="border-b border-default bg-(--ui-card-bg-subtle)">
           <th colspan="4" scope="colgroup" class="px-3 py-1.5 text-left text-label text-muted font-medium">
             <UiHelpLabel v-if="group.tooltip" :text="group.label" :tooltip="group.tooltip" />
             <span v-else>{{ group.label }}</span>
@@ -364,7 +364,7 @@ const diagnosticRows = computed(() =>
         </tr>
       </template>
 
-      <tr class="border-b border-default bg-elevated/40" :class="!diagnosticsExpanded && 'last:border-0'">
+      <tr class="border-b border-default bg-(--ui-card-bg-subtle)" :class="!diagnosticsExpanded && 'last:border-0'">
         <th colspan="4" scope="colgroup" class="px-3 py-1 text-left">
           <button
             type="button"
