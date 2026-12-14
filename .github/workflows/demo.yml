@@ -59,11 +59,9 @@ jobs:
           publish-dir: ${{ steps.report.outputs.publish-dir }}
           production-branch: main
           production-deploy: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           deploy-message: New Release Deploy from GitHub Actions
           enable-pull-request-comment: false
-          enable-commit-comment: true
-          overwrites-pull-request-comment: true
+          enable-commit-comment: false
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_DEMO_SITE_ID }}

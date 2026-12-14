@@ -128,7 +128,7 @@ function isDefaultRegistry(url: string): boolean {
   return parsed.origin === DEFAULT_NPM_REGISTRY && (parsed.pathname === '/' || parsed.pathname === '') && !parsed.search && !parsed.hash
 }
 
-function sanitizeNpmEnv(env: NodeJS.ProcessEnv, options: { preserveCache: boolean }): NodeJS.ProcessEnv {
+function sanitizeNpmEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const clean: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined)
@@ -137,7 +137,7 @@ function sanitizeNpmEnv(env: NodeJS.ProcessEnv, options: { preserveCache: boolea
     if (lower === 'init_cwd')
       continue
     if (lower.startsWith('npm_config_')) {
-      if (SAFE_ISOLATED_NPM_ENV_KEYS.has(lower) || (options.preserveCache && lower === 'npm_config_cache'))
+      if (SAFE_ISOLATED_NPM_ENV_KEYS.has(lower))
         clean[key] = value
       continue
     }
@@ -152,8 +152,6 @@ interface InstallPackagesOptions {
   allowNpmConfig: boolean
   /** Explicit registry URL when npm config is isolated. */
   registry?: string
-  /** Isolate npm's own tarball cache inside the staging directory. */
-  isolateNpmCache?: boolean
 }
 
 async function installPackages(directory: string, packages: string[], env: NodeJS.ProcessEnv, options: InstallPackagesOptions): Promise<void> {
@@ -225,13 +223,12 @@ async function installPackages(directory: string, packages: string[], env: NodeJ
     })
   })
   if (!options.allowNpmConfig) {
-    // Isolate unvalidated downloads from project/user/global .npmrc and inherited npm_config_* overrides.
-    const childEnv = sanitizeNpmEnv(env, { preserveCache: !options.isolateNpmCache })
+    // Isolate unvalidated downloads from project/user/global .npmrc, inherited npm_config_* overrides,
+    // and any shared npm tarball cache.
+    const childEnv = sanitizeNpmEnv(env)
     const userConfig = join(directory, '.npmrc-user')
     const globalConfig = join(directory, '.npmrc-global')
-    const npmCache = options.isolateNpmCache
-      ? join(directory, '.npm-cache')
-      : undefined
+    const npmCache = join(directory, '.npm-cache')
     try {
       await run([
         'install',
@@ -243,9 +240,8 @@ async function installPackages(directory: string, packages: string[], env: NodeJ
         userConfig,
         '--globalconfig',
         globalConfig,
-        ...(npmCache
-          ? ['--cache', npmCache]
-          : []),
+        '--cache',
+        npmCache,
         '--install-links',
         '--ignore-scripts',
         '--omit=optional',
@@ -257,8 +253,7 @@ async function installPackages(directory: string, packages: string[], env: NodeJ
       ], directory, childEnv)
     }
     finally {
-      if (npmCache)
-        await rm(npmCache, { recursive: true, force: true })
+      await rm(npmCache, { recursive: true, force: true })
     }
     return
   }
@@ -458,7 +453,6 @@ async function downloadRuntimePackagesInternal(
       signal,
       allowNpmConfig: hasValidator,
       registry,
-      isolateNpmCache: internal.strictRegistryIsolation,
     })))(directory, specs, options.signal)
 
   if (!publishToCache) {

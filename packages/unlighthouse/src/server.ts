@@ -109,12 +109,12 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   })
   log?.debug('API router created with command handlers')
 
-  // Editor launch endpoint. The Origin/Host check (below) already guards this
-  // path (it lives under /api/**); here we additionally constrain the resolved
-  // file to `resolvedConfig.root` so a crafted `file` can't traverse out
-  // (`../../etc/passwd`) and open an arbitrary file in the operator's editor.
-  apiRouter.get('/__launch', defineEventHandler((event) => {
-    const { file } = getQuery(event) as { file: string }
+  // Editor launch endpoint. Restricted to POST (prevents GET-based CSRF like
+  // `<img>` or link navigation), guarded by the Origin/Host/Sec-Fetch-Site gate
+  // under `/api/**`, and constrained to `resolvedConfig.root` with symlink
+  // containment so a crafted `file` cannot open an arbitrary file.
+  apiRouter.post('/__launch', defineEventHandler((event) => {
+    const { file } = getQuery(event) as { file?: string }
     if (!file) {
       setResponseStatus(event, 400)
       return false
@@ -396,6 +396,7 @@ export function createApiOriginGate(opts: ApiOriginGateOptions) {
       host: getHeader(event, 'host') ?? null,
       origin: getHeader(event, 'origin') ?? null,
       referer: getHeader(event, 'referer') ?? null,
+      secFetchSite: getHeader(event, 'sec-fetch-site') ?? null,
       siteOrigin: opts.siteOrigin,
       allowedOrigins: opts.allowedOrigins,
       exposed: opts.exposed,

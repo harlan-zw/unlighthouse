@@ -5,7 +5,8 @@
 
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { lstatSync, realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 // ── Host / origin classification ────────────────────────────────────────────
 
@@ -141,6 +142,8 @@ export interface ApiOriginCheckInput {
   origin: string | null
   /** `Referer` request header, or null (used only when Origin is absent). */
   referer: string | null
+  /** `Sec-Fetch-Site` request header, or null/undefined. */
+  secFetchSite?: string | null
   /** Configured `site` origin (e.g. `https://example.com`), or null. */
   siteOrigin: string | null
   /** Explicitly allowlisted browser origins (normalized, excluding `*`). */
@@ -149,12 +152,33 @@ export interface ApiOriginCheckInput {
   exposed: boolean
   /**
    * Trust any loopback-served page's Origin (UI dev server on another port, a
-   * 127.0.0.1 alias). True only in the default local CLI posture (no token, no
+   * 127.0.0.1 alias). True only in the default local posture (no token, no
    * pinned CORS origins). A token- or CORS-pinned deployment is "locked down"
    * and must not accept an arbitrary local page's cross-port XHR, so callers
    * set this false there and only same-origin / configured origins pass.
    */
   trustLoopbackOrigin: boolean
+}
+
+function matchConfiguredOrigin(
+  candidateOrigin: string,
+  siteOrigin: string | null,
+  allowedOrigins?: readonly string[],
+): string | null {
+  if (siteOrigin != null && candidateOrigin === normaliseOrigin(siteOrigin))
+    return 'configured site origin'
+
+  if (allowedOrigins?.length) {
+    for (const allowed of allowedOrigins) {
+      if (allowed === '*')
+        continue
+      const normalised = normaliseOrigin(allowed)
+      if (normalised !== null && candidateOrigin === normalised)
+        return 'configured CORS origin'
+    }
+  }
+
+  return null
 }
 
 export type GuardDecision
@@ -193,13 +217,29 @@ export function checkApiOrigin(input: ApiOriginCheckInput): GuardDecision {
   if (!hostTrusted)
     return { _tag: 'reject', reason: `untrusted Host header: ${host ?? '(none)'}` }
 
-  // 2. Origin/Referer validation — the CSRF guard.
+  // 2. Origin/Referer + Fetch Metadata validation — the CSRF guard.
   // A present-but-opaque Origin (the literal string `null` a sandboxed iframe
   // or a file: page sends) is a browser deliberately hiding its origin, NOT a
   // non-browser client. Treat it as untrusted; only a genuinely absent Origin
-  // AND Referer is the curl/CI/server-fetch case that may pass.
+  // AND Referer (without `Sec-Fetch-Site: cross-site`) is the curl/CI/server-fetch
+  // case that may pass.
   if (origin != null && origin !== '' && normaliseOrigin(origin) == null)
     return { _tag: 'reject', reason: `opaque Origin: ${origin}` }
+
+  // Modern browsers send `Sec-Fetch-Site: cross-site` even on Origin-less /
+  // no-referrer cross-site GETs (`<img>`, navigation, no-cors fetch). Only allow
+  // a cross-site browser request when its explicit `Origin` header matches the
+  // configured site origin or an explicitly configured CORS origin.
+  const fetchSite = input.secFetchSite?.trim().toLowerCase() ?? null
+  if (fetchSite === 'cross-site') {
+    const explicitOrigin = normaliseOrigin(origin)
+    const configuredReason = explicitOrigin !== null
+      ? matchConfiguredOrigin(explicitOrigin, siteOrigin, input.allowedOrigins)
+      : null
+    if (configuredReason)
+      return { _tag: 'allow', reason: configuredReason }
+    return { _tag: 'reject', reason: 'cross-site request (Sec-Fetch-Site: cross-site)' }
+  }
 
   const requestOrigin = normaliseOrigin(origin) ?? normaliseOrigin(referer)
   if (!requestOrigin)
@@ -216,20 +256,10 @@ export function checkApiOrigin(input: ApiOriginCheckInput): GuardDecision {
   if (trustLoopbackOrigin && isLoopbackHostname(hostnameOf(originHost(requestOrigin) ?? '')))
     return { _tag: 'allow', reason: 'loopback origin' }
 
-  // Configured site origin: CORS-enabled embedding of the dashboard in the site.
-  if (siteOrigin != null && requestOrigin === normaliseOrigin(siteOrigin))
-    return { _tag: 'allow', reason: 'configured site origin' }
-
-  // Explicitly configured CORS origins (UNLIGHTHOUSE_CORS_ORIGINS or token-mode localhost defaults).
-  if (input.allowedOrigins?.length) {
-    for (const allowed of input.allowedOrigins) {
-      if (allowed === '*')
-        continue
-      const normalised = normaliseOrigin(allowed)
-      if (normalised !== null && requestOrigin === normalised)
-        return { _tag: 'allow', reason: 'configured CORS origin' }
-    }
-  }
+  // Configured site origin or explicitly configured CORS origins.
+  const configuredReason = matchConfiguredOrigin(requestOrigin, siteOrigin, input.allowedOrigins)
+  if (configuredReason)
+    return { _tag: 'allow', reason: configuredReason }
 
   return { _tag: 'reject', reason: `cross-origin request from ${requestOrigin}` }
 }
@@ -261,13 +291,67 @@ export type LaunchPathResult
   = | { _tag: 'ok', target: string }
     | { _tag: 'reject', reason: string }
 
+function resolveCanonicalPath(target: string): { ok: true, path: string } | { ok: false, reason: string } {
+  const abs = resolve(target)
+  const trailing: string[] = []
+  let current = abs
+  while (true) {
+    try {
+      const realAncestor = realpathSync(current)
+      return {
+        ok: true,
+        path: trailing.length > 0
+          ? resolve(realAncestor, ...trailing.reverse())
+          : realAncestor,
+      }
+    }
+    catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ENOTDIR')
+        return { ok: false, reason: `cannot resolve path (${code ?? 'error'})` }
+    }
+
+    try {
+      if (lstatSync(current).isSymbolicLink())
+        return { ok: false, reason: `unresolvable symlink: ${current}` }
+    }
+    catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ENOTDIR')
+        return { ok: false, reason: `cannot stat path (${code ?? 'error'})` }
+    }
+
+    const parent = dirname(current)
+    if (parent === current)
+      return { ok: true, path: abs }
+    trailing.push(basename(current))
+    current = parent
+  }
+}
+
+function checkStaticRelativeSegments(rel: string): string | null {
+  const segments = rel.split(sep).filter(Boolean)
+  const first = segments[0]
+  if (first && BLOCKED_STATIC_ROOT_SEGMENTS.has(first.toLowerCase()))
+    return `blocked storage directory: ${first}`
+
+  for (const segment of segments) {
+    if (segment.startsWith('.'))
+      return `hidden segment blocked: ${segment}`
+    if (BLOCKED_DB_FILE_RE.test(segment))
+      return `database file blocked: ${segment}`
+  }
+
+  return null
+}
+
 /**
  * Resolve the `/__launch` `file` query param to an absolute path and assert it
  * stays inside `root`. `file` may be absolute (an editor click-through path) or
  * relative, and may carry launch-editor's trailing `:line[:column]` suffix,
  * which is stripped for the boundary check then re-appended to the launch
  * target. Anything that escapes `root` (`../../etc/passwd`, an absolute path
- * outside the project) is rejected.
+ * outside the project, or a symlink pointing outside `root`) is rejected.
  */
 export function resolveLaunchPath(root: string, file: string): LaunchPathResult {
   // Separate a trailing `:line[:column]` so the boundary check runs on the
@@ -286,7 +370,19 @@ export function resolveLaunchPath(root: string, file: string): LaunchPathResult 
   if (!inside)
     return { _tag: 'reject', reason: `path escapes root: ${file}` }
 
-  return { _tag: 'ok', target: candidate + suffix }
+  const realRoot = resolveCanonicalPath(rootResolved)
+  if (!realRoot.ok)
+    return { _tag: 'reject', reason: realRoot.reason }
+  const realCandidate = resolveCanonicalPath(candidate)
+  if (!realCandidate.ok)
+    return { _tag: 'reject', reason: realCandidate.reason }
+
+  const realRel = relative(realRoot.path, realCandidate.path)
+  const realInside = realRel === '' || (!realRel.startsWith('..') && !isAbsolute(realRel))
+  if (!realInside)
+    return { _tag: 'reject', reason: `symlink escapes root: ${file}` }
+
+  return { _tag: 'ok', target: realCandidate.path + suffix }
 }
 
 // ── Static client containment ────────────────────────────────────────────────
@@ -296,8 +392,8 @@ const BLOCKED_DB_FILE_RE = /^(?:db\.sqlite(?:-wal|-shm|-journal)?|.*\.(?:sqlite|
 
 /**
  * Resolve a static client request path inside `clientRoot` and reject any
- * traversal, dotfile, database file (`db.sqlite*`), or internal storage
- * directory (`blobs/`, `.unlighthouse-output/`).
+ * traversal, symlink escape, dotfile, database file (`db.sqlite*`), or internal
+ * storage directory (`blobs/`, `.unlighthouse-output/`).
  */
 export function resolveStaticClientPath(clientRoot: string, reqPath: string): LaunchPathResult {
   let decoded: string
@@ -317,19 +413,26 @@ export function resolveStaticClientPath(clientRoot: string, reqPath: string): La
   if (!rel || rel.startsWith('..') || isAbsolute(rel))
     return { _tag: 'reject', reason: `path escapes client root: ${reqPath}` }
 
-  const segments = rel.split(sep).filter(Boolean)
-  const first = segments[0]
-  if (first && BLOCKED_STATIC_ROOT_SEGMENTS.has(first.toLowerCase()))
-    return { _tag: 'reject', reason: `blocked storage directory: ${first}` }
+  const blockedLexical = checkStaticRelativeSegments(rel)
+  if (blockedLexical)
+    return { _tag: 'reject', reason: blockedLexical }
 
-  for (const segment of segments) {
-    if (segment.startsWith('.'))
-      return { _tag: 'reject', reason: `hidden segment blocked: ${segment}` }
-    if (BLOCKED_DB_FILE_RE.test(segment))
-      return { _tag: 'reject', reason: `database file blocked: ${segment}` }
-  }
+  const realRoot = resolveCanonicalPath(rootResolved)
+  if (!realRoot.ok)
+    return { _tag: 'reject', reason: realRoot.reason }
+  const realCandidate = resolveCanonicalPath(candidate)
+  if (!realCandidate.ok)
+    return { _tag: 'reject', reason: realCandidate.reason }
 
-  return { _tag: 'ok', target: candidate }
+  const realRel = relative(realRoot.path, realCandidate.path)
+  if (!realRel || realRel.startsWith('..') || isAbsolute(realRel))
+    return { _tag: 'reject', reason: `symlink escapes client root: ${reqPath}` }
+
+  const blockedCanonical = checkStaticRelativeSegments(realRel)
+  if (blockedCanonical)
+    return { _tag: 'reject', reason: blockedCanonical }
+
+  return { _tag: 'ok', target: realCandidate.path }
 }
 
 // ── Shared Bearer-token auth decision (HTTP + WS) ────────────────────────────

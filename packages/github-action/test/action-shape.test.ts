@@ -1,11 +1,18 @@
+import { spawn } from 'node:child_process'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
+  buildChildEnv,
   buildCliArgs,
   buildNpxArgs,
   buildPrCommentRequest,
   comparisonHasRegressions,
   extractPrNumber,
   parseBooleanInput,
+  validateUnlighthouseVersion,
 } from '../src/index'
 
 describe('comparisonHasRegressions', () => {
@@ -104,6 +111,163 @@ describe('buildNpxArgs', () => {
       'unlighthouse@latest',
       'unlighthouse-ci',
     ])
+  })
+
+  it('accepts valid semver versions and dist-tags', () => {
+    const validVersions = [
+      'latest',
+      'beta',
+      'next',
+      'rc',
+      'v1-beta',
+      '1.2.3',
+      '1.2.3-beta.6',
+      '0.17.7-rc.1+build.4',
+    ]
+    for (const valid of validVersions) {
+      expect(validateUnlighthouseVersion(valid)).toBe(valid)
+      expect(buildNpxArgs(valid, [])[2]).toBe(`unlighthouse@${valid}`)
+    }
+  })
+
+  it('rejects URLs, paths, aliases, flags, and shell or package-spec injection', () => {
+    const invalid = [
+      'https://evil.example/pkg.tgz',
+      'http://evil.example/pkg.tgz',
+      'git+https://github.com/evil/repo.git',
+      'file:./evil',
+      'file:///tmp/evil',
+      '../evil',
+      './evil',
+      '/tmp/evil',
+      'npm:evil-pkg@1.0.0',
+      'github:evil/repo',
+      'evil/repo',
+      '--package=evil',
+      '-c',
+      'latest; rm -rf /',
+      '1.0.0 $(whoami)',
+      '1.0.0@evil',
+      '1.0.0\nevil',
+      '1.2',
+      '^1.2.3',
+    ]
+    for (const bad of invalid) {
+      expect(() => validateUnlighthouseVersion(bad), bad).toThrow(/Invalid unlighthouse-version/)
+      expect(() => buildNpxArgs(bad, []), bad).toThrow(/Invalid unlighthouse-version/)
+    }
+  })
+})
+
+describe('buildChildEnv', () => {
+  it('omits GITHUB_TOKEN and GitHub token input variants while preserving normal env vars', () => {
+    const env = buildChildEnv({
+      'PATH': '/usr/bin',
+      'NODE_ENV': 'test',
+      'GITHUB_TOKEN': 'ghs_secret_write_token',
+      'github_token': 'ghs_lower_token',
+      'INPUT_GITHUB-TOKEN': 'ghs_input_dash_token',
+      'INPUT_GITHUB_TOKEN': 'ghs_input_underscore_token',
+      'input_github-token': 'ghs_input_lower_token',
+      'UNLIGHTHOUSE_SITE': 'https://example.com',
+    })
+    expect(env).toEqual({
+      PATH: '/usr/bin',
+      NODE_ENV: 'test',
+      UNLIGHTHOUSE_SITE: 'https://example.com',
+    })
+  })
+})
+
+describe('main.ts child process isolation', () => {
+  const mainPath = resolve(fileURLToPath(new URL('../src/main.ts', import.meta.url)))
+
+  it.skipIf(process.platform === 'win32')('strips GITHUB_TOKEN from spawned unlighthouse-ci child process', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'unlighthouse-action-env-'))
+    const binDir = join(dir, 'bin')
+    const dumpFile = join(dir, 'child-env.json')
+    const fakeNpx = join(binDir, 'npx')
+    try {
+      await writeFile(join(dir, 'placeholder'), '')
+      const { mkdir } = await import('node:fs/promises')
+      await mkdir(binDir, { recursive: true })
+      await writeFile(fakeNpx, [
+        '#!/usr/bin/env node',
+        'const fs = require("node:fs")',
+        `fs.writeFileSync(${JSON.stringify(dumpFile)}, JSON.stringify({ argv: process.argv.slice(2), env: process.env }))`,
+      ].join('\n'))
+      await chmod(fakeNpx, 0o755)
+
+      const exitCode = await new Promise<number>((resolveExit, reject) => {
+        const child = spawn(process.execPath, [mainPath], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            'PATH': `${binDir}:${process.env.PATH ?? ''}`,
+            'UNLIGHTHOUSE_SITE': 'https://example.com',
+            'UNLIGHTHOUSE_VERSION': '1.2.3-beta.6',
+            'UNLIGHTHOUSE_COMMENT_ON_PR': 'false',
+            'GITHUB_TOKEN': 'ghs_must_not_leak',
+            'INPUT_GITHUB-TOKEN': 'ghs_must_not_leak_dash',
+            'INPUT_GITHUB_TOKEN': 'ghs_must_not_leak_underscore',
+          },
+          stdio: 'pipe',
+        })
+        child.on('error', reject)
+        child.on('exit', code => resolveExit(code ?? 1))
+      })
+
+      expect(exitCode).toBe(0)
+      const dumped = JSON.parse(await readFile(dumpFile, 'utf8')) as { argv: string[], env: Record<string, string> }
+      expect(dumped.argv).toContain('unlighthouse@1.2.3-beta.6')
+      expect(dumped.env.GITHUB_TOKEN).toBeUndefined()
+      expect(dumped.env['INPUT_GITHUB-TOKEN']).toBeUndefined()
+      expect(dumped.env.INPUT_GITHUB_TOKEN).toBeUndefined()
+    }
+    finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('rejects invalid UNLIGHTHOUSE_VERSION before spawning npx', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'unlighthouse-action-ver-'))
+    const binDir = join(dir, 'bin')
+    const markerFile = join(dir, 'npx-ran')
+    const fakeNpx = join(binDir, 'npx')
+    try {
+      const { mkdir } = await import('node:fs/promises')
+      await mkdir(binDir, { recursive: true })
+      await writeFile(fakeNpx, [
+        '#!/usr/bin/env node',
+        'const fs = require("node:fs")',
+        `fs.writeFileSync(${JSON.stringify(markerFile)}, "ran")`,
+      ].join('\n'))
+      await chmod(fakeNpx, 0o755)
+
+      let stderr = ''
+      const exitCode = await new Promise<number>((resolveExit, reject) => {
+        const child = spawn(process.execPath, [mainPath], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            PATH: `${binDir}:${process.env.PATH ?? ''}`,
+            UNLIGHTHOUSE_SITE: 'https://example.com',
+            UNLIGHTHOUSE_VERSION: 'https://evil.example/pkg.tgz',
+          },
+          stdio: 'pipe',
+        })
+        child.stderr.on('data', chunk => stderr += String(chunk))
+        child.on('error', reject)
+        child.on('exit', code => resolveExit(code ?? 1))
+      })
+
+      expect(exitCode).toBe(1)
+      expect(stderr).toMatch(/Invalid unlighthouse-version/)
+      await expect(readFile(markerFile)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+    finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

@@ -91,10 +91,16 @@ describe('lighthouse 13 agentic browsing support helpers', () => {
         },
       })
 
-      expect(requestBody).toEqual({
+      expect(Object.keys(requestBody as Record<string, unknown>).sort()).toEqual(['config', 'url'])
+      expect(requestBody).toMatchObject({
         url: 'https://example.com',
         config: {
-          settings: { throttlingMethod: 'provided' },
+          extends: 'lighthouse:default',
+          settings: {
+            formFactor: 'desktop',
+            throttlingMethod: 'provided',
+            onlyCategories: ['agentic-browsing'],
+          },
         },
       })
     }
