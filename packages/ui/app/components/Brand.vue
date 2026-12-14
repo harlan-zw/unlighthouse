@@ -1,9 +1,17 @@
 <script setup lang="ts">
-const { variant = 'mono', size = 'md', tag = 'span' } = defineProps<{
-  variant?: 'mono' | 'beacon' | 'active'
+const { size = 'md', tag = 'span' } = defineProps<{
   size?: 'sm' | 'md' | 'lg'
   tag?: 'span' | 'h1'
 }>()
+
+const markSize = computed(() => {
+  switch (size) {
+    case 'sm': return 20
+    case 'lg': return 40
+    case 'md':
+    default: return 28
+  }
+})
 
 const wordmarkClass = computed(() => {
   switch (size) {
@@ -17,7 +25,7 @@ const wordmarkClass = computed(() => {
 
 <template>
   <span class="inline-flex items-center gap-2">
-    <BrandMark :variant="variant" :size="size" />
+    <UnlighthouseMark :size="markSize" />
     <component :is="tag" :class="wordmarkClass">
       Unlighthouse
     </component>

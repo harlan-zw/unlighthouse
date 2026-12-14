@@ -2,8 +2,8 @@
 name: Unlighthouse UI
 description: Design system for the Unlighthouse dashboard: minimal, editorial, data legibility over visual theatrics.
 theme:
-  primary: violet
-  neutral: slate
+  primary: emerald
+  neutral: zinc
   radius: 0.5rem
   fonts:
     sans: Hubot Sans
@@ -121,14 +121,18 @@ Light **and** dark. `colorMode.preference: 'system'`. Every surface must resolve
 ### Identity
 
 ```ts
-// layers/design-system/app/app.config.ts
-ui: { colors: { primary: 'violet', neutral: 'slate', pro: 'violet' } }
+// packages/ui/app/app.config.ts
+ui: { colors: { primary: 'emerald', neutral: 'zinc', pro: 'emerald' } }
 ```
 
-Both `slate` (neutral) and `violet` (primary) are OKLCH scales at hue 292, so neutrals carry a faint violet cast and brand color sits in the same family. The interface reads editorial and professional, closer to Stripe, Linear, or Notion than a colorful SaaS dashboard.
+App tokens override the canonical layer without changing the mirror.
+`packages/ui/app/assets/css/brand.css` defines Warm Chalk (`#F2EFE8`), Warm Obsidian (`#07080A`), and Signal Emerald (`#10B981`).
+`Brand` pairs the product name with `UnlighthouseMark`, the Chromatic Spark Strobe vector asset.
+The mark uses five sparks above 20px and three sparks at smaller sizes.
+Its chromatic colors are registered brand assets.
 
 - **Primary CTAs** resolve to inverted neutral (`bg-inverted` / `text-inverted`), near-white on dark and dark slate on light. The "lit from above" Vercel / Linear pattern. The CTA reads as a typographic moment, not a colored splash.
-- **Saturated violet is reserved for `color="pro"`**: purchase and upgrade moments only. It is intentionally *not* expressible through `UiButton`'s `purpose` prop; you must drop to a raw `color="pro"` to use it.
+- **Signal Emerald** supplies the primary and `pro` token scales. Standard CTAs retain inverted neutral styling.
 - **Active nav, selected rows, hovered links** use `text-highlighted` and `bg-elevated`, never a saturated tint.
 
 ### Semantic tokens (never hardcode hex)
@@ -156,7 +160,9 @@ Lighthouse thresholds: `>= 0.9` success, `>= 0.5` warning, `< 0.5` error.
 
 ### Color budget
 
-Before adding any non-neutral color: does it encode a status, a health state, or a chart series identity? If yes, use the matching composable. If it's decoration, use a neutral token and don't ship the color.
+Before adding color outside the registered brand mark, check its purpose.
+Use the matching composable for status, health, or chart series identity.
+Use neutral tokens for decoration.
 
 ---
 
@@ -218,7 +224,8 @@ Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build an
 | `danger` | Destructive | error soft (ghost when icon-only) |
 | `link` | Tertiary action below a cta/secondary | neutral link, no chrome |
 
-`cta` at `lg`/`xl` gets the full cursor-tracked CTA motion; smaller and `quiet` buttons stay subtle. For the saturated violet purchase button, drop to a raw `<UButton color="pro" variant="solid">`: `purpose` deliberately can't express brand violet.
+`cta` at `lg`/`xl` gets the full cursor-tracked CTA motion; smaller and `quiet` buttons stay subtle.
+Standard CTAs use inverted neutral tokens.
 
 ---
 
@@ -286,10 +293,10 @@ Rules not enforced by components:
 - **Agents setup uses local tools.** MCP runs through stdio. Skill instructions save manually as SKILL.md. Setup commands use the original project root and installed v1 executable.
 
 - **DS layer is a canonical mirror, not editable in-tree.** `packages/ui/layers/design-system` is copied one-way from `nuxtseo.com`. Adopt it as-is; never add Unlighthouse-specific components there (a resync wipes them). App UI lives in `app/components/` (cross-feature) or `app/features/*/components/` (feature-local, explicit import).
-- **Atmosphere at the front door only.** The canonical `UiAtmosphere` mirror may render `preset="front-door"` behind onboarding and similar threshold surfaces. Audit cards, tables, charts, and result pages remain visually quiet.
+- **Atmosphere at the front door only.** Onboarding retains `UiFocusedSurface` and maps its twilight gradient to neutral ash locally. Audit data surfaces remain quiet.
 - **Light + dark via `system`.** The dashboard is an SPA (`ssr: false`) with `colorMode.preference: 'system'`. Every surface resolves through semantic tokens; no per-mode class pairs.
-- **Violet primary, slate neutral, both at hue 292.** Neutrals carry a faint violet cast so the interface reads editorial. Saturated violet is reserved for `color="pro"` (purchase moments); standard CTAs invert to neutral (`bg-inverted`).
-- **`UiButton` is purpose-driven.** `cta / secondary / quiet / danger / link` map to fixed color+variant pairs; there is no raw `color`/`variant` knob. Brand violet requires dropping to a raw `UButton color="pro"`.
+- **Chromatic Spark Strobe identity.** App tokens use emerald and zinc, with Warm Chalk and Warm Obsidian surfaces. Standard CTAs invert to neutral (`bg-inverted`).
+- **`UiButton` uses purpose.** `cta / secondary / quiet / danger / link` map to fixed color and variant pairs.
 - **Hubot Sans is the only family.** One variable font (wght 200 to 900, wdth 75 to 125%) drives body and display via axis tokens; Fira Code for mono. No separate display family.
 - **Two-tier elevation in CSS vars.** Components reference `--elevation-*` presets only; `.dashboard-theme` remaps `raised → flat` so dense data surfaces sit on a hairline ring.
 - **`.dashboard-theme` must wrap the app root.** It was applied nowhere, so every card rendered at editorial elevation/type scale; `packages/ui/app/app.vue` now wraps `NuxtLayout`/`NuxtPage` in it, inside `UApp`.

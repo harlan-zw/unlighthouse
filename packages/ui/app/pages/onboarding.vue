@@ -13,7 +13,7 @@ const { unlighthouseVersion } = useRuntimeConfig().public
   <div class="w-full space-y-6">
     <div class="flex flex-col items-center gap-2 text-center">
       <div class="flex flex-wrap items-center justify-center gap-3">
-        <Brand variant="beacon" size="lg" tag="h1" />
+        <Brand size="lg" tag="h1" />
         <UiChip purpose="count" size="sm" mono>
           v{{ unlighthouseVersion }}
         </UiChip>

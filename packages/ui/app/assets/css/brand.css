@@ -1,0 +1,40 @@
+/* Unlighthouse Chromatic Strobe surface & primary seam: Warm Chalk (light),
+   Warm Obsidian (dark), and Signal Emerald primary (zero legacy violet). */
+:root {
+  --ul-spark-anchor: #111316;
+  --ul-spark-blend: multiply;
+  --ui-color-primary-50: var(--color-emerald-50);
+  --ui-color-primary-100: var(--color-emerald-100);
+  --ui-color-primary-200: var(--color-emerald-200);
+  --ui-color-primary-300: var(--color-emerald-300);
+  --ui-color-primary-400: var(--color-emerald-400);
+  --ui-color-primary-500: var(--color-emerald-500);
+  --ui-color-primary-600: var(--color-emerald-600);
+  --ui-color-primary-700: var(--color-emerald-700);
+  --ui-color-primary-800: var(--color-emerald-800);
+  --ui-color-primary-900: var(--color-emerald-900);
+  --ui-color-primary-950: var(--color-emerald-950);
+  --ui-primary: var(--color-emerald-700);
+  --ui-viz-brand: #10B981;
+  --ui-bg: #F2EFE8;
+  --ui-bg-sunken: #E9E5DC;
+  --ui-bg-muted: #ECE8DF;
+  --ui-bg-elevated: #FAF8F4;
+  --ui-bg-accented: #E3DED4;
+  --ui-bg-inverted: #111316;
+  --ui-light-text: #27272A;
+  --ui-light-text-highlighted: #111316;
+  --ui-light-text-dimmed: #52525B;
+}
+
+.dark {
+  --ul-spark-anchor: #F2EFE8;
+  --ul-spark-blend: screen;
+  --ui-primary: var(--color-emerald-400);
+  --ui-bg: #07080A;
+  --ui-bg-sunken: #050608;
+  --ui-bg-muted: #0D1016;
+  --ui-bg-elevated: #11141B;
+  --ui-bg-accented: #191E28;
+  --ui-bg-inverted: #F2EFE8;
+}

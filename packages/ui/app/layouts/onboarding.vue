@@ -8,6 +8,7 @@
 
 <style scoped>
 .onboarding-surface {
+  --greydient-twilight: var(--greydient-ash);
   --ui-card-bg: color-mix(in oklab, var(--ui-bg-elevated) 35%, var(--ui-bg));
   --ui-card-bg-emphasis: color-mix(in oklab, var(--ui-bg-elevated) 45%, var(--ui-bg));
 }
