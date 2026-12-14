@@ -51,8 +51,8 @@ Note: This makes use of cache-bursting for when the configuration changes, since
 
 ### `configFile`{lang="ts"}
 
-- **Type:** `string|null`{lang="ts"}
-- **Default:** `null`{lang="ts"}
+- **Type:** `string | undefined`{lang="ts"}
+- **Default:** `undefined`{lang="ts"}
 
 Load the configuration from a custom config file. By default, it attempts to load configuration
 from `unlighthouse.config.ts`.
@@ -88,17 +88,31 @@ Optional basic auth credentials.
 
 ### `cookies`{lang="ts"}
 
-- **Type:** `false | CookieParam[]`{lang="ts"}
+- **Type:** `false | { name: string, value: string, [v: string]: string }[]`{lang="ts"}
 - **Default:** `false`{lang="ts"}
 
-Provide cookies to be set for Axios and Puppeteer requests.
+Provide cookies to be set for HTTP (`fetch`) and Puppeteer requests.
+
+### `localStorage`{lang="ts"}
+
+- **Type:** `Record<string, any>`{lang="ts"}
+- **Default:** `{}`{lang="ts"}
+
+Key-value pairs added to `localStorage` in the browser context before each page loads.
+
+### `sessionStorage`{lang="ts"}
+
+- **Type:** `Record<string, any>`{lang="ts"}
+- **Default:** `{}`{lang="ts"}
+
+Key-value pairs added to `sessionStorage` in the browser context before each page loads.
 
 ### `extraHeaders`{lang="ts"}
 
 - **Type:** `false | Record<string, string>`{lang="ts"}
 - **Default:** `false`{lang="ts"}
 
-Provide extra headers to be set for Axios and Puppeteer requests.
+Provide extra headers to be set for HTTP (`fetch`) and Puppeteer requests.
 
 ### `userAgent`{lang="ts"}
 
@@ -124,12 +138,12 @@ Hooks to run. See the [Hooks](/api-doc#hooks) section for more information.
 ### `routerPrefix`{lang="ts"}
 
 - **Type:** `string`{lang="ts"}
-- **Default:** `''`{lang="ts"}
+- **Default:** `'/'`{lang="ts"}
 
 The URL path prefix for the client and API to run from.
 Useful when you want to serve the application from an existing integrations server.
 
-For example, you could run Unlighthouse from `/__unlighthouse` .
+For example, you could run Unlighthouse from `/__unlighthouse`.
 
 ```ts
 import { defineUnlighthouseConfig } from 'unlighthouse/config'
@@ -142,7 +156,7 @@ export default defineUnlighthouseConfig({
 ### `apiPrefix`{lang="ts"}
 
 - **Type:** `string`{lang="ts"}
-- **Default:** `/api/`{lang="ts"}
+- **Default:** `'/api'`{lang="ts"}
 
 The path that the API should be served from.
 
@@ -151,7 +165,7 @@ The path that the API should be served from.
 - **Type:** `string[]|(() => string[])|(() => Promise<string[]>)`{lang="ts"}
 - **Default:** `[]`{lang="ts"}
 
-Provide a list of URLs that should be used explicitly. Will disable sitemap and crawler.
+Provide a list of URLs that should be used explicitly. Disables sitemap, crawler, `robotsTxt`, and `dynamicSampling`.
 
 See [Manually Providing URLs](/guide/guides/url-discovery#manually-providing-urls).
 
@@ -161,7 +175,7 @@ Change the behaviour of unlighthouse in CI mode.
 
 ### `ci.budget`{lang="ts"}
 
-- **Type:** `number|Record<Partial<LighthouseCategories>, number>`{lang="ts"}
+- **Type:** `number | Partial<Record<LighthouseCategories, number>>`{lang="ts"}
 - **Default:** `null`{lang="ts"}
 
 Provide a budget for each page as a numeric total score, or an object mapping the category to the score.
@@ -190,6 +204,20 @@ Injects the required data into the client files, so it can be hosted statically.
 
 Combine this with uploading to a site, and you can see the results of your unlighthouse scan on a live site.
 
+### `ci.reporter`{lang="ts"}
+
+- **Type:** `'csv' | 'csvSimple' | 'csvExpanded' | 'json' | 'jsonSimple' | 'jsonExpanded' | 'lighthouseServer' | false`{lang="ts"}
+- **Default:** `'jsonSimple'`{lang="ts"}
+
+The report format generated from CI scan results. Set to `false` in config to skip writing a reporter file.
+
+### `ci.reporterConfig`{lang="ts"}
+
+- **Type:** `{ lhciHost?: string, lhciBuildToken?: string, lhciAuth?: string }`{lang="ts"}
+- **Default:** `undefined`{lang="ts"}
+
+Additional configuration passed to the reporter, such as Lighthouse CI server connection settings.
+
 ## Client Options
 
 See [Modifying client](/guide/recipes/client) for more information.
@@ -209,12 +237,12 @@ Which key to use to group the routes.
 
 ## Discovery Options
 
-See [Route Definitions](/guide/guides/route-definitions) for more information.
+See [Route Definitions](/guide/guides/route-definitions) for more information. Set `discovery: false` to disable automatic route discovery from page files.
 
 ### `discovery.pagesDir`{lang="ts"}
 
 - **Type:** `string`{lang="ts"}
-- **Default:** `./pages`{lang="ts"}
+- **Default:** `'pages'`{lang="ts"}
 
 The location of the page files that will be matched to the routes.
 
@@ -222,7 +250,7 @@ Note: This is for fallback behaviour when the integration doesn't provide a way 
 
 ### `discovery.supportedExtensions`{lang="ts"}
 
-- **Type:** `string`{lang="ts"}
+- **Type:** `string[]`{lang="ts"}
 - **Default:** `['vue', 'md']`{lang="ts"}
 
 Which file extensions in the pages dir should be considered.
@@ -273,9 +301,9 @@ See [Include URL Patterns](/guide/recipes/large-sites#include-url-patterns) for 
 ### `scanner.exclude`{lang="ts"}
 
 - **Type:** `(string|RegExp)[]|null`{lang="ts"}
-- **Default:** `null`{lang="ts"}
+- **Default:** `['/cdn-cgi/*']`{lang="ts"}
 
-Paths to ignore from scanning. Strings are route patterns, the same as `scanner.include`.
+Paths to ignore from scanning. Strings are route patterns, the same as `scanner.include`. Unlighthouse always appends `'/cdn-cgi/*'` during config resolution.
 
 See [Exclude URL Patterns](/guide/recipes/large-sites#exclude-url-patterns) for more information.
 
@@ -286,7 +314,7 @@ See [Exclude URL Patterns](/guide/recipes/large-sites#exclude-url-patterns) for 
 
 Does javascript need to be executed in order to fetch internal links and SEO data.
 
-Disabling this can speed up scans but may break the parsing.
+Enabling this (`true`, the default) speeds up scans by skipping JavaScript execution during HTML inspection, which may miss links on client-rendered SPAs.
 
 See [Handling SPAs](/guide/recipes/spa) for more information.
 
@@ -353,12 +381,69 @@ Note: If you have `robotsTxt` enabled it will load sitemap config from here.
 
 ### `scanner.device`{lang="ts"}
 
-- **Type:** `boolean | string`{lang="ts"}
-- **Default:** `mobile`{lang="ts"}
+- **Type:** `'mobile' | 'desktop' | false`{lang="ts"}
+- **Default:** `'mobile'`{lang="ts"}
 
-Alias to switch the viewport dimensions used for scanning. Set to `desktop` for a viewport of 1350×950. Set to `false` if you want to manually configure it through `lighthouseOptions.formFactor`.
+Alias to switch the viewport dimensions used for scanning. Set to `desktop` for a viewport of 1350×940. Set to `false` if you want to manually configure it through `lighthouseOptions.formFactor`.
 
 See [Device Configuration](/guide/guides/device) for more information.
+
+## Server Options
+
+Configure the local server that hosts the Unlighthouse UI.
+
+### `server.port`{lang="ts"}
+
+- **Type:** `number`{lang="ts"}
+- **Default:** `5678`{lang="ts"}
+
+Port used by the local Unlighthouse server.
+
+### `server.showURL`{lang="ts"}
+
+- **Type:** `boolean`{lang="ts"}
+- **Default:** `false`{lang="ts"}
+
+Display the server URL in `listhen` startup output.
+
+### `server.open`{lang="ts"}
+
+- **Type:** `boolean`{lang="ts"}
+- **Default:** `true`{lang="ts"}
+
+Automatically open the Unlighthouse UI in your default browser when scanning starts.
+
+## Chrome Options
+
+Configure how Unlighthouse resolves or downloads Chrome. See [Chrome Dependency](/guide/guides/chrome-dependency) for more information.
+
+### `chrome.useSystem`{lang="ts"}
+
+- **Type:** `boolean`{lang="ts"}
+- **Default:** `true`{lang="ts"}
+
+Attempt to use an existing Chrome installation on your system.
+
+### `chrome.useDownloadFallback`{lang="ts"}
+
+- **Type:** `boolean`{lang="ts"}
+- **Default:** `true`{lang="ts"}
+
+Download Chrome for Testing when system Chrome is unavailable or `chrome.useSystem` is `false`.
+
+### `chrome.downloadFallbackVersion`{lang="ts"}
+
+- **Type:** `string | number`{lang="ts"}
+- **Default:** Chrome for Testing version pinned by `puppeteer-core`
+
+Specific Chrome for Testing version to download when using the fallback installer.
+
+### `chrome.downloadFallbackCacheDir`{lang="ts"}
+
+- **Type:** `string`{lang="ts"}
+- **Default:** `$home/.unlighthouse`{lang="ts"}
+
+Directory where the downloaded fallback Chrome binary is stored.
 
 ## Lighthouse Options
 
@@ -370,14 +455,14 @@ See [Configure Google Lighthouse](/guide/guides/lighthouse) for more information
 
 Change the behaviour of puppeteer.
 
-See [puppeteer.connect(options)](https://pptr.dev/#?product=Puppeteer&version=v13.0.1&show=api-puppeteerconnectoptions)
+See [Puppeteer LaunchOptions](https://pptr.dev/api/puppeteer.launchoptions)
 for all available configurations.
 
 ## Puppeteer Cluster Options
 
 Change the behaviour of puppeteer-cluster.
 
-By default the concurrency will be set on the CPU cores you have available.
+By default, concurrency is set to half of your available CPU cores (minimum 1).
 
 See [Cluster.launch(options)](https://github.com/thomasdondorf/puppeteer-cluster#clusterlaunchoptions) for available
 configuration.

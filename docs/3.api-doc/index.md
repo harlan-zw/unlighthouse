@@ -50,10 +50,9 @@ Functions from `@unlighthouse/core`:
 
 ### `defineUnlighthouseConfig()`{lang="ts"}
 
-- **Type:** `(userConfig: UserConfig) => Promise<UnlighthouseContext>`{lang="ts"}
+- **Type:** `(config: UserConfig) => DefineConfig<UserConfig, ConfigLayerMeta>`{lang="ts"}
 
-  A simple define wrapper to provide typings to config definitions. This is primarily used when creating a
-  config file `unlighthouse.config.ts`
+  Exported from `unlighthouse/config` (not `@unlighthouse/core`). A simple define wrapper that returns your config with type support for `unlighthouse.config.ts`.
 
   Powered by [c12](https://github.com/unjs/c12).
 
@@ -67,11 +66,11 @@ Functions from `@unlighthouse/core`:
 
 ### `generateClient()`{lang="ts"}
 
-- **Type:** `(options: GenerateClientOptions) => Promise<void>`{lang="ts"}
+- **Type:** `(options?: GenerateClientOptions, unlighthouse?: UnlighthouseContext) => Promise<void>`{lang="ts"}
 
-  This copies over the client from `@unlighthouse/ui` to be used to render our scans details.
+  This copies over the client from `@unlighthouse/client` to be used to render our scan details.
 
-  It's publicly exposed to provide a tight integrations for custom client builds, such as the CI build.
+  It's publicly exposed to provide a tight integration for custom client builds, such as the CI build.
 
   ```ts
   import { generateClient } from '@unlighthouse/core'
@@ -86,7 +85,7 @@ Functions from `@unlighthouse/core`:
 
 - **Type:** `() => UnlighthouseContext`{lang="ts"}
 
-  Unlighthouse makes use of a [composition API](https://github.com/unjs/unctx) to retain the core state. This allows you to access unlighthouse _anywhere_,
+  Unlighthouse makes use of a [Composition API](https://github.com/unjs/unctx) to retain the core state. This allows you to access unlighthouse _anywhere_,
   which is great to avoid transferring state between your logic.
 
   ```ts
@@ -100,7 +99,7 @@ Functions from `@unlighthouse/core`:
 
 ### `useLogger()`{lang="ts"}
 
-- **Type:** `() => void`{lang="ts"}
+- **Type:** `() => ConsolaInstance`{lang="ts"}
 
   Get the global logger instance. This is useful for tight unlighthouse integrations which want to make use of the
   `debug` config.
@@ -110,7 +109,6 @@ Functions from `@unlighthouse/core`:
 
   // you need to instantiate the logger to get the instance
   const logger = useLogger()
-  // force whichever route matches home.md to be re-scanned
   logger.debug('Something weird has happened')
   ```
 
@@ -123,7 +121,7 @@ running Unlighthouse with the `cli` provider will use this package.
 
 ### `createServer()`{lang="ts"}
 
-- **Type:** `() => Promise<void>`{lang="ts"}
+- **Type:** `() => Promise<{ app: any, server: any }>`{lang="ts"}
 
   Creates a [h3](https://github.com/unjs/h3) app which uses [listhen](https://github.com/unjs/listhen) as a web server.
   This is used to host the API and the client.
@@ -140,7 +138,7 @@ running Unlighthouse with the `cli` provider will use this package.
 
 ## Unlighthouse Context
 
-Functions exposed from unlighthouse context provided by `useUnlighthouse()` or `createUnlighthouse()` .
+Functions exposed from unlighthouse context provided by `useUnlighthouse()` or `createUnlighthouse()`.
 
 ### `start()`{lang="ts"}
 
@@ -198,6 +196,12 @@ hooks.hook('task-complete', (path, response) => {
   })
   ```
 
+### `resolved-config`{lang="ts"}
+
+- **Type:** `(resolvedConfig: ResolvedUserConfig) => HookResult`{lang="ts"}
+
+  Fired once user configuration has been resolved. Useful for mutating resolved options such as `client.columns`, `lighthouseOptions.screenEmulation`, or `puppeteerOptions.defaultViewport`.
+
 ### `worker-finished`{lang="ts"}
 
 - **Type:** `() => HookResult`{lang="ts"}
@@ -223,7 +227,7 @@ hooks.hook('task-complete', (path, response) => {
 
 - **Type:** `() => HookResult`{lang="ts"}
 
-  Called when a user visits the path of the `@unlighthouse/ui` for the first time. Useful for starting the worker on-demand.
+  Called when a user visits the path of `@unlighthouse/client` for the first time. Useful for starting the worker on-demand.
 
   ```ts
   // only start when the user wants to see the client
@@ -248,7 +252,7 @@ hooks.hook('task-complete', (path, response) => {
 
 - **Type:** `(path: string, response: UnlighthouseRouteReport, taskName: string) => HookResult`{lang="ts"}
 
-Fired when a task has completed it's work.
+Fired when a task has completed its work.
 
 ### `discovered-internal-links`{lang="ts"}
 
@@ -266,3 +270,9 @@ user agent before it calls this hook.
 
 Use it to prepare the page. For example, intercept requests, inject a
 script, or seed extra state.
+
+### `authenticate`{lang="ts"}
+
+- **Type:** `(page: Page) => HookResult`{lang="ts"}
+
+Fired once before scanning starts to run programmatic authentication on the Puppeteer page. See [Authentication](/guide/guides/authentication#programmatic-login-complex-flows).

@@ -30,7 +30,7 @@ take a long time and may even break Unlighthouse.
 The path structure is `/blog/{post}`.
 
 Unlighthouse will turn this path structure into groups based on the `/blog` prefix. By default, it will sample
-5 paths starting with this prefix.
+8 paths starting with this prefix.
 
 A sample being a random selection of paths within this group.
 
@@ -46,7 +46,7 @@ For example if we have the posts:
 - `/blog/post-h`
 - `/blog/post-i`
 
-After sampling, we may end up with the random selection:
+With `scanner.dynamicSampling: 5` (instead of the default `8`), after sampling we may end up with the random selection:
 
 - `/blog/post-c`
 - `/blog/post-d`

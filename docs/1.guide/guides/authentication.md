@@ -28,7 +28,7 @@ Need to scan pages behind a login? Unlighthouse supports every common auth patte
 | Basic Auth | Staging environments with HTTP basic auth | `auth` |
 | Cookies | Session tokens, JWTs in cookies | `cookies` |
 | Headers | Bearer tokens, API keys | `extraHeaders` |
-| localStorage | SPAs storing tokens in localStorage | `localStorage` |
+| localStorage / sessionStorage | SPAs storing tokens in web storage | `localStorage`, `sessionStorage` |
 | Programmatic | Complex login flows, 2FA | `hooks.authenticate` |
 
 ## Basic Auth
@@ -59,7 +59,7 @@ export default defineUnlighthouseConfig({
     {
       name: 'session_id',
       value: 'abc123...',
-      domain: 'example.com', // Must match your site
+      domain: 'example.com', // Optional; defaults to scanned site
       path: '/',
     },
   ],

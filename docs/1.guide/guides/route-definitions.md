@@ -33,7 +33,7 @@ export default defineUnlighthouseConfig({
   root: './app',
   discovery: {
     pagesDir: 'routes',
-    fileExtensions: ['jsx', 'md'],
+    supportedExtensions: ['jsx', 'md'],
   },
 })
 ```
@@ -43,7 +43,7 @@ export default defineUnlighthouseConfig({
 When you have URL patterns which don't use URL segments or the mapping is failing, it can be useful to map the sampling
 yourself.
 
-By using the `customSampling` option you map regex to a route definition.
+By using the `scanner.customSampling` option you map regex to a route definition.
 
 In the below example we will map any URL such as `/q-search-query`, `/q-where-is-the-thing` to a single route
 definition, which allows the sampling to work.

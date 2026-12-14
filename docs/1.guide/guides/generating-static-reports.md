@@ -1,6 +1,6 @@
 ---
 title: "Generate Lighthouse Reports"
-description: "Generate static Lighthouse reports for your entire site. Export as HTML, CSV, or JSON. Deploy to Netlify, CloudFlare, or any static host."
+description: "Generate static Lighthouse reports for your entire site. Export as HTML, CSV, or JSON. Deploy to Netlify, Cloudflare, or any static host."
 keywords:
   - lighthouse report
   - lighthouse html report
@@ -78,9 +78,9 @@ If you want to preview the static report you can run `npx sirv-cli .unlighthouse
 
 Note: You will need to host your site using a web server.
 
-### CloudFlare Pages Example
+### Cloudflare Pages Example
 
-You should create a CloudFlare Pages site using [Direct Upload](https://developers.cloudflare.com/pages/platform/direct-upload/).
+You should create a Cloudflare Pages site using [Direct Upload](https://developers.cloudflare.com/pages/platform/direct-upload/).
 
 You will use the [Wrangler CLI](https://developers.cloudflare.com/pages/get-started/direct-upload/#wrangler-cli) to upload the static report.
 
@@ -90,7 +90,7 @@ Create a Pages project with Wrangler. Replace `my-static-report` with your proje
 wrangler pages project create my-static-report
 ```
 
-You can then run the following command to generate the static report and upload it to CloudFlare Pages.
+You can then run the following command to generate the static report and upload it to Cloudflare Pages.
 
 ```bash
 unlighthouse-ci --site www.example.com --build-static && wrangler pages deploy .unlighthouse --project-name my-static-report
@@ -114,8 +114,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22' # Requires Node.js >= 22.18.0
+
       - name: Install Dependencies
-        run: npm add -g @unlighthouse/cli
+        run: npm install -g @unlighthouse/cli
 
       - name: Unlighthouse assertions and client
         run: unlighthouse-ci --site <your-site> --build-static
@@ -150,17 +154,17 @@ Note: This report format is experimental and may change in the future.
 This will generate a report like the following (`csvExpanded` sample):
 
 ```csv
-URL,Score,Performance,Accessibility,Best Practices,SEO,Largest Contentful Paint,Cumulative Layout Shift,FID,Blocking,Color Contrast,Headings,Image Alts,Link Names,Errors,Inspector Issues,Images Responsive,Image Aspect Ratio,Indexable,Tap Targets
-"/",93,72,100,100,100,3211.44,0,290.36,562.29,1,1,1,1,1,1,1,1,1,1
-"/blog",94,77,100,100,100,3911.7,0,205.57,260.03,1,1,1,1,1,1,1,1,1,1
-"/blog/2023-april",88,51,100,100,100,4925.84,0,311.24,797.95,1,1,1,1,1,1,1,1,1,1
-"/blog/2023-february",96,82,100,100,100,3207.98,0,209.96,302.01,1,1,1,1,1,1,1,1,1,1
-"/blog/nuxt-3-migration-cheatsheet",85,43,97,100,100,4373.88,0,1581.52,2820.75,0,1,1,1,1,1,1,1,1,1
-"/blog/vue-automatic-component-imports",93,74,97,100,100,1696.51,0,793.36,1314.27,0,1,1,1,1,1,1,1,1,1
-"/blog/vue-use-head-v1",82,30,97,100,100,8053.8,0,379.59,1127.99,0,1,1,1,1,1,1,1,1,1
-"/projects",92,66,100,100,100,3666.86,0,322.48,625.51,1,1,1,1,1,1,1,1,1,1
-"/sponsors",92,69,100,100,100,4438.15,0,362.62,408.63,1,1,1,1,1,1,1,1,1,1
-"/talks",98,90,100,100,100,864.86,0,390.93,427.94,1,1,1,1,1,1,1,1,1,1
+URL,Score,Performance,Accessibility,Best Practices,SEO,FCP,LCP,CLS,FID,TBT,SI,Color Contrast,Headings,Labels,Image Alts,Link Names,Errors,Inspector Issues,Images Responsive,Image Aspect Ratio,Indexable
+"/",93,72,100,100,100,1410.52,3211.44,0,290.36,562.29,2180.4,1,1,1,1,1,1,1,1,1,1
+"/blog",94,77,100,100,100,1320.18,3911.7,0,205.57,260.03,2045.8,1,1,1,1,1,1,1,1,1,1
+"/blog/2023-april",88,51,100,100,100,1685.4,4925.84,0,311.24,797.95,2890.15,1,1,1,1,1,1,1,1,1,1
+"/blog/2023-february",96,82,100,100,100,1190.25,3207.98,0,209.96,302.01,1820.6,1,1,1,1,1,1,1,1,1,1
+"/blog/nuxt-3-migration-cheatsheet",85,43,97,100,100,1920.64,4373.88,0,1581.52,2820.75,3410.22,0,1,1,1,1,1,1,1,1,1
+"/blog/vue-automatic-component-imports",93,74,97,100,100,1245.1,1696.51,0,793.36,1314.27,2195.3,0,1,1,1,1,1,1,1,1,1
+"/blog/vue-use-head-v1",82,30,97,100,100,2410.8,8053.8,0,379.59,1127.99,4120.5,0,1,1,1,1,1,1,1,1,1
+"/projects",92,66,100,100,100,1510.33,3666.86,0,322.48,625.51,2415.9,1,1,1,1,1,1,1,1,1,1
+"/sponsors",92,69,100,100,100,1480.75,4438.15,0,362.62,408.63,2380.1,1,1,1,1,1,1,1,1,1,1
+"/talks",98,90,100,100,100,640.12,864.86,0,390.93,427.94,1120.45,1,1,1,1,1,1,1,1,1,1
 ```
 
 ## JSON Reports

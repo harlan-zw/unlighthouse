@@ -26,9 +26,9 @@ Docker support is community-maintained and experimental. Use the CI integration 
 
 ## Unlighthouse Config
 
-It's recommended you only use the `@unlighthouse/ci` with Docker. Hosting the client does not have known support.
+It's recommended you only use `unlighthouse-ci` (from `@unlighthouse/cli` or `unlighthouse`) with Docker. Hosting the client does not have known support.
 
-You will need to remove the Chrome sandbox in a Docker environment, this will require using an `unlighthouse.config.ts` file.
+Unlighthouse automatically adds `--no-sandbox` and `--disable-setuid-sandbox` when running as root. For non-root containers or extra flags such as `--disable-dev-shm-usage`, configure `puppeteerOptions.args` explicitly in `unlighthouse.config.ts`:
 
 ```ts
 import { defineUnlighthouseConfig } from 'unlighthouse/config'
@@ -66,4 +66,4 @@ export default defineUnlighthouseConfig({
 
 Please see the following community repos:
 
-- [indykoning—Unlighthouse Docker](https://github.com/indykoning/unlighthouse-docker)
+- [indykoning: Unlighthouse Docker](https://github.com/indykoning/unlighthouse-docker)
