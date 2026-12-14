@@ -1,8 +1,9 @@
 <script setup lang="ts" generic="T extends string = string">
 import type { ComponentPublicInstance } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
+import { useReducedMotion } from 'motion-v'
 import { useRoute, useRouter } from 'nuxt/app'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NuxtLink } from '#components'
 import { useEdgeFade } from '../../composables/useEdgeFade'
 /**
@@ -74,6 +75,8 @@ const { kind = 'page', links, items, ariaLabel = 'Tabs', modelValue } = definePr
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 
 defineSlots<{
+  /** Leading content inside a tab (e.g. a category icon or diamond). Receives the link/item. */
+  leading?: (props: { link: UiTabLink | UiTabItem<T> }) => unknown
   /** Trailing content inside a tab (e.g. a lock icon). Receives the link/item. */
   trailing?: (props: { link: UiTabLink | UiTabItem<T> }) => unknown
 }>()
@@ -245,8 +248,110 @@ function setRoot(el: Element | ComponentPublicInstance | null) {
 // and clears when it fits, so desktop never masks.
 const { fadeStart, fadeEnd, update: updateFades } = useEdgeFade(rootEl, scrollSelectedIntoView)
 
-onMounted(scrollSelectedIntoView)
-watch(() => (items?.length ?? 0) + (links?.length ?? 0), scrollSelectedIntoView)
+const reduced = useReducedMotion()
+const clipRect = ref<{ left: number, right: number, trackWidth: number } | null>(null)
+const animateClip = ref(false)
+let resizeObserver: ResizeObserver | undefined
+let unmounted = false
+
+function findActiveTab(root: HTMLElement): HTMLElement | null {
+  return root.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="true"], [aria-current="page"]')
+    ?? root.querySelector<HTMLElement>('.router-link-exact-active')
+}
+
+function measureInFlowTrackWidth(root: HTMLElement, rootRect: DOMRect, scaleX: number): number {
+  const tabs = root.querySelectorAll<HTMLElement>('[role="tab"], a, span[aria-disabled="true"]')
+  let contentRight = 0
+  for (const tab of tabs) {
+    if (tab.closest('[data-tabs-active-overlay]'))
+      continue
+    const rect = tab.getBoundingClientRect()
+    const right = (rect.left + rect.width - rootRect.left) / scaleX + root.scrollLeft - root.clientLeft
+    if (right > contentRight)
+      contentRight = right
+  }
+  const padRight = kind === 'subnav'
+    ? 3
+    : 0
+  const baseWidth = root.clientWidth > 0
+    ? root.clientWidth
+    : Math.max(0, root.offsetWidth - root.clientLeft * 2)
+  return Math.max(baseWidth, contentRight + padRight)
+}
+
+function syncClip(animate: boolean) {
+  const root = rootEl.value
+  if (!root)
+    return
+  const active = findActiveTab(root)
+  if (!active || root.offsetWidth <= 0 || active.offsetWidth <= 0) {
+    clipRect.value = null
+    return
+  }
+  const rootRect = root.getBoundingClientRect()
+  const activeRect = active.getBoundingClientRect()
+  const scaleX = rootRect.width / root.offsetWidth
+  if (scaleX <= 0 || activeRect.width <= 0) {
+    clipRect.value = null
+    return
+  }
+  // Measure from in-flow tabs instead of root.scrollWidth so the absolute
+  // overlay never inflates scrollWidth when labels shrink or tabs are removed.
+  const trackWidth = measureInFlowTrackWidth(root, rootRect, scaleX)
+  const left = Math.max(0, (activeRect.left - rootRect.left) / scaleX + root.scrollLeft - root.clientLeft)
+  const width = activeRect.width / scaleX
+  const right = Math.max(0, trackWidth - (left + width))
+  animateClip.value = animate && !reduced.value && clipRect.value !== null
+  clipRect.value = { left, right, trackWidth }
+}
+
+function observeTabElements() {
+  const root = rootEl.value
+  if (!root || !resizeObserver)
+    return
+  resizeObserver.disconnect()
+  resizeObserver.observe(root)
+  // Observe each in-flow tab so async trailing badges/counts recompute the clip width.
+  for (const tab of root.querySelectorAll<HTMLElement>('[role="tab"], a, span[aria-disabled="true"]')) {
+    if (!tab.closest('[data-tabs-active-overlay]'))
+      resizeObserver.observe(tab)
+  }
+}
+
+onMounted(() => {
+  scrollSelectedIntoView()
+  syncClip(false)
+  const root = rootEl.value
+  if (root && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => syncClip(false))
+    observeTabElements()
+  }
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    void document.fonts.ready.then(() => {
+      if (!unmounted)
+        syncClip(false)
+    })
+  }
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  resizeObserver?.disconnect()
+})
+
+const tabSignature = computed(() => [
+  kind,
+  items?.map(i => `${i.value}:${i.label}:${i.disabled ? '1' : '0'}`).join('|') ?? '',
+  links?.map(l => `${l.label}:${l.disabled ? '1' : '0'}`).join('|') ?? '',
+].join('::'))
+
+watch(tabSignature, () => {
+  scrollSelectedIntoView()
+  void nextTick(() => {
+    observeTabElements()
+    syncClip(false)
+  })
+})
 
 // Bring the active tab into view on load and after URL/model-driven selection.
 // This is especially important for grouped strips where the selected item may
@@ -255,8 +360,9 @@ function scrollSelectedIntoView() {
   nextTick(() => {
     requestAnimationFrame(() => {
       const root = rootEl.value
-      const selected = root?.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="true"], [aria-current="page"]')
-        ?? root?.querySelector<HTMLElement>('.router-link-exact-active')
+      const selected = root
+        ? findActiveTab(root)
+        : null
       if (root && selected) {
         const rootBounds = root.getBoundingClientRect()
         const selectedBounds = selected.getBoundingClientRect()
@@ -267,8 +373,34 @@ function scrollSelectedIntoView() {
     })
   })
 }
-watch(model, scrollSelectedIntoView)
-watch(() => route.fullPath, scrollSelectedIntoView, { flush: 'post' })
+watch(model, () => {
+  scrollSelectedIntoView()
+  void nextTick(() => syncClip(true))
+})
+watch(() => route.fullPath, () => {
+  scrollSelectedIntoView()
+  void nextTick(() => syncClip(true))
+}, { flush: 'post' })
+
+const hasMeasuredClip = computed(() => clipRect.value !== null)
+const subnavOverlayStyle = computed(() => {
+  if (!clipRect.value)
+    return undefined
+  const { left, right, trackWidth } = clipRect.value
+  return {
+    width: `${trackWidth}px`,
+    clipPath: `inset(3px ${right.toFixed(2)}px 3px ${left.toFixed(2)}px round 6px)`,
+  }
+})
+const pageUnderlineStyle = computed(() => {
+  if (!clipRect.value)
+    return undefined
+  const { left, right, trackWidth } = clipRect.value
+  return {
+    width: `${trackWidth}px`,
+    clipPath: `inset(0 ${right.toFixed(2)}px 0 ${left.toFixed(2)}px round 999px)`,
+  }
+})
 
 // Roving tabindex: only the active tab is in the Tab sequence (APG tablist).
 // When nothing is selected yet, the first enabled tab is the entry point so the
@@ -321,7 +453,7 @@ function onKeydown(e: KeyboardEvent) {
 // active-state are the only differences. The focus ring is inset: the strip
 // scrolls (`overflow-x-auto`), and an outset ring on a tab that fills the strip
 // height was clipped to a sliver.
-const baseClass = 'group/uitab relative inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-sm font-medium text-muted transition-[color,background-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary'
+const baseClass = 'group/uitab relative inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-sm font-medium text-muted transition-[color,background-color,box-shadow] duration-150 outline-none focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary'
 const kindBase = computed(() => kind === 'page'
   ? 'px-1 pb-2.5 -mb-px border-b-2 border-transparent focus-visible:rounded-sm'
   : 'px-2.5 py-1 rounded-md')
@@ -347,12 +479,16 @@ function linkAriaCurrent(link: UiTabLink): { 'aria-current'?: 'true' | 'page' } 
   }
   return {}
 }
-const activeClass = computed(() => kind === 'page'
-  ? 'text-highlighted border-inverted!'
-  : 'bg-[var(--ui-segmented-active-bg)] text-highlighted ring-1 ring-inset ring-default/70 dark:ring-accented/75 shadow-[0_1px_2px_rgba(15,14,24,0.08)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.07)]')
+const activeClass = computed(() => {
+  if (kind === 'page')
+    return hasMeasuredClip.value ? 'text-highlighted' : 'text-highlighted border-inverted!'
+  if (hasMeasuredClip.value)
+    return 'text-highlighted'
+  return 'bg-[var(--ui-segmented-active-bg)] text-highlighted ring-1 ring-inset ring-default/70 dark:ring-accented/75 shadow-[0_1px_2px_rgba(15,14,24,0.08)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.07)]'
+})
 const rootClass = computed(() => kind === 'page'
-  ? 'gap-4 border-b border-default items-stretch'
-  : 'gap-0.5 w-fit max-w-full items-center rounded-lg p-[3px] bg-[var(--ui-segmented-track-bg)] ring-1 ring-inset ring-default/80 dark:ring-default shadow-[inset_0_1px_1px_rgba(15,14,24,0.04)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]')
+  ? 'relative gap-4 border-b border-default items-stretch'
+  : 'relative isolate gap-0.5 w-fit max-w-full items-center rounded-lg p-[3px] bg-[var(--ui-segmented-track-bg)] ring-1 ring-inset ring-default/80 dark:ring-default shadow-[inset_0_1px_1px_rgba(15,14,24,0.04)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]')
 </script>
 
 <template>
@@ -389,6 +525,7 @@ const rootClass = computed(() => kind === 'page'
         ]"
         @click="model = item.value"
       >
+        <slot name="leading" :link="item" />
         <span>{{ item.label }}</span>
         <slot name="trailing" :link="item" />
       </button>
@@ -414,9 +551,58 @@ const rootClass = computed(() => kind === 'page'
           link.class,
         ]"
       >
+        <slot name="leading" :link="link" />
         <span>{{ link.label }}</span>
         <slot name="trailing" :link="link" />
       </component>
     </template>
+
+    <!-- GPU-composited clip-path active indicator:
+         - subnav: duplicated active tab strip clipped to the active tab for
+           seamless background + text color transitions with zero layout work.
+         - page: 2px underline bar clipped to the active tab span. -->
+    <div
+      v-if="hasMeasuredClip && kind === 'subnav'"
+      aria-hidden="true"
+      inert
+      data-tabs-active-overlay
+      class="ui-tabs__clip pointer-events-none select-none absolute inset-y-0 left-0 z-20 flex items-center gap-0.5 p-[3px] bg-[var(--ui-segmented-active-bg)]"
+      :class="animateClip ? 'ui-tabs__clip--animate' : ''"
+      :style="subnavOverlayStyle"
+    >
+      <span
+        v-for="entry in (isSelect ? items : links)"
+        :key="'value' in entry ? entry.value : entry.label"
+        class="inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-sm font-medium text-highlighted px-2.5 py-1 rounded-md"
+      >
+        <slot name="leading" :link="entry" />
+        <span>{{ entry.label }}</span>
+        <slot name="trailing" :link="entry" />
+      </span>
+    </div>
+    <span
+      v-else-if="hasMeasuredClip && kind === 'page'"
+      aria-hidden="true"
+      data-tabs-active-underline
+      class="ui-tabs__clip pointer-events-none absolute bottom-0 left-0 h-0.5 bg-inverted"
+      :class="animateClip ? 'ui-tabs__clip--animate' : ''"
+      :style="pageUnderlineStyle"
+    />
   </component>
 </template>
+
+<style scoped>
+.ui-tabs__clip {
+  will-change: clip-path;
+}
+
+.ui-tabs__clip--animate {
+  transition: clip-path 200ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tabs__clip--animate {
+    transition: none;
+  }
+}
+</style>
