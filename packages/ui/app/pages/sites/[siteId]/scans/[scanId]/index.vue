@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { roundedShareLabel, roundedShares } from '#layers/design-system/app/utils/number'
-import CategorySpark from '~/components/CategorySpark.vue'
+import type { ScoreSummaryCategory } from '#layers/design-system/app/components/data/UiScoreSummaryBand.vue'
+import type { SegmentedBarItem } from '#layers/design-system/app/components/data/UiSegmentedBar.vue'
 import LiveResults from '~/features/scan/components/LiveResults.vue'
 import OverviewCwvFixes from '~/features/scan/components/OverviewCwvFixes.vue'
 import OverviewRankings from '~/features/scan/components/OverviewRankings.vue'
 import ScanProgress from '~/features/scan/components/ScanProgress.vue'
 import ScanStatusBadge from '~/features/scan/components/ScanStatusBadge.vue'
 import { useScanOverview } from '~/features/scan/overview'
-import { scoreBand } from '~/utils/scoring'
 
 definePageMeta({ layout: 'scan' })
+
+const router = useRouter()
 
 const {
   scanId,
@@ -42,40 +43,17 @@ const {
   visibleCategories,
   distribution,
   onSelectDistributionBand,
-  scoreToColor,
-  scoreToLabel,
   categoryScoreLabel,
   exportItems,
   handleRescanAll,
 } = useScanOverview()
 
-function scoreBandTone(score: number | null | undefined): 'neutral' | 'warning' | 'error' {
-  const band = scoreBand(score)
-  if (band === 'poor')
-    return 'error'
-  if (band === 'average')
-    return 'warning'
-  return 'neutral'
-}
-
 useScanPageTitle('Overview')
 
 const isStatic = useIsStatic()
 
-const distributionLegend = computed(() => {
-  const segs = distribution.value?.segments ?? []
-  if (!segs.length)
-    return []
-  const rounded = roundedShares(segs.map(s => s.value))
-  return segs.map((seg, i) => ({
-    ...seg,
-    shareLabel: roundedShareLabel(rounded[i]!, seg.value, segs.length > 1),
-  }))
-})
-
-const showSummaryBar = computed(() => Boolean(
-  scanSummary.value
-  || (!showLiveView.value && resolvedStatus.value !== 'complete')
+const showScopeBar = computed(() => Boolean(
+  (!showLiveView.value && resolvedStatus.value !== 'complete')
   || scanMeta.value?.throttle === true
   || scanMeta.value?.ciBranch
   || layerBreakdown.value.label
@@ -84,84 +62,84 @@ const showSummaryBar = computed(() => Boolean(
   || (hasMultipleDevices.value && scanHasResults.value && !currentScanIsActive.value),
 ))
 
-const categoryFillerClasses = computed(() => {
-  const n = visibleCategories.value.length
-  if (!n)
-    return []
-  const mobileFill = (2 - (n % 2)) % 2
-  const smFill = (4 - (n % 4)) % 4
-  const lgCols = n >= 5
-    ? 5
-    : 4
-  const lgFill = (lgCols - (n % lgCols)) % lgCols
-  const maxFill = Math.max(mobileFill, smFill, lgFill)
-  return Array.from({ length: maxFill }, (_, i) => [
-    i < mobileFill
-      ? 'block'
-      : 'hidden',
-    i < smFill
-      ? 'sm:block'
-      : 'sm:hidden',
-    i < lgFill
-      ? 'lg:block'
-      : 'lg:hidden',
-  ].join(' '))
+const overallScore100 = computed(() => {
+  const avg = scanSummary.value?.avgScore
+  return avg == null
+    ? null
+    : Math.round(avg * 100)
 })
+
+const heroSummaryText = computed(() => {
+  const total = scanSummary.value?.routesScanned ?? 0
+  if (!total)
+    return 'No audited routes'
+  const dist = scanSummary.value?.distribution
+  const below90 = (dist?.needsWork ?? 0) + (dist?.poor ?? 0)
+  return below90 > 0
+    ? `${below90} of ${total} below 90`
+    : `All ${total} passing`
+})
+
+const heroSegments = computed<SegmentedBarItem[]>(() => {
+  const segs = distribution.value?.segments ?? []
+  return segs.map(seg => ({
+    key: seg.key,
+    label: seg.key === 'passing'
+      ? 'Passing'
+      : seg.key === 'needsWork'
+        ? 'Needs work'
+        : seg.label,
+    value: seg.value,
+    color: seg.key === 'passing'
+      ? 'var(--ui-border-accented)'
+      : seg.color,
+  }))
+})
+
+const summaryCategories = computed<ScoreSummaryCategory[]>(() =>
+  visibleCategories.value.map(cat => ({
+    key: cat.key,
+    label: cat.label,
+    score: cat.score == null
+      ? null
+      : Math.round(cat.score * 100),
+    displayValue: categoryScoreLabel(cat),
+  })),
+)
+
+function onSelectCategory(key: string) {
+  const target = visibleCategories.value.find(c => c.key === key)
+  if (!target)
+    return
+  void router.push(deviceFilter.value
+    ? {
+        path: `${scanBase.value}/${target.path}`,
+        query: { device: deviceFilter.value },
+      }
+    : `${scanBase.value}/${target.path}`)
+}
 </script>
 
 <template>
   <!-- Scan failed to load (unreachable backend / missing scan). -->
   <QueryError v-if="scanMetaError" :error="scanMetaError" :on-retry="refreshScanMeta" />
 
-  <div v-else class="min-w-0 space-y-3">
-    <!-- Single-row overview summary bar -->
-    <div v-if="showSummaryBar" class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-default pb-3">
-      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+  <div v-else class="min-w-0 space-y-4">
+    <!-- Single-row scope and action bar -->
+    <div v-if="showScopeBar" class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs">
         <ScanStatusBadge v-if="!showLiveView && resolvedStatus !== 'complete'" :status="resolvedStatus" />
-
-        <template v-if="scanSummary">
-          <span class="inline-flex items-baseline gap-1.5">
-            <span class="numerals-display font-semibold text-default">{{ scanSummary.routesScanned }}</span>
-            <span class="text-xs text-muted">Audited routes</span>
-          </span>
-
-          <span class="text-dimmed" aria-hidden="true">·</span>
-
-          <span class="inline-flex items-baseline gap-1.5">
-            <span class="text-xs text-muted">Avg</span>
-            <span class="numerals-display font-semibold" :class="scoreToColor(scanSummary.avgScore)">
-              {{ scoreToLabel(scanSummary.avgScore) }}
-            </span>
-          </span>
-
-          <template v-if="distribution && distribution.segments.length">
-            <span class="text-dimmed" aria-hidden="true">·</span>
-            <UiSegmentedBar
-              :segments="distribution.segments"
-              :selected="null"
-              :show-legend="false"
-              selectable
-              label="Score distribution"
-              class="w-28 shrink-0 sm:w-36"
-              @select="onSelectDistributionBand"
-            />
-            <div v-if="distributionLegend.length" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              <template v-for="(seg, idx) in distributionLegend" :key="seg.key">
-                <span v-if="idx > 0" class="text-dimmed" aria-hidden="true">|</span>
-                <button
-                  type="button"
-                  class="inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-muted transition-colors hover:bg-(--ui-hover-bg) hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer lg:min-h-6"
-                  @click="onSelectDistributionBand(seg.key)"
-                >
-                  <span class="size-1.5 shrink-0 rounded-full" :style="{ backgroundColor: seg.color }" aria-hidden="true" />
-                  <span>{{ seg.label }}</span>
-                  <span class="numerals-display font-medium text-default">{{ seg.shareLabel }}</span>
-                </button>
-              </template>
-            </div>
-          </template>
-        </template>
-
+        <UiTogglePill
+          v-if="hasMultipleDevices && scanHasResults && !currentScanIsActive"
+          v-model="deviceFilter"
+          size="sm"
+          label="Filter by device"
+          :options="[
+            { value: '', label: 'All' },
+            { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
+            { value: 'desktop', label: 'Desktop', icon: 'monitor' },
+          ]"
+        />
         <UiChip v-if="scanMeta?.throttle === true" purpose="tag" size="xs">
           Throttled
         </UiChip>
@@ -182,32 +160,18 @@ const categoryFillerClasses = computed(() => {
         </NuxtLink>
       </div>
 
-      <div class="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
-        <UiTogglePill
-          v-if="hasMultipleDevices && scanHasResults && !currentScanIsActive"
-          v-model="deviceFilter"
-          size="sm"
-          label="Filter by device"
-          :options="[
-            { value: '', label: 'All' },
-            { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
-            { value: 'desktop', label: 'Desktop', icon: 'monitor' },
-          ]"
-        />
-        <template v-if="!isStatic">
-          <UDropdownMenu
-            v-if="scanIsComplete && !currentScanIsActive"
-            :items="exportItems"
-            :content="{ align: 'end' }"
-          >
-            <UiButton purpose="secondary" size="sm" icon="download" trailing-icon="chevron-down" class="min-h-11 lg:min-h-8">
-              Export results
-            </UiButton>
-          </UDropdownMenu>
-          <UiButton v-if="scanIsComplete && !currentScanIsActive" purpose="secondary" size="sm" class="min-h-11 lg:min-h-8" :loading="rescanningAll" icon="refresh" @click="handleRescanAll">
-            Rescan all
+      <div v-if="!isStatic && scanIsComplete && !currentScanIsActive" class="flex shrink-0 items-center gap-2">
+        <UDropdownMenu
+          :items="exportItems"
+          :content="{ align: 'end' }"
+        >
+          <UiButton purpose="secondary" size="sm" icon="download" trailing-icon="chevron-down" class="min-h-11 lg:min-h-8">
+            Export results
           </UiButton>
-        </template>
+        </UDropdownMenu>
+        <UiButton purpose="secondary" size="sm" class="min-h-11 lg:min-h-8" :loading="rescanningAll" icon="refresh" @click="handleRescanAll">
+          Rescan all
+        </UiButton>
       </div>
     </div>
 
@@ -221,46 +185,19 @@ const categoryFillerClasses = computed(() => {
     <ScanProgress v-if="showLiveView" />
     <LiveResults v-if="showLiveView" />
 
-    <!-- Compact horizontal category strip -->
+    <!-- Shared Hero Band (site score gauge + segmented distribution + hairline category meters) -->
     <template v-if="scanSummary">
-      <nav
-        v-if="visibleCategories.length"
-        aria-label="Category scores"
-        class="grid grid-cols-2 sm:grid-cols-4 gap-px bg-(--ui-border) border border-default rounded-(--ui-card-radius) shadow-(--ui-card-shadow) overflow-hidden"
-        :class="visibleCategories.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'"
-      >
-        <NuxtLink
-          v-for="cat in visibleCategories"
-          :key="cat.key"
-          :to="deviceFilter ? { path: `${scanBase}/${cat.path}`, query: { device: deviceFilter } } : `${scanBase}/${cat.path}`"
-          class="flex flex-col justify-between gap-2 bg-(--ui-card-bg) px-3 py-2 sm:px-4 sm:py-3 hover:bg-(--ui-hover-bg) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
-        >
-          <div class="flex items-center justify-between gap-1.5 min-w-0">
-            <span class="flex items-center gap-1.5 text-xs font-medium text-muted min-w-0">
-              <CategorySpark :category="cat.key" :size="14" />
-              <span class="truncate">{{ cat.label }}</span>
-            </span>
-            <span class="numerals-display text-base font-bold shrink-0" :class="scoreToColor(cat.score)">
-              {{ categoryScoreLabel(cat) }}
-            </span>
-          </div>
-          <UiMeter
-            :value="Math.round((cat.score ?? 0) * 100)"
-            :max="100"
-            :tone="scoreBandTone(cat.score)"
-            size="sm"
-            :label="`${cat.label} score`"
-            :value-text="`${categoryScoreLabel(cat)} out of 100`"
-          />
-        </NuxtLink>
-        <div
-          v-for="(fillerClass, i) in categoryFillerClasses"
-          :key="`cat-filler-${i}`"
-          aria-hidden="true"
-          class="bg-(--ui-card-bg)"
-          :class="fillerClass"
-        />
-      </nav>
+      <UiScoreSummaryBand
+        v-if="summaryCategories.length"
+        :overall-score="overallScore100"
+        overall-label="Site average"
+        :summary-text="heroSummaryText"
+        :segments="heroSegments"
+        :categories="summaryCategories"
+        :loading="scanSummaryStatus === 'pending' && !scanSummary"
+        @select-segment="onSelectDistributionBand"
+        @select-category="onSelectCategory"
+      />
       <UiSummaryStrip v-else status="neutral" title="Run routes to calculate category scores." />
     </template>
 
@@ -313,10 +250,16 @@ const categoryFillerClasses = computed(() => {
       />
     </template>
 
-    <!-- Results error / loading — error checked first so a failed results
-         fetch isn't masked by the loading copy. -->
+    <!-- Results error / loading -->
     <QueryError v-if="scanSummaryError" :error="scanSummaryError" :on-retry="refreshSummary" />
-    <UiLoadingState v-else-if="!scanSummary && !showLiveView && scanHasResults" :rows="3" />
+    <UiScoreSummaryBand
+      v-else-if="!scanSummary && !showLiveView && scanHasResults"
+      :overall-score="null"
+      overall-label="Site average"
+      summary-text=""
+      :categories="[]"
+      loading
+    />
     <UiEmptyState v-else-if="!scanSummary && !showLiveView" icon="activity" title="Scan in progress or not found." compact />
   </div>
 </template>
