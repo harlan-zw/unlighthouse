@@ -22,6 +22,16 @@ export interface CompletedRoute {
   categories?: Record<string, { score: number, title: string }>
 }
 
+export interface StaticCategorySummary {
+  id: string
+  title: string
+  avgScore: number | null
+  categoryScoreDisplayMode: 'gauge' | 'fraction' | null
+  auditCount: number
+  passingCount: number
+  failingCount: number
+}
+
 /**
  * Self-contained snapshot embedded into a static build. It carries everything
  * the offline command client needs to answer dashboard reads without a server.
@@ -29,8 +39,12 @@ export interface CompletedRoute {
 export interface StaticSnapshot {
   scans: Scan[]
   routes: ScanRoute[]
-  /** Blob key to UTF-8 JSON content. */
+  /** Inline blob key to UTF-8 JSON content (empty when blobs are externalized to `blobUrls`). */
   blobs: Record<string, string>
+  /** Externalized blob key to static URL fetched lazily on demand by `createStaticClient`. */
+  blobUrls?: Record<string, string>
+  /** Precomputed `scan.categories` outputs keyed by `${scanId}` and `${scanId}@${device}`. */
+  categories?: Record<string, StaticCategorySummary[]>
   packRuns: PackRun[]
   sites: SiteRecord[]
   config: UnlighthouseConfig

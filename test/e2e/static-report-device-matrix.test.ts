@@ -87,6 +87,11 @@ async function setup(): Promise<Harness> {
 async function readPayload(generated: string): Promise<{
   reports: Array<{ url: string, device?: string }>
   screenshots?: Record<string, Record<string, Partial<Record<'mobile' | 'desktop', string>>>>
+  snapshot?: {
+    blobs: Record<string, string>
+    blobUrls?: Record<string, string>
+    categories?: Record<string, unknown[]>
+  }
 }> {
   const raw = await readFile(join(generated, 'assets', 'payload.js'), 'utf-8')
   // payload.js is `window.__unlighthouse_payload = {...}` — strip the
@@ -223,5 +228,107 @@ describe('static report — device matrix', () => {
     // Legacy single-device shape still carries device (always set on
     // ScanRoute), just with one consistent value.
     expect(payload.reports.every(r => r.device === 'mobile')).toBe(true)
+  })
+
+  it('static build externalizes contract blobs to hashed /assets/blobs/*.json and emits immutable _headers', async () => {
+    const { storage, resolvedConfig, runtimeSettings } = harness
+    resolvedConfig.routerPrefix = '/report/'
+    const reportBlobKey = `scans/${SCAN_ID}/reports/home-mobile.json`
+    const contractKey = `scans/${SCAN_ID}/reports/home-mobile.contract.json`
+    const contractPayload = JSON.stringify({
+      schemaVersion: 2,
+      scanId: SCAN_ID,
+      url: 'https://example.com/',
+      device: 'mobile',
+      metrics: {
+        scorePerformance: 0.92,
+        scoreAccessibility: 1,
+        scoreSeo: 1,
+        scoreBestPractices: 1,
+        scoreAgenticBrowsing: null,
+        lcp: 1234,
+        cls: 0.01,
+        inp: null,
+        fcp: 500,
+        ttfb: 50,
+        tbt: 10,
+        si: 800,
+      },
+      categories: {
+        performance: {
+          score: 0.92,
+          categoryScoreDisplayMode: 'gauge',
+          auditRefs: [{ id: 'lcp', weight: 25 }],
+        },
+      },
+      audits: {
+        lcp: {
+          id: 'lcp',
+          score: 0.92,
+          scoreDisplayMode: 'numeric',
+          numericValue: 1234,
+          displayValue: '1.2 s',
+          title: 'LCP',
+          description: null,
+          severity: 'pass',
+          metricSavings: null,
+          items: null,
+        },
+      },
+      provenance: {
+        lighthouseVersion: '13.0.0',
+        userAgent: null,
+        capturedAt: '2025-01-01T00:01:00.000Z',
+        benchmarkIndex: null,
+        timingTotal: null,
+        warnings: [],
+        runtimeError: null,
+        performanceSource: {
+          _tag: 'lab',
+          auditor: 'local',
+          capturedAt: '2025-01-01T00:01:00.000Z',
+        },
+      },
+      stackPacks: null,
+      entities: null,
+    })
+    await storage.scans.create({
+      scanId: SCAN_ID,
+      site: testUrl('https://example.com'),
+      mode: 'site',
+      device: 'mobile',
+      status: 'complete',
+      startedAt: '2025-01-01T00:00:00.000Z',
+      ciBranch: null,
+      ciCommit: null,
+      ciCommitMessage: null,
+    })
+    await storage.routes.putBatch(SCAN_ID, 'mobile', [{
+      ...metric('https://example.com/', 0.92),
+      reportBlobKey,
+    }])
+    await storage.blobs.put(contractKey, new TextEncoder().encode(contractPayload))
+
+    await generateClient({ static: true }, { storage, resolvedConfig, runtimeSettings })
+
+    const payload = await readPayload(runtimeSettings.generatedClientPath)
+    // Contract blobs must NOT be inlined into payload.js
+    expect(payload.snapshot?.blobs).toEqual({})
+    const blobUrl = payload.snapshot?.blobUrls?.[contractKey]
+    expect(blobUrl).toMatch(/^\/report\/assets\/blobs\/[a-f0-9]{16}\.json$/)
+
+    // Externalized blob file exists on disk with the contract JSON
+    const blobFilename = blobUrl!.split('/').pop()!
+    const written = JSON.parse(await readFile(join(runtimeSettings.generatedClientPath, 'assets', 'blobs', blobFilename), 'utf-8'))
+    expect(written.url).toBe('https://example.com/')
+
+    // Precomputed categories survive in payload.js
+    expect(payload.snapshot?.categories?.[SCAN_ID]).toHaveLength(1)
+
+    // _headers file configures immutable edge caching for hashed assets
+    const headers = await readFile(join(runtimeSettings.generatedClientPath, '_headers'), 'utf-8')
+    expect(headers).toContain('/report/_nuxt/*')
+    expect(headers).toContain('/report/assets/blobs/*')
+    expect(headers).toContain('Cache-Control: public, max-age=31536000, immutable')
   })
 })

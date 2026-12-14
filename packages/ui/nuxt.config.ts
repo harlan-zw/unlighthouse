@@ -89,6 +89,41 @@ export default defineNuxtConfig({
   // through Vite's allowedHosts check. Comma-separated env var so personal
   // hostnames stay out of the repo. Unset → Vite default (localhost only).
   vite: {
+    build: {
+      // Static report SPA: coalesce tiny per-component CSS & JS micro-chunks so
+      // cold loads don't fan out 100+ HTTP requests on edge hosts.
+      cssCodeSplit: false,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            minSize: 32_768,
+            maxSize: 420_000,
+            groups: [
+              {
+                name: 'vendor-reka',
+                test: /node_modules\/(?:reka-ui|@vueuse|motion-v|vue-sonner)\//,
+                priority: 25,
+              },
+              {
+                name: 'vendor-ui',
+                test: /node_modules\/(?:@nuxt\/ui|tailwind-variants|lucide-vue-next|@iconify)\//,
+                priority: 20,
+              },
+              {
+                name: 'vendor-core',
+                test: /node_modules\/(?:vue|@vue|vue-router|zod|hookable|@tanstack)\//,
+                priority: 15,
+              },
+              {
+                name: 'unlighthouse-core',
+                test: /packages\/(?:core|contracts)\//,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
     optimizeDeps: {
       exclude: ['@tanstack/vue-table', '@tanstack/table-core'],
       include: [
