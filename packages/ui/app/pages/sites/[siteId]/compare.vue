@@ -469,7 +469,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
     <QueryError v-if="historyError" :error="historyError" :on-retry="refreshHistory" retry-label="Retry scan history" />
 
     <!-- Single-row toolbar: Base [picker] <-> Current [picker] + Device on left, Actions on right -->
-    <UiCard size="sm" aria-label="Scan pair selection">
+    <UiCard size="sm" role="region" aria-label="Scan pair selection">
       <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-52 sm:max-w-72">
@@ -806,7 +806,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
       />
 
       <!-- 2-Tier Summary -->
-      <UiCard size="sm" flush aria-label="Comparison summary" class="relative" :aria-busy="comparing">
+      <UiCard size="sm" flush role="region" aria-label="Comparison summary" class="relative" :aria-busy="comparing">
         <UiRefreshHairline v-if="comparing" />
         <div class="divide-y divide-default">
           <!-- Tier 1: Verdict, status filter pills, and category deltas -->
@@ -955,7 +955,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
       </UiCard>
 
       <!-- Check changes (collapsible) -->
-      <UiCard v-if="checkChangeRows.length" size="sm" aria-label="Check changes">
+      <UiCard v-if="checkChangeRows.length" size="sm" role="region" aria-label="Check changes">
         <UiDisclosure
           v-model:open="showPackDetails"
           :label="`${checkChangeRows.length} check${checkChangeRows.length === 1 ? '' : 's'} changed`"
