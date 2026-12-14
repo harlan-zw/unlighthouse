@@ -4,7 +4,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
-import { createStorage } from '@unlighthouse/core/storage'
+import { createLibsqlSqlExecutor, createSqliteSqlExecutor, createStorage } from '@unlighthouse/core/storage'
 import { applyMigrations, drizzleStorage, ensureSchema, INIT_SQL_STATEMENTS, runSqliteTransaction } from '@unlighthouse/core/storage/drizzle'
 import { unstorageBlobs } from '@unlighthouse/core/storage/unstorage-blobs'
 import fsDriver from 'unstorage/drivers/fs'
@@ -241,7 +241,11 @@ async function initLibsqlStorage(
   })
 
   const storage = createStorage({
-    rows: { ...drizzleAdapter, db: drizzleAdapter.db },
+    rows: {
+      ...drizzleAdapter,
+      sql: createLibsqlSqlExecutor(client),
+      db: drizzleAdapter.db,
+    },
     blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env), ttlEnabled: false }),
   })
 
@@ -328,8 +332,16 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
   const explicitDbFilePath = explicitDbUrl && parsed.scheme === 'file'
     ? parsed.path
     : undefined
+  const sqlExecutor = createSqliteSqlExecutor({
+    openReadOnly: parsed.path === ':memory:'
+      ? undefined
+      : () => new DatabaseSync(parsed.path, { readOnly: true, timeout: 5000 }) as never,
+    db: parsed.path === ':memory:'
+      ? sqliteDb as never
+      : undefined,
+  })
   const storage = createStorage({
-    rows: { ...drizzleAdapter, db: drizzleAdapter.db },
+    rows: { ...drizzleAdapter, sql: sqlExecutor, db: drizzleAdapter.db },
     blobs: unstorageBlobs({ driver: await buildBlobDriver(outputPath, logger, env, explicitDbFilePath), ttlEnabled: false }),
   })
 

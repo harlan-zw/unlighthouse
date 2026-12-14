@@ -1,4 +1,18 @@
-import type { BlobStore, PackRunRepository, ScanRepository, ScanRouteRepository, SiteRepository, Storage } from '@unlighthouse/contracts'
+import type { BlobStore, PackRunRepository, ScanRepository, ScanRouteRepository, SiteRepository, SqlExecutor, Storage } from '@unlighthouse/contracts'
+
+export {
+  createLibsqlSqlExecutor,
+  createSqliteSqlExecutor,
+  DEFAULT_SQL_LIMIT,
+  MAX_SQL_ERROR_CHARS,
+  MAX_SQL_LENGTH,
+  MAX_SQL_LIMIT,
+  prepareReadOnlySql,
+  sanitizeSqlErrorMessage,
+  UNLIGHTHOUSE_SQL_NOTES,
+  UNLIGHTHOUSE_TABLE_GRAIN,
+} from './sql-guard'
+export type { LibsqlLikeClient, NodeSqliteLike } from './sql-guard'
 
 export interface CreateStorageOptions {
   rows: {
@@ -9,6 +23,7 @@ export interface CreateStorageOptions {
     reports?: Storage['reports']
     comparisons?: Storage['comparisons']
     packRuns: PackRunRepository
+    sql?: SqlExecutor
     db?: unknown
   }
   blobs: BlobStore
@@ -63,6 +78,9 @@ export function createStorage(opts: CreateStorageOptions): Storage {
     reports: opts.rows.reports ?? emptyReports,
     comparisons: opts.rows.comparisons ?? emptyComparisons,
     packRuns: opts.rows.packRuns,
+    ...(opts.rows.sql !== undefined
+      ? { sql: opts.rows.sql }
+      : {}),
     // Internal escape hatch for assertions and comparison queries.
     // Exposed as `unknown` on the Storage contract; callers must narrow.
     ...(opts.rows.db !== undefined

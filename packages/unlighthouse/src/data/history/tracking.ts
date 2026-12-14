@@ -4,9 +4,11 @@ import type { Hookable } from 'hookable'
 import { parseScanId } from '@unlighthouse/contracts'
 import { scanCrux } from '@unlighthouse/contracts/drizzle'
 import { fetchCruxHistory, getSiteOrigin } from '@unlighthouse/core/auditors/crux'
+import { DEFAULT_CRUX_PROXY_URL, fetchCruxProxyOrigin, isPublicCruxHost } from '@unlighthouse/core/packs'
 import { pruneScans } from '@unlighthouse/core/runtime'
 import { asDrizzleDatabase } from '@unlighthouse/core/storage/drizzle'
 import { and, eq } from 'drizzle-orm'
+import { resolveCruxApiKey } from '../../cli/util'
 
 export interface HistorySubscriberDeps {
   resolvedConfig: ResolvedUserConfig
@@ -90,31 +92,53 @@ export function historySubscriber(deps: HistorySubscriberDeps): void {
         })
     }
 
-    if (resolvedConfig.googleApiKey && resolvedConfig.site) {
+    const cruxApiKey = resolveCruxApiKey(resolvedConfig)
+    const cruxProxyUrl = process.env.UNLIGHTHOUSE_CRUX_PROXY_URL === 'false'
+      ? undefined
+      : (process.env.UNLIGHTHOUSE_CRUX_PROXY_URL || DEFAULT_CRUX_PROXY_URL)
+
+    if (resolvedConfig.site) {
       const origin = getSiteOrigin(resolvedConfig.site)
-      const hostname = new URL(origin).host
+      const hostname = new URL(origin).hostname
+      const host = new URL(origin).host
       const db = storage.db
         ? asDrizzleDatabase(storage.db)
         : null
-      for (const formFactor of ['PHONE', 'DESKTOP'] as const) {
-        fetchCruxHistory({ apiKey: resolvedConfig.googleApiKey, origin, formFactor })
-          .then(async (series) => {
-            if (!series.lcp.length && !series.inp.length && !series.cls.length)
-              return
-            if (!db)
-              return // memory / D1 — no CrUX persistence in v1.0.
-            await db.delete(scanCrux)
-              .where(and(eq(scanCrux.scanId, scanId), eq(scanCrux.formFactor, formFactor)))
-            await db.insert(scanCrux).values({
-              scanId,
-              hostname,
-              formFactor,
-              seriesJson: JSON.stringify(series),
-              fetchedAt: new Date(),
+
+      const persistCruxSeries = async (formFactor: 'PHONE' | 'DESKTOP', series: { lcp: unknown[], inp: unknown[], cls: unknown[] }) => {
+        if (!series.lcp.length && !series.inp.length && !series.cls.length)
+          return
+        if (!db)
+          return // memory / D1 — no CrUX persistence in v1.0.
+        await db.delete(scanCrux)
+          .where(and(eq(scanCrux.scanId, scanId), eq(scanCrux.formFactor, formFactor)))
+        await db.insert(scanCrux).values({
+          scanId,
+          hostname: host,
+          formFactor,
+          seriesJson: JSON.stringify(series),
+          fetchedAt: new Date(),
+        })
+      }
+
+      if (cruxApiKey) {
+        for (const formFactor of ['PHONE', 'DESKTOP'] as const) {
+          fetchCruxHistory({ apiKey: cruxApiKey, origin, formFactor })
+            .then(series => persistCruxSeries(formFactor, series))
+            .catch((err: unknown) => {
+              logger?.warn?.(`CrUX fetch failed (${formFactor}): ${err instanceof Error
+                ? err.message
+                : String(err)}`)
             })
-          })
+        }
+      }
+      else if (cruxProxyUrl && isPublicCruxHost(hostname)) {
+        fetchCruxProxyOrigin(hostname, cruxProxyUrl)
+          .then(res => res
+            ? persistCruxSeries('PHONE', res.series)
+            : undefined)
           .catch((err: unknown) => {
-            logger?.warn?.(`CrUX fetch failed (${formFactor}): ${err instanceof Error
+            logger?.warn?.(`CrUX proxy fetch failed (${hostname}): ${err instanceof Error
               ? err.message
               : String(err)}`)
           })

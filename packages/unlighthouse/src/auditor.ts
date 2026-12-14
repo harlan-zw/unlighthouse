@@ -23,6 +23,7 @@ import {
   splitCategoriesAuditor,
   weightedPick,
 } from '@unlighthouse/core/auditors/route'
+import { resolveCruxApiKey } from './cli/util'
 import { createLighthouseLoader, resolveChromeExecutablePath } from './lighthouse-download'
 
 type AuditorProviderConfig = z.infer<typeof AuditorProvider>
@@ -146,8 +147,10 @@ function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Aud
     case 'psi':
       return createPsiAuditor({ apiKey: p.apiKey, logger })
     case 'crux':
-      // Contract allows apiKey optional; createCruxAuditor requires it — coerce.
-      return createCruxAuditor({ apiKey: p.apiKey ?? '', logger })
+      return createCruxAuditor({
+        apiKey: p.apiKey || resolveCruxApiKey(opts.config, opts.env) || '',
+        logger,
+      })
     case 'dataforseo':
       return createDataForSeoAuditor({ username: p.login, password: p.password, logger })
     case 'mock':

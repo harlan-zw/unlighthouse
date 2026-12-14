@@ -16,7 +16,16 @@ import { seoBasicsPack } from './seo-basics'
 export { a11yQuickWinsPack } from './a11y-quick-wins'
 export { agenticBrowsingPack } from './agentic-browsing'
 export { bestPracticesPack } from './best-practices'
-export { analyzeLabVsField, createCruxPack, cruxPack, queryCrux } from './crux'
+export {
+  analyzeLabVsField,
+  createCruxPack,
+  cruxPack,
+  DEFAULT_CRUX_PROXY_URL,
+  fetchCruxProxyOrigin,
+  isPublicCruxHost,
+  queryCrux,
+} from './crux'
+export type { CruxPackOptions, CruxProxySeries } from './crux'
 export { cwvPack } from './cwv'
 export { imagesPack } from './images'
 export { insightsPack } from './insights'
