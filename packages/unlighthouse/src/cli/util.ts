@@ -25,6 +25,22 @@ const VALID_RIPLH_LAYERS = [
 type CliAuditorName = (typeof VALID_AUDITORS)[number]
 type CliRiplhLayer = (typeof VALID_RIPLH_LAYERS)[number]
 
+/**
+ * Resolve the Google / CrUX API key from environment variables or config so
+ * the `crux` Check, `--auditor crux`, and post-scan `scan_crux` history share
+ * one credential chain instead of three divergent keys.
+ */
+export function resolveCruxApiKey(
+  config?: { googleApiKey?: string } | null,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  return config?.googleApiKey
+    || env.CRUX_API_KEY
+    || env.UNLIGHTHOUSE_GOOGLE_API_KEY
+    || env.GOOGLE_API_KEY
+    || undefined
+}
+
 export function parseAuditorOverride(
   auditor: string | undefined,
   layer: string | undefined,
@@ -70,13 +86,15 @@ export function parseAuditorOverride(
       return { name: 'local' }
     case 'mock':
       return { name: 'mock' }
-    case 'crux':
+    case 'crux': {
+      const apiKey = resolveCruxApiKey(undefined, env)
       return {
         name: 'crux',
-        ...(env.CRUX_API_KEY
-          ? { apiKey: env.CRUX_API_KEY }
+        ...(apiKey
+          ? { apiKey }
           : {}),
       }
+    }
     case 'psi': {
       const apiKey = env.UNLIGHTHOUSE_GOOGLE_API_KEY || env.GOOGLE_API_KEY
       if (!apiKey) {

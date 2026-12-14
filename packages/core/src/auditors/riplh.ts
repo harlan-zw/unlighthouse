@@ -966,10 +966,27 @@ export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter
       const { launchBrowser } = await import('riplh/browser/node')
       const resolvedExecutablePath = opts.executablePath ?? await opts.resolveExecutablePath?.()
       opts.logger?.debug?.('Launching Chrome for riplh Layer 2 browser audit')
-      const launched = await launchBrowser({
-        executablePath: resolvedExecutablePath,
-        args: opts.chromeFlags,
-      })
+      const prepared = prepareRiplhChromeLaunch(opts.chromeFlags)
+      let launched: Awaited<ReturnType<typeof launchBrowser>>
+      try {
+        launched = await launchBrowser({
+          executablePath: resolvedExecutablePath,
+          args: prepared.args,
+          timeoutMs: RIPLH_CHROME_LAUNCH_TIMEOUT_MS,
+        })
+      }
+      catch (err) {
+        prepared.cleanup()
+        throw err
+      }
+      const closeLaunched = async () => {
+        try {
+          await launched.close()
+        }
+        finally {
+          prepared.cleanup()
+        }
+      }
       const adapter = createBrowserLayer({
         cpuThrottleRate: launched.cpuThrottleRate,
         connect: async () => {
@@ -977,13 +994,13 @@ export function createLazyBrowserLayer(opts: LazyBrowserLayerOptions): { adapter
           const raw = createWebSocketCdpTransport(ws)
           return createAuthenticatedCdpTransport(raw, authOpts)
         },
-        close: () => launched.close(),
+        close: closeLaunched,
       }, { domRatioThreshold: DEFAULT_DOM_RATIO_THRESHOLD })
       return {
         adapter,
         close: async () => {
           await adapter.close()
-          await launched.close()
+          await closeLaunched()
         },
       }
     })().catch((err) => {
@@ -1087,13 +1104,73 @@ function throwIfScanAborted(signal?: AbortSignal): void {
   throw createScanCancelledError(signal)
 }
 
+const RIPLH_CHROME_LAUNCH_TIMEOUT_MS = 30_000
+
 interface NodeOsBuiltin {
   availableParallelism?: () => number
   cpus?: () => unknown[]
+  tmpdir?: () => string
+}
+
+interface NodeFsBuiltin {
+  mkdtempSync?: (prefix: string) => string
+  rmSync?: (path: string, opts?: { recursive?: boolean, force?: boolean }) => void
+}
+
+interface NodePathBuiltin {
+  join?: (...paths: string[]) => string
 }
 
 interface ProcessWithBuiltinModule {
   getBuiltinModule?: (id: string) => unknown
+}
+
+function hasUserDataDirFlag(flags?: string[]): boolean {
+  return Boolean(flags?.some(flag => flag === '--user-data-dir' || flag.startsWith('--user-data-dir=')))
+}
+
+/**
+ * Ensure Chrome launches with a temporary non-default `--user-data-dir` (required by
+ * Chrome 136+ for `--remote-debugging-port`) without importing Node builtins at the top level.
+ */
+function prepareRiplhChromeLaunch(chromeFlags?: string[]): { args?: string[], cleanup: () => void } {
+  if (hasUserDataDirFlag(chromeFlags)) {
+    return {
+      args: chromeFlags,
+      cleanup: () => {},
+    }
+  }
+
+  const proc = (globalThis as { process?: ProcessWithBuiltinModule }).process
+  const fs = proc?.getBuiltinModule?.('node:fs') as NodeFsBuiltin | undefined
+  const os = proc?.getBuiltinModule?.('node:os') as NodeOsBuiltin | undefined
+  const path = proc?.getBuiltinModule?.('node:path') as NodePathBuiltin | undefined
+  if (!fs?.mkdtempSync || !fs?.rmSync || !os?.tmpdir || !path?.join) {
+    return {
+      args: chromeFlags,
+      cleanup: () => {},
+    }
+  }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlighthouse-riplh-'))
+  let cleaned = false
+  return {
+    args: [
+      ...(chromeFlags ?? []),
+      `--user-data-dir=${dir}`,
+    ],
+    cleanup: () => {
+      if (cleaned)
+        return
+      cleaned = true
+      try {
+        fs.rmSync!(dir, { recursive: true, force: true })
+      }
+      catch {
+        // Best-effort removal of temp Chrome profile directory on shutdown.
+      }
+    },
+  }
 }
 
 /**
@@ -1135,7 +1212,7 @@ export interface SharedRiplhBrowserPoolOptions {
   /** Tagged logger; absent = silent. */
   logger?: Logger
   /** Custom launcher override (primarily for tests). */
-  launch?: (opts?: { executablePath?: string, args?: string[] }) => Promise<LaunchedRiplhBrowserHandle>
+  launch?: (opts?: { executablePath?: string, args?: string[], timeoutMs?: number }) => Promise<LaunchedRiplhBrowserHandle>
   /** Custom health probe override (primarily for tests). */
   checkHealth?: (handle: LaunchedRiplhBrowserHandle) => Promise<boolean>
 }
@@ -1228,10 +1305,30 @@ export function createSharedRiplhBrowserPool(opts: SharedRiplhBrowserPoolOptions
       const executablePath = await resolveExecutablePath()
       const launchFn = opts.launch ?? (await import('riplh/browser/node')).launchBrowser
       opts.logger?.debug?.(`Launching shared riplh browser pool slot ${index + 1}/${size}`)
-      const launched = await launchFn({
-        executablePath,
-        args: opts.chromeFlags,
-      })
+      const prepared = prepareRiplhChromeLaunch(opts.chromeFlags)
+      let rawLaunched: LaunchedRiplhBrowserHandle
+      try {
+        rawLaunched = await launchFn({
+          executablePath,
+          args: prepared.args,
+          timeoutMs: RIPLH_CHROME_LAUNCH_TIMEOUT_MS,
+        })
+      }
+      catch (err) {
+        prepared.cleanup()
+        throw err
+      }
+      const launched: LaunchedRiplhBrowserHandle = {
+        ...rawLaunched,
+        async close() {
+          try {
+            await rawLaunched.close()
+          }
+          finally {
+            prepared.cleanup()
+          }
+        },
+      }
       if (closed) {
         await launched.close().catch(() => {
           // Pool is already closed; best-effort cleanup of late-launched browser.

@@ -89,6 +89,12 @@ export default defineNuxtConfig({
   // through Vite's allowedHosts check. Comma-separated env var so personal
   // hostnames stay out of the repo. Unset → Vite default (localhost only).
   vite: {
+    build: {
+      // Static report SPA: coalesce per-component CSS micro-chunks into one
+      // stylesheet without forcing cross-package JS chunk groups that can
+      // trigger circular top-level initialization in Rolldown.
+      cssCodeSplit: false,
+    },
     optimizeDeps: {
       exclude: ['@tanstack/vue-table', '@tanstack/table-core'],
       include: [

@@ -2,7 +2,14 @@
 
 import type { ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { Handler } from './types'
-import { QueryRoutes } from '@unlighthouse/contracts/commands'
+import { QueryRoutes, QuerySql } from '@unlighthouse/contracts/commands'
+import { ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
+import {
+  DEFAULT_SQL_LIMIT,
+  prepareReadOnlySql,
+  sanitizeSqlErrorMessage,
+  UNLIGHTHOUSE_SQL_NOTES,
+} from '../../storage/sql-guard'
 import {
   applyRouteFilter,
   applyRouteRegexFallback,
@@ -80,5 +87,80 @@ export const queryRoutes: Handler<typeof QueryRoutes> = {
       page: input.page,
       pageSize: input.pageSize,
     })
+  },
+}
+
+export const querySql: Handler<typeof QuerySql> = {
+  command: QuerySql,
+  async run(input, ctx) {
+    const executor = ctx.storage.sql
+    if (!executor) {
+      throw new UnlighthouseError({
+        code: ErrorCodes.NOT_SUPPORTED,
+        message: 'SQL queries require a SQLite or libSQL storage backend.',
+      })
+    }
+
+    if (input.schema && input.sql) {
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: 'Pass either `schema: true` or `sql`, not both.',
+      })
+    }
+
+    if (input.schema) {
+      try {
+        const tables = await executor.schema()
+        return QuerySql.output.parse({
+          mode: 'schema',
+          engine: executor.engine,
+          tables,
+          notes: [...UNLIGHTHOUSE_SQL_NOTES],
+        })
+      }
+      catch (err) {
+        if (err instanceof UnlighthouseError)
+          throw err
+        throw new UnlighthouseError({
+          code: ErrorCodes.INPUT_INVALID,
+          message: sanitizeSqlErrorMessage(err),
+          cause: err,
+        })
+      }
+    }
+
+    if (!input.sql) {
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: 'Provide a read-only `sql` query or set `schema: true` to inspect tables.',
+      })
+    }
+
+    const preparedSql = prepareReadOnlySql(input.sql)
+    const limit = input.limit ?? DEFAULT_SQL_LIMIT
+
+    try {
+      const result = await executor.query(preparedSql, { limit })
+      return QuerySql.output.parse({
+        mode: 'query',
+        columns: result.columns,
+        rows: result.rows,
+        meta: {
+          rowCount: result.rowCount,
+          truncated: result.truncated,
+          queryMs: result.queryMs,
+          engine: result.engine,
+        },
+      })
+    }
+    catch (err) {
+      if (err instanceof UnlighthouseError)
+        throw err
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: sanitizeSqlErrorMessage(err),
+        cause: err,
+      })
+    }
   },
 }

@@ -550,4 +550,141 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
     expect(run.cache).toBe('hit')
     expect(run.report).toEqual({ routesAnalysed: 1, findings: [] })
   })
+
+  it('precomputes scan.categories and lazily fetches externalized blobUrls on demand', async () => {
+    const storage = memoryStorage()
+    const reportBlobKey = `scans/${SCAN_ID}/reports/root-mobile.json`
+    const contractKey = `scans/${SCAN_ID}/reports/root-mobile.contract.json`
+    const contract: ReconciledReport = {
+      schemaVersion: 2,
+      scanId: SCAN_ID,
+      url: testUrl('https://example.com/'),
+      device: 'mobile',
+      metrics: {
+        scorePerformance: 0.94,
+        scoreAccessibility: 0.98,
+        scoreSeo: 1,
+        scoreBestPractices: 1,
+        scoreAgenticBrowsing: null,
+        lcp: 1400,
+        cls: 0,
+        inp: null,
+        fcp: 900,
+        ttfb: 45,
+        tbt: 20,
+        si: 1200,
+      },
+      categories: {
+        performance: {
+          score: 0.94,
+          categoryScoreDisplayMode: 'gauge',
+          auditRefs: [
+            { id: 'largest-contentful-paint', weight: 25 },
+          ],
+        },
+      },
+      audits: {
+        'largest-contentful-paint': {
+          id: 'largest-contentful-paint',
+          score: 0.95,
+          scoreDisplayMode: 'numeric',
+          numericValue: 1400,
+          displayValue: '1.4 s',
+          title: 'Largest Contentful Paint',
+          description: null,
+          severity: 'pass',
+          metricSavings: null,
+          items: null,
+        },
+      },
+      provenance: {
+        lighthouseVersion: '13.0.0',
+        userAgent: null,
+        capturedAt: '2025-01-01T00:01:00.000Z',
+        benchmarkIndex: null,
+        timingTotal: null,
+        warnings: [],
+        runtimeError: null,
+        performanceSource: {
+          _tag: 'lab',
+          auditor: 'local',
+          capturedAt: '2025-01-01T00:01:00.000Z',
+        },
+      },
+      stackPacks: null,
+      entities: null,
+    }
+    await storage.scans.create(makeScan())
+    await storage.routes.putBatch(SCAN_ID, 'mobile', [
+      {
+        ...makeRoute('/', 0.94),
+        reportBlobKey,
+      },
+    ])
+    await storage.blobs.put(contractKey, new TextEncoder().encode(JSON.stringify(contract)))
+
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packs: [],
+    })
+    expect(snapshot.categories?.[SCAN_ID]).toEqual([
+      expect.objectContaining({ id: 'performance', passingCount: 1, failingCount: 0 }),
+    ])
+
+    // Simulate generateClient externalizing snapshot.blobs into static files.
+    const externalFiles: Record<string, string> = {
+      '/assets/blobs/root-mobile.json': snapshot.blobs[contractKey]!,
+    }
+    const externalSnapshot = {
+      ...snapshot,
+      blobs: {},
+      blobUrls: { [contractKey]: '/assets/blobs/root-mobile.json' },
+    }
+
+    const fetchedUrls: string[] = []
+    const api = createStaticClient(externalSnapshot, {
+      fetchBlob: async (url) => {
+        fetchedUrls.push(url)
+        const json = externalFiles[url]
+        return json
+          ? new TextEncoder().encode(json)
+          : null
+      },
+    })
+
+    // Overview reads `scan.summary` (unscoped and device-scoped) and `scan.categories` with zero blob fetches.
+    const summaryUnscoped = await api['scan.summary']({ scanId: SCAN_ID })
+    expect(summaryUnscoped.categoryFractions?.performance).toEqual({ passing: 1, total: 1 })
+    const summaryMobile = await api['scan.summary']({ scanId: SCAN_ID, device: 'mobile' })
+    expect(summaryMobile.categoryFractions?.performance).toEqual({ passing: 1, total: 1 })
+    const categories = await api['scan.categories']({ scanId: SCAN_ID })
+    expect(categories.categories).toEqual([
+      expect.objectContaining({ id: 'performance', passingCount: 1, failingCount: 0 }),
+    ])
+    expect(fetchedUrls).toEqual([])
+
+    // Concurrent route.audits calls fetch the blob exactly once and cache it.
+    const [auditsA, auditsB] = await Promise.all([
+      api['route.audits']({ scanId: SCAN_ID, url: 'https://example.com/', device: 'mobile' }),
+      api['route.audits']({ scanId: SCAN_ID, url: 'https://example.com/', device: 'mobile' }),
+    ])
+    expect(auditsA.audits.map(a => a.id)).toContain('largest-contentful-paint')
+    expect(auditsB.audits.map(a => a.id)).toContain('largest-contentful-paint')
+    expect(fetchedUrls).toEqual(['/assets/blobs/root-mobile.json'])
+
+    // Subsequent call hits the in-memory cache without re-fetching.
+    await api['route.audits']({ scanId: SCAN_ID, url: 'https://example.com/', device: 'mobile' })
+    expect(fetchedUrls).toEqual(['/assets/blobs/root-mobile.json'])
+
+    // Failed blob fetches degrade cleanly to missing blobs instead of rejecting the command.
+    const failingApi = createStaticClient(externalSnapshot, {
+      fetchBlob: async () => {
+        throw new Error('offline network error')
+      },
+    })
+    const degraded = await failingApi['route.audits']({ scanId: SCAN_ID, url: 'https://example.com/', device: 'mobile' })
+    expect(degraded.audits).toEqual([])
+  })
 })

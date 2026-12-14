@@ -7,7 +7,7 @@ import { eventsSubscribe, eventsTail } from './events'
 import { historyList, historyPrune, historyRescan } from './history'
 import { auditorsList, health, manifest, ready } from './meta'
 import { packList, packRun, packSummaries } from './pack'
-import { queryRoutes } from './query'
+import { queryRoutes, querySql } from './query'
 import { routeAudits, routeGet, routeRescan } from './route'
 import {
   scanCancel,
@@ -60,6 +60,7 @@ export function createHandlers(): HandlerMap {
     'pack.list': packList,
     'pack.summaries': packSummaries,
     'query.routes': queryRoutes,
+    'query.sql': querySql,
     'events.subscribe': eventsSubscribe,
     'events.tail': eventsTail,
     'manifest': manifest,

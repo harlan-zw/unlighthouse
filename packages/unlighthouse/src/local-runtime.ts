@@ -12,13 +12,14 @@ import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { createUnlighthouseCore } from '@unlighthouse/core'
 import { createHtmlPrefetchCache } from '@unlighthouse/core/auditors/riplh'
 import { htmlCrawler } from '@unlighthouse/core/crawlers'
-import { createCruxPack, createPackRegistry } from '@unlighthouse/core/packs'
+import { createCruxPack, createPackRegistry, DEFAULT_CRUX_PROXY_URL } from '@unlighthouse/core/packs'
 import { reapStaleScans } from '@unlighthouse/core/runtime'
 import { fuseSeeds, manualSeeds, sitemapSeeds } from '@unlighthouse/core/seeds'
 import { routeDefinitionSeeds } from '@unlighthouse/core/seeds/route-definitions'
 import { version } from '../package.json'
 import { resolveAuditor } from './auditor'
 import { initStorage } from './cli/storage-init'
+import { resolveCruxApiKey } from './cli/util'
 
 export interface CreateLocalRuntimeOptions {
   config: UnlighthouseConfig
@@ -187,9 +188,16 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
     if ('seedSiteFile' in auditor && typeof auditor.seedSiteFile === 'function')
       void auditor.seedSiteFile(origin, '/robots.txt', res)
   }
-  const environmentPacks = opts.env.CRUX_API_KEY
+  const cruxApiKey = resolveCruxApiKey(opts.config, opts.env)
+  const cruxProxyUrl = opts.env.UNLIGHTHOUSE_CRUX_PROXY_URL === 'false'
+    ? undefined
+    : (opts.env.UNLIGHTHOUSE_CRUX_PROXY_URL || DEFAULT_CRUX_PROXY_URL)
+  const environmentPacks = (cruxApiKey || cruxProxyUrl)
     ? [
-        createCruxPack({ apiKey: opts.env.CRUX_API_KEY }),
+        createCruxPack({
+          apiKey: cruxApiKey,
+          proxyUrl: cruxProxyUrl,
+        }),
       ]
     : []
   const packs = [

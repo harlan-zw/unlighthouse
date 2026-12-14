@@ -1,8 +1,8 @@
 /* Unlighthouse Chromatic Strobe surface & primary seam: Warm Chalk (light),
    Warm Obsidian (dark), and Signal Emerald primary (zero legacy violet).
    Respects the DS depth ladder:
-   - L0 canvas:   --ui-bg (Warm Chalk #F2EFE8 / Warm Obsidian #07080A)
-   - L1 cards:    --ui-card-bg (--ui-bg-elevated: Warm Paper #FAF8F4 / #11141B)
+   - L0 canvas:   --ui-bg (Warm Chalk #F7F6F2 / Warm Obsidian #07080A)
+   - L1 cards:    --ui-card-bg (--ui-bg-elevated: Warm Paper #FCFBF9 / #11141B)
    - L2 emphasis: --ui-card-bg-emphasis (#FFFFFF / lifted obsidian)
    - L3 overlays: --ui-overlay-bg (#FFFFFF / lifted obsidian above L1)
    - Controls:    --ui-input-bg / --ui-control-bg (#FFFFFF light; sunken/elevated dark)
@@ -31,11 +31,11 @@
   --selection-hl: oklch(68% 0.16 160);
   --selection-hl2: oklch(62% 0.17 168);
   --selection-pool: oklch(50% 0.16 164 / 0.45);
-  --ui-bg: #F2EFE8;
-  --ui-bg-sunken: #E9E5DC;
-  --ui-bg-muted: #ECE8DF;
-  --ui-bg-elevated: #FAF8F4;
-  --ui-bg-accented: #E3DED4;
+  --ui-bg: #F7F6F2;
+  --ui-bg-sunken: #EFECE6;
+  --ui-bg-muted: #F2EFEA;
+  --ui-bg-elevated: #FCFBF9;
+  --ui-bg-accented: #E6E2D9;
   --ui-bg-inverted: #111316;
   --ui-card-bg: var(--ui-bg-elevated);
   --ui-card-bg-subtle: color-mix(in oklab, var(--ui-bg-elevated) 65%, var(--ui-bg));
@@ -58,7 +58,7 @@
 }
 
 .dark {
-  --ul-spark-anchor: #F2EFE8;
+  --ul-spark-anchor: #F7F6F2;
   --ul-spark-cyan: #38BDF8;
   --ul-spark-emerald: #34D399;
   --ul-spark-amber: #FBBF24;
@@ -73,7 +73,7 @@
   --ui-bg-muted: #0D1016;
   --ui-bg-elevated: #11141B;
   --ui-bg-accented: #191E28;
-  --ui-bg-inverted: #F2EFE8;
+  --ui-bg-inverted: #F7F6F2;
   --ui-card-bg: var(--ui-bg-elevated);
   --ui-card-bg-subtle: var(--ui-bg-muted);
   --ui-card-bg-emphasis: color-mix(in oklab, var(--ui-bg-elevated) 92%, #FFFFFF);

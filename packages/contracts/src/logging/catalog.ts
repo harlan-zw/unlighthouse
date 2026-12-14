@@ -23,6 +23,7 @@ export const OPERATIONAL_LOG_CATALOG = {
   'host.launch_path_rejected': 'Editor launch request was rejected because the resolved file path escaped the project root',
   'host.static_snapshot_build_failed': 'Static dashboard snapshot build failed and the offline report will degrade',
   'host.static_snapshot_pack_failed': 'Static dashboard pack pre-run failed and the offline pack cache will omit that pack',
+  'host.static_snapshot_categories_failed': 'Static dashboard category pre-computation failed and the offline report will derive categories on demand',
   'host.static_screenshot_extract_failed': 'Static dashboard screenshot extraction from an LHR blob failed',
   'cli.chrome_reap_failed': 'CLI failed to reap leaked Lighthouse Chrome processes during shutdown',
   'cli.shutdown_server_close_failed': 'CLI shutdown failed while closing the HTTP listener',
