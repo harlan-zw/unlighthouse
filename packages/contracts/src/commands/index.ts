@@ -9,7 +9,7 @@ import { EventsSubscribe, EventsTail } from './events'
 import { HistoryList, HistoryPrune, HistoryRescan } from './history'
 import { AuditorsList, Health, Manifest, Ready } from './meta'
 import { PackList, PackRunCmd, PackSummaries, TopIssueItemSchema, TopIssueSeveritySchema } from './pack'
-import { QueryRoutes } from './query'
+import { QueryRoutes, QuerySql } from './query'
 import { RouteAudits, RouteGet, RouteRescan } from './route'
 import {
   ScanCancel,
@@ -50,6 +50,7 @@ export {
   PackRunCmd,
   PackSummaries,
   QueryRoutes,
+  QuerySql,
   Ready,
   RouteAudits,
   RouteGet,
@@ -127,6 +128,7 @@ export const commands = {
   'pack.summaries': PackSummaries,
 
   'query.routes': QueryRoutes,
+  'query.sql': QuerySql,
 
   'events.subscribe': EventsSubscribe,
   'events.tail': EventsTail,

@@ -277,6 +277,40 @@ export interface SiteRepository {
   delete: (id: string) => Promise<boolean>
 }
 
+export interface SqlColumnInfo {
+  name: string
+  type: string
+}
+
+export interface SqlQueryResult {
+  columns: SqlColumnInfo[]
+  rows: Record<string, unknown>[]
+  rowCount: number
+  truncated: boolean
+  queryMs: number
+  engine: 'sqlite' | 'libsql' | 'd1'
+}
+
+export interface SqlTableColumnInfo {
+  name: string
+  type: string
+  nullable: boolean
+  primaryKey: boolean
+}
+
+export interface SqlTableInfo {
+  name: string
+  grain: string
+  rowCount: number | null
+  columns: SqlTableColumnInfo[]
+}
+
+export interface SqlExecutor {
+  engine: 'sqlite' | 'libsql' | 'd1'
+  query: (sql: string, opts: { limit: number }) => Promise<SqlQueryResult>
+  schema: () => Promise<SqlTableInfo[]>
+}
+
 export interface Storage {
   sites: SiteRepository
   scans: ScanRepository
@@ -285,6 +319,11 @@ export interface Storage {
   reports: ReportRepositories
   comparisons: ComparisonRepository
   packRuns: PackRunRepository
+  /**
+   * Optional read-only SQL executor for `query.sql` (CLI/MCP/HTTP).
+   * SQLite and libSQL hosts provide this; memory storage omits it.
+   */
+  sql?: SqlExecutor
   /**
    * Optional raw adapter handle for legacy SQL-only flows such as assertions
    * and comparison reports. Consumers must narrow this before use.

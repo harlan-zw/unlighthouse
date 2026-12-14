@@ -3,6 +3,7 @@
 
 import type {
   Auditor,
+  StaticCategorySummary,
   Storage,
   UnlighthouseCore,
 } from '@unlighthouse/contracts'
@@ -48,6 +49,12 @@ export interface HandlerCtx {
    * When absent, handlers fall back to the built-in packs.
    */
   packs?: PackRegistry
+  /**
+   * Precomputed `scan.categories` summaries keyed by `${scanId}` and `${scanId}@${device}`
+   * for offline static reports so `scan.summary` and `scan.categories` avoid fetching
+   * every externalized route contract blob.
+   */
+  staticCategories?: Record<string, StaticCategorySummary[]>
   /**
    * Per-request tenant identity. Set by multi-tenant hosts (cloud, SaaS deployments).
    * Hosts MUST construct a tenant-scoped `storage` for this ctx — handlers do not

@@ -3,6 +3,7 @@ import { runMain } from 'citty'
 import { version } from '../../package.json'
 import { emitError, exitCodeForError, isAgentMode, stampSchema, writeNdjson } from './agent-mode'
 import { buildCli } from './createCli'
+import { formatQuerySqlHuman } from './sql-format'
 
 export interface CliEntryOptions {
   argv?: string[]
@@ -34,6 +35,13 @@ export function createCliCommand(options: CliEntryOptions = {}) {
     if (agent) {
       writeNdjson(stampSchema(cmd.name, result))
       return
+    }
+    if (cmd.name === 'query.sql') {
+      const formatted = formatQuerySqlHuman(result)
+      if (formatted !== null) {
+        process.stdout.write(formatted)
+        return
+      }
     }
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
   }

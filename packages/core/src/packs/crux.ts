@@ -61,6 +61,127 @@ type MetricKey = keyof typeof THRESHOLDS
 
 const CRUX_ENDPOINT = 'https://chromeuxreport.googleapis.com/v1/records:queryRecord'
 
+/** Hosted CrUX History proxy for zero-config origin-level field metrics on public sites. */
+export const DEFAULT_CRUX_PROXY_URL = 'https://crux.unlighthouse.dev'
+
+const CruxProxyPointSchema = z.object({
+  value: z.union([
+    z.number(),
+    z.string(),
+  ]),
+  time: z.number(),
+})
+
+const CruxProxyResponseSchema = z.object({
+  exists: z.boolean().optional(),
+  dates: z.array(z.number()).optional(),
+  cls: z.array(CruxProxyPointSchema).optional(),
+  lcp: z.array(CruxProxyPointSchema).optional(),
+  inp: z.array(CruxProxyPointSchema).optional(),
+})
+
+export interface CruxProxySeries {
+  lcp: Array<{ value: number, time: number }>
+  cls: Array<{ value: number, time: number }>
+  inp: Array<{ value: number, time: number }>
+}
+
+/** True when `hostname` is a public domain eligible for hosted CrUX proxy lookup. */
+export function isPublicCruxHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (!host || !host.includes('.'))
+    return false
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.test') || host.endsWith('.internal'))
+    return false
+  // Reject IPv4 literals (loopback, RFC1918, or raw IP) and IPv6 literals.
+  if (/^\d+(?:\.\d+){3}$/.test(host) || host.includes(':'))
+    return false
+  return true
+}
+
+function normaliseProxySeries(points: Array<{ value: number | string, time: number }> | undefined, allowZero: boolean): Array<{ value: number, time: number }> {
+  if (!points?.length)
+    return []
+  return points.flatMap((point) => {
+    const value = typeof point.value === 'string'
+      ? Number.parseFloat(point.value)
+      : point.value
+    if (!Number.isFinite(value))
+      return []
+    if (!allowZero && value <= 0)
+      return []
+    if (allowZero && value < 0)
+      return []
+    return [
+      { value, time: point.time },
+    ]
+  })
+}
+
+function formatEpochDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10)
+}
+
+/**
+ * Fetch origin-level CrUX history via the hosted Unlighthouse proxy (no API key required).
+ * Returns latest origin p75 metrics plus the normalised time series, or null when unavailable.
+ */
+export async function fetchCruxProxyOrigin(
+  hostname: string,
+  proxyUrl: string = DEFAULT_CRUX_PROXY_URL,
+): Promise<{ origin: CruxQueryResult, series: CruxProxySeries } | null> {
+  if (!isPublicCruxHost(hostname))
+    return null
+  const base = proxyUrl.replace(/\/$/, '')
+  const endpoint = `${base}/api/${encodeURIComponent(hostname)}/crux/history`
+  const res = await fetch(endpoint, {
+    signal: AbortSignal.timeout(5000),
+  })
+  if (res.status === 404 || res.status === 400)
+    return null
+  if (!res.ok)
+    throw new Error(`CrUX proxy ${res.status}: ${res.statusText}`)
+  const json: unknown = await res.json()
+  const parsed = CruxProxyResponseSchema.safeParse(json)
+  if (!parsed.success || parsed.data.exists === false)
+    return null
+
+  const lcp = normaliseProxySeries(parsed.data.lcp, false)
+  const cls = normaliseProxySeries(parsed.data.cls, true)
+  const inp = normaliseProxySeries(parsed.data.inp, false)
+  if (!lcp.length && !cls.length && !inp.length)
+    return null
+
+  const lcp_p75 = lcp.length
+    ? lcp[lcp.length - 1]!.value
+    : null
+  const cls_p75 = cls.length
+    ? cls[cls.length - 1]!.value
+    : null
+  const inp_p75 = inp.length
+    ? inp[inp.length - 1]!.value
+    : null
+  const dates = parsed.data.dates ?? []
+  const collectionPeriod = dates.length
+    ? {
+        firstDate: formatEpochDay(dates[0]!),
+        lastDate: formatEpochDay(dates[dates.length - 1]!),
+      }
+    : null
+
+  return {
+    origin: {
+      source: 'origin',
+      collectionPeriod,
+      scopeUrl: `https://${hostname}`,
+      lcp_p75,
+      cls_p75,
+      inp_p75,
+    },
+    series: { lcp, cls, inp },
+  }
+}
+
 // Raw CrUX response shape — only the fields we read. See:
 // https://developer.chrome.com/docs/crux/api/#queryrecord
 const CruxPercentilesSchema = z.object({
@@ -399,6 +520,8 @@ export function analyzeLabVsField(
 
 export interface CruxPackOptions {
   apiKey?: string
+  /** Optional hosted CrUX proxy URL used for zero-config origin-level data when `apiKey` is absent. */
+  proxyUrl?: string
   formFactor?: CruxFormFactor
 }
 
@@ -429,8 +552,89 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
     let hasOriginFallback = false
     let totalRoutesQueried = 0
 
-    // No key → emit a stub report so consumers see "pack ran, no data".
+    // No key → use hosted origin CrUX proxy when configured, otherwise emit stub.
     if (!apiKey) {
+      if (options.proxyUrl && routes.length > 0) {
+        const originCache = new Map<string, CruxQueryResult | null>()
+        for (const route of routes) {
+          let hostname = ''
+          try {
+            hostname = new URL(route.url).hostname
+          }
+          catch {
+            hostname = ''
+          }
+          if (!originCache.has(hostname)) {
+            if (!isPublicCruxHost(hostname)) {
+              originCache.set(hostname, null)
+            }
+            else {
+              totalRoutesQueried++
+              try {
+                const proxy = await fetchCruxProxyOrigin(hostname, options.proxyUrl)
+                originCache.set(hostname, proxy?.origin ?? null)
+              }
+              catch (error) {
+                const message = error instanceof Error
+                  ? error.message
+                  : String(error)
+                ctx.logger?.warn?.(`crux pack: proxy lookup failed for ${hostname}: ${message}`)
+                originCache.set(hostname, null)
+              }
+            }
+          }
+          const result = originCache.get(hostname)
+          if (result) {
+            hasOriginFallback = true
+            const severity = worstSeverity(result)
+            severityCounts[severity]++
+            findings.push({
+              url: route.url,
+              formFactor,
+              lcp_p75: result.lcp_p75,
+              cls_p75: result.cls_p75,
+              inp_p75: result.inp_p75,
+              source: result.source,
+              collectionPeriod: result.collectionPeriod,
+              scopeUrl: result.scopeUrl,
+              severity,
+            })
+          }
+          else {
+            findings.push({
+              url: route.url,
+              formFactor,
+              lcp_p75: null,
+              cls_p75: null,
+              inp_p75: null,
+              source: 'none',
+              collectionPeriod: null,
+              scopeUrl: null,
+              severity: 'unknown',
+            })
+            severityCounts.unknown++
+          }
+        }
+
+        const sources = new Map<string, PerformanceSource>()
+        for (const route of routes) {
+          const contract = ctx.getReconciled
+            ? await ctx.getReconciled(route.url, route.device)
+            : null
+          if (contract?.provenance.performanceSource)
+            sources.set(`${route.device}|${route.url}`, contract.provenance.performanceSource)
+        }
+        return {
+          scanId: ctx.scanId,
+          routesAnalysed: routes.length,
+          totalRoutesQueried,
+          hasOriginFallback,
+          severityCounts,
+          findings,
+          gapAnalysis: analyzeLabVsField(routes, findings, sources),
+        }
+      }
+
       for (const r of routes) {
         findings.push({
           url: r.url,

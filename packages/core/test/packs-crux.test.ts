@@ -599,4 +599,54 @@ describe('cruxPack gapAnalysis integration', () => {
       fieldVerdict: 'poor',
     })
   })
+
+  it('uses hosted proxy for zero-config origin CrUX and Lab vs Field gaps when apiKey is omitted', async () => {
+    const fetchSpy = vi.fn(async (url: string) => {
+      expect(url).toBe('https://crux.unlighthouse.dev/api/example.com/crux/history')
+      return jsonResponse({
+        dates: [1796083200000, 1796688000000],
+        lcp: [
+          { value: 1800, time: 1796083200000 },
+          { value: 4500, time: 1796688000000 },
+        ],
+        cls: [
+          { value: 0.02, time: 1796083200000 },
+          { value: 0.03, time: 1796688000000 },
+        ],
+      })
+    })
+    globalThis.fetch = fetchSpy as never
+
+    const pack = createCruxPack({ proxyUrl: 'https://crux.unlighthouse.dev' })
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('https://example.com/', { lcp: 1200, cls: 0.01 }),
+      buildRoute('https://example.com/about', { lcp: 1400, cls: 0.02 }),
+    ]))
+
+    // Deduplicates to one origin fetch across all routes on the same host.
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(report.hasOriginFallback).toBe(true)
+    expect(report.findings[0]).toMatchObject({
+      source: 'origin',
+      lcp_p75: 4500,
+      cls_p75: 0.03,
+      severity: 'poor',
+    })
+    expect(report.gapAnalysis.goodLabPoorField.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('skips hosted CrUX proxy for localhost and private IP targets', async () => {
+    const fetchSpy = vi.fn()
+    globalThis.fetch = fetchSpy as never
+
+    const pack = createCruxPack({ proxyUrl: 'https://crux.unlighthouse.dev' })
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('http://127.0.0.1:4173/'),
+      buildRoute('http://localhost:3000/'),
+    ]))
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(report.totalRoutesQueried).toBe(0)
+    expect(report.severityCounts.unknown).toBe(2)
+  })
 })
