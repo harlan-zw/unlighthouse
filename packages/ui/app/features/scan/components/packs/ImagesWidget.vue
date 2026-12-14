@@ -5,6 +5,7 @@ import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/us
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
 const route = useRoute()
@@ -115,7 +116,7 @@ function hideBrokenImage(event: Event): void {
 <template>
   <div class="space-y-4">
     <template v-if="report.findings?.length">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div v-if="severityOptions.length > 2 || report.totalBytesSavable > 0" class="flex flex-wrap items-center justify-between gap-2">
         <UiTogglePill
           v-if="severityOptions.length > 2"
           v-model="severityFilter"
@@ -123,8 +124,7 @@ function hideBrokenImage(event: Event): void {
           label="Filter image findings by severity"
           :options="severityOptions"
         />
-        <span v-else class="text-xs text-muted tabular-nums">{{ report.findings.length }} issue{{ report.findings.length === 1 ? '' : 's' }}</span>
-        <UiChip v-if="report.totalBytesSavable > 0" purpose="status" status="warning" tabular>
+        <UiChip v-if="report.totalBytesSavable > 0" purpose="status" status="warning" tabular class="ml-auto">
           {{ fmtBytes(report.totalBytesSavable) }} savable
         </UiChip>
       </div>
@@ -150,7 +150,7 @@ function hideBrokenImage(event: Event): void {
               <UiChip purpose="status" :status="severityStatus(finding.severity)" class="shrink-0 capitalize">
                 {{ finding.severity }}
               </UiChip>
-              <span class="min-w-0 break-all font-mono text-xs line-clamp-2">{{ finding.imageUrl }}</span>
+              <span class="min-w-0 break-all font-mono text-xs line-clamp-2">{{ formatDisplayUrl(finding.imageUrl) }}</span>
               <span class="text-xs text-muted shrink-0 ml-auto tabular-nums">{{ formatRouteCount(finding.routeCount) }}</span>
             </div>
           </template>
@@ -168,7 +168,7 @@ function hideBrokenImage(event: Event): void {
                     loading="lazy"
                     referrerpolicy="no-referrer"
                     alt=""
-                    class="w-32 h-20 object-contain bg-muted/40 rounded-md"
+                    class="w-32 h-20 object-contain border border-default bg-(--ui-input-bg) rounded-md"
                     @error="hideBrokenImage"
                   >
                 </a>
@@ -196,9 +196,9 @@ function hideBrokenImage(event: Event): void {
                           class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                           @click="onRouteClick($event, r, finding.routes)"
                         >
-                          {{ r }}
+                          {{ formatDisplayUrl(r) }}
                         </NuxtLink>
-                        <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
+                        <span v-else class="block px-2 py-1 break-all">{{ formatDisplayUrl(r) }}</span>
                       </li>
                       <li v-if="finding.routeCount > finding.routes.length">
                         <UiButton

@@ -1,5 +1,6 @@
 import type { MaybeRefOrGetter } from 'vue'
 import { computed, toValue } from 'vue'
+import { formatDisplayUrl } from '../utils/site-url'
 
 const APP_TITLE = 'Unlighthouse'
 
@@ -13,17 +14,21 @@ export function formatTitleSite(value: string | null | undefined): string {
   if (!raw)
     return ''
 
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.replace(/^www\./, '')
-    const path = url.pathname.replace(/\/$/, '')
-    return path && path !== '/'
-      ? `${host}${path}`
-      : host
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(raw)) {
+    try {
+      const url = new URL(raw)
+      const host = url.host.replace(/^www\./, '')
+      const path = url.pathname.replace(/\/$/, '')
+      return path && path !== '/'
+        ? `${host}${path}`
+        : host
+    }
+    catch (_err) {
+      // Fall through to string normalization when URL parsing fails.
+    }
   }
-  catch (_err) {
-    return raw.replace(/^https?:\/\//, '').replace(/\/$/, '')
-  }
+
+  return formatDisplayUrl(raw).replace(/^www\./, '').replace(/\/$/, '')
 }
 
 export function formatTitleRoutePath(value: string | null | undefined): string {

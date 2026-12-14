@@ -1,5 +1,6 @@
 import type { PerformanceSource } from '@unlighthouse/contracts/types/atoms'
 import { formatMetricValue } from '../../utils/format'
+import { formatDisplayUrl } from '../../utils/site-url'
 
 export function formatRouteCount(count: number): string {
   return `${count} ${count === 1
@@ -47,7 +48,7 @@ export function performanceSourceDetails(source: PerformanceSource): string[] {
       source.scope === 'url'
         ? 'URL field data'
         : 'Origin field data',
-      source.scopeUrl,
+      formatDisplayUrl(source.scopeUrl),
       source.auditor ?? 'Measurement source unavailable',
       source.collectionPeriod
         ? `${source.collectionPeriod.firstDate} to ${source.collectionPeriod.lastDate}`

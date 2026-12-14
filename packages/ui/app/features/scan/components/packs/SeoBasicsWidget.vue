@@ -4,13 +4,14 @@ import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { SeoReportSchema } from '@unlighthouse/contracts/packs'
 import { h } from 'vue'
-import { NuxtLink, UiStatusBadge, UiTableMetricCell, UiTooltip } from '#components'
+import { NuxtLink, UiFavicon, UiStatusBadge, UiTableMetricCell, UiTooltip } from '#components'
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import ReportCoverage from '~/features/scan/components/ReportCoverage.vue'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
 
@@ -114,11 +115,21 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
     headClass: 'min-w-[14rem]',
     cell: ({ row }) => {
       const to = linkForUrl(row.original.url)
+      const displayUrl = formatDisplayUrl(row.original.url)
+      const content = [
+        h(UiFavicon, {
+          domain: row.original.url,
+          size: 14,
+          decorative: true,
+          class: 'shrink-0',
+        }),
+        h('span', { class: 'truncate' }, displayUrl),
+      ]
       return h(UiTooltip, { text: row.original.url, triggerAs: 'child' }, {
         default: () => to
           ? h(NuxtLink, {
               to,
-              class: 'block max-w-[28rem] truncate font-mono text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md',
+              class: 'inline-flex max-w-[28rem] items-center gap-1.5 font-mono text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md',
               onClick: (event: MouseEvent) => {
                 if (shouldOpenInSlideover(event)) {
                   event.preventDefault()
@@ -126,9 +137,9 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
                 }
               },
             }, {
-              default: () => row.original.url,
+              default: () => content,
             })
-          : h('span', { class: 'block max-w-[28rem] truncate font-mono text-xs' }, row.original.url),
+          : h('span', { class: 'inline-flex max-w-[28rem] items-center gap-1.5 font-mono text-xs' }, content),
       })
     },
   },

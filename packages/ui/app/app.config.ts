@@ -1,4 +1,10 @@
 export default defineAppConfig({
+  designSystem: {
+    atmosphere: {
+      grain: true,
+      bloomMask: true,
+    },
+  },
   ui: {
     colors: {
       primary: 'emerald',

@@ -13,7 +13,7 @@ import {
 import { scanLinkPath } from '~/features/scan/scan-links'
 import { useScanStore } from '~/stores/scan'
 import { siteSlug } from '~/utils/site'
-import { normalizeSiteUrl } from '~/utils/site-url'
+import { formatDisplayUrl, normalizeSiteUrl } from '~/utils/site-url'
 
 const props = withDefaults(defineProps<{
   initialUrl?: string
@@ -121,16 +121,6 @@ const normalizedUrl = computed(() => normalizeSiteUrl(siteUrl.value))
 const normalizedDomain = computed(() => normalizedUrl.value
   ? siteSlug(normalizedUrl.value)
   : '')
-const showsHttpsPrefix = computed(() => {
-  const trimmed = siteUrl.value.trim()
-  if (!trimmed || !normalizedUrl.value)
-    return false
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed))
-    return false
-  if (/^https?(?::\/{0,2})?$/i.test(trimmed))
-    return false
-  return trimmed.includes('.') || trimmed.includes(':') || trimmed.toLowerCase().startsWith('localhost')
-})
 
 const estimatedUrlCount = computed(() => {
   if (!normalizedUrl.value)
@@ -238,17 +228,6 @@ const inlineEstimateLabel = computed(() => {
   if (!scanEstimate.value)
     return ''
   return formatInlineDuration(scanEstimate.value.minSeconds, scanEstimate.value.maxSeconds)
-})
-
-const deviceInlineSummary = computed(() => {
-  const label = device.value === 'both'
-    ? 'Mobile & desktop'
-    : device.value === 'mobile'
-      ? 'Mobile'
-      : 'Desktop'
-  return sampleSize.value > 1
-    ? `${label} · ${sampleSize.value}×`
-    : label
 })
 
 const scopeChecking = computed(() => preview.value._tag === 'Checking')
@@ -449,7 +428,9 @@ async function handleSubmit() {
       categories,
       ciBuild,
     })
-    toast.success('Scan started', { description: url })
+    toast.success('Scan started', {
+      description: formatDisplayUrl(url),
+    })
     emit('started', { scanId: result.scanId, site: url })
     router.push(scanLinkPath(encodeURIComponent(siteSlug(url)), result.scanId))
   }
@@ -509,11 +490,10 @@ async function handleSubmit() {
             :aria-invalid="Boolean(siteUrlError)"
             class="w-full font-mono"
             :ui="{
-              leading: 'ps-3 gap-1.5 pointer-events-none',
+              leading: 'ps-3 pointer-events-none',
               trailing: 'pe-2',
               base: [
-                'min-h-11 lg:min-h-9 font-mono',
-                showsHttpsPrefix ? 'ps-[calc(2.375rem+8ch)]' : 'ps-9',
+                'min-h-11 lg:min-h-9 font-mono ps-9',
                 siteUrl ? 'pe-9' : 'pe-3',
               ],
             }"
@@ -533,11 +513,6 @@ async function handleSubmit() {
                 class="size-4 shrink-0 text-dimmed"
                 aria-hidden="true"
               />
-              <span
-                v-if="showsHttpsPrefix"
-                class="font-mono text-base/5 text-dimmed select-none md:text-sm"
-                aria-hidden="true"
-              >https://</span>
             </template>
             <template #trailing>
               <UiButton
@@ -569,6 +544,7 @@ async function handleSubmit() {
         </div>
 
         <div
+          v-if="scopeChecking || preview._tag !== 'Idle' || (scanMode === 'page' && normalizedUrl && scanEstimate)"
           id="site-scope-status"
           class="flex min-h-5 items-center gap-2 text-xs text-muted"
           role="status"
@@ -584,10 +560,6 @@ async function handleSubmit() {
               target URL ·
               <span class="tabular-nums">{{ inlineEstimateLabel }}</span>
             </span>
-          </template>
-
-          <template v-else-if="scanMode === 'page'">
-            <span class="truncate">One page · {{ deviceInlineSummary }}</span>
           </template>
 
           <template v-else-if="preview._tag === 'Ready'">
@@ -621,10 +593,6 @@ async function handleSubmit() {
 
           <template v-else-if="preview._tag === 'Unavailable'">
             <span class="truncate">URL count unavailable · discovery runs at scan start</span>
-          </template>
-
-          <template v-else>
-            <span class="truncate">Whole site · {{ deviceInlineSummary }}</span>
           </template>
         </div>
       </div>

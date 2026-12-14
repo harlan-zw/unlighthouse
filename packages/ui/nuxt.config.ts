@@ -10,10 +10,6 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'en',
       },
-      meta: [
-        { name: 'theme-color', content: '#F2EFE8', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#07080A', media: '(prefers-color-scheme: dark)' },
-      ],
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
@@ -107,6 +103,12 @@ export default defineNuxtConfig({
         ?.split(',')
         .map(h => h.trim())
         .filter(Boolean),
+      proxy: {
+        '/api/favicon': {
+          target: (process.env.NUXT_PUBLIC_UNLIGHTHOUSE_API_URL || 'http://localhost:5678/api').replace(/\/api\/?$/, ''),
+          changeOrigin: true,
+        },
+      },
     },
   },
   compatibilityDate: '2026-05-24',

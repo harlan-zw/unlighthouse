@@ -284,6 +284,13 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
     : route.query.device
   const deviceFilter = ref<DeviceFilter>(normalizeDeviceFilter(initialDevice))
 
+  const displayedDevice = computed<DeviceFilter>({
+    get: () => deviceFilter.value || normalizeDeviceFilter(routeData.value?.route?.device),
+    set: (value) => {
+      deviceFilter.value = normalizeDeviceFilter(value)
+    },
+  })
+
   watch(deviceFilter, (device) => {
     if (inSlideover.value)
       return
@@ -595,6 +602,7 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
     screenshotExpanded,
     hasScreenshot,
     deviceFilter,
+    displayedDevice,
     availableDevices,
     hasMultipleDevices,
     rawLhrUrl,

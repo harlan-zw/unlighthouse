@@ -31,6 +31,7 @@ import { useCompareWorkflow } from '~/features/compare/workflow'
 import RouteInspectSlideover from '~/features/scan/components/RouteInspectSlideover.vue'
 import { performanceSourceLabel } from '~/features/scan/pack-presentation'
 import { scanLinkPath } from '~/features/scan/scan-links'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 definePageMeta({ layout: 'site', fluid: true })
 
@@ -382,7 +383,7 @@ const compareColumns = computed<UiTableColumn<CompareRouteRow>[]>(() => {
       headClass: 'min-w-[180px]',
       cellClass: 'font-mono text-xs',
       cell: ({ row }) => {
-        const displayPath = row.original.path || row.original.url
+        const displayPath = row.original.path || formatDisplayUrl(row.original.url)
         return h(UiTooltipCmp, { text: row.original.url, triggerAs: 'child' }, {
           default: () => h('span', {
             class: 'block truncate max-w-[220px] sm:max-w-[300px] font-mono',

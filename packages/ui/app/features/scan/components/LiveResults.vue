@@ -67,24 +67,19 @@ function dotColor(route: RecentRoute): string {
 </script>
 
 <template>
-  <UiCard v-if="store.recentRoutes.length" size="sm" variant="subtle" flush>
-    <template #header>
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-3">
-          <h2 class="text-label text-dimmed">
-            Live results
-          </h2>
-          <UiTogglePill
-            v-if="failedCount > 0"
-            v-model="filter"
-            size="xs"
-            :options="filterOptions"
-            label="Filter live results"
-          />
-        </div>
-        <span class="text-xs text-muted tabular-nums">
+  <UiCard v-if="store.recentRoutes.length" size="sm" variant="subtle" flush title="Live results" title-tag="h2">
+    <template #actions>
+      <div class="flex items-center gap-2">
+        <UiTogglePill
+          v-if="failedCount > 0"
+          v-model="filter"
+          size="xs"
+          :options="filterOptions"
+          label="Filter live results"
+        />
+        <UiChip v-if="filter !== 'failed'" purpose="count" size="xs" tabular>
           {{ displayedRoutes.length }}
-        </span>
+        </UiChip>
       </div>
     </template>
     <div class="divide-y divide-default max-h-80 overflow-y-auto">

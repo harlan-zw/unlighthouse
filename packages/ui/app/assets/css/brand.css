@@ -119,6 +119,14 @@
   background-color: var(--ui-hover-bg);
 }
 
+/* Render expanded rows inside bordered tables flush against the card surface
+   with a hairline top divider instead of a nested accented box. */
+[data-ui="UiTable"][data-bordered] .expanded-row > td > div {
+  background-color: transparent;
+  border-top: 1px solid var(--ui-border);
+  border-radius: 0;
+}
+
 /* Compact empty states inside a card or bordered table already have an
    enclosing container; drop the nested dashed border and recessed well fill. */
 :is([data-ui-card], [data-ui="UiTable"][data-bordered], [data-ui="UiTableShell"][data-bordered]) [data-ui-surface="well"] {

@@ -5,6 +5,7 @@ import ScoreRing from '~/features/scan/components/ScoreRing.vue'
 import { formatInsightSavings } from '~/features/scan/pack-presentation'
 import { executionLayerChipProps } from '~/features/scan/riplh'
 import { useRouteDetail } from '~/features/scan/route-detail'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const props = withDefaults(defineProps<{
   scanId: string
@@ -31,7 +32,7 @@ const {
   screenshotVisible,
   screenshotExpanded,
   hasScreenshot,
-  deviceFilter,
+  displayedDevice,
   availableDevices,
   hasMultipleDevices,
   rawLhrUrl,
@@ -183,7 +184,8 @@ const measurementFacts = computed<FactItem[]>(() => {
                   rel="noopener noreferrer"
                   class="inline-flex min-h-11 lg:min-h-6 items-center gap-1 rounded-md font-mono hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
                 >
-                  <span class="truncate">{{ failedLiveRoute.url }}</span>
+                  <UiFavicon :domain="failedLiveRoute.url" :size="14" decorative class="shrink-0" />
+                  <span class="truncate">{{ formatDisplayUrl(failedLiveRoute.url) }}</span>
                   <UiIcon name="external" class="size-3 shrink-0" />
                 </a>
               </UiTooltip>
@@ -207,7 +209,7 @@ const measurementFacts = computed<FactItem[]>(() => {
     <UiEmptyState v-else-if="!routeData" icon="file-x" title="Route not found." compact />
 
     <template v-else>
-      <!-- Header with optional Routes back action and View as device tabs -->
+      <!-- Header with optional Routes back action and device tabs -->
       <div class="flex flex-col items-stretch gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div class="min-w-0 flex-1 space-y-1">
           <div v-if="!inSlideover" class="flex items-center gap-2 min-w-0">
@@ -220,7 +222,7 @@ const measurementFacts = computed<FactItem[]>(() => {
             </h1>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            <UiChip purpose="count" size="xs">
+            <UiChip v-if="!hasMultipleDevices" purpose="count" size="xs">
               <UiIcon :name="routeData.route?.device === 'mobile' ? 'smartphone' : 'monitor'" class="size-3" />
               {{ routeData.route?.device }}
             </UiChip>
@@ -240,7 +242,8 @@ const measurementFacts = computed<FactItem[]>(() => {
                 rel="noopener noreferrer"
                 class="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-md font-mono hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-6"
               >
-                <span class="truncate">{{ routeData.route.url }}</span>
+                <UiFavicon :domain="routeData.route.url" :size="14" decorative class="shrink-0" />
+                <span class="truncate">{{ formatDisplayUrl(routeData.route.url) }}</span>
                 <UiIcon name="external" class="size-3 shrink-0" />
               </a>
             </UiTooltip>
@@ -248,15 +251,13 @@ const measurementFacts = computed<FactItem[]>(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <div v-if="hasMultipleDevices" class="flex items-center gap-2">
-            <span class="text-xs text-muted">View as</span>
-            <UiTogglePill
-              v-model="deviceFilter"
-              size="sm"
-              label="View as device"
-              :options="deviceToggleOptions"
-            />
-          </div>
+          <UiTogglePill
+            v-if="hasMultipleDevices"
+            v-model="displayedDevice"
+            size="sm"
+            label="View as device"
+            :options="deviceToggleOptions"
+          />
           <template v-if="!isStatic">
             <UiButton
               v-if="routeData.route?.lhrBlobKey"
@@ -414,7 +415,7 @@ const measurementFacts = computed<FactItem[]>(() => {
           </template>
           <button
             type="button"
-            class="group relative block w-full max-h-[220px] overflow-hidden rounded-md bg-muted/40 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+            class="group relative block w-full max-h-[220px] overflow-hidden rounded-md border border-default bg-(--ui-input-bg) text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             aria-label="Enlarge full-page screenshot"
             @click="screenshotExpanded = true"
           >
@@ -434,7 +435,7 @@ const measurementFacts = computed<FactItem[]>(() => {
       <UModal v-if="hasScreenshot" v-model:open="screenshotExpanded" :title="`Screenshot: ${routeData.route?.path}`" :ui="{ content: 'sm:max-w-4xl' }">
         <template #body>
           <div class="space-y-3">
-            <div class="max-h-[75dvh] overflow-y-auto rounded-md border border-default bg-elevated">
+            <div class="max-h-[75dvh] overflow-y-auto rounded-md border border-default bg-(--ui-input-bg)">
               <img
                 :src="screenshotImageUrl"
                 :width="routeData.route?.device === 'desktop' ? 1440 : 390"
@@ -523,7 +524,7 @@ const measurementFacts = computed<FactItem[]>(() => {
                       <template v-for="(item, idx) in audit.items.slice(0, 10)" :key="idx">
                         <div v-if="hasVisibleContent(item)" class="py-2 text-xs">
                           <div v-if="item.url" class="font-mono break-all text-muted">
-                            {{ item.url }}
+                            {{ formatDisplayUrl(item.url) }}
                           </div>
                           <CodeBlock v-if="item.node?.snippet" :code="item.node.snippet" dense class="mt-1" />
                           <CodeBlock v-if="item.snippet" :code="item.snippet" dense class="mt-1" />
@@ -621,7 +622,7 @@ const measurementFacts = computed<FactItem[]>(() => {
                     <template v-for="(item, idx) in audit.items.slice(0, 20)" :key="idx">
                       <div v-if="hasVisibleContent(item)" class="py-2 text-xs">
                         <div v-if="item.url" class="font-mono break-all text-muted">
-                          {{ item.url }}
+                          {{ formatDisplayUrl(item.url) }}
                         </div>
                         <CodeBlock v-if="item.node?.snippet" :code="item.node.snippet" dense class="mt-1" />
                         <CodeBlock v-if="item.snippet" :code="item.snippet" dense class="mt-1" />
@@ -681,7 +682,7 @@ const measurementFacts = computed<FactItem[]>(() => {
                       <template v-for="(item, idx) in audit.items.slice(0, 10)" :key="idx">
                         <div v-if="hasVisibleContent(item)" class="py-2 text-xs">
                           <div v-if="item.url" class="font-mono break-all text-muted">
-                            {{ item.url }}
+                            {{ formatDisplayUrl(item.url) }}
                           </div>
                           <CodeBlock v-if="item.node?.snippet" :code="item.node.snippet" dense class="mt-1" />
                           <CodeBlock v-if="item.snippet" :code="item.snippet" dense class="mt-1" />

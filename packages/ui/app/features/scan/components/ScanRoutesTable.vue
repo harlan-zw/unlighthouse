@@ -23,6 +23,7 @@ import {
   useScanRoutesTable,
 } from '~/features/scan/routes-table'
 import { cwvBand, scoreBand } from '~/utils/scoring'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const { fmtTimestamp } = createFormatters()
 const screenshotUrl = createScreenshotUrl()
@@ -228,9 +229,10 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       cell: ({ row }) => {
         const path = row.original.path || row.original.url
         const thumbKey = routeThumbKey(scanId.value, row.original)
-        if (row.original.executionLayer === 'static' || failedThumbKeys.value.has(thumbKey)) {
+        const missingScreenshot = 'screenshotBlobKey' in row.original && !row.original.screenshotBlobKey
+        if (row.original.executionLayer === 'static' || missingScreenshot || failedThumbKeys.value.has(thumbKey)) {
           return h('div', {
-            'class': 'flex items-center justify-center rounded-md border border-default bg-muted/40 text-dimmed shrink-0',
+            'class': 'flex items-center justify-center rounded-md border border-default bg-(--ui-input-bg) text-dimmed shrink-0',
             'style': `width:${thumbW}px;height:${thumbH}px;min-width:${thumbW}px;max-width:${thumbW}px`,
             'aria-hidden': 'true',
           }, [
@@ -244,7 +246,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
           height: thumbH,
           loading: 'lazy',
           alt: '',
-          class: 'object-cover object-top rounded-md border border-default bg-elevated shrink-0',
+          class: 'object-cover object-top rounded-md border border-default bg-(--ui-input-bg) shrink-0',
           style: `width:${thumbW}px;height:${thumbH}px;min-width:${thumbW}px;max-width:${thumbW}px`,
           onError: () => markThumbFailed(thumbKey),
         })
@@ -255,7 +257,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       header: 'Path',
       headClass: 'min-w-0 md:min-w-[200px]',
       cell: ({ row }) => {
-        const label = row.original.path || row.original.url
+        const label = row.original.path || formatDisplayUrl(row.original.url)
         const children = [
           h(UiTooltipC, { text: label, triggerAs: 'child' }, () => h(NuxtLinkC, {
             'to': routeLink(row.original),
@@ -598,7 +600,7 @@ const columnToggleItems = computed(() => [
         icon="search"
         name="route-filter"
         type="search"
-        placeholder="Filter by path or template…"
+        placeholder="Filter routes…"
         autocomplete="off"
         aria-label="Filter routes by path or template"
         class="flex-1 max-w-xs min-w-[180px]"

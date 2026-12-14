@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import {
   AssertionResultSchema,
+  DeviceSchema,
   ExtractedMetricsSchema,
   ScanIdSchema,
   ScanSummarySchema,
@@ -52,6 +53,7 @@ export type ScanProgressPayload = z.infer<typeof ScanProgressPayloadSchema>
 export const ScanRouteCompletePayloadSchema = z.object({
   scanId: ScanIdSchema,
   url: UrlSchema,
+  device: DeviceSchema.optional(),
   metrics: ExtractedMetricsSchema,
 })
 export type ScanRouteCompletePayload = z.infer<typeof ScanRouteCompletePayloadSchema>
@@ -59,6 +61,7 @@ export type ScanRouteCompletePayload = z.infer<typeof ScanRouteCompletePayloadSc
 export const ScanRouteFailedPayloadSchema = z.object({
   scanId: ScanIdSchema,
   url: UrlSchema,
+  device: DeviceSchema.optional(),
   error: StructuredErrorSchema,
 })
 export type ScanRouteFailedPayload = z.infer<typeof ScanRouteFailedPayloadSchema>
@@ -153,6 +156,7 @@ export type RouteHtmlExtractedPayload = z.infer<typeof RouteHtmlExtractedPayload
 export const AuditBeforePayloadSchema = z.object({
   scanId: ScanIdSchema,
   url: UrlSchema,
+  device: DeviceSchema.optional(),
   auditor: z.string(),
   layer: z.string().optional(),
   quotaBucket: z.string().optional(),
@@ -162,6 +166,7 @@ export type AuditBeforePayload = z.infer<typeof AuditBeforePayloadSchema>
 export const AuditAfterPayloadSchema = z.object({
   scanId: ScanIdSchema,
   url: UrlSchema,
+  device: DeviceSchema.optional(),
   auditor: z.string(),
   layer: z.string().optional(),
   durationMs: z.number().nonnegative(),

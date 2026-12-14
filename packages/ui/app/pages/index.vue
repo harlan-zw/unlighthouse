@@ -8,7 +8,7 @@ import { filterSiteRows, siteGroupOptions, useSitesHome } from '~/features/sites
 import { useSitesRegistry } from '~/features/sites/registry'
 import { originOf } from '~/features/sites/site-url'
 import { scoreBand } from '~/utils/scoring'
-import { normalizeSiteUrl } from '~/utils/site-url'
+import { formatDisplayUrl, normalizeSiteUrl } from '~/utils/site-url'
 
 definePageMeta({ middleware: 'onboarding' })
 usePageTitle('Sites')
@@ -189,8 +189,8 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
           row.original.name !== row.original.slug
             ? h('span', {
                 'class': 'block text-xs text-dimmed font-mono truncate',
-                'aria-label': `Site ${row.original.url}`,
-              }, row.original.url)
+                'aria-label': `Site ${formatDisplayUrl(row.original.url)}`,
+              }, formatDisplayUrl(row.original.url))
             : null,
         ]),
       ]),
@@ -287,11 +287,12 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
     </UiPageHeader>
 
     <!-- Active scan banner -->
-    <button v-if="activeScan.isActive" type="button" class="w-full cursor-pointer rounded-(--ui-card-radius) border border-default bg-(--ui-card-bg) p-4 text-left transition-colors hover:border-accented focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" @click="openActiveScan">
+    <button v-if="activeScan.isActive" type="button" class="w-full cursor-pointer rounded-(--ui-card-radius) border border-default bg-(--ui-card-bg) p-4 text-left shadow-(--ui-card-shadow) transition-colors hover:border-accented focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" @click="openActiveScan">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
           <UiSyncDot status="syncing" size="2" />
-          <span class="text-sm font-medium">Scanning {{ activeScan.site }}</span>
+          <UiFavicon v-if="activeScan.site" :domain="activeScan.site" :size="16" decorative class="shrink-0" />
+          <span class="text-sm font-medium">Scanning {{ formatDisplayUrl(activeScan.site) }}</span>
         </div>
         <span class="text-sm tabular-nums text-muted">{{ activeScan.scanned }}/{{ activeScan.total }}</span>
       </div>
@@ -301,7 +302,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
         tone="neutral"
         size="sm"
         progress
-        :label="`Scanning ${activeScan.site}`"
+        :label="`Scanning ${formatDisplayUrl(activeScan.site)}`"
         :value-text="`${activeScan.scanned} of ${activeScan.total} routes`"
       />
     </button>
@@ -380,7 +381,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
       <UiTable v-else size="sm" class="site-results min-w-0 max-w-full" label="Sites" :columns="columns" :data="filteredRows" :loading="historyStatus === 'pending'" enable-sorting row-clickable row-hover row-id="key" @row-click="openSite">
         <template #actions="{ row }">
           <div class="flex items-center justify-end gap-1">
-            <UiTooltip text="Scan history">
+            <UiTooltip text="Scan history" trigger-as="child">
               <UiButton
                 purpose="quiet"
                 size="xs"
@@ -393,21 +394,21 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
             </UiTooltip>
             <UiButton v-if="isStatic" purpose="quiet" size="xs" icon="external" :aria-label="`Open ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openSite(row)" />
             <template v-else-if="row.registered">
-              <UiTooltip text="Run scan">
+              <UiTooltip text="Run scan" trigger-as="child">
                 <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
               </UiTooltip>
-              <UiTooltip text="Edit site">
+              <UiTooltip text="Edit site" trigger-as="child">
                 <UiButton purpose="quiet" size="xs" icon="edit" :aria-label="`Edit ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openEdit(row.site)" />
               </UiTooltip>
-              <UiTooltip text="Remove site">
+              <UiTooltip text="Remove site" trigger-as="child">
                 <UiButton purpose="quiet" size="xs" icon="delete" :aria-label="`Delete ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="requestDeleteSite(row)" />
               </UiTooltip>
             </template>
             <template v-else>
-              <UiTooltip text="Run scan">
+              <UiTooltip text="Run scan" trigger-as="child">
                 <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
               </UiTooltip>
-              <UiTooltip text="Register site">
+              <UiTooltip text="Register site" trigger-as="child">
                 <UiButton
                   purpose="quiet"
                   size="xs"

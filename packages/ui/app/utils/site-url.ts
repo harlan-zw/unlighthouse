@@ -26,3 +26,19 @@ export function normalizeSiteUrl(value: string): string | null {
     return null
   }
 }
+
+/**
+ * Format a URL or domain for display.
+ *
+ * Strips leading `sc-domain:`, any `scheme://` protocol, and trailing slashes on
+ * origin-only strings while preserving `www.`, ports, paths, queries, and hashes.
+ */
+export function formatDisplayUrl(input: string | null | undefined): string {
+  const trimmed = input?.trim()
+  if (!trimmed)
+    return ''
+  const withoutScheme = trimmed
+    .replace(/^sc-domain:/i, '')
+    .replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
+  return withoutScheme.replace(/^([^/?#]+)\/+$/, '$1')
+}

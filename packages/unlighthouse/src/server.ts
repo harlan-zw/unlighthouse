@@ -288,12 +288,12 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   if (trustProxy)
     log?.info(`network: trust-proxy enabled (X-Forwarded-For honoured)`)
 
-  // Rate limit on the /api/* surface. 0 disables; default 120 req/min
-  // per bucket keeps a chatty dashboard happy (avg ~2 req/sec) while
-  // blocking abusive loops. In-memory token bucket — single-process
+  // Rate limit on the /api/* surface. 0 disables; default 600 req/min
+  // per bucket keeps interactive tab navigation happy while blocking
+  // abusive loops. In-memory token bucket — single-process
   // only, so behind a horizontal-scale deployment you'd want to swap
   // this for redis-backed; document.
-  const rateLimitRpm = Number.parseInt(env.UNLIGHTHOUSE_RATE_LIMIT ?? '120', 10)
+  const rateLimitRpm = Number.parseInt(env.UNLIGHTHOUSE_RATE_LIMIT ?? '600', 10)
   if (rateLimitRpm > 0) {
     const buckets = new Map<string, { tokens: number, last: number }>()
     const refillPerMs = rateLimitRpm / 60_000
@@ -461,7 +461,7 @@ export function createBearerAuthGate(opts: BearerAuthGateOptions) {
     if (event.req.method === 'OPTIONS')
       return
     const sub = path.slice(apiPathPrefix.length)
-    if (sub === 'health' || sub === 'ready')
+    if (sub === 'health' || sub === 'ready' || sub === 'favicon')
       return
     if (opts.localBypass && isLoopback(getClientIp(event, opts.trustProxy)))
       return

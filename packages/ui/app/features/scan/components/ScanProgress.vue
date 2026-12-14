@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { UiStatProps } from '#layers/design-system/app/shared/stat'
-import ScanStatusBadge from '~/features/scan/components/ScanStatusBadge.vue'
 import { formatActiveAuditLayer, formatAuditDuration, shortRoutePath } from '~/features/scan/riplh'
 import { restrainedScoreColor } from '~/features/scan/score-restraint'
 import { useScanStore } from '~/stores/scan'
@@ -86,6 +85,16 @@ const meterTone = computed<'neutral' | 'warning' | 'error'>(() => {
   return 'neutral'
 })
 
+const statusHealth = computed<'healthy' | 'attention' | 'issues' | 'unknown'>(() => {
+  if (store.status === 'error')
+    return 'issues'
+  if (store.status === 'paused')
+    return 'attention'
+  if (store.isActive || store.status === 'complete')
+    return 'healthy'
+  return 'unknown'
+})
+
 const summaryStats = computed<UiStatProps[]>(() => [
   {
     title: 'Audited',
@@ -151,15 +160,16 @@ const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
 <template>
   <UiCard size="sm" :emphasis="cardEmphasis">
     <div class="space-y-3">
-      <!-- Header -->
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <template v-if="store.isActive">
-            <UiSyncDot status="syncing" size="2" />
-            <span class="text-sm font-medium capitalize shrink-0">{{ store.status }}</span>
-          </template>
-          <ScanStatusBadge v-else :status="store.status" class="shrink-0" />
-          <span class="text-sm text-muted truncate">{{ store.site }}</span>
+          <UiHealthDot
+            :health="statusHealth"
+            size="sm"
+            :pulse="store.isActive"
+          />
+          <h2 class="text-sm font-strong text-default">
+            Scan progress
+          </h2>
           <UiChip v-if="store.skipped > 0" purpose="count" size="xs" tabular class="shrink-0">
             {{ store.skipped }} skipped
           </UiChip>

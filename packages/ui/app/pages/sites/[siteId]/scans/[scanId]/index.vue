@@ -72,7 +72,7 @@ const distributionLegend = computed(() => {
 
 const showSummaryBar = computed(() => Boolean(
   scanSummary.value
-  || resolvedStatus.value !== 'complete'
+  || (!showLiveView.value && resolvedStatus.value !== 'complete')
   || scanMeta.value?.throttle === true
   || scanMeta.value?.ciBranch
   || layerBreakdown.value.label
@@ -90,7 +90,7 @@ const showSummaryBar = computed(() => Boolean(
     <!-- Single-row overview summary bar -->
     <div v-if="showSummaryBar" class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-default pb-3">
       <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <ScanStatusBadge v-if="resolvedStatus !== 'complete'" :status="resolvedStatus" />
+        <ScanStatusBadge v-if="!showLiveView && resolvedStatus !== 'complete'" :status="resolvedStatus" />
 
         <template v-if="scanSummary">
           <span class="inline-flex items-baseline gap-1.5">

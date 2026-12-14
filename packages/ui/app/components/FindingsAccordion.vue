@@ -3,6 +3,7 @@ import type { TogglePillOption } from '#layers/design-system/app/components/elem
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { routeParamString } from '~/features/scan/route-context'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 // App-global findings accordion: severity/count heading plus expandable finding
 // rows. Consumers own report-specific body details through the finding-body slot.
@@ -275,9 +276,9 @@ const showToolbar = computed(() => Boolean(props.title) || severityOptions.value
                   class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                   @click="onRouteClick($event, r, finding.routes)"
                 >
-                  {{ r }}
+                  {{ formatDisplayUrl(r) }}
                 </NuxtLink>
-                <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
+                <span v-else class="block px-2 py-1 break-all">{{ formatDisplayUrl(r) }}</span>
               </li>
               <li v-if="undisplayedRoutes(finding)">
                 <UiButton

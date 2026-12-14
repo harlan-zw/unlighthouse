@@ -6,6 +6,7 @@ import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/us
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
 const route = useRoute()
@@ -299,9 +300,9 @@ const webmcpFacts = computed<FactItem[]>(() => {
                     class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                     @click="onRouteClick($event, r, finding.failingRoutes)"
                   >
-                    {{ r }}
+                    {{ formatDisplayUrl(r) }}
                   </NuxtLink>
-                  <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
+                  <span v-else class="block px-2 py-1 break-all">{{ formatDisplayUrl(r) }}</span>
                 </li>
                 <li v-if="(finding.routeCount - finding.passingRouteCount) > visibleFailingRoutes(finding).length">
                   <UiButton
