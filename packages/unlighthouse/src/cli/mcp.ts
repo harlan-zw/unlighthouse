@@ -156,13 +156,3 @@ export async function runMcp(argv: string[] = process.argv.slice(2), env: NodeJS
     exposeInternal: debugMode,
   })
 }
-
-// Auto-run when invoked as the bin entry.
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('unlighthouse-mcp.mjs')) {
-  runMcp().catch((err) => {
-    process.stderr.write(`[unlighthouse-mcp] ${err?.message ?? err}\n`)
-    process.exit(err instanceof McpUsageError
-      ? err.exitCode
-      : 1)
-  })
-}

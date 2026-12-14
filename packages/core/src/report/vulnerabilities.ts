@@ -162,8 +162,9 @@ export function versionLessThan(version: string | undefined | null, target: stri
  */
 function normaliseName(name: string): string {
   return name
+    .trim()
     .toLowerCase()
-    .replace(/\.js$/, '.js')
+    .replace(/\.js$/, '')
     .replace(/\s+/g, '-')
 }
 

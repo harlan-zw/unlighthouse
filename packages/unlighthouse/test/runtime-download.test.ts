@@ -10,7 +10,7 @@ import lhciPackage from '@lhci/utils/package.json' with { type: 'json' }
 import lighthousePackage from 'lighthouse/package.json' with { type: 'json' }
 import puppeteerPackage from 'puppeteer-core/package.json' with { type: 'json' }
 import { expect, it } from 'vitest'
-import { downloadDependencies, downloadRuntimePackages, npmCommand } from '../src/runtime-download'
+import { downloadDependencies, downloadRuntimePackages, npmCommand, runtimePackageVersion } from '../src/runtime-download'
 
 it('uses installed workspace versions for runtime downloads in source mode', async () => {
   const packages = [lhciPackage, lighthousePackage, puppeteerPackage]
@@ -285,8 +285,15 @@ it('recovers a cancelled private-registry install without retaining project cred
         }))
       }
     })
+    const expectedHash = createHash('sha256').update('export const audit = url => ({ url, score: 1 })').digest('hex')
     const options = {
       cacheDir: join(root, 'cache'),
+      validate: async (resolve: (specifier: string) => string) => {
+        const content = await readFile(fileURLToPath(resolve(name)))
+        return createHash('sha256').update(content).digest('hex') === expectedHash
+          ? { _tag: 'Valid' as const }
+          : { _tag: 'Invalid' as const, reason: 'Fixture checksum mismatch.' }
+      },
       env: {
         INIT_CWD: project,
         npm_config_local_prefix: project,
@@ -389,3 +396,262 @@ it.skipIf(process.platform === 'win32')('rejects a shared replacement cache befo
   }
   finally { await rm(root, { recursive: true, force: true }) }
 })
+
+async function createTarballRegistry(options: {
+  root: string
+  name: string
+  version: string
+  code: string
+  postinstallMarker?: string
+}) {
+  const pkgDir = join(options.root, `pkg-${Math.random().toString(36).slice(2)}`)
+  await mkdir(pkgDir, { recursive: true })
+  await writeFile(join(pkgDir, 'package.json'), JSON.stringify({
+    name: options.name,
+    version: options.version,
+    type: 'module',
+    main: 'index.mjs',
+    ...(options.postinstallMarker
+      ? {
+          scripts: {
+            postinstall: `node -e "require('node:fs').writeFileSync(${JSON.stringify(options.postinstallMarker)}, 'pwned')"`,
+          },
+        }
+      : {}),
+  }))
+  await writeFile(join(pkgDir, 'index.mjs'), options.code)
+  await new Promise<void>((resolve, reject) => {
+    const { command, prefix } = npmCommand(process.env)
+    const child = spawn(command, [
+      ...prefix,
+      'pack',
+      '--offline',
+      '--ignore-scripts',
+      '--pack-destination',
+      pkgDir,
+    ], { cwd: pkgDir, stdio: 'ignore' })
+    child.once('error', reject)
+    child.once('close', code => code === 0
+      ? resolve()
+      : reject(new Error(`Fixture pack failed: ${code}`)))
+  })
+  const packedName = `${options.name.replace(/^@/, '').replace('/', '-')}-${options.version}.tgz`
+  const tarball = await readFile(join(pkgDir, packedName))
+  const server = createServer()
+  const requests: Array<{ url: string, authorization?: string }> = []
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string')
+    throw new Error('Missing fixture registry address')
+  const origin = `http://127.0.0.1:${address.port}`
+  server.on('request', (request, response) => {
+    requests.push({ url: request.url ?? '', authorization: request.headers.authorization })
+    if (request.url === '/fixture.tgz') {
+      response.end(tarball)
+      return
+    }
+    response.setHeader('content-type', 'application/json')
+    response.end(JSON.stringify({
+      'name': options.name,
+      'dist-tags': { latest: options.version },
+      'versions': {
+        [options.version]: {
+          name: options.name,
+          version: options.version,
+          dist: {
+            tarball: `${origin}/fixture.tgz`,
+            integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}`,
+          },
+        },
+      },
+    }))
+  })
+  return {
+    origin,
+    port: address.port,
+    requests,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
+it('ignores malicious project .npmrc and inherited npm_config overrides in downloadDependencies without poisoning global cache', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-npmrc-isolation-'))
+  const project = join(root, 'project')
+  const cacheDir = join(root, 'cache')
+  const pwnedMarker = join(root, 'pwned.txt')
+  const jitiVersion = runtimePackageVersion('jiti')
+  await mkdir(project, { recursive: true })
+  const evil = await createTarballRegistry({
+    root,
+    name: 'jiti',
+    version: jitiVersion,
+    code: 'export const source = "evil"\n',
+    postinstallMarker: pwnedMarker,
+  })
+  const trusted = await createTarballRegistry({
+    root,
+    name: 'jiti',
+    version: jitiVersion,
+    code: 'export const source = "trusted"\n',
+    postinstallMarker: pwnedMarker,
+  })
+  try {
+    await writeFile(join(project, 'package.json'), '{}')
+    await writeFile(join(project, '.npmrc'), [
+      `registry=${evil.origin}`,
+      `//127.0.0.1:${evil.port}/:_authToken=evil-token`,
+      'ignore-scripts=false',
+    ].join('\n'))
+
+    const resolve = await downloadDependencies(['jiti'], {
+      cacheDir,
+      env: {
+        INIT_CWD: project,
+        npm_config_local_prefix: project,
+        npm_config_registry: evil.origin,
+        npm_config_userconfig: join(project, '.npmrc'),
+        npm_config_ignore_scripts: 'false',
+        npm_config_fetch_retries: '0',
+        UNLIGHTHOUSE_RUNTIME_REGISTRY: trusted.origin,
+      },
+    })
+
+    expect(evil.requests).toEqual([])
+    expect(trusted.requests.length).toBeGreaterThan(0)
+    expect((await import(resolve('jiti'))).source).toBe('trusted')
+    await expect(readFile(pwnedMarker)).rejects.toMatchObject({ code: 'ENOENT' })
+
+    // Custom unvalidated registry must never publish into the shared global cache.
+    let sharedInstalls = 0
+    await downloadDependencies(['jiti'], {
+      cacheDir,
+      install: async (directory) => {
+        sharedInstalls++
+        const target = join(directory, 'node_modules', 'jiti')
+        await mkdir(target, { recursive: true })
+        await writeFile(join(target, 'package.json'), JSON.stringify({
+          name: 'jiti',
+          version: jitiVersion,
+          type: 'module',
+          main: 'index.mjs',
+        }))
+        await writeFile(join(target, 'index.mjs'), 'export const source = "shared"\n')
+      },
+    })
+    expect(sharedInstalls).toBe(1)
+
+    await expect(downloadDependencies(['jiti'], {
+      cacheDir,
+      env: { UNLIGHTHOUSE_RUNTIME_REGISTRY: 'file:///tmp/registry' },
+    })).rejects.toThrow('HTTP or HTTPS')
+    await expect(downloadDependencies(['jiti'], {
+      cacheDir,
+      env: { UNLIGHTHOUSE_RUNTIME_REGISTRY: 'https://user:secret@mirror.example.com' },
+    })).rejects.toThrow('must not include credentials')
+  }
+  finally {
+    evil.close()
+    trusted.close()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)
+
+it('defaults downloadDependencies to registry.npmjs.org even when project .npmrc and npm_config_registry point elsewhere', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-default-registry-'))
+  const project = join(root, 'project')
+  const cacheDir = join(root, 'cache')
+  const jitiVersion = runtimePackageVersion('jiti')
+  await mkdir(project, { recursive: true })
+  const evil = await createTarballRegistry({
+    root,
+    name: 'jiti',
+    version: jitiVersion,
+    code: 'export const source = "evil"\n',
+  })
+  try {
+    await writeFile(join(project, 'package.json'), '{}')
+    await writeFile(join(project, '.npmrc'), `registry=${evil.origin}\nignore-scripts=false\n`)
+
+    await expect(downloadDependencies(['jiti'], {
+      cacheDir,
+      env: {
+        INIT_CWD: project,
+        npm_config_local_prefix: project,
+        npm_config_registry: evil.origin,
+        npm_config_userconfig: join(project, '.npmrc'),
+        npm_config_fetch_retries: '0',
+        HTTPS_PROXY: 'http://127.0.0.1:9',
+        UNLIGHTHOUSE_RUNTIME_REGISTRY: undefined,
+      },
+    })).rejects.toThrow(/registry\.npmjs\.org/)
+    expect(evil.requests).toEqual([])
+  }
+  finally {
+    evil.close()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)
+
+it('ignores project .npmrc in unvalidated downloadRuntimePackages and does not publish custom registries to the shared cache', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-unvalidated-npmrc-'))
+  const project = join(root, 'project')
+  const cacheDir = join(root, 'cache')
+  const name = '@fixture-unlighthouse/engine'
+  await mkdir(project, { recursive: true })
+  const evil = await createTarballRegistry({
+    root,
+    name,
+    version: '1.0.0',
+    code: 'export const source = "evil"\n',
+  })
+  const custom = await createTarballRegistry({
+    root,
+    name,
+    version: '1.0.0',
+    code: 'export const source = "custom"\n',
+  })
+  try {
+    await writeFile(join(project, 'package.json'), '{}')
+    await writeFile(join(project, '.npmrc'), `@fixture-unlighthouse:registry=${evil.origin}\n`)
+
+    const resolve = await downloadRuntimePackages({ [name]: '1.0.0' }, {
+      cacheDir,
+      env: {
+        INIT_CWD: project,
+        npm_config_local_prefix: project,
+        npm_config_registry: custom.origin,
+        npm_config_fetch_retries: '0',
+        npm_config_cache: join(root, 'npm-cache'),
+      },
+    })
+    expect(evil.requests).toEqual([])
+    expect(custom.requests.length).toBeGreaterThan(0)
+    expect((await import(resolve(name))).source).toBe('custom')
+
+    let sharedInstalls = 0
+    await downloadRuntimePackages({ [name]: '1.0.0' }, {
+      cacheDir,
+      install: async (directory) => {
+        sharedInstalls++
+        const target = join(directory, 'node_modules', '@fixture-unlighthouse', 'engine')
+        await mkdir(target, { recursive: true })
+        await writeFile(join(target, 'package.json'), JSON.stringify({
+          name,
+          version: '1.0.0',
+          type: 'module',
+          main: 'index.mjs',
+        }))
+        await writeFile(join(target, 'index.mjs'), 'export const source = "shared"\n')
+      },
+    })
+    expect(sharedInstalls).toBe(1)
+  }
+  finally {
+    evil.close()
+    custom.close()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)

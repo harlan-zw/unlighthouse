@@ -22,4 +22,23 @@ describe('public executable entrypoints', () => {
     expect(ci.runCi).toBeTypeOf('function')
     expect(exit).not.toHaveBeenCalled()
   })
+
+  it('imports the MCP entrypoint without auto-running even when argv[1] ends with unlighthouse-mcp.mjs', async () => {
+    const previousArgv = [...process.argv]
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    process.argv = [process.execPath, '/tmp/bin/unlighthouse-mcp.mjs', '--site']
+    vi.resetModules()
+    try {
+      const mcp = await import('../src/cli/mcp')
+      await new Promise(resolve => setTimeout(resolve, 20))
+
+      expect(mcp.runMcp).toBeTypeOf('function')
+      expect(exit).not.toHaveBeenCalled()
+      expect(stderr).not.toHaveBeenCalled()
+    }
+    finally {
+      process.argv = previousArgv
+    }
+  })
 })
