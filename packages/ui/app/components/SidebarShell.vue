@@ -56,7 +56,7 @@ function toggleColorMode() {
     <div class="flex items-center justify-between gap-2">
       <span v-if="isStatic" class="text-sm text-muted" role="status">Offline report</span>
       <span v-else-if="healthy !== null" class="flex items-center gap-2 text-sm text-muted" role="status" aria-live="polite">
-        <span class="size-1.5 rounded-full" :class="healthy ? 'bg-success' : 'bg-error'" aria-hidden="true" />
+        <UiHealthDot :health="healthy ? 'healthy' : 'issues'" size="xs" />
         {{ healthy ? 'Connected' : 'Disconnected' }}
       </span>
       <UiButton purpose="quiet" class="ml-auto min-h-11 min-w-11 justify-center lg:min-h-8 lg:min-w-8" :aria-label="colorMode.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'" :icon="colorMode.value === 'dark' ? 'light' : 'dark'" @click="toggleColorMode" />

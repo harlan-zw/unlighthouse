@@ -33,11 +33,16 @@ watch(open, (isOpen) => {
   }
 })
 
-const THRESHOLD_PRESET_ITEMS: Array<{ key: ThresholdPresetKey, label: string }> = [
-  { key: 'strict', label: 'Strict' },
-  { key: 'standard', label: 'Standard' },
-  { key: 'relaxed', label: 'Relaxed' },
+const THRESHOLD_PRESET_OPTIONS = [
+  { value: 'strict' as const, label: 'Strict' },
+  { value: 'standard' as const, label: 'Standard' },
+  { value: 'relaxed' as const, label: 'Relaxed' },
 ]
+
+function onSelectPreset(value: string) {
+  if (value === 'strict' || value === 'standard' || value === 'relaxed')
+    emit('applyPreset', value)
+}
 
 const CATEGORY_FIELDS = [
   { key: 'performance', label: 'Performance' },
@@ -81,12 +86,15 @@ function handleReset(close?: () => void) {
   <UiPopover v-model:open="open">
     <UiButton purpose="secondary" size="sm" icon="sliders" class="min-h-11 sm:min-h-8">
       Thresholds
-      <span
+      <UiChip
         v-if="activeThresholdCount"
-        class="ml-1 inline-flex size-4 items-center justify-center rounded-full bg-inverted text-mini font-semibold text-inverted tabular-nums"
+        purpose="accent"
+        size="xs"
+        tabular
+        class="ml-1"
       >
         {{ activeThresholdCount }}
-      </span>
+      </UiChip>
     </UiButton>
 
     <template #panel="{ close }">
@@ -114,18 +122,13 @@ function handleReset(close?: () => void) {
           </UiButton>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Threshold presets">
-          <UiButton
-            v-for="preset in THRESHOLD_PRESET_ITEMS"
-            :key="preset.key"
-            type="button"
-            :purpose="activeThresholdPreset === preset.key ? 'cta' : 'secondary'"
-            size="xs"
-            @click="emit('applyPreset', preset.key)"
-          >
-            {{ preset.label }}
-          </UiButton>
-        </div>
+        <UiTogglePill
+          :model-value="activeThresholdPreset ?? ''"
+          size="xs"
+          label="Threshold presets"
+          :options="THRESHOLD_PRESET_OPTIONS"
+          @update:model-value="onSelectPreset"
+        />
 
         <UiAlert status="warning" icon="info" :animated="false">
           Performance metrics can vary between parallel single-sample runs. Run with <code class="code-inline text-xs">--samples 3</code> for stability.

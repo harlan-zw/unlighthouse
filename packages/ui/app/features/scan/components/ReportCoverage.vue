@@ -19,10 +19,10 @@ const summary = computed(() => categoryCoverageSummary(props.coverage, props.fin
         </span>
       </template>
     </UiSummaryStrip>
-    <p v-else-if="coverage.missing > 0">
-      {{ summary.scope }}<template v-if="summary.missing">
-        · {{ summary.missing }}
-      </template>
-    </p>
+    <UiSummaryStrip
+      v-else-if="coverage.missing > 0"
+      status="warning"
+      :title="summary.missing ? `${summary.scope} · ${summary.missing}` : summary.scope"
+    />
   </div>
 </template>

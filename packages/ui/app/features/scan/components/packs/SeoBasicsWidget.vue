@@ -4,7 +4,7 @@ import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { SeoReportSchema } from '@unlighthouse/contracts/packs'
 import { h } from 'vue'
-import { NuxtLink } from '#components'
+import { NuxtLink, UiStatusBadge, UiTableMetricCell, UiTooltip } from '#components'
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import ReportCoverage from '~/features/scan/components/ReportCoverage.vue'
@@ -111,54 +111,64 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
   {
     accessorKey: 'url',
     header: 'URL',
-    headClass: 'min-w-[18rem]',
+    headClass: 'min-w-[14rem]',
     cell: ({ row }) => {
       const to = linkForUrl(row.original.url)
-      if (!to)
-        return h('span', { class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words' }, row.original.url)
-      return h(NuxtLink, {
-        to,
-        class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded',
-        onClick: (event: MouseEvent) => {
-          if (shouldOpenInSlideover(event)) {
-            event.preventDefault()
-            inspectRouteCheck(row.original)
-          }
-        },
-      }, {
-        default: () => row.original.url,
+      return h(UiTooltip, { text: row.original.url, triggerAs: 'child' }, {
+        default: () => to
+          ? h(NuxtLink, {
+              to,
+              class: 'block max-w-[28rem] truncate font-mono text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md',
+              onClick: (event: MouseEvent) => {
+                if (shouldOpenInSlideover(event)) {
+                  event.preventDefault()
+                  inspectRouteCheck(row.original)
+                }
+              },
+            }, {
+              default: () => row.original.url,
+            })
+          : h('span', { class: 'block max-w-[28rem] truncate font-mono text-xs' }, row.original.url),
       })
     },
   },
   {
     accessorKey: 'passes',
     header: 'Passes',
-    align: 'right',
+    numeric: true,
     headClass: 'w-20',
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-muted' }, String(row.original.passes)),
+    cell: ({ row }) => h(UiTableMetricCell, {
+      value: row.original.passes,
+      display: String(row.original.passes),
+      muted: true,
+    }),
   },
   {
     accessorKey: 'fails',
     header: 'Fails',
-    align: 'right',
+    numeric: true,
     headClass: 'w-20',
-    cell: ({ row }) => h('span', { class: `tabular-nums ${row.original.fails > 0
-      ? 'font-medium text-error'
-      : 'text-muted'}` }, String(row.original.fails)),
+    cell: ({ row }) => h(UiTableMetricCell, {
+      value: row.original.fails,
+      display: String(row.original.fails),
+      status: row.original.fails > 0 ? 'poor' : 'neutral',
+      muted: row.original.fails === 0,
+    }),
   },
   {
     accessorKey: 'crawlability',
     header: 'Crawlable',
-    headClass: 'w-24',
-    cell: ({ row }) => h('span', {
-      class: row.original.crawlability === 'fail'
-        ? 'font-medium text-error'
-        : 'text-muted',
-    }, row.original.crawlability === 'unknown'
-      ? 'Unavailable'
-      : row.original.crawlability === 'pass'
-        ? 'Passed'
-        : 'Failed'),
+    headClass: 'w-28',
+    cell: ({ row }) => h(UiStatusBadge, {
+      status: row.original.crawlability === 'fail'
+        ? 'error'
+        : 'neutral',
+      label: row.original.crawlability === 'unknown'
+        ? 'Unavailable'
+        : row.original.crawlability === 'pass'
+          ? 'Passed'
+          : 'Failed',
+    }),
   },
 ]
 </script>
@@ -178,11 +188,8 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
         :data="report.routeChecks"
         :row-id="row => row.url"
         disable-pagination
-        tabindex="0"
-        role="region"
-        aria-label="Route Checks"
         label="Route Checks"
-        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
+        class="min-w-0 max-w-full"
         @row-click="inspectRouteCheck"
       />
     </UiCard>

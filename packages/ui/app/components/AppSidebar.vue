@@ -193,7 +193,7 @@ function retryLoad() {
 
     <!-- Scrollable Sites & recent runs -->
     <div class="flex min-h-0 flex-1 flex-col gap-1">
-      <span class="shrink-0 px-1 text-xs font-medium text-dimmed dark:text-muted">Sites</span>
+      <span class="shrink-0 px-1 text-xs font-medium text-muted">Sites</span>
 
       <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-overlay space-y-1 pr-0.5">
         <div v-if="(sitesError || historyError) && !sidebarSites.length" class="space-y-2 px-1 py-1 text-sm text-error" role="alert">
@@ -201,7 +201,7 @@ function retryLoad() {
             Can't reach the scan host
           </p>
           <UiButton purpose="quiet" size="xs" icon="refresh" @click="retryLoad">
-            Retry
+            Retry loading
           </UiButton>
         </div>
 
@@ -273,7 +273,7 @@ function retryLoad() {
 
             <div
               v-if="site.runs.length && siteExpanded(site)"
-              class="ml-5 lg:ml-3 border-l border-default pl-2 py-0.5 space-y-0.5"
+              class="ml-4 lg:ml-3 border-l border-default pl-2 py-0.5 space-y-0.5"
             >
               <NuxtLink
                 v-for="run in site.runs"
@@ -287,16 +287,7 @@ function retryLoad() {
                 @click="onNavigate"
               >
                 <template v-if="run.isLive || run.isPaused">
-                  <span class="relative flex size-1.5 shrink-0" aria-hidden="true">
-                    <span
-                      v-if="run.isLive"
-                      class="absolute inline-flex size-full motion-safe:animate-ping rounded-full bg-success opacity-75"
-                    />
-                    <span
-                      class="relative inline-flex size-1.5 rounded-full"
-                      :class="run.isPaused ? 'bg-warning' : 'bg-success'"
-                    />
-                  </span>
+                  <UiHealthDot :health="run.isPaused ? 'attention' : 'healthy'" size="xs" :pulse="run.isLive" />
                   <span class="min-w-0 flex-1 truncate">
                     {{ liveRunLabel(run) }}
                   </span>
@@ -315,13 +306,12 @@ function retryLoad() {
                     class="size-3 shrink-0 text-dimmed"
                     :aria-label="run.multiDevice ? 'Mobile and desktop' : run.device"
                   />
-                  <span
+                  <UiStatusBadge
                     v-if="run.isFailed"
-                    class="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-error"
-                  >
-                    <span class="size-1.5 rounded-full bg-error" aria-hidden="true" />
-                    Failed
-                  </span>
+                    status="error"
+                    label="Failed"
+                    class="ml-auto shrink-0"
+                  />
                   <span
                     v-else-if="run.score != null"
                     class="ml-auto shrink-0 tabular-nums"
@@ -331,7 +321,7 @@ function retryLoad() {
                   </span>
                   <span
                     v-else-if="run.status === 'cancelled'"
-                    class="ml-auto shrink-0 text-[11px] text-dimmed"
+                    class="ml-auto shrink-0 text-xs text-dimmed"
                   >
                     Cancelled
                   </span>

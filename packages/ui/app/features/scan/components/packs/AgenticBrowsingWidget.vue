@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { FactItem } from '#layers/design-system/app/components/data/UiFactsGrid.vue'
 import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import { AgenticBrowsingReportSchema } from '@unlighthouse/contracts/packs'
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
@@ -145,7 +146,7 @@ const headlineStats = computed<UiStatProps[]>(() => [
     title: 'Passed checks',
     value: report.value.totalChecks
       ? `${report.value.passedChecks ?? 0}/${report.value.totalChecks}`
-      : '—',
+      : null,
     valueClass: fractionClass(report.value.passedChecks, report.value.totalChecks),
     animatedValue: false,
   },
@@ -160,6 +161,47 @@ const headlineStats = computed<UiStatProps[]>(() => [
     animatedValue: false,
   },
 ])
+
+const llmsFacts = computed<FactItem[]>(() => {
+  const llms = report.value.llmsTxt
+  if (!llms)
+    return []
+  return [
+    { label: 'Valid', value: llms.validRoutes },
+    { label: 'Invalid', value: llms.invalidRoutes, status: llms.invalidRoutes > 0 ? 'error' : undefined },
+    { label: 'Missing', value: llms.missingRoutes },
+    { label: 'Fetch failed', value: llms.fetchFailedRoutes, status: llms.fetchFailedRoutes > 0 ? 'error' : undefined },
+  ]
+})
+
+const webmcpFacts = computed<FactItem[]>(() => {
+  const webmcp = report.value.webmcp
+  if (!webmcp)
+    return []
+  return [
+    {
+      label: 'Tools',
+      value: webmcp.supported === false
+        ? 'Unsupported'
+        : webmcp.hasRegisteredTools
+          ? 'Yes'
+          : 'None',
+    },
+    { label: 'Missing annotations', value: webmcp.routesMissingFormAnnotations ?? 0 },
+    {
+      label: 'Schema valid',
+      value: webmcp.schemaValid
+        ? 'Yes'
+        : webmcp.schemaValid === false
+          ? 'No'
+          : null,
+    },
+    {
+      label: 'CLS stable',
+      value: `${report.value.stability?.passingCount ?? 0}/${report.value.stability?.routeCount ?? 0}`,
+    },
+  ]
+})
 </script>
 
 <template>
@@ -171,7 +213,7 @@ const headlineStats = computed<UiStatProps[]>(() => [
         description="This scan ran without llms.txt or WebMCP audit results."
         compact
       />
-      <div v-if="findingItems.length" class="rounded-lg border border-default bg-default px-3 py-2 sm:px-4">
+      <UiCard v-if="findingItems.length" size="sm" variant="surface">
         <UiDisclosure label="Checked rules" :count="findingItems.length">
           <ul class="divide-y divide-default text-sm">
             <li v-for="finding in findingItems" :key="finding.auditId" class="flex items-center justify-between py-2">
@@ -180,7 +222,7 @@ const headlineStats = computed<UiStatProps[]>(() => [
             </li>
           </ul>
         </UiDisclosure>
-      </div>
+      </UiCard>
     </template>
 
     <template v-else>
@@ -192,92 +234,23 @@ const headlineStats = computed<UiStatProps[]>(() => [
             <h3 class="text-label text-muted">
               llms.txt
             </h3>
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  Valid
-                </dt>
-                <dd class="tabular-nums font-medium">
-                  {{ report.llmsTxt.validRoutes }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  Invalid
-                </dt>
-                <dd class="tabular-nums font-medium" :class="report.llmsTxt.invalidRoutes > 0 ? 'text-error' : undefined">
-                  {{ report.llmsTxt.invalidRoutes }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  Missing
-                </dt>
-                <dd class="tabular-nums font-medium">
-                  {{ report.llmsTxt.missingRoutes }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  Fetch failed
-                </dt>
-                <dd class="tabular-nums font-medium" :class="report.llmsTxt.fetchFailedRoutes > 0 ? 'text-error' : undefined">
-                  {{ report.llmsTxt.fetchFailedRoutes }}
-                </dd>
-              </div>
-            </dl>
+            <UiFactsGrid :facts="llmsFacts" :columns="2" />
           </div>
 
           <div v-if="report.webmcp" class="space-y-2 sm:pl-4">
             <h3 class="text-label text-muted">
               WebMCP
             </h3>
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  Tools
-                </dt>
-                <dd class="font-medium">
-                  {{ report.webmcp.supported === false ? 'Unsupported' : report.webmcp.hasRegisteredTools ? 'Yes' : 'None' }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  Missing annotations
-                </dt>
-                <dd class="tabular-nums font-medium">
-                  {{ report.webmcp.routesMissingFormAnnotations ?? 0 }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  Schema valid
-                </dt>
-                <dd class="font-medium">
-                  {{ report.webmcp.schemaValid ? 'Yes' : report.webmcp.schemaValid === false ? 'No' : '—' }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted">
-                  CLS stable
-                </dt>
-                <dd class="tabular-nums font-medium">
-                  {{ `${report.stability?.passingCount ?? 0}/${report.stability?.routeCount ?? 0}` }}
-                </dd>
-              </div>
-            </dl>
+            <UiFactsGrid :facts="webmcpFacts" :columns="2" />
           </div>
         </div>
       </UiCard>
 
-      <UiCard v-if="report.findings?.length" size="sm" flush>
-        <template #header>
-          <h2 class="text-heading text-default flex items-center gap-2">
-            Audit Findings
-            <UiChip purpose="count">
-              {{ report.findings.length }}
-            </UiChip>
-          </h2>
+      <UiCard v-if="report.findings?.length" size="sm" flush title="Audit Findings" title-tag="h2">
+        <template #actions>
+          <UiChip purpose="count" tabular>
+            {{ report.findings.length }}
+          </UiChip>
         </template>
         <QueryError v-if="linksError" :error="linksError" :on-retry="refreshLinks" class="px-3 pt-2 sm:px-4" />
         <p v-else-if="linksPending" role="status" class="px-3 pt-2 text-sm text-muted sm:px-4">
@@ -288,7 +261,7 @@ const headlineStats = computed<UiStatProps[]>(() => [
           type="multiple"
           class="w-full"
           :ui="{
-            trigger: 'px-3 py-2.5 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+            trigger: 'px-3 py-2 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
             content: 'px-3 pb-3 sm:px-4',
             label: 'min-w-0 flex-1',
             trailingIcon: 'shrink-0',
@@ -319,13 +292,14 @@ const headlineStats = computed<UiStatProps[]>(() => [
                   <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
                 </li>
                 <li v-if="(finding.routeCount - finding.passingRouteCount) > visibleFailingRoutes(finding).length">
-                  <button
-                    type="button"
-                    class="inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 py-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
+                  <UiButton
+                    purpose="link"
+                    size="xs"
+                    class="min-h-11 lg:min-h-7 px-2 font-sans"
                     @click="showMoreRoutes(finding)"
                   >
                     +{{ finding.routeCount - finding.passingRouteCount - visibleFailingRoutes(finding).length }} more
-                  </button>
+                  </UiButton>
                 </li>
               </ul>
             </div>

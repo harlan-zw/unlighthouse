@@ -15,7 +15,7 @@ const fullPageTo = computed(() => {
   return scanRouteLink(scanBase, target.path, target.device, target.url)
 })
 
-watch(() => route.path, () => {
+useCloseOnNavigation(() => route.path, () => {
   if (isOpen.value)
     closeInspect()
 })
@@ -60,8 +60,13 @@ watch(() => route.path, () => {
             @click="stepInspect(1)"
           />
         </UiTooltip>
-        <span class="font-mono text-sm font-semibold truncate min-w-0">
-          {{ current?.path || 'Route detail' }}
+        <UiTooltip v-if="current?.path" :text="current.path" side="bottom" trigger-as="span" class="min-w-0">
+          <span class="block font-mono text-sm font-semibold truncate">
+            {{ current.path }}
+          </span>
+        </UiTooltip>
+        <span v-else class="font-mono text-sm font-semibold truncate min-w-0">
+          Route detail
         </span>
       </div>
     </template>

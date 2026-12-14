@@ -71,13 +71,12 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
         </div>
 
         <div v-if="hasBoth || !isStatic" class="flex flex-wrap items-center gap-2">
-          <UTabs
+          <UiTogglePill
             v-if="hasBoth"
             v-model="deviceFilter"
-            :content="false"
             size="xs"
-            :ui="{ trigger: 'min-h-11 min-w-11 sm:min-h-0 sm:min-w-0' }"
-            :items="[
+            label="Filter by device"
+            :options="[
               { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
               { value: 'desktop', label: 'Desktop', icon: 'monitor' },
             ]"
@@ -118,7 +117,7 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
           <template v-if="vitalsStatus === 'pending' || (!hasScoreTrend && hasReleases)" #actions>
             <div class="flex flex-wrap items-center gap-3">
               <span v-if="vitalsStatus === 'pending'" class="text-xs text-muted inline-flex items-center gap-1">
-                <UiIcon name="loading" class="size-3.5 animate-spin" /> Loading performance metrics
+                <UiIcon name="loading" class="size-3.5 motion-safe:animate-spin" /> Loading performance metrics
               </span>
               <USwitch
                 v-if="!hasScoreTrend && hasReleases"
@@ -138,7 +137,6 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
                 :show-legend="true"
                 :height="110"
                 :markers="showReleases ? releaseMarkers : []"
-                :marker-pills="false"
               />
             </div>
           </div>
@@ -147,25 +145,18 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
 
       <!-- Scans -->
       <section class="space-y-2" :aria-label="hasTrends ? 'Scans' : undefined">
-        <div v-if="hasTrends" class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <h2 class="text-heading text-default">
-              Scans
-            </h2>
-            <UiChip purpose="count" size="xs" tabular>
-              {{ pairs.length }}
-            </UiChip>
-          </div>
-          <UiButton
-            v-if="!isStatic && pairs.length >= 2"
-            purpose="link"
-            size="xs"
-            icon="compare"
-            :to="compareHref"
-          >
-            Compare
-          </UiButton>
-        </div>
+        <UiSectionHeader v-if="hasTrends" title="Scans" :badge="pairs.length" class="mb-0">
+          <template v-if="!isStatic && pairs.length >= 2" #actions>
+            <UiButton
+              purpose="link"
+              size="xs"
+              icon="compare"
+              :to="compareHref"
+            >
+              Compare scans
+            </UiButton>
+          </template>
+        </UiSectionHeader>
         <SiteHistoryTable
           :pairs="pairs"
           :readonly="isStatic"

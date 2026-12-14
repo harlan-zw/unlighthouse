@@ -6,6 +6,7 @@ import OverviewRankings from '~/features/scan/components/OverviewRankings.vue'
 import ScanProgress from '~/features/scan/components/ScanProgress.vue'
 import ScanStatusBadge from '~/features/scan/components/ScanStatusBadge.vue'
 import { useScanOverview } from '~/features/scan/overview'
+import { scoreBand } from '~/utils/scoring'
 
 definePageMeta({ layout: 'scan' })
 
@@ -40,11 +41,19 @@ const {
   onSelectDistributionBand,
   scoreToColor,
   scoreToLabel,
-  scoreColor,
   categoryScoreLabel,
   exportItems,
   handleRescanAll,
 } = useScanOverview()
+
+function scoreBandTone(score: number | null | undefined): 'neutral' | 'warning' | 'error' {
+  const band = scoreBand(score)
+  if (band === 'poor')
+    return 'error'
+  if (band === 'average')
+    return 'warning'
+  return 'neutral'
+}
 
 useScanPageTitle('Overview')
 
@@ -147,13 +156,12 @@ const showSummaryBar = computed(() => Boolean(
       </div>
 
       <div class="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
-        <UTabs
+        <UiTogglePill
           v-if="hasMultipleDevices && scanHasResults && !currentScanIsActive"
           v-model="deviceFilter"
-          :content="false"
           size="sm"
-          :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
-          :items="[
+          label="Filter by device"
+          :options="[
             { value: '', label: 'All' },
             { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
             { value: 'desktop', label: 'Desktop', icon: 'monitor' },
@@ -166,7 +174,7 @@ const showSummaryBar = computed(() => Boolean(
             :content="{ align: 'end' }"
           >
             <UiButton purpose="secondary" size="sm" icon="download" trailing-icon="chevron-down" class="min-h-11 lg:min-h-8">
-              Export
+              Export results
             </UiButton>
           </UDropdownMenu>
           <UiButton v-if="scanIsComplete && !currentScanIsActive" purpose="secondary" size="sm" class="min-h-11 lg:min-h-8" :loading="rescanningAll" icon="refresh" @click="handleRescanAll">
@@ -209,17 +217,17 @@ const showSummaryBar = computed(() => Boolean(
               {{ categoryScoreLabel(cat) }}
             </span>
           </div>
-          <div class="h-1.5 w-full rounded-full bg-elevated overflow-hidden">
-            <div
-              class="h-full rounded-full"
-              :style="{ width: `${Math.round((cat.score ?? 0) * 100)}%`, backgroundColor: scoreColor(cat.score) }"
-            />
-          </div>
+          <UiMeter
+            :value="Math.round((cat.score ?? 0) * 100)"
+            :max="100"
+            :tone="scoreBandTone(cat.score)"
+            size="sm"
+            :label="`${cat.label} score`"
+            :value-text="`${categoryScoreLabel(cat)} out of 100`"
+          />
         </NuxtLink>
       </nav>
-      <div v-else class="rounded-lg border border-default px-4 py-3 text-sm text-muted text-center">
-        Run routes to calculate category scores.
-      </div>
+      <UiSummaryStrip v-else status="neutral" title="Run routes to calculate category scores." />
     </template>
 
     <template v-if="!showLiveView && scanHasResults">
@@ -251,11 +259,7 @@ const showSummaryBar = computed(() => Boolean(
             tabular
             class="hover:bg-elevated transition-colors"
           >
-            <span
-              class="size-1.5 rounded-full shrink-0"
-              :class="pack.status === 'error' ? 'bg-error' : 'bg-warning'"
-              aria-hidden="true"
-            />
+            <UiHealthDot :health="pack.status === 'error' ? 'issues' : 'attention'" size="xs" />
             {{ pack.label }} · {{ pack.issueCount }}
           </UiChip>
         </NuxtLink>
@@ -275,13 +279,7 @@ const showSummaryBar = computed(() => Boolean(
     <!-- Results error / loading — error checked first so a failed results
          fetch isn't masked by the loading copy. -->
     <QueryError v-if="scanSummaryError" :error="scanSummaryError" :on-retry="refreshSummary" />
-    <div v-else-if="!scanSummary && !showLiveView" class="py-12 text-center text-muted">
-      <p v-if="scanHasResults">
-        Loading results...
-      </p>
-      <p v-else>
-        Scan in progress or not found.
-      </p>
-    </div>
+    <UiLoadingState v-else-if="!scanSummary && !showLiveView && scanHasResults" :rows="3" />
+    <UiEmptyState v-else-if="!scanSummary && !showLiveView" icon="radar" title="Scan in progress or not found." compact />
   </div>
 </template>

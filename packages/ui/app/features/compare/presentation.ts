@@ -29,8 +29,6 @@ export type CompareTableCell
     | { kind: 'removed', label: string, score: string }
     | { kind: 'delta', value: string, klass: string, mutedByThreshold: boolean, isZero: boolean }
 
-type BadgeTone = 'destructive' | 'default' | 'secondary' | 'outline'
-
 export const SCORE_THRESHOLD_KEYS: ReadonlySet<string> = new Set([
   'performance',
   'accessibility',
@@ -397,25 +395,21 @@ export function formatMetricDelta(
   if (delta == null || !Number.isFinite(delta))
     return '—'
   if (metric === 'cls') {
-    const rounded = Number(delta.toFixed(3))
-    if (rounded === 0)
+    const milli = Math.round(delta * 1000)
+    if (milli === 0)
       return '0'
-    return rounded > 0
-      ? `+${rounded.toFixed(3)}`
-      : rounded.toFixed(3)
+    const formatted = formatMetricValue(Math.abs(milli) / 1000, '')
+    return milli > 0
+      ? `+${formatted}`
+      : `-${formatted}`
   }
   const ms = Math.round(delta)
   if (ms === 0)
     return '0'
-  if (Math.abs(ms) >= 1000) {
-    const seconds = (ms / 1000).toFixed(1)
-    return ms > 0
-      ? `+${seconds}s`
-      : `${seconds}s`
-  }
+  const formatted = formatMs(Math.abs(ms))
   return ms > 0
-    ? `+${ms}ms`
-    : `${ms}ms`
+    ? `+${formatted}`
+    : `-${formatted}`
 }
 
 export function fmtCwvP75(metric: string, value: number | null): string {
@@ -436,16 +430,6 @@ export function cwvVerdictColor(verdict: string | null): string {
   if (verdict === 'good')
     return 'text-default'
   return 'text-muted'
-}
-
-export function statusBadge(status: string): BadgeTone {
-  if (status === 'regressed')
-    return 'destructive'
-  if (status === 'improved')
-    return 'default'
-  if (status === 'added')
-    return 'secondary'
-  return 'outline'
 }
 
 export function compareStatusSemantic(status: string): SemanticStatus {

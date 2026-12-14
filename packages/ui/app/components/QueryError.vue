@@ -22,7 +22,7 @@ const { error, onRetry, retryLabel = 'Retry request' } = defineProps<{
     :description="error.message"
   >
     <template v-if="onRetry && error.retryable" #action>
-      <UiButton size="xs" purpose="secondary" @click="onRetry()">
+      <UiButton size="xs" purpose="secondary" icon="refresh" class="min-h-11 sm:min-h-0" @click="onRetry()">
         {{ retryLabel }}
       </UiButton>
     </template>

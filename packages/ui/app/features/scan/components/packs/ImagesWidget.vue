@@ -139,7 +139,7 @@ function hideBrokenImage(event: Event): void {
           type="multiple"
           class="w-full"
           :ui="{
-            trigger: 'px-3 py-2.5 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+            trigger: 'px-3 py-2 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
             content: 'px-3 pb-3 sm:px-4',
             label: 'min-w-0 flex-1',
             trailingIcon: 'shrink-0',
@@ -177,10 +177,10 @@ function hideBrokenImage(event: Event): void {
                     <UiChip purpose="count">
                       {{ finding.kind }}
                     </UiChip>
-                    <UiChip v-if="finding.wastedBytes" purpose="status" status="warning">
+                    <UiChip v-if="finding.wastedBytes" purpose="status" status="warning" tabular>
                       {{ fmtBytes(finding.wastedBytes) }} wasted
                     </UiChip>
-                    <UiChip v-if="finding.lcpImpactMs" purpose="status" status="error">
+                    <UiChip v-if="finding.lcpImpactMs" purpose="status" status="error" tabular>
                       LCP +{{ fmtMs(finding.lcpImpactMs) }}
                     </UiChip>
                   </div>
@@ -201,13 +201,14 @@ function hideBrokenImage(event: Event): void {
                         <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
                       </li>
                       <li v-if="finding.routeCount > finding.routes.length">
-                        <button
-                          type="button"
-                          class="inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 py-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
+                        <UiButton
+                          purpose="link"
+                          size="xs"
+                          class="min-h-11 lg:min-h-7 px-2 font-sans"
                           @click="inspectMoreRoutes(finding.routes)"
                         >
                           +{{ finding.routeCount - finding.routes.length }} more
-                        </button>
+                        </UiButton>
                       </li>
                     </ul>
                   </div>

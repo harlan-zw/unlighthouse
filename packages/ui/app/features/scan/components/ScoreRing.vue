@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { restrainedScoreColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
+import { scoreBand } from '~/utils/scoring'
 
 const props = withDefaults(defineProps<{
   score: number | null
@@ -8,8 +9,6 @@ const props = withDefaults(defineProps<{
 }>(), {
   size: 'md',
 })
-
-const { scoreToLabel } = createScoreColorHelpers()
 
 const dimensions = computed(() => {
   const map = { sm: 40, md: 64, lg: 96 }
@@ -31,6 +30,22 @@ const textColorClass = computed(() => restrainedScoreColor(props.score))
 const percent = computed(() => (props.score === null
   ? 0
   : Math.round(props.score * 100)))
+const scoreDisplay = computed(() => (props.score === null
+  ? '—'
+  : String(percent.value)))
+const accessibleLabel = computed(() => {
+  if (props.label)
+    return props.label
+  if (props.score === null)
+    return 'No score'
+  const band = scoreBand(props.score)
+  const word = band === 'good'
+    ? 'passing'
+    : band === 'average'
+      ? 'needs work'
+      : 'poor'
+  return `${percent.value}, ${word}`
+})
 </script>
 
 <template>
@@ -41,13 +56,14 @@ const percent = computed(() => (props.score === null
       :stroke-size="strokeWidth"
       :color="ringColor"
       rounded
-      :label="label"
+      :label="accessibleLabel"
     />
     <span
-      class="absolute font-bold tabular-nums"
+      class="numerals-display absolute font-bold tabular-nums"
       :class="[fontSize, textColorClass]"
+      aria-hidden="true"
     >
-      {{ scoreToLabel(score) }}
+      {{ scoreDisplay }}
     </span>
   </div>
 </template>

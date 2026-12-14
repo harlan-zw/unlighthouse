@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
+import { CHART_AXIS_BAND } from '#layers/design-system/app/composables/useChartTickPlan'
 
 // A dependency-free multi-line trend chart. All series share one y-scale, so
 // use it for like-scaled data (e.g. the four 0–100 category scores in one
@@ -40,16 +41,9 @@ const props = withDefaults(defineProps<{
   markers?: TrendMarker[]
   /** Accessible caption for the non-visual data table. */
   label?: string
-  /**
-   * @deprecated no longer changes rendering — release/CI markers now always
-   * render through UiChartAnnotations (thin line + hover dot), replacing the
-   * old always-visible pill. Kept so existing call sites don't need to change.
-   */
-  markerPills?: boolean
 }>(), {
   height: 200,
   showLegend: true,
-  markerPills: true,
   label: 'Trend data',
 })
 
@@ -66,7 +60,7 @@ const { width } = useElementSize(wrap)
 const PAD = {
   top: 10,
   right: 10,
-  bottom: 22,
+  bottom: CHART_AXIS_BAND,
   left: 40,
 }
 
@@ -287,7 +281,8 @@ function tableValue(s: TrendSeries, t: number): string {
       @pointermove="onMove"
       @pointerleave="onLeave"
     >
-      <svg v-if="width > 0 && hasData" :width="width" :height="height" class="overflow-visible" aria-hidden="true" focusable="false">
+      <UiChartSkeleton v-if="width === 0" variant="line" :height="height" />
+      <svg v-else-if="hasData" :width="width" :height="height" class="overflow-visible" aria-hidden="true" focusable="false">
         <!-- y gridlines + labels -->
         <g>
           <line
@@ -351,10 +346,10 @@ function tableValue(s: TrendSeries, t: number): string {
           :x="xt.x"
           :y="height - 6"
           :text-anchor="xt.anchor"
-          class="fill-[var(--ui-text-muted)] text-[10px]"
+          class="fill-[var(--ui-text-muted)] text-[10px] tabular-nums"
         >{{ xt.label }}</text>
       </svg>
-      <div v-else-if="width > 0" class="flex items-center justify-center text-xs text-muted" :style="{ height: `${height}px` }">
+      <div v-else class="flex items-center justify-center text-xs text-muted" :style="{ height: `${height}px` }">
         Run another scan to draw the trend.
       </div>
 
@@ -372,36 +367,41 @@ function tableValue(s: TrendSeries, t: number): string {
         :hover-x="hoverT"
       >
         <template #tooltip-rows>
-          <div v-for="row in hoverPoints" :key="row.label" class="flex items-center gap-1.5 whitespace-nowrap">
-            <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: row.color }" />
-            <span class="text-muted">{{ row.label }}</span>
-            <span class="ml-auto pl-3 font-semibold tabular-nums">{{ row.text }}</span>
-          </div>
+          <UiChartTooltipRow
+            v-for="row in hoverPoints"
+            :key="row.label"
+            :color="row.color"
+            :label="row.label"
+            :value="row.text"
+          />
         </template>
       </UiChartFrame>
+
+      <UiChartDataReveal v-if="hasData">
+        <table>
+          <caption>{{ label }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                Series
+              </th>
+              <th v-for="t in columns" :key="t" scope="col">
+                {{ fmtTimestamp(t, 'short') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in series" :key="s.label">
+              <th scope="row">
+                {{ s.label }}
+              </th>
+              <td v-for="t in columns" :key="t">
+                {{ tableValue(s, t) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </UiChartDataReveal>
     </div>
-    <table v-if="hasData" class="sr-only">
-      <caption>{{ label }}</caption>
-      <thead>
-        <tr>
-          <th scope="col">
-            Series
-          </th>
-          <th v-for="t in columns" :key="t" scope="col">
-            {{ fmtTimestamp(t, 'short') }}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="s in series" :key="s.label">
-          <th scope="row">
-            {{ s.label }}
-          </th>
-          <td v-for="t in columns" :key="t">
-            {{ tableValue(s, t) }}
-          </td>
-        </tr>
-      </tbody>
-    </table>
   </div>
 </template>

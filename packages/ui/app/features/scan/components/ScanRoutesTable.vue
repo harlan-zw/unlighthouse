@@ -11,7 +11,6 @@ import { visibleRouteColumns } from '~/features/scan/route-columns'
 import { createScreenshotUrl } from '~/features/scan/route-context'
 import {
   computeHiddenDefaultColumns,
-  cwvColor,
   EXTRA_PERFORMANCE_COLS,
   formatRouteMetric,
   overallRouteScore,
@@ -23,9 +22,8 @@ import {
   UNMATCHED_TEMPLATE_FILTER,
   useScanRoutesTable,
 } from '~/features/scan/routes-table'
-import { restrainedScoreColor } from '~/features/scan/score-restraint'
+import { cwvBand, scoreBand } from '~/utils/scoring'
 
-const { scoreToLabel } = createScoreColorHelpers()
 const { fmtTimestamp } = createFormatters()
 const screenshotUrl = createScreenshotUrl()
 const {
@@ -70,7 +68,19 @@ const UiTrendC = resolveComponent('UiTrend')
 const NuxtLinkC = resolveComponent('NuxtLink')
 const UiTooltipC = resolveComponent('UiTooltip')
 const UiSegmentedBarC = resolveComponent('UiSegmentedBar')
+const UiTableDashC = resolveComponent('UiTableDash')
+const UiTableMetricCellC = resolveComponent('UiTableMetricCell')
 const isStatic = useIsStatic()
+
+function bandToMetricStatus(band: ReturnType<typeof scoreBand>): 'good' | 'ni' | 'poor' | 'neutral' {
+  if (band === 'good')
+    return 'good'
+  if (band === 'average')
+    return 'ni'
+  if (band === 'poor')
+    return 'poor'
+  return 'neutral'
+}
 const mobile = useMediaQuery('(max-width: 767px)')
 const columnChoices = ref<Record<string, boolean>>({})
 
@@ -122,18 +132,21 @@ const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
   {
     id: 'metric',
     header: 'Metric',
-    cell: ({ row }) => h('span', {
+    cell: ({ row }) => h(UiTooltipC, { text: row.original.label, triggerAs: 'span' }, () => h('span', {
       class: 'font-medium text-default',
-      title: row.original.label,
-    }, row.original.shortLabel),
+    }, row.original.shortLabel)),
   },
   {
     id: 'p75',
     header: 'p75',
-    align: 'right',
+    numeric: true,
     cell: ({ row }) => {
       const p75 = row.original.stats?.p75 ?? null
-      return h('span', { class: `numerals-display font-semibold tabular-nums ${cwvColor(row.original.key, p75)}` }, formatMetric(p75, row.original.unit))
+      return h(UiTableMetricCellC, {
+        value: p75,
+        display: p75 == null ? null : formatMetric(p75, row.original.unit),
+        status: bandToMetricStatus(cwvBand(row.original.key, p75)),
+      })
     },
   },
   {
@@ -150,25 +163,38 @@ const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
   {
     id: 'median',
     header: 'Median',
-    align: 'right',
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-muted' }, formatMetric(row.original.stats?.median ?? null, row.original.unit)),
+    numeric: true,
+    cell: ({ row }) => {
+      const v = row.original.stats?.median ?? null
+      return h(UiTableMetricCellC, {
+        value: v,
+        display: v == null ? null : formatMetric(v, row.original.unit),
+        muted: true,
+      })
+    },
   },
   {
     id: 'p95',
     header: 'p95',
-    align: 'right',
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-muted' }, formatMetric(row.original.stats?.p95 ?? null, row.original.unit)),
+    numeric: true,
+    cell: ({ row }) => {
+      const v = row.original.stats?.p95 ?? null
+      return h(UiTableMetricCellC, {
+        value: v,
+        display: v == null ? null : formatMetric(v, row.original.unit),
+        muted: true,
+      })
+    },
   },
   {
     id: 'range',
     header: 'Min–Max',
-    align: 'right',
+    numeric: true,
     cell: ({ row }) => {
       const s = row.original.stats
-      const text = s
-        ? `${formatMetric(s.min, row.original.unit)} – ${formatMetric(s.max, row.original.unit)}`
-        : '—'
-      return h('span', { class: 'tabular-nums text-muted' }, text)
+      return s
+        ? h('span', { class: 'tabular-nums text-muted' }, `${formatMetric(s.min, row.original.unit)} – ${formatMetric(s.max, row.original.unit)}`)
+        : h(UiTableDashC)
     },
   },
 ]
@@ -274,7 +300,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       headClass: 'w-28',
       cell: ({ row }) => row.original.routeName
         ? h('span', { class: 'font-mono text-xs text-muted truncate block max-w-28' }, row.original.routeName)
-        : h('span', { class: 'text-muted' }, '—'),
+        : h(UiTableDashC),
     },
   ]
 
@@ -309,7 +335,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       cell: ({ row }) => {
         const auditor = row.original.auditor
         if (!auditor)
-          return h('span', { class: 'text-muted' }, '—')
+          return h(UiTableDashC)
         return h(UiChipC, { purpose: 'tag', size: 'xs', mono: true }, () => auditor)
       },
     })
@@ -325,7 +351,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       cell: ({ row }) => {
         const chip = executionLayerChipProps(row.original.executionLayer)
         if (!chip)
-          return h('span', { class: 'text-muted' }, '—')
+          return h(UiTableDashC)
         return h(UiChipC, {
           purpose: chip.purpose,
           status: chip.status,
@@ -344,11 +370,15 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       accessorFn: (row: RouteRow) => (row[s.key] as number | null) ?? undefined,
       header: s.label,
       sortUndefined: 'last',
-      align: 'right',
+      numeric: true,
       headClass: 'w-14',
       cell: ({ row }) => {
         const score = row.original[s.key] as number | null
-        return h('span', { class: `text-sm font-bold tabular-nums ${restrainedScoreColor(score)}` }, scoreToLabel(score))
+        return h(UiTableMetricCellC, {
+          value: score,
+          display: score == null ? null : String(Math.round(score * 100)),
+          status: bandToMetricStatus(scoreBand(score)),
+        })
       },
     })
   }
@@ -367,15 +397,15 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       },
       header: 'Δ',
       sortUndefined: 'last',
-      align: 'right',
+      numeric: true,
       headClass: 'w-16',
       cell: ({ row }) => {
         if (row.original.device !== previousDevice.value)
-          return h('span', { class: 'text-sm text-muted' }, '—')
+          return h(UiTableDashC)
         const prev = prevMap.value?.get(`${row.original.device}:${row.original.path || row.original.url}`)
         const cur = overallScore(row.original)
         if (prev == null || cur == null)
-          return h('span', { class: 'text-sm text-muted' }, '—')
+          return h(UiTableDashC)
         return h(UiTrendC, {
           value: cur - prev,
           format: 'number',
@@ -396,9 +426,16 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       accessorFn: (row: RouteRow) => (row[m.key] as number | null) ?? undefined,
       header: m.label,
       sortUndefined: 'last',
-      align: 'right',
-      headClass: 'w-18',
-      cell: ({ row }) => h('span', { class: `tabular-nums text-sm font-medium ${cwvColor(m.key, row.original[m.key] as number | null)}` }, formatMetric(row.original[m.key] as number | null, m.unit)),
+      numeric: true,
+      headClass: 'w-20',
+      cell: ({ row }) => {
+        const val = row.original[m.key] as number | null
+        return h(UiTableMetricCellC, {
+          value: val,
+          display: val == null ? null : formatMetric(val, m.unit),
+          status: bandToMetricStatus(cwvBand(m.key, val)),
+        })
+      },
     })
   }
 
@@ -407,9 +444,11 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
     accessorFn: (row: RouteRow) => row.timingMs ?? undefined,
     header: 'Duration',
     sortUndefined: 'last',
-    align: 'right',
-    headClass: 'w-18',
-    cell: ({ row }) => h('span', { class: 'tabular-nums text-xs text-muted' }, formatAuditDuration(row.original.timingMs)),
+    numeric: true,
+    headClass: 'w-20',
+    cell: ({ row }) => row.original.timingMs != null
+      ? h('span', { class: 'tabular-nums text-xs text-muted' }, formatAuditDuration(row.original.timingMs))
+      : h(UiTableDashC),
   })
 
   cols.push({
@@ -478,7 +517,7 @@ const columnToggleItems = computed(() => [
   <div v-else class="route-results space-y-3">
     <!-- Compact summary strip (header tabs live in SiteWorkspaceHeader) -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <template v-if="filtered.length">
           <span class="inline-flex items-baseline gap-1.5">
             <span class="font-semibold tabular-nums text-default">
@@ -516,16 +555,17 @@ const columnToggleItems = computed(() => [
           0 / {{ total }} routes
         </span>
       </div>
-      <button
+      <UiButton
         v-if="filtered.length"
-        type="button"
-        class="min-h-11 rounded-md px-2 -mx-2 text-xs text-muted transition-colors hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer lg:min-h-6 lg:px-1 lg:mx-0"
+        purpose="quiet"
+        size="xs"
         :aria-expanded="showAllMetrics"
         aria-controls="route-extra-metrics"
+        class="min-h-11 lg:min-h-6"
         @click="showAllMetrics = !showAllMetrics"
       >
         {{ showAllMetrics ? 'Hide metrics' : 'Show metrics' }}
-      </button>
+      </UiButton>
     </div>
 
     <!-- Compact 7-row CWV summary table, collapsed by default -->
@@ -537,7 +577,7 @@ const columnToggleItems = computed(() => [
         :columns="metricSummaryColumns"
         :data="metricSummaryRows"
         row-id="key"
-        class="min-w-0 max-w-full overflow-x-auto!"
+        class="min-w-0 max-w-full"
       />
     </UiCard>
 
@@ -571,13 +611,12 @@ const columnToggleItems = computed(() => [
 
       <div class="flex-1" />
 
-      <UTabs
+      <UiTogglePill
         v-if="hasMultipleDevices"
         v-model="deviceFilter"
-        :content="false"
         size="sm"
-        :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
-        :items="[
+        label="Filter by device"
+        :options="[
           { value: 'all', label: 'All' },
           { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
           { value: 'desktop', label: 'Desktop', icon: 'monitor' },
@@ -607,10 +646,7 @@ const columnToggleItems = computed(() => [
     <UiTable
       ref="tableRef"
       v-model:sorting="sorting"
-      class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
-      tabindex="0"
-      role="region"
-      aria-label="Routes"
+      class="min-w-0 max-w-full"
       label="Routes"
       :columns="allColumns"
       :data="filtered"
@@ -651,20 +687,28 @@ const columnToggleItems = computed(() => [
       </template>
 
       <template #empty>
-        <p v-if="store.isActive">
-          Routes will appear as they are scanned...
-        </p>
-        <div v-else-if="hasActiveFilters" class="flex flex-col items-center gap-2 py-4">
-          <p class="text-sm text-muted">
-            No routes match the current filter.
-          </p>
+        <UiEmptyState
+          v-if="store.isActive"
+          icon="radar"
+          title="Routes will appear as they are scanned…"
+          compact
+        />
+        <UiEmptyState
+          v-else-if="hasActiveFilters"
+          icon="search-x"
+          title="No routes match the current filter."
+          compact
+        >
           <UiButton purpose="secondary" size="xs" icon="filter-remove" @click="clearFilters">
             Clear filters
           </UiButton>
-        </div>
-        <p v-else>
-          No routes found.
-        </p>
+        </UiEmptyState>
+        <UiEmptyState
+          v-else
+          icon="inbox"
+          title="No routes found."
+          compact
+        />
       </template>
     </UiTable>
 

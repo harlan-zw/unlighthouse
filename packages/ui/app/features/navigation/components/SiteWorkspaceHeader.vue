@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { UiTabLink } from '#layers/design-system/app/components/element/UiTabs.vue'
 import { parseScanId } from '@unlighthouse/contracts/types/atoms'
 import ScanSwitcher from '~/features/navigation/components/ScanSwitcher.vue'
 import { buildWorkspaceTabs, resolveWorkspaceScanId } from '~/features/navigation/workspace-header'
@@ -156,6 +157,23 @@ const tabs = computed(() => {
     isStatic,
   })
 })
+
+const tabLinks = computed<UiTabLink[]>(() =>
+  tabs.value.map(tab => ({
+    label: tab.label,
+    to: tab.to,
+    active: tab.isActive,
+  })),
+)
+
+const tabCountByLabel = computed(() => {
+  const counts = new Map<string, number>()
+  for (const tab of tabs.value) {
+    if (tab.count != null)
+      counts.set(tab.label, tab.count)
+  }
+  return counts
+})
 </script>
 
 <template>
@@ -198,43 +216,28 @@ const tabs = computed(() => {
           aria-live="polite"
           class="inline-flex items-center gap-1.5 rounded-md border border-default bg-elevated px-2 py-1 text-xs font-medium text-highlighted tabular-nums"
         >
-          <span class="relative flex size-2 shrink-0" aria-hidden="true">
-            <span
-              v-if="store.isActive"
-              class="absolute inline-flex size-full motion-safe:animate-ping rounded-full bg-success opacity-75"
-            />
-            <span
-              class="relative inline-flex size-2 rounded-full"
-              :class="store.status === 'paused' ? 'bg-warning' : 'bg-success'"
-            />
-          </span>
+          <UiHealthDot
+            :health="store.status === 'paused' ? 'attention' : 'healthy'"
+            size="sm"
+            :pulse="store.isActive"
+          />
           <span>{{ liveStatusLabel }}</span>
         </span>
         <ScanActions />
       </div>
     </div>
 
-    <div class="border-b border-default">
-      <nav
-        aria-label="Site workspace"
-        class="-mb-px flex items-center gap-1 overflow-x-auto"
-      >
-        <NuxtLink
-          v-for="tab in tabs"
-          :key="tab.id"
-          :to="tab.to"
-          :aria-current="tab.isActive(route.path) ? 'page' : undefined"
-          class="inline-flex items-center gap-1.5 border-b-2 min-h-11 lg:min-h-0 py-2 px-3 text-sm whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented rounded-t-md"
-          :class="tab.isActive(route.path)
-            ? 'border-inverted text-highlighted font-medium'
-            : 'border-transparent text-muted hover:text-default'"
+    <UiTabs kind="page" :links="tabLinks" aria-label="Site workspace">
+      <template #trailing="{ link }">
+        <UiChip
+          v-if="tabCountByLabel.has(link.label)"
+          purpose="count"
+          size="xs"
+          tabular
         >
-          <span>{{ tab.label }}</span>
-          <UiChip v-if="tab.count != null" purpose="count" size="xs" tabular>
-            {{ tab.count }}
-          </UiChip>
-        </NuxtLink>
-      </nav>
-    </div>
+          {{ tabCountByLabel.get(link.label) }}
+        </UiChip>
+      </template>
+    </UiTabs>
   </header>
 </template>

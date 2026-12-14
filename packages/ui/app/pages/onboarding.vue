@@ -26,16 +26,18 @@ const { unlighthouseVersion } = useRuntimeConfig().public
     <NewScanForm hide-cancel emphasis focused />
 
     <div class="flex justify-center">
-      <a
-        href="https://github.com/harlan-zw/unlighthouse"
+      <UiButton
+        purpose="quiet"
+        size="xs"
+        icon="github"
+        to="https://github.com/harlan-zw/unlighthouse"
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Unlighthouse on GitHub"
-        class="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented motion-reduce:transition-none"
+        class="min-h-11"
       >
-        <UiIcon name="github" class="size-4" aria-hidden="true" />
-        <span>GitHub</span>
-      </a>
+        GitHub
+      </UiButton>
     </div>
   </div>
 </template>

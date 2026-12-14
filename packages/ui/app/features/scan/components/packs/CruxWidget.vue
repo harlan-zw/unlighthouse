@@ -4,14 +4,14 @@ import type { SegmentedBarItem } from '#layers/design-system/app/components/data
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { CruxReportSchema } from '@unlighthouse/contracts/packs'
 import { h } from 'vue'
-import { NuxtLink } from '#components'
+import { NuxtLink, UiTableMetricCell, UiTooltip } from '#components'
 import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/useRouteInspector'
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
 import { formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
-import { cwvColor } from '~/features/scan/routes-table'
+import { cwvBand } from '~/utils/scoring'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
 
@@ -76,6 +76,26 @@ function severityToStatus(severity: string): 'warning' | 'error' | 'neutral' {
     case 'poor': return 'error'
     default: return 'neutral'
   }
+}
+
+function severityLabel(severity: string): string {
+  switch (severity) {
+    case 'good': return 'Good'
+    case 'needsImprovement': return 'Needs work'
+    case 'poor': return 'Poor'
+    default: return 'Unknown'
+  }
+}
+
+function cwvMetricStatus(metric: 'lcp' | 'cls' | 'inp', value: number | null): 'good' | 'ni' | 'poor' | 'neutral' {
+  const band = cwvBand(metric, value)
+  if (band === 'good')
+    return 'good'
+  if (band === 'average')
+    return 'ni'
+  if (band === 'poor')
+    return 'poor'
+  return 'neutral'
 }
 
 function sourceLabel(source: string): string {
@@ -172,30 +192,33 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
   {
     accessorKey: 'severity',
     header: 'Rating',
-    headClass: 'w-8',
+    headClass: 'w-28',
     cell: ({ row }) => h(UiStatusBadgeC, {
       status: severityToStatus(row.original.severity),
+      label: severityLabel(row.original.severity),
     }),
   },
   {
     accessorKey: 'url',
     header: 'URL',
-    headClass: 'min-w-[18rem]',
+    headClass: 'min-w-[14rem]',
     cell: ({ row }) => {
       const to = linkForCruxUrl(row.original.url, row.original.formFactor)
-      if (!to)
-        return h('span', { class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words' }, row.original.url)
-      return h(NuxtLink, {
-        to,
-        class: 'block min-w-[18rem] max-w-[32rem] font-mono text-xs break-words text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded',
-        onClick: (event: MouseEvent) => {
-          if (shouldOpenInSlideover(event)) {
-            event.preventDefault()
-            inspectCruxRow(row.original)
-          }
-        },
-      }, {
-        default: () => row.original.url,
+      return h(UiTooltip, { text: row.original.url, triggerAs: 'child' }, {
+        default: () => to
+          ? h(NuxtLink, {
+              to,
+              class: 'block max-w-[28rem] truncate font-mono text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md',
+              onClick: (event: MouseEvent) => {
+                if (shouldOpenInSlideover(event)) {
+                  event.preventDefault()
+                  inspectCruxRow(row.original)
+                }
+              },
+            }, {
+              default: () => row.original.url,
+            })
+          : h('span', { class: 'block max-w-[28rem] truncate font-mono text-xs' }, row.original.url),
       })
     },
   },
@@ -210,27 +233,39 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
     accessorFn: row => row.lcp_p75 ?? undefined,
     sortUndefined: 'last',
     header: 'LCP p75',
-    align: 'right',
+    numeric: true,
     headClass: 'w-24',
-    cell: ({ row }) => h('span', { class: `tabular-nums text-xs ${cwvColor('lcp', row.original.lcp_p75)}` }, fmtMs(row.original.lcp_p75)),
+    cell: ({ row }) => h(UiTableMetricCell, {
+      value: row.original.lcp_p75,
+      display: row.original.lcp_p75 == null ? null : fmtMs(row.original.lcp_p75),
+      status: cwvMetricStatus('lcp', row.original.lcp_p75),
+    }),
   },
   {
     id: 'cls_p75',
     accessorFn: row => row.cls_p75 ?? undefined,
     sortUndefined: 'last',
     header: 'CLS p75',
-    align: 'right',
+    numeric: true,
     headClass: 'w-24',
-    cell: ({ row }) => h('span', { class: `tabular-nums text-xs ${cwvColor('cls', row.original.cls_p75)}` }, fmtCls(row.original.cls_p75)),
+    cell: ({ row }) => h(UiTableMetricCell, {
+      value: row.original.cls_p75,
+      display: row.original.cls_p75 == null ? null : fmtCls(row.original.cls_p75),
+      status: cwvMetricStatus('cls', row.original.cls_p75),
+    }),
   },
   {
     id: 'inp_p75',
     accessorFn: row => row.inp_p75 ?? undefined,
     sortUndefined: 'last',
     header: 'INP p75',
-    align: 'right',
+    numeric: true,
     headClass: 'w-24',
-    cell: ({ row }) => h('span', { class: `tabular-nums text-xs ${cwvColor('inp', row.original.inp_p75)}` }, fmtMs(row.original.inp_p75)),
+    cell: ({ row }) => h(UiTableMetricCell, {
+      value: row.original.inp_p75,
+      display: row.original.inp_p75 == null ? null : fmtMs(row.original.inp_p75),
+      status: cwvMetricStatus('inp', row.original.inp_p75),
+    }),
   },
   {
     accessorKey: 'source',
@@ -332,10 +367,7 @@ const gapSections = computed(() => [
           :data="fieldFindings"
           :row-id="row => `${row.url}:${row.formFactor}`"
           :page-size="20"
-          class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
-          tabindex="0"
-          role="region"
-          aria-label="Field Data by Route"
+          class="min-w-0 max-w-full"
           label="Field Data by Route"
           @row-click="inspectCruxRow"
         />
@@ -348,7 +380,7 @@ const gapSections = computed(() => [
               <UiChip purpose="status" :status="section.status" tabular class="shrink-0">
                 {{ section.entries.length }}
               </UiChip>
-              <span class="truncate">{{ section.title }}</span>
+              <UiHelpLabel :text="section.title" :tooltip="section.tooltip" class="min-w-0 truncate" />
             </h2>
             <p v-if="section.scopeSummary" class="mt-1 truncate text-xs text-muted">
               {{ section.scopeSummary }}
@@ -361,7 +393,7 @@ const gapSections = computed(() => [
                   <NuxtLink
                     v-if="linkForCruxUrl(g.url, g.formFactor)"
                     :to="linkForCruxUrl(g.url, g.formFactor)"
-                    class="font-mono truncate block max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded"
+                    class="font-mono truncate block max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md"
                     @click="onGapRouteClick($event, g, section.entries)"
                   >
                     {{ g.url }}

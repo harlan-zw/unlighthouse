@@ -23,10 +23,13 @@ const emit = defineEmits<{
 }>()
 
 const { scoreToColor } = createScoreColorHelpers()
-const { fmtRelTime, fmtTimestamp, fmtDuration } = createFormatters()
+const { fmtTimestamp, fmtDuration } = createFormatters()
+const confirm = useConfirm()
 const UiStatusBadgeC = resolveComponent('UiStatusBadge')
 const UiTooltipC = resolveComponent('UiTooltip')
 const UiTableDashC = resolveComponent('UiTableDash')
+const UiTableMetricCellC = resolveComponent('UiTableMetricCell')
+const UiRelativeTimeC = resolveComponent('UiRelativeTime')
 
 function categoryPct(scan: ScanRow | null, device: 'mobile' | 'desktop', key: string): number | null {
   // The typed contract narrows scoresByCategory to a Partial<Record<Category, number>>;
@@ -45,13 +48,17 @@ function categoryPct(scan: ScanRow | null, device: 'mobile' | 'desktop', key: st
 const sorting = ref<SortingState>([
   { id: 'startedAt', desc: true },
 ])
-const deleteTarget = ref<DevicePair | null>(null)
 
-function confirmDelete() {
-  if (!deleteTarget.value)
-    return
-  emit('delete', primaryScanId(deleteTarget.value))
-  deleteTarget.value = null
+async function requestDelete(pair: DevicePair) {
+  const confirmed = await confirm({
+    title: 'Delete scan?',
+    description: 'This will permanently delete this scan and all its data. This cannot be undone.',
+    confirmLabel: 'Delete scan',
+    cancelLabel: 'Keep scan',
+    tone: 'danger',
+  })
+  if (confirmed)
+    emit('delete', primaryScanId(pair))
 }
 
 const hasDurations = computed(() => props.pairs.some(pair => durationForPair(pair) != null))
@@ -61,13 +68,15 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
     id: 'duration',
     accessorFn: row => durationForPair(row) ?? -1,
     header: 'Duration',
-    align: 'right',
+    numeric: true,
     visibleFrom: 'sm',
     cell: ({ row }) => {
       const dur = durationForPair(row.original)
-      return dur != null
-        ? h('span', { class: 'text-xs text-muted tabular-nums whitespace-nowrap' }, fmtDuration(dur))
-        : h(UiTableDashC, { class: 'text-xs' })
+      return h(UiTableMetricCellC, {
+        value: dur,
+        display: dur != null ? fmtDuration(dur) : null,
+        muted: true,
+      })
     },
     sortFn: (a, b) => (durationForPair(a.original) ?? -1) - (durationForPair(b.original) ?? -1),
   }
@@ -78,21 +87,17 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
       accessorFn: row => row.startedAt,
       header: 'Date',
       cell: ({ row }) => {
-        const fullTs = fmtTimestamp(row.original.startedAt)
         const shortTs = fmtTimestamp(row.original.startedAt, 'short')
-        const rel = fmtRelTime(row.original.startedAt)
         const ms = Date.parse(row.original.startedAt)
         const isRecent = !Number.isNaN(ms) && (Date.now() - ms) < 86_400_000
-        return h(UiTooltipC, { text: fullTs }, {
-          default: () => h('span', { class: 'inline-flex items-baseline gap-1.5 text-xs whitespace-nowrap tabular-nums' }, isRecent
-            ? [
-                h('span', { class: 'font-medium text-default' }, rel),
-                h('span', { class: 'text-dimmed' }, shortTs),
-              ]
-            : [
-                h('span', { class: 'font-medium text-default' }, shortTs),
-              ]),
-        })
+        return h('span', { class: 'inline-flex items-baseline gap-1.5 text-xs whitespace-nowrap tabular-nums' }, isRecent
+          ? [
+              h(UiRelativeTimeC, { date: row.original.startedAt, format: 'narrow', class: 'font-medium text-default' }),
+              h('span', { class: 'text-dimmed' }, shortTs),
+            ]
+          : [
+              h(UiRelativeTimeC, { date: row.original.startedAt, format: 'absolute', class: 'font-medium text-default' }),
+            ])
       },
       sortFn: (a, b) => a.original.startedAt.localeCompare(b.original.startedAt),
     },
@@ -102,6 +107,7 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
       // TanStack disables sorting on accessor-less display columns.
       accessorFn: row => row.completed ?? 0,
       header: 'Audited',
+      numeric: true,
       cell: ({ row }) => {
         const p = row.original
         const all = p.routes || 0
@@ -113,12 +119,14 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
         const label = all > 0 && done !== all
           ? `${done}/${all}`
           : `${done || all}`
-        return h('span', {
-          class: isEmpty ? 'text-xs tabular-nums text-muted' : 'text-xs tabular-nums',
-          title: isEmpty
-            ? 'Scan completed structurally but no URLs were audited'
-            : `${done} of ${all} discovered routes audited`,
-        }, label)
+        const tip = isEmpty
+          ? 'Scan completed structurally but no URLs were audited'
+          : `${done} of ${all} discovered routes audited`
+        return h(UiTooltipC, { text: tip, triggerAs: 'span' }, {
+          default: () => h('span', {
+            class: isEmpty ? 'text-xs tabular-nums text-muted' : 'text-xs tabular-nums',
+          }, label),
+        })
       },
       sortFn: (a, b) => (a.original.completed ?? 0) - (b.original.completed ?? 0),
     },
@@ -223,27 +231,10 @@ function primaryScanId(pair: DevicePair): ScanId {
             <UiButton purpose="quiet" size="xs" icon="refresh" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" :aria-label="`Rescan from ${fmtTimestamp(row.startedAt, 'short')}`" @click="emit('rescan', primaryScanId(row))" />
           </UiTooltip>
           <UiTooltip text="Delete scan">
-            <UiButton purpose="quiet" size="xs" icon="delete" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" :aria-label="`Delete scan from ${fmtTimestamp(row.startedAt, 'short')}`" @click="deleteTarget = row" />
+            <UiButton purpose="quiet" size="xs" icon="delete" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" :aria-label="`Delete scan from ${fmtTimestamp(row.startedAt, 'short')}`" @click="requestDelete(row)" />
           </UiTooltip>
         </div>
       </template>
     </UiTable>
-
-    <UModal
-      :open="deleteTarget !== null"
-      title="Delete scan?"
-      description="This will permanently delete this scan and all its data. This cannot be undone."
-      :ui="{ content: 'sm:max-w-md', body: 'p-4 sm:p-4' }"
-      @update:open="(open: boolean) => { if (!open) deleteTarget = null }"
-    >
-      <template #footer="{ close }">
-        <UiButton purpose="quiet" size="md" class="min-h-11 sm:min-h-8" @click="close">
-          Keep scan
-        </UiButton>
-        <UiButton purpose="danger" size="md" class="min-h-11 sm:min-h-8" @click="confirmDelete">
-          Delete scan
-        </UiButton>
-      </template>
-    </UModal>
   </div>
 </template>

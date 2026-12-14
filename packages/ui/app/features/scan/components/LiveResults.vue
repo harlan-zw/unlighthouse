@@ -67,24 +67,26 @@ function dotColor(route: RecentRoute): string {
 </script>
 
 <template>
-  <div v-if="store.recentRoutes.length" class="rounded-lg border border-default bg-[var(--ui-bg-elevated)]/35 overflow-hidden">
-    <div class="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 border-b border-default">
-      <div class="flex items-center gap-3">
-        <h2 class="text-label text-dimmed">
-          Live results
-        </h2>
-        <UiTogglePill
-          v-if="failedCount > 0"
-          v-model="filter"
-          size="xs"
-          :options="filterOptions"
-          label="Filter live results"
-        />
+  <UiCard v-if="store.recentRoutes.length" size="sm" variant="subtle" flush>
+    <template #header>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <h2 class="text-label text-dimmed">
+            Live results
+          </h2>
+          <UiTogglePill
+            v-if="failedCount > 0"
+            v-model="filter"
+            size="xs"
+            :options="filterOptions"
+            label="Filter live results"
+          />
+        </div>
+        <span class="text-xs text-muted tabular-nums">
+          {{ displayedRoutes.length }}
+        </span>
       </div>
-      <span class="text-xs text-muted tabular-nums">
-        {{ displayedRoutes.length }}
-      </span>
-    </div>
+    </template>
     <div class="divide-y divide-default max-h-80 overflow-y-auto">
       <UiTooltip
         v-for="r in displayedRoutes"
@@ -96,7 +98,7 @@ function dotColor(route: RecentRoute): string {
       >
         <button
           type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 sm:px-4 text-left transition-colors hover:bg-elevated/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
+          class="flex min-h-11 sm:min-h-0 w-full items-center gap-2 px-3 py-2 sm:px-4 text-left transition-colors hover:bg-elevated/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
           :aria-label="`Open ${r.url}`"
           @click="openRoute(r)"
         >
@@ -137,5 +139,5 @@ function dotColor(route: RecentRoute): string {
         </button>
       </UiTooltip>
     </div>
-  </div>
+  </UiCard>
 </template>

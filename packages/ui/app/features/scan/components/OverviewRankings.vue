@@ -2,14 +2,13 @@
 import type { OverviewReport } from '@unlighthouse/contracts/packs'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { computed, h } from 'vue'
-import { NuxtLink, UiTooltip } from '#components'
+import { NuxtLink, UiTableDash, UiTableMetricCell, UiTooltip } from '#components'
 import { formatNumber } from '#layers/design-system/app/composables/formatting'
 import { shouldOpenInSlideover } from '~/composables/useRouteInspector'
-import { createScoreColorHelpers } from '~/composables/useScoreColor'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
-import { restrainedScoreColor } from '~/features/scan/score-restraint'
+import { scoreBand } from '~/utils/scoring'
 
 const props = defineProps<{
   summary?: OverviewReport
@@ -23,9 +22,25 @@ const props = defineProps<{
 const route = useRoute()
 const router = useRouter()
 const { openInspect } = useRouteInspector()
-const { scoreToLabel } = createScoreColorHelpers()
 type WorstRoute = OverviewReport['worstRoutes'][number]
 type TemplateGroup = OverviewReport['templateGroups'][number]
+
+function scoreMetricStatus(score: number | null | undefined): 'good' | 'ni' | 'poor' | 'neutral' {
+  const band = scoreBand(score)
+  if (band === 'good')
+    return 'good'
+  if (band === 'average')
+    return 'ni'
+  if (band === 'poor')
+    return 'poor'
+  return 'neutral'
+}
+
+function formatScoreDisplay(score: number | null | undefined): string | null {
+  return score == null
+    ? null
+    : String(Math.round(score * 100))
+}
 
 const resolvedScanId = computed(() => props.scanId || routeParamString(route.params.scanId) || '')
 const routes = computed(() => props.summary?.worstRoutes ?? [])
@@ -124,9 +139,9 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
       accessorKey: 'category',
       header: 'Lowest category',
       visibleFrom: 'sm',
-      cell: ({ row }) => h('span', { class: 'text-sm text-muted' }, row.original.category
-        ? (CATEGORY_LABELS[row.original.category] ?? row.original.category)
-        : '—'),
+      cell: ({ row }) => row.original.category
+        ? h('span', { class: 'text-sm text-muted' }, CATEGORY_LABELS[row.original.category] ?? row.original.category)
+        : h(UiTableDash),
     })
   }
   if (showDeviceColumn.value) {
@@ -139,8 +154,12 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
   cols.push({
     accessorKey: 'score',
     header: 'Score',
-    align: 'right',
-    cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${restrainedScoreColor(row.original.score)}` }, scoreToLabel(row.original.score)),
+    numeric: true,
+    cell: ({ row }) => h(UiTableMetricCell, {
+      value: row.original.score,
+      display: formatScoreDisplay(row.original.score),
+      status: scoreMetricStatus(row.original.score),
+    }),
   })
   return cols
 })
@@ -162,14 +181,18 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
   {
     accessorKey: 'routes',
     header: 'Routes',
-    align: 'right',
+    numeric: true,
     cell: ({ row }) => h('span', { class: 'text-sm tabular-nums' }, formatNumber(row.original.routes)),
   },
   {
     accessorKey: 'avgScore',
     header: 'Score',
-    align: 'right',
-    cell: ({ row }) => h('span', { class: `text-sm tabular-nums font-semibold ${restrainedScoreColor(row.original.avgScore)}` }, scoreToLabel(row.original.avgScore)),
+    numeric: true,
+    cell: ({ row }) => h(UiTableMetricCell, {
+      value: row.original.avgScore,
+      display: formatScoreDisplay(row.original.avgScore),
+      status: scoreMetricStatus(row.original.avgScore),
+    }),
   },
 ]
 </script>
@@ -181,10 +204,8 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
         <div v-if="!summary" class="p-3 sm:p-4">
           <UiLoadingState :rows="3" />
         </div>
-        <template v-else>
-          <p v-if="loading" role="status" class="px-3 pt-3 sm:px-4 text-sm text-muted">
-            Loading results...
-          </p>
+        <div v-else class="relative" :aria-busy="loading">
+          <UiRefreshHairline v-if="loading" />
           <UiTable
             v-if="routes.length"
             size="sm"
@@ -194,37 +215,31 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
             row-clickable
             label="Lowest overall scores"
             disable-pagination
-            class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
-            tabindex="0"
-            role="region"
-            aria-label="Lowest overall scores"
+            class="min-w-0 max-w-full"
+            :class="loading && 'opacity-60 transition-opacity'"
             @row-click="inspectWorstRoute"
           />
-          <p v-else class="p-4 text-sm text-muted">
-            No scored routes in this view.
-          </p>
-        </template>
+          <UiEmptyState v-else icon="inbox" title="No scored routes in this view." compact />
+        </div>
       </UiCard>
 
       <UiCard v-if="showTemplates" class="min-w-0 max-w-full" size="sm" flush title="Template groups">
-        <p v-if="loading" role="status" class="px-3 pt-3 sm:px-4 text-sm text-muted">
-          Loading results...
-        </p>
-        <UiTable
-          v-if="groups.length"
-          size="sm"
-          :columns="groupColumns"
-          :data="groups"
-          :row-id="row => row.routeName ?? 'unmatched'"
-          row-clickable
-          label="Template groups"
-          disable-pagination
-          class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
-          tabindex="0"
-          role="region"
-          aria-label="Template groups"
-          @row-click="openTemplateGroup"
-        />
+        <div class="relative" :aria-busy="loading">
+          <UiRefreshHairline v-if="loading" />
+          <UiTable
+            v-if="groups.length"
+            size="sm"
+            :columns="groupColumns"
+            :data="groups"
+            :row-id="row => row.routeName ?? 'unmatched'"
+            row-clickable
+            label="Template groups"
+            disable-pagination
+            class="min-w-0 max-w-full"
+            :class="loading && 'opacity-60 transition-opacity'"
+            @row-click="openTemplateGroup"
+          />
+        </div>
       </UiCard>
     </div>
   </section>

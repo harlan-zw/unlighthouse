@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CompareRouteRow, ScanId } from '@unlighthouse/contracts'
+import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import type { CompareDeviceFilter } from '~/features/compare/workflow'
 import { useMediaQuery } from '@vueuse/core'
@@ -103,7 +104,6 @@ const {
   setPage,
   clearFilters,
   hasMultipleDevices,
-  totalPages,
   verdict,
   shortId,
 } = useCompareWorkflow()
@@ -451,6 +451,14 @@ const singleScanCategories = computed(() => {
     { key: 'best-practices', label: 'Best Practices', value: scores['best-practices'] },
   ].filter(item => item.value != null)
 })
+
+const singleScanCategoryStats = computed<UiStatProps[]>(() =>
+  singleScanCategories.value.map(cat => ({
+    title: cat.label,
+    value: fmtScore(cat.value),
+    size: 'sm',
+  })),
+)
 </script>
 
 <template>
@@ -461,7 +469,7 @@ const singleScanCategories = computed(() => {
     <QueryError v-if="historyError" :error="historyError" :on-retry="refreshHistory" retry-label="Retry scan history" />
 
     <!-- Single-row toolbar: Base [picker] <-> Current [picker] + Device on left, Actions on right -->
-    <section aria-label="Scan pair selection" class="rounded-lg border border-default bg-default p-3">
+    <UiCard size="sm" variant="surface" aria-label="Scan pair selection">
       <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-52 sm:max-w-72">
@@ -620,12 +628,12 @@ const singleScanCategories = computed(() => {
           </UiButton>
         </div>
       </div>
-    </section>
+    </UiCard>
 
     <!-- Wait for history / currentMeta / autoBase resolution before showing any empty state -->
     <div v-if="isResolvingPair" class="mx-auto max-w-4xl space-y-4 py-8" role="status" aria-label="Resolving scan pair">
       <div class="flex items-center justify-center gap-3 text-sm text-muted">
-        <UiIcon name="loading" class="size-5 animate-spin" aria-hidden="true" />
+        <UiIcon name="loading" class="size-5 motion-safe:animate-spin" aria-hidden="true" />
         Finding scan baseline...
       </div>
       <UiSkeleton class="h-16 w-full" />
@@ -679,16 +687,12 @@ const singleScanCategories = computed(() => {
               Overall {{ fmtScore(currentMeta.summary?.scoreAverage) }}
             </span>
           </div>
-          <div v-if="singleScanCategories.length" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div v-for="cat in singleScanCategories" :key="cat.key" class="rounded-md border border-default px-3 py-2">
-              <div class="text-muted">
-                {{ cat.label }}
-              </div>
-              <div class="numerals-display text-base font-semibold text-default tabular-nums">
-                {{ fmtScore(cat.value) }}
-              </div>
-            </div>
-          </div>
+          <UiStats
+            v-if="singleScanCategoryStats.length"
+            variant="card"
+            layout="grid"
+            :data="singleScanCategoryStats"
+          />
         </div>
       </UiCard>
     </div>
@@ -724,7 +728,7 @@ const singleScanCategories = computed(() => {
     <!-- Metadata / initial comparison loading -->
     <div v-else-if="pairCompatibility._tag === 'loading-metadata' && (currentMetaStatus === 'pending' || baseMetaStatus === 'pending')" class="mx-auto max-w-4xl space-y-4 py-8" role="status" aria-label="Loading scan metadata">
       <div class="flex items-center justify-center gap-3 text-sm text-muted">
-        <UiIcon name="loading" class="size-5 animate-spin" aria-hidden="true" />
+        <UiIcon name="loading" class="size-5 motion-safe:animate-spin" aria-hidden="true" />
         Loading scan metadata...
       </div>
       <UiSkeleton class="h-16 w-full" />
@@ -737,7 +741,7 @@ const singleScanCategories = computed(() => {
 
     <div v-else-if="!report && !currentMetaError && !baseMetaError" class="mx-auto max-w-4xl space-y-4 py-8" role="status" aria-live="polite" aria-label="Comparing route metrics">
       <div class="flex items-center justify-center gap-3 text-sm font-medium text-default">
-        <UiIcon name="loading" class="size-5 animate-spin text-muted" aria-hidden="true" />
+        <UiIcon name="loading" class="size-5 motion-safe:animate-spin text-muted" aria-hidden="true" />
         Comparing route metrics...
       </div>
       <UiSkeleton class="h-16 w-full" />
@@ -802,9 +806,11 @@ const singleScanCategories = computed(() => {
       />
 
       <!-- 2-Tier Summary -->
-      <section aria-label="Comparison summary" class="rounded-lg border border-default bg-default divide-y divide-default">
-        <!-- Tier 1: Verdict, status filter pills, and category deltas -->
-        <div class="space-y-2 p-3">
+      <UiCard size="sm" variant="surface" flush aria-label="Comparison summary" class="relative" :aria-busy="comparing">
+        <UiRefreshHairline v-if="comparing" />
+        <div class="divide-y divide-default">
+          <!-- Tier 1: Verdict, status filter pills, and category deltas -->
+          <div class="space-y-2 p-3">
           <div class="flex flex-wrap items-center gap-2">
             <UiStatusBadge v-if="verdict" prominent :status="verdict.semantic" :label="verdict.text" />
 
@@ -893,10 +899,6 @@ const singleScanCategories = computed(() => {
               <span class="numerals-display font-semibold tabular-nums" :class="avgDeltaPresentation.klass">
                 {{ avgDeltaPresentation.text }}
               </span>
-              <span v-if="comparing" class="inline-flex items-center gap-1 text-muted" role="status" aria-live="polite">
-                <UiIcon name="loading" class="size-3.5 animate-spin" aria-hidden="true" />
-                Updating
-              </span>
             </div>
           </div>
 
@@ -929,7 +931,11 @@ const singleScanCategories = computed(() => {
             Performance metrics (p75)
           </span>
           <div v-for="row in cwvP75Rows" :key="row.metric" class="flex items-center gap-1.5">
-            <span class="font-medium uppercase">{{ row.label }}</span>
+            <UiHelpLabel
+              :text="row.label.toUpperCase()"
+              :tooltip="`${performanceSourceLabel(row.baseSource)}; ${row.baseCount == null ? 'Unavailable' : `p75 across ${row.baseCount} measured URLs`} → ${performanceSourceLabel(row.currentSource)}; ${row.currentCount == null ? 'Unavailable' : `p75 across ${row.currentCount} measured URLs`}`"
+              class="font-medium text-default"
+            />
             <span class="tabular-nums text-muted">{{ fmtCwvP75(row.metric, row.baseP75) }}</span>
             <UiIcon name="next" class="size-2.5 text-dimmed" aria-hidden="true" />
             <span class="tabular-nums font-medium" :class="cwvVerdictColor(row.verdict)">{{ fmtCwvP75(row.metric, row.currentP75) }}</span>
@@ -943,42 +949,29 @@ const singleScanCategories = computed(() => {
               ({{ formatMetricDelta(row.delta, false, row.metric) }})
               <span v-if="presentation.deltaClassWithThreshold(row.delta, false, row.metric).mutedByThreshold" class="sr-only"> inside the noise threshold</span>
             </span>
-            <UiTooltip
-              :text="`${performanceSourceLabel(row.baseSource)}; ${row.baseCount == null ? 'Unavailable' : `p75 across ${row.baseCount} measured URLs`} → ${performanceSourceLabel(row.currentSource)}; ${row.currentCount == null ? 'Unavailable' : `p75 across ${row.currentCount} measured URLs`}`"
-              trigger-as="button"
-            >
-              <UiIcon name="info" class="size-3 text-dimmed" />
-            </UiTooltip>
           </div>
         </div>
-      </section>
+        </div>
+      </UiCard>
 
       <!-- Check changes (collapsible) -->
-      <section v-if="checkChangeRows.length" aria-label="Check changes" class="rounded-lg border border-default bg-default overflow-hidden">
-        <button
-          type="button"
-          class="px-3 py-2 w-full min-h-11 sm:min-h-8 flex items-center gap-2 hover:bg-elevated/40 transition-colors text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
-          :aria-expanded="showPackDetails"
-          aria-controls="compare-check-details"
-          @click="showPackDetails = !showPackDetails"
+      <UiCard v-if="checkChangeRows.length" size="sm" variant="surface" aria-label="Check changes">
+        <UiDisclosure
+          v-model:open="showPackDetails"
+          :label="`${checkChangeRows.length} check${checkChangeRows.length === 1 ? '' : 's'} changed`"
         >
-          <UiIcon name="chevron-right" class="size-3.5 shrink-0 text-muted transition-transform" :class="{ 'rotate-90': showPackDetails }" />
-          <span class="shrink-0 whitespace-nowrap font-medium text-default">{{ checkChangeRows.length }} check{{ checkChangeRows.length === 1 ? '' : 's' }} changed</span>
-          <span class="text-muted truncate">
-            {{ checkChangeRows.map(row => row.label).join(', ') }}
-          </span>
-        </button>
+          <template #actions>
+            <span class="min-w-0 truncate text-xs text-muted">
+              {{ checkChangeRows.map(row => row.label).join(', ') }}
+            </span>
+          </template>
 
-        <div v-if="showPackDetails" id="compare-check-details" class="border-t border-default p-3 bg-muted/10">
           <UiTableShell
             compact
             bordered
             size="xs"
             label="Check changes"
-            class="min-w-0 overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-            tabindex="0"
-            role="region"
-            aria-label="Check changes"
+            class="min-w-0"
           >
             <template #head>
               <UiTableTh>Check</UiTableTh>
@@ -998,7 +991,7 @@ const singleScanCategories = computed(() => {
                 <NuxtLink
                   v-if="item.to"
                   :to="item.to"
-                  class="inline-flex min-h-11 sm:min-h-6 items-center gap-1 rounded text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  class="inline-flex min-h-11 sm:min-h-6 items-center gap-1 rounded-md text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
                 >
                   <span>{{ item.label }}</span>
                   <UiIcon name="arrow-up-right" class="size-3 text-muted" aria-hidden="true" />
@@ -1019,7 +1012,7 @@ const singleScanCategories = computed(() => {
                     ({{ item.findings.deltaText }})
                   </span>
                 </template>
-                <span v-else class="text-dimmed">—</span>
+                <UiTableDash v-else />
               </UiTableTd>
 
               <UiTableTd
@@ -1035,7 +1028,7 @@ const singleScanCategories = computed(() => {
                     ({{ item.critical.deltaText }})
                   </span>
                 </template>
-                <span v-else class="text-dimmed">—</span>
+                <UiTableDash v-else />
               </UiTableTd>
 
               <UiTableTd
@@ -1051,12 +1044,12 @@ const singleScanCategories = computed(() => {
                     ({{ item.wasted.deltaText }})
                   </span>
                 </template>
-                <span v-else class="text-dimmed">—</span>
+                <UiTableDash v-else />
               </UiTableTd>
             </tr>
           </UiTableShell>
-        </div>
-      </section>
+        </UiDisclosure>
+      </UiCard>
 
       <!-- Filter toolbar -->
       <div class="flex flex-wrap items-center gap-2">
@@ -1126,78 +1119,58 @@ const singleScanCategories = computed(() => {
             enable-sorting
             manual-sorting
             row-clickable
-            disable-pagination
-            :row-class="(r) => selectedRowKey === rowKey(r) ? 'bg-elevated font-medium' : ''"
+            manual-pagination
+            :total="report.routes.total"
+            :page-size="report.routes.pageSize"
+            :page="page"
+            pagination-preset="compact"
+            :active-row-id="selectedRowKey ?? undefined"
             @row-click="onRowClick"
             @sort-column="onSortColumn"
+            @update:page="setPage"
           >
             <template #empty>
-              <div class="flex min-h-48 flex-col items-center justify-center gap-3 px-4 text-center">
-                <div>
-                  <p class="font-medium text-default">
-                    No routes match these filters
-                  </p>
-                  <p class="mt-1 text-sm text-muted">
-                    Clear filters to restore all route changes for this scan pair.
-                  </p>
-                </div>
+              <UiEmptyState
+                icon="search-x"
+                title="No routes match these filters"
+                description="Clear filters to restore all route changes for this scan pair."
+                compact
+              >
                 <UiButton v-if="hasActiveFilters" purpose="secondary" size="sm" @click="clearFilters">
                   Clear filters
                 </UiButton>
-              </div>
+              </UiEmptyState>
             </template>
           </UiTable>
-
-          <div v-if="totalPages > 1" class="flex items-center justify-between rounded-lg border border-default bg-default px-3 py-2">
-            <span class="text-xs text-muted tabular-nums">Page {{ page }} of {{ totalPages }}</span>
-            <div class="flex gap-1">
-              <UiButton
-                purpose="secondary"
-                size="sm"
-                :disabled="page <= 1"
-                icon="chevron-left"
-                aria-label="Go to previous page"
-                class="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8"
-                @click="setPage(page - 1)"
-              />
-              <UiButton
-                purpose="secondary"
-                size="sm"
-                :disabled="page >= totalPages"
-                icon="chevron-right"
-                aria-label="Go to next page"
-                class="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8"
-                @click="setPage(page + 1)"
-              />
-            </div>
-          </div>
         </div>
 
         <!-- Desktop sticky side-by-side detail pane -->
         <aside
           aria-label="Selected route comparison"
-          class="hidden lg:block lg:col-span-5 xl:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto rounded-lg border border-default bg-default p-4 min-w-0"
+          class="hidden lg:block lg:col-span-5 xl:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto min-w-0"
         >
-          <CompareRouteDetail
-            v-if="selectedRow"
-            :row="selectedRow"
-            :site-id="siteId"
-            :base-scan-id="baseScanId"
-            :current-scan-id="currentScanId"
-            :applied-thresholds="appliedThresholds"
-            :all-rows="report.routes.items"
-            :has-prev="hasPrevRow"
-            :has-next="hasNextRow"
-            :position-label="selectedPositionLabel"
-            show-step-controls
-            @step="stepSelectedRow"
-          />
-          <div v-else class="flex min-h-48 items-center justify-center text-sm text-muted p-4 text-center">
-            <div class="space-y-2">
-              <UiIcon name="mouse-pointer" class="size-8 mx-auto text-dimmed" />
-              <p>Select a route to inspect metric deltas.</p>
-            </div>
-          </div>
+          <UiCard size="sm" variant="surface">
+            <CompareRouteDetail
+              v-if="selectedRow"
+              :row="selectedRow"
+              :site-id="siteId"
+              :base-scan-id="baseScanId"
+              :current-scan-id="currentScanId"
+              :applied-thresholds="appliedThresholds"
+              :all-rows="report.routes.items"
+              :has-prev="hasPrevRow"
+              :has-next="hasNextRow"
+              :position-label="selectedPositionLabel"
+              show-step-controls
+              @step="stepSelectedRow"
+            />
+            <UiEmptyState
+              v-else
+              icon="mouse-pointer"
+              title="Select a route to inspect metric deltas."
+              compact
+            />
+          </UiCard>
         </aside>
       </div>
 

@@ -70,8 +70,13 @@ The DS layer ships opinionated wrappers around Nuxt UI primitives so chrome (sha
 | `UCard` | `UiCard` |
 | `USkeleton` | `UiSkeleton` |
 | `UChip` | `UiChip` |
+| `UInput` | `UiInput` |
+| `USelect` | `UiSelect` |
+| `UTabs` (without panel slots) | `UiTabs` (page/subnav) or `UiTogglePill` (compact segmented toggle) |
+| `UProgress` | `UiMeter` (`progress` prop for `role="progressbar"`) |
+| `UModal` (confirm dialogs) | `useConfirm()` / `UiConfirmDialog` |
 
-`UDrawer`, `USelect`, `UInput`, `UTabs`, `UModal`, `UAccordion`, `USwitch`, reka `Splitter*` have no wrapper yet; use them raw, themed via `app.config.ts`.
+`UDrawer`, `UModal` (form modals and lightboxes), `USlideover`, `UAccordion`, `USwitch`, `UFormField`, `UDropdownMenu`, `USeparator`, and reka `Splitter*` have no wrapper yet; use them raw, themed via `app.config.ts`.
 
 ---
 
@@ -154,7 +159,7 @@ Saturated color in chrome is permitted only when it encodes information. Source 
 | Status (`success / error / warning / info / neutral`) | `semanticColors`, `thresholdToSemantic(value, good, poor)`, `thresholdHex(...)` |
 | Health rollup (`healthy / attention / issues / unknown`) | `healthToSemantic`, `healthColors` |
 | Chart series identity | `dataVizColors` (`vizColorMap`) |
-| Lighthouse score → color / label | `useScoreColor()` (app): `scoreToColor`, `scoreToBg`, `scoreToRingColor`, `scoreToLabel` |
+| Lighthouse score → color / label | `useScoreColor()` (app): `scoreToColor`, `scoreToRingColor`, `scoreToLabel` |
 
 Lighthouse thresholds: `>= 0.9` success, `>= 0.5` warning, `< 0.5` error.
 

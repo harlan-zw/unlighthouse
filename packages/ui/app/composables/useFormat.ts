@@ -1,12 +1,28 @@
+import { DISPLAY_LOCALE } from '../../layers/design-system/app/composables/formatting'
+import { formatMetricValue, formatMs } from '../utils/format'
+
 // Formatting helpers — single source of truth across the dashboard.
 //
-// Before this helper, five-ish near-identical implementations of
-// fmtScore / fmtMs / fmtDelta / formatBytes lived in compare/[id].vue,
-// overview.vue, routes.vue, route/[path].vue, performance.vue. They
-// drifted in subtle ways (some returned `—`, some returned `-`, some
-// rounded at 2 decimals, others at 1). The shared helper
-// homogenises the dashboard's number rendering and gives a single
-// place to bump (e.g. swap to Intl.NumberFormat for i18n later).
+// Hoist Intl.* formatters to module scope and pin to DISPLAY_LOCALE (from
+// layers/design-system/app/composables/formatting.ts) so table cells never
+// allocate formatters per render or drift across locales.
+const percentFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { maximumFractionDigits: 1 })
+const dateOnlyFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE)
+const timestampShortFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, { dateStyle: 'short', timeStyle: 'short' })
+const timestampLongFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, { dateStyle: 'short', timeStyle: 'medium' })
+const clockTimeFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+  hour12: false,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+const clockTimeFractionalFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+  hour12: false,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  fractionalSecondDigits: 3,
+})
 
 export function createFormatters() {
   // Lighthouse score (0..1) → integer percentage. Null when the audit
@@ -57,11 +73,7 @@ export function createFormatters() {
   function fmtMetric(v: number | null | undefined, isScore: boolean, metric?: string): string {
     if (isScore)
       return fmtScore(v)
-    if (v == null)
-      return '—'
-    return metric === 'cls'
-      ? v.toFixed(3)
-      : fmtMs(v)
+    return formatMetricValue(v, metric === 'cls' ? '' : 'ms')
   }
 
   // Byte sizes used by pack reports (wasted bytes) and the asset
@@ -81,12 +93,12 @@ export function createFormatters() {
   function fmtPercent(v: number | null | undefined): string {
     if (v == null)
       return '—'
-    return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(v)}%`
+    return `${percentFormat.format(v)}%`
   }
 
-  // Human-readable relative time. Used by the recent-scans list and
-  // scan history views. Falls back to absolute date for >24h so we
-  // don't render meaningless "8327h ago".
+  // Human-readable relative time. Used by live-scan views that need sub-minute
+  // seconds granularity; static tables use DS <UiRelativeTime>. Falls back to
+  // absolute date for >24h so we don't render meaningless "8327h ago".
   function fmtRelTime(iso: string | number | null | undefined): string {
     if (iso == null)
       return '—'
@@ -107,13 +119,11 @@ export function createFormatters() {
     const h = Math.floor(m / 60)
     if (h < 24)
       return `${h}h ago`
-    return new Date(ms).toLocaleDateString()
+    return dateOnlyFormat.format(ms)
   }
 
   // Long-form duration for scan progress / ETA. 12345ms → "12s",
-  // 90000ms → "1m 30s", 3700000ms → "1h 1m". Days uncovered because
-  // a single scan shouldn't take that long; if one does, "Nd" would
-  // surface a different problem worth flagging.
+  // 90000ms → "1m 30s", 3700000ms → "1h 1m".
   function fmtDuration(ms: number | null | undefined): string {
     if (ms == null || ms < 0)
       return '—'
@@ -130,19 +140,17 @@ export function createFormatters() {
     return `${h}h ${m % 60}m`
   }
 
-  // Absolute timestamp for the "this scan ran at..." labels. Uses
-  // local time + locale-aware date so the dashboard reads naturally
-  // wherever the operator is. Default ('long') for headers; 'short'
-  // strips seconds for table rows where space is tight.
+  // Absolute timestamp for headers and tooltips. Default ('long') includes
+  // seconds; 'short' strips seconds for compact rows.
   function fmtTimestamp(iso: string | number | null | undefined, style: 'long' | 'short' = 'long'): string {
     if (iso == null)
       return '—'
     const d = new Date(iso)
     if (Number.isNaN(d.getTime()))
       return '—'
-    if (style === 'short')
-      return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
-    return d.toLocaleString()
+    return style === 'short'
+      ? timestampShortFormat.format(d)
+      : timestampLongFormat.format(d)
   }
 
   function fmtClockTime(value: string | number | null | undefined, fractional = false): string {
@@ -151,13 +159,9 @@ export function createFormatters() {
     const d = new Date(value)
     if (Number.isNaN(d.getTime()))
       return '—'
-    return d.toLocaleTimeString(undefined, {
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      fractionalSecondDigits: fractional ? 3 : undefined,
-    })
+    return fractional
+      ? clockTimeFractionalFormat.format(d)
+      : clockTimeFormat.format(d)
   }
 
   return {
