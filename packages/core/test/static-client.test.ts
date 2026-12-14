@@ -14,8 +14,8 @@ import { testConfig, testScanId, testUrl } from '../../../test/helpers/contracts
 const SCAN_ID = testScanId('scan-static-0001')
 const SITE_URL = testUrl('https://example.com')
 
-function makeScan(): Scan {
-  return {
+function makeScan(overrides: Partial<Scan> = {}): Scan {
+  const base: Scan = {
     scanId: SCAN_ID,
     siteId: 'https://example.com',
     site: SITE_URL,
@@ -35,6 +35,11 @@ function makeScan(): Scan {
       scoresByCategory: { performance: 0.9 },
       durationMs: 1234,
     },
+  }
+  return {
+    ...base,
+    ...overrides,
+    summary: overrides.summary ?? base.summary,
   }
 }
 
@@ -510,11 +515,13 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
     const registry = createPackRegistry([scopedPack])
     const storage = memoryStorage()
     await storage.scans.create(makeScan({
-      device: 'matrix',
       summary: {
-        total: 2,
+        routes: 2,
         completed: 2,
-        errored: 0,
+        failed: 0,
+        scoreAverage: 0.92,
+        scoresByCategory: { performance: 0.92 },
+        durationMs: 1234,
         devices: ['mobile', 'desktop'],
       },
     }))
@@ -522,7 +529,10 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
       makeRoute('/', 0.9),
     ])
     await storage.routes.putBatch(SCAN_ID, 'desktop', [
-      makeRoute('/', 0.95),
+      {
+        ...makeRoute('/', 0.95),
+        device: 'desktop',
+      },
     ])
 
     const snapshot = await buildStaticSnapshot({

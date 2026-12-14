@@ -346,7 +346,7 @@ export function useScanRoutesTable() {
   )
   const { data: historyData } = useApiQuery(
     'history.list',
-    () => ({ site: scanMeta.value!.site, page: 1, pageSize: 50 }),
+    () => ({ site: scanMeta.value?.site, page: 1, pageSize: 50 }),
     {
       enabled: computed(() => !isStatic && Boolean(scanMeta.value?.site)),
     },
