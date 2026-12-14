@@ -1,4 +1,4 @@
-![Unlighthouse: Scan your entire website with Google Lighthouse.](https://repository-images.githubusercontent.com/423079536/c88a81ee-43ec-40fc-a615-1d29bbeaaeb4)
+![Unlighthouse: Scan your entire website with Google Lighthouse.](./.github/banner.png)
 
 <h1>Unlighthouse</h1>
 
@@ -10,7 +10,7 @@
 Scan your entire website with Google Lighthouse 13, audit packs, scan comparisons, CI budgets, and a local MCP server.
 </p>
 
-<p align="center"><a href="https://inspect.unlighthouse.dev/">View Demo</a></p>
+<p align="center"><a href="https://demo.unlighthouse.dev/">View Demo</a> &middot; <a href="https://unlighthouse.dev/v1/guide/getting-started/installation">Documentation</a></p>
 
 <p align="center">
 <table>
@@ -100,13 +100,13 @@ npx unlighthouse@beta --site https://example.com --debug
 
 ## Documentation
 
-- [Installation](https://unlighthouse.dev/guide/getting-started/installation)
-- [CLI](https://unlighthouse.dev/integrations/cli)
-- [CI/CD](https://unlighthouse.dev/integrations/ci)
-- [MCP for AI Agents](https://unlighthouse.dev/integrations/mcp)
-- [Self-Hosted](https://unlighthouse.dev/integrations/self-hosted)
-- [Configuration](https://unlighthouse.dev/guide/guides/config)
-- [API Reference](https://unlighthouse.dev/api-doc)
+- [Installation](https://unlighthouse.dev/v1/guide/getting-started/installation)
+- [CLI](https://unlighthouse.dev/v1/integrations/cli)
+- [CI/CD](https://unlighthouse.dev/v1/integrations/ci)
+- [MCP for AI Agents](https://unlighthouse.dev/v1/integrations/mcp)
+- [Self-Hosted](https://unlighthouse.dev/v1/integrations/self-hosted)
+- [Configuration](https://unlighthouse.dev/v1/guide/guides/config)
+- [API Reference](https://unlighthouse.dev/v1/api-doc)
 
 ## Sponsors
 

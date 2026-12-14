@@ -24,7 +24,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   error: null,
   emptyMessage: 'Run a scan to populate this check.',
-  loadingMessage: 'Loading check report...',
+  loadingMessage: 'Loading check report…',
 })
 
 useScanPageTitle(() => props.title)

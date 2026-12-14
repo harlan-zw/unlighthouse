@@ -134,8 +134,20 @@
   background-color: transparent;
 }
 
-/* Match floating Unovis chart tooltips to L3 overlay surface and browser autofill
-   to --ui-input-bg instead of --ui-bg-elevated. */
+/* Lift UiChip count/status pills inside light-mode cards from L0 bg-default to
+   --ui-control-bg so chips inside Warm Paper cards do not render as beige boxes.
+   Dark mode keeps bg-default so chips stay distinct from the L1 card fill. */
+:root:not(.dark) [data-ui-card] span.inline-flex.items-center.font-medium.whitespace-nowrap.rounded-md.border.bg-default {
+  background-color: var(--ui-control-bg);
+}
+
+/* Match floating tooltips (UiTooltip, UiChartTooltip, Unovis) to L3 overlay
+   surface and browser autofill to --ui-input-bg instead of --ui-bg-elevated.
+   Attribute selector lifts specificity above UiTooltip.vue's later component CSS. */
+.ui-tooltip-content[role="tooltip"],
+[data-chart-tooltip] .ui-popover-content {
+  background-color: var(--ui-overlay-bg);
+}
 :is(.unovis-xy-container, .unovis-single-container, .unovis-tooltip, .vis-tooltip) {
   --vis-tooltip-background-color: var(--ui-overlay-bg);
 }

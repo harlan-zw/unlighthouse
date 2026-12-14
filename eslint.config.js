@@ -24,8 +24,6 @@ const pnpmCatalogConflictConfig = (await pnpm({ json: false, sort: false }))
 // packages/ui/layers/design-system. Consumers MUST use the wrapper so theming,
 // tokens, and a11y defaults stay centralized. The design-system layer itself is
 // exempt — its wrappers are the only place the raw primitive may be used.
-// UTabs is intentionally absent: there is no UiTabs wrapper yet, so the raw
-// component is allowed.
 const dsWrappedComponents = {
   UButton: 'UiButton',
   UTooltip: 'UiTooltip',
@@ -35,12 +33,33 @@ const dsWrappedComponents = {
   UCard: 'UiCard',
   USkeleton: 'UiSkeleton',
   UChip: 'UiChip',
+  UBadge: 'UiChip or UiStatusBadge',
+  UIcon: 'UiIcon',
+  UInput: 'UiInput',
+  UInputTags: 'UiInputTags',
+  USelect: 'UiSelect',
+  UTabs: 'UiTabs or UiTogglePill',
+  UProgress: 'UiMeter',
 }
 
-const dsComponentBanSelectors = Object.entries(dsWrappedComponents).map(([from, to]) => ({
-  selector: `VElement[rawName='${from}']`,
-  message: `Use <${to}> (layers/design-system) instead of <${from}> — the wrapper centralizes theming, tokens, and a11y defaults.`,
-}))
+const dsComponentBanSelectors = [
+  ...Object.entries(dsWrappedComponents).map(([from, to]) => ({
+    selector: `VElement[rawName='${from}']`,
+    message: `Use <${to}> (layers/design-system) instead of <${from}> — the wrapper centralizes theming, tokens, and a11y defaults.`,
+  })),
+  {
+    selector: `VElement[rawName='UiCard'] > VStartTag > VAttribute[key.name='variant'][value.value='surface']`,
+    message: 'Avoid <UiCard variant="surface">: default <UiCard> lifts to L1 (--ui-card-bg) on Warm Chalk and Warm Obsidian.',
+  },
+  {
+    selector: `VElement[rawName='UiCard'] > VStartTag:has(VAttribute[key.name='aria-label'], VAttribute[directive=true][key.name.name='bind'][key.argument.name='aria-label']):not(:has(VAttribute[key.name='role'], VAttribute[directive=true][key.name.name='bind'][key.argument.name='role']))`,
+    message: '<UiCard> renders a <div>; add role="region" alongside aria-label to preserve the landmark.',
+  },
+  {
+    selector: `VElement[rawName=/^UiTable(?:Shell)?$/] > VStartTag > VAttribute[key.name=/^(?:role|tabindex)$/]`,
+    message: 'UiTable and UiTableShell already own their scroll landmark and tabindex via UiTableFrame.',
+  },
+]
 
 export default typegen(antfu({
   vue: true,
