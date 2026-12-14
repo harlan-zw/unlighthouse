@@ -117,7 +117,7 @@ function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' |
 
       <FindingsAccordion v-if="findings" :findings="findings" />
 
-      <UiCard size="sm" variant="surface">
+      <UiCard size="sm">
         <UiDisclosure v-model:open="rawOpen" label="Raw report JSON">
           <CodeBlock v-if="rawOpen" :code="rawJson" class="mt-2" />
         </UiDisclosure>

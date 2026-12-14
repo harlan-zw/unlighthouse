@@ -144,7 +144,9 @@ const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
       const p75 = row.original.stats?.p75 ?? null
       return h(UiTableMetricCellC, {
         value: p75,
-        display: p75 == null ? null : formatMetric(p75, row.original.unit),
+        display: p75 == null
+          ? null
+          : formatMetric(p75, row.original.unit),
         status: bandToMetricStatus(cwvBand(row.original.key, p75)),
       })
     },
@@ -168,7 +170,9 @@ const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
       const v = row.original.stats?.median ?? null
       return h(UiTableMetricCellC, {
         value: v,
-        display: v == null ? null : formatMetric(v, row.original.unit),
+        display: v == null
+          ? null
+          : formatMetric(v, row.original.unit),
         muted: true,
       })
     },
@@ -181,7 +185,9 @@ const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
       const v = row.original.stats?.p95 ?? null
       return h(UiTableMetricCellC, {
         value: v,
-        display: v == null ? null : formatMetric(v, row.original.unit),
+        display: v == null
+          ? null
+          : formatMetric(v, row.original.unit),
         muted: true,
       })
     },
@@ -376,7 +382,9 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
         const score = row.original[s.key] as number | null
         return h(UiTableMetricCellC, {
           value: score,
-          display: score == null ? null : String(Math.round(score * 100)),
+          display: score == null
+            ? null
+            : String(Math.round(score * 100)),
           status: bandToMetricStatus(scoreBand(score)),
         })
       },
@@ -432,7 +440,9 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
         const val = row.original[m.key] as number | null
         return h(UiTableMetricCellC, {
           value: val,
-          display: val == null ? null : formatMetric(val, m.unit),
+          display: val == null
+            ? null
+            : formatMetric(val, m.unit),
           status: bandToMetricStatus(cwvBand(m.key, val)),
         })
       },
@@ -569,7 +579,7 @@ const columnToggleItems = computed(() => [
     </div>
 
     <!-- Compact 7-row CWV summary table, collapsed by default -->
-    <UiCard v-if="filtered.length && showAllMetrics" id="route-extra-metrics" size="sm" flush variant="surface">
+    <UiCard v-if="filtered.length && showAllMetrics" id="route-extra-metrics" size="sm" flush>
       <UiTable
         size="sm"
         disable-pagination

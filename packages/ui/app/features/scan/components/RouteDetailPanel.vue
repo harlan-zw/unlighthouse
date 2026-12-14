@@ -75,7 +75,9 @@ const deviceToggleOptions = computed(() =>
   availableDevices.value.map(d => ({
     value: d,
     label: d.charAt(0).toUpperCase() + d.slice(1),
-    icon: d === 'mobile' ? 'smartphone' : 'monitor',
+    icon: d === 'mobile'
+      ? 'smartphone'
+      : 'monitor',
   })),
 )
 
@@ -84,18 +86,31 @@ const measurementFacts = computed<FactItem[]>(() => {
   if (!provenance)
     return []
   const items: FactItem[] = []
-  if (provenance.capturedAt)
-    items.push({ label: 'Captured at', value: fmtTimestamp(provenance.capturedAt), wrap: true })
+  if (provenance.capturedAt) {
+    items.push({
+      label: 'Captured at',
+      value: fmtTimestamp(provenance.capturedAt),
+      wrap: true,
+    })
+  }
   if (provenance.lighthouseVersion)
     items.push({ label: 'Lighthouse version', value: provenance.lighthouseVersion })
   if (routeData.value?.route?.device) {
     const dev = routeData.value.route.device
     items.push({ label: 'Recorded device', value: dev.charAt(0).toUpperCase() + dev.slice(1) })
   }
-  if (routeDurationMs.value != null)
-    items.push({ label: 'Audit duration', value: fmtMs(routeDurationMs.value) })
-  if (provenance.benchmarkIndex != null)
-    items.push({ label: 'Benchmark index', value: formatGroupedNumber(Math.round(provenance.benchmarkIndex)) })
+  if (routeDurationMs.value != null) {
+    items.push({
+      label: 'Audit duration',
+      value: fmtMs(routeDurationMs.value),
+    })
+  }
+  if (provenance.benchmarkIndex != null) {
+    items.push({
+      label: 'Benchmark index',
+      value: formatGroupedNumber(Math.round(provenance.benchmarkIndex)),
+    })
+  }
   if (riplhBadge.value)
     items.push({ label: 'Auditor / layer', value: riplhBadge.value.text, mono: true })
   if (riplhProvenance.value.browserProvenance?.scriptDiffScore != null) {
@@ -112,10 +127,23 @@ const measurementFacts = computed<FactItem[]>(() => {
   }
   if (riplhProvenance.value.browserProvenance?.cpuThrottleRate != null)
     items.push({ label: 'CPU throttle', value: `${riplhProvenance.value.browserProvenance.cpuThrottleRate}x` })
-  if (performanceSourceText.value)
-    items.push({ label: 'Performance source', value: performanceSourceText.value, span: true, wrap: true })
-  if (provenance.userAgent)
-    items.push({ label: 'User agent', value: provenance.userAgent, mono: true, span: true, wrap: true })
+  if (performanceSourceText.value) {
+    items.push({
+      label: 'Performance source',
+      value: performanceSourceText.value,
+      span: true,
+      wrap: true,
+    })
+  }
+  if (provenance.userAgent) {
+    items.push({
+      label: 'User agent',
+      value: provenance.userAgent,
+      mono: true,
+      span: true,
+      wrap: true,
+    })
+  }
   return items
 })
 </script>
@@ -130,7 +158,7 @@ const measurementFacts = computed<FactItem[]>(() => {
 
     <QueryError v-if="scanMetaError" :error="scanMetaError" :on-retry="refreshScanMeta" />
 
-    <UiCard v-else-if="failedLiveRoute" size="sm" variant="surface">
+    <UiCard v-else-if="failedLiveRoute" size="sm">
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0 space-y-1">
@@ -288,14 +316,14 @@ const measurementFacts = computed<FactItem[]>(() => {
       </UiAlert>
 
       <!-- Unified Category Scores horizontal strip -->
-      <UiCard v-if="scores.length" size="sm" variant="surface" flush>
+      <UiCard v-if="scores.length" size="sm" flush>
         <div
           class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-default"
           :class="scores.length >= 5 && !inSlideover ? 'lg:grid-cols-5' : ''"
         >
           <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 px-3 py-2 sm:px-4 min-w-0">
             <ScoreRing v-if="s.categoryScoreDisplayMode === 'gauge'" :score="s.score" size="sm" class="shrink-0" />
-            <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default bg-muted/40">
+            <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default">
               <UiIcon name="bot" class="size-4 text-muted" />
             </div>
             <div class="min-w-0">
@@ -317,7 +345,6 @@ const measurementFacts = computed<FactItem[]>(() => {
       >
         <UiCard
           size="sm"
-          variant="surface"
           title="Performance metrics"
           :class="hasScreenshot ? (inSlideover ? 'md:col-span-2' : 'lg:col-span-2') : 'max-w-3xl'"
         >
@@ -327,7 +354,7 @@ const measurementFacts = computed<FactItem[]>(() => {
                 Core Web Vitals
               </div>
               <div class="grid gap-3" :class="cwvMetrics.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'">
-                <div v-for="m in cwvMetrics" :key="m.label" class="rounded-md bg-muted/40 p-3 text-center">
+                <div v-for="m in cwvMetrics" :key="m.label" class="rounded-md border border-default p-3 text-center">
                   <div class="flex justify-center text-xs text-muted mb-1">
                     <UiHelpLabel v-if="m.description" :text="m.label" :tooltip="m.description" />
                     <span v-else>{{ m.label }}</span>
@@ -344,7 +371,7 @@ const measurementFacts = computed<FactItem[]>(() => {
                 Diagnostic metrics
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div v-for="m in secondaryMetrics" :key="m.label" class="rounded-md bg-muted/40 p-3 text-center">
+                <div v-for="m in secondaryMetrics" :key="m.label" class="rounded-md border border-default p-3 text-center">
                   <div class="flex justify-center text-xs text-muted mb-0.5">
                     <UiHelpLabel v-if="m.description" :text="m.label" :tooltip="m.description" />
                     <span v-else>{{ m.label }}</span>
@@ -358,7 +385,7 @@ const measurementFacts = computed<FactItem[]>(() => {
           </div>
         </UiCard>
 
-        <UiCard v-if="hasScreenshot" size="sm" variant="surface" title="Visual" title-tag="h2" :class="inSlideover ? 'md:col-span-1' : 'lg:col-span-1'">
+        <UiCard v-if="hasScreenshot" size="sm" title="Visual" title-tag="h2" :class="inSlideover ? 'md:col-span-1' : 'lg:col-span-1'">
           <template #actions>
             <div class="flex items-center gap-1">
               <UiButton
@@ -433,7 +460,7 @@ const measurementFacts = computed<FactItem[]>(() => {
       </UModal>
 
       <!-- Flattened Measurement details disclosure -->
-      <UiCard v-if="routeData.provenance" size="sm" variant="surface">
+      <UiCard v-if="routeData.provenance" size="sm">
         <UiDisclosure label="Measurement details">
           <div class="space-y-3">
             <div v-if="escalationTags.length" class="flex flex-wrap items-center gap-1.5">
@@ -459,7 +486,6 @@ const measurementFacts = computed<FactItem[]>(() => {
         <UiCard
           v-if="cat.failing.length === 0"
           size="sm"
-          variant="surface"
         >
           <UiDisclosure :label="cat.label" :count="`${cat.passing.length} passed`">
             <div class="space-y-3">
@@ -534,7 +560,7 @@ const measurementFacts = computed<FactItem[]>(() => {
           </UiDisclosure>
         </UiCard>
 
-        <UiCard v-else size="sm" variant="surface">
+        <UiCard v-else size="sm">
           <template #header>
             <div class="flex items-center justify-between">
               <h2 class="text-heading text-default flex items-center gap-2">
@@ -695,7 +721,7 @@ const measurementFacts = computed<FactItem[]>(() => {
       </template>
 
       <!-- Stack Packs -->
-      <UiCard v-if="routeData.stackPacks?.length" size="sm" variant="surface" title="Framework Recommendations" title-tag="h2">
+      <UiCard v-if="routeData.stackPacks?.length" size="sm" title="Framework Recommendations" title-tag="h2">
         <div v-for="pack in routeData.stackPacks" :key="pack.id" class="mb-4 last:mb-0">
           <div class="text-sm font-medium mb-1">
             {{ pack.title }}
@@ -707,7 +733,7 @@ const measurementFacts = computed<FactItem[]>(() => {
       </UiCard>
 
       <!-- Entities -->
-      <UiCard v-if="routeData.entities?.length" size="sm" variant="surface" title="Third-Party Entities" title-tag="h2">
+      <UiCard v-if="routeData.entities?.length" size="sm" title="Third-Party Entities" title-tag="h2">
         <div class="flex flex-wrap gap-2">
           <UiChip v-for="entity in routeData.entities" :key="entity.name" :purpose="entity.isFirstParty ? 'status' : 'count'" :status="entity.isFirstParty ? 'info' : 'neutral'">
             {{ entity.name }}

@@ -469,7 +469,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
     <QueryError v-if="historyError" :error="historyError" :on-retry="refreshHistory" retry-label="Retry scan history" />
 
     <!-- Single-row toolbar: Base [picker] <-> Current [picker] + Device on left, Actions on right -->
-    <UiCard size="sm" variant="surface" aria-label="Scan pair selection">
+    <UiCard size="sm" aria-label="Scan pair selection">
       <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-52 sm:max-w-72">
@@ -806,156 +806,156 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
       />
 
       <!-- 2-Tier Summary -->
-      <UiCard size="sm" variant="surface" flush aria-label="Comparison summary" class="relative" :aria-busy="comparing">
+      <UiCard size="sm" flush aria-label="Comparison summary" class="relative" :aria-busy="comparing">
         <UiRefreshHairline v-if="comparing" />
         <div class="divide-y divide-default">
           <!-- Tier 1: Verdict, status filter pills, and category deltas -->
           <div class="space-y-2 p-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <UiStatusBadge v-if="verdict" prominent :status="verdict.semantic" :label="verdict.text" />
+            <div class="flex flex-wrap items-center gap-2">
+              <UiStatusBadge v-if="verdict" prominent :status="verdict.semantic" :label="verdict.text" />
 
-            <div class="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter routes by change status">
-              <button
-                type="button"
-                class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                :class="statusFilter === 'all' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                :aria-pressed="statusFilter === 'all'"
-                @click="toggleStatusFilter('all')"
-              >
-                <span>Total</span>
-                <span class="numerals-display font-semibold text-default">{{ report.summary.totalRoutes }}</span>
-              </button>
+              <div class="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter routes by change status">
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  :class="statusFilter === 'all' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
+                  :aria-pressed="statusFilter === 'all'"
+                  @click="toggleStatusFilter('all')"
+                >
+                  <span>Total</span>
+                  <span class="numerals-display font-semibold text-default">{{ report.summary.totalRoutes }}</span>
+                </button>
 
-              <button
-                v-if="report.summary.changedRoutes || statusFilter === 'changed'"
-                type="button"
-                class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                :class="statusFilter === 'changed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                :aria-pressed="statusFilter === 'changed'"
-                @click="toggleStatusFilter('changed')"
-              >
-                <span>Changed</span>
-                <span class="numerals-display font-semibold text-default">{{ report.summary.changedRoutes }}</span>
-              </button>
+                <button
+                  v-if="report.summary.changedRoutes || statusFilter === 'changed'"
+                  type="button"
+                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  :class="statusFilter === 'changed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
+                  :aria-pressed="statusFilter === 'changed'"
+                  @click="toggleStatusFilter('changed')"
+                >
+                  <span>Changed</span>
+                  <span class="numerals-display font-semibold text-default">{{ report.summary.changedRoutes }}</span>
+                </button>
 
-              <button
-                type="button"
-                class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                :class="statusFilter === 'regressed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                :aria-pressed="statusFilter === 'regressed'"
-                @click="toggleStatusFilter('regressed')"
-              >
-                <span>Regressed</span>
-                <span
-                  class="numerals-display font-semibold"
-                  :class="report.summary.regressedRoutes > 0 ? 'text-error' : 'text-muted'"
-                >{{ report.summary.regressedRoutes }}</span>
-              </button>
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  :class="statusFilter === 'regressed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
+                  :aria-pressed="statusFilter === 'regressed'"
+                  @click="toggleStatusFilter('regressed')"
+                >
+                  <span>Regressed</span>
+                  <span
+                    class="numerals-display font-semibold"
+                    :class="report.summary.regressedRoutes > 0 ? 'text-error' : 'text-muted'"
+                  >{{ report.summary.regressedRoutes }}</span>
+                </button>
 
-              <button
-                type="button"
-                class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                :class="statusFilter === 'improved' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                :aria-pressed="statusFilter === 'improved'"
-                @click="toggleStatusFilter('improved')"
-              >
-                <span>Improved</span>
-                <span
-                  class="numerals-display font-semibold"
-                  :class="report.summary.improvedRoutes > 0 ? 'text-success' : 'text-muted'"
-                >{{ report.summary.improvedRoutes }}</span>
-              </button>
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  :class="statusFilter === 'improved' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
+                  :aria-pressed="statusFilter === 'improved'"
+                  @click="toggleStatusFilter('improved')"
+                >
+                  <span>Improved</span>
+                  <span
+                    class="numerals-display font-semibold"
+                    :class="report.summary.improvedRoutes > 0 ? 'text-success' : 'text-muted'"
+                  >{{ report.summary.improvedRoutes }}</span>
+                </button>
 
-              <button
-                v-if="report.summary.addedRoutes || statusFilter === 'added'"
-                type="button"
-                class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                :class="statusFilter === 'added' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                :aria-pressed="statusFilter === 'added'"
-                @click="toggleStatusFilter('added')"
-              >
-                <span>Added</span>
-                <span class="numerals-display font-semibold text-default">{{ report.summary.addedRoutes }}</span>
-              </button>
+                <button
+                  v-if="report.summary.addedRoutes || statusFilter === 'added'"
+                  type="button"
+                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  :class="statusFilter === 'added' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
+                  :aria-pressed="statusFilter === 'added'"
+                  @click="toggleStatusFilter('added')"
+                >
+                  <span>Added</span>
+                  <span class="numerals-display font-semibold text-default">{{ report.summary.addedRoutes }}</span>
+                </button>
 
-              <button
-                v-if="report.summary.removedRoutes || statusFilter === 'removed'"
-                type="button"
-                class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                :class="statusFilter === 'removed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
-                :aria-pressed="statusFilter === 'removed'"
-                @click="toggleStatusFilter('removed')"
-              >
-                <span>Removed</span>
-                <span
-                  class="numerals-display font-semibold"
-                  :class="report.summary.removedRoutes > 0 ? 'text-warning' : 'text-muted'"
-                >{{ report.summary.removedRoutes }}</span>
-              </button>
+                <button
+                  v-if="report.summary.removedRoutes || statusFilter === 'removed'"
+                  type="button"
+                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  :class="statusFilter === 'removed' ? 'border-accented bg-elevated text-highlighted' : 'border-default bg-default text-muted hover:text-default'"
+                  :aria-pressed="statusFilter === 'removed'"
+                  @click="toggleStatusFilter('removed')"
+                >
+                  <span>Removed</span>
+                  <span
+                    class="numerals-display font-semibold"
+                    :class="report.summary.removedRoutes > 0 ? 'text-warning' : 'text-muted'"
+                  >{{ report.summary.removedRoutes }}</span>
+                </button>
+              </div>
+
+              <div class="ml-auto flex items-center gap-2 text-xs">
+                <span class="text-muted">Overall Δ</span>
+                <span class="numerals-display font-semibold tabular-nums" :class="avgDeltaPresentation.klass">
+                  {{ avgDeltaPresentation.text }}
+                </span>
+              </div>
             </div>
 
-            <div class="ml-auto flex items-center gap-2 text-xs">
-              <span class="text-muted">Overall Δ</span>
-              <span class="numerals-display font-semibold tabular-nums" :class="avgDeltaPresentation.klass">
-                {{ avgDeltaPresentation.text }}
-              </span>
-            </div>
-          </div>
-
-          <div
-            v-if="categoryDeltaRows.length"
-            class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-default pt-2 text-xs"
-          >
             <div
-              v-for="cd in categoryDeltaRows"
-              :key="cd.category"
-              class="flex items-center gap-1.5"
+              v-if="categoryDeltaRows.length"
+              class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-default pt-2 text-xs"
             >
-              <span class="text-muted">{{ cd.label }}</span>
-              <span class="tabular-nums text-muted">{{ cd.baseText }}</span>
+              <div
+                v-for="cd in categoryDeltaRows"
+                :key="cd.category"
+                class="flex items-center gap-1.5"
+              >
+                <span class="text-muted">{{ cd.label }}</span>
+                <span class="tabular-nums text-muted">{{ cd.baseText }}</span>
+                <UiIcon name="next" class="size-2.5 text-dimmed" aria-hidden="true" />
+                <span class="tabular-nums font-medium text-default">{{ cd.currentText }}</span>
+                <span class="numerals-display tabular-nums" :class="cd.deltaKlass">
+                  ({{ cd.deltaText }})
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tier 2: Performance metrics (CWV p75) -->
+          <div
+            v-if="cwvP75Rows.length"
+            class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2 text-xs"
+          >
+            <span class="text-label text-muted shrink-0">
+              Performance metrics (p75)
+            </span>
+            <div v-for="row in cwvP75Rows" :key="row.metric" class="flex items-center gap-1.5">
+              <UiHelpLabel
+                :text="row.label.toUpperCase()"
+                :tooltip="`${performanceSourceLabel(row.baseSource)}; ${row.baseCount == null ? 'Unavailable' : `p75 across ${row.baseCount} measured URLs`} → ${performanceSourceLabel(row.currentSource)}; ${row.currentCount == null ? 'Unavailable' : `p75 across ${row.currentCount} measured URLs`}`"
+                class="font-medium text-default"
+              />
+              <span class="tabular-nums text-muted">{{ fmtCwvP75(row.metric, row.baseP75) }}</span>
               <UiIcon name="next" class="size-2.5 text-dimmed" aria-hidden="true" />
-              <span class="tabular-nums font-medium text-default">{{ cd.currentText }}</span>
-              <span class="numerals-display tabular-nums" :class="cd.deltaKlass">
-                ({{ cd.deltaText }})
+              <span class="tabular-nums font-medium" :class="cwvVerdictColor(row.verdict)">{{ fmtCwvP75(row.metric, row.currentP75) }}</span>
+              <span
+                v-if="row.delta != null"
+                class="tabular-nums"
+                :class="formatMetricDelta(row.delta, false, row.metric) === '0'
+                  ? 'text-muted'
+                  : presentation.deltaClassWithThreshold(row.delta, false, row.metric).klass"
+              >
+                ({{ formatMetricDelta(row.delta, false, row.metric) }})
+                <span v-if="presentation.deltaClassWithThreshold(row.delta, false, row.metric).mutedByThreshold" class="sr-only"> inside the noise threshold</span>
               </span>
             </div>
           </div>
-        </div>
-
-        <!-- Tier 2: Performance metrics (CWV p75) -->
-        <div
-          v-if="cwvP75Rows.length"
-          class="flex flex-wrap items-center gap-x-4 gap-y-1.5 bg-muted/20 px-3 py-2 text-xs"
-        >
-          <span class="text-label text-muted shrink-0">
-            Performance metrics (p75)
-          </span>
-          <div v-for="row in cwvP75Rows" :key="row.metric" class="flex items-center gap-1.5">
-            <UiHelpLabel
-              :text="row.label.toUpperCase()"
-              :tooltip="`${performanceSourceLabel(row.baseSource)}; ${row.baseCount == null ? 'Unavailable' : `p75 across ${row.baseCount} measured URLs`} → ${performanceSourceLabel(row.currentSource)}; ${row.currentCount == null ? 'Unavailable' : `p75 across ${row.currentCount} measured URLs`}`"
-              class="font-medium text-default"
-            />
-            <span class="tabular-nums text-muted">{{ fmtCwvP75(row.metric, row.baseP75) }}</span>
-            <UiIcon name="next" class="size-2.5 text-dimmed" aria-hidden="true" />
-            <span class="tabular-nums font-medium" :class="cwvVerdictColor(row.verdict)">{{ fmtCwvP75(row.metric, row.currentP75) }}</span>
-            <span
-              v-if="row.delta != null"
-              class="tabular-nums"
-              :class="formatMetricDelta(row.delta, false, row.metric) === '0'
-                ? 'text-muted'
-                : presentation.deltaClassWithThreshold(row.delta, false, row.metric).klass"
-            >
-              ({{ formatMetricDelta(row.delta, false, row.metric) }})
-              <span v-if="presentation.deltaClassWithThreshold(row.delta, false, row.metric).mutedByThreshold" class="sr-only"> inside the noise threshold</span>
-            </span>
-          </div>
-        </div>
         </div>
       </UiCard>
 
       <!-- Check changes (collapsible) -->
-      <UiCard v-if="checkChangeRows.length" size="sm" variant="surface" aria-label="Check changes">
+      <UiCard v-if="checkChangeRows.length" size="sm" aria-label="Check changes">
         <UiDisclosure
           v-model:open="showPackDetails"
           :label="`${checkChangeRows.length} check${checkChangeRows.length === 1 ? '' : 's'} changed`"
@@ -1149,7 +1149,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
           aria-label="Selected route comparison"
           class="hidden lg:block lg:col-span-5 xl:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto min-w-0"
         >
-          <UiCard size="sm" variant="surface">
+          <UiCard size="sm">
             <CompareRouteDetail
               v-if="selectedRow"
               :row="selectedRow"

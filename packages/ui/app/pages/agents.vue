@@ -272,7 +272,7 @@ function onCopied() {
       </div>
     </UiCard>
 
-    <UiCard id="skill" size="sm" variant="surface" aria-label="Skill">
+    <UiCard id="skill" size="sm" aria-label="Skill">
       <div class="space-y-3">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <UiDisclosure label="Skill: View SKILL.md" class="min-w-0 flex-1">

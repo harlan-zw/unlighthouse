@@ -74,7 +74,9 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
       const dur = durationForPair(row.original)
       return h(UiTableMetricCellC, {
         value: dur,
-        display: dur != null ? fmtDuration(dur) : null,
+        display: dur != null
+          ? fmtDuration(dur)
+          : null,
         muted: true,
       })
     },

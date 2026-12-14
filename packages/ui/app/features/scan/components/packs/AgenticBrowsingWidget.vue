@@ -168,9 +168,21 @@ const llmsFacts = computed<FactItem[]>(() => {
     return []
   return [
     { label: 'Valid', value: llms.validRoutes },
-    { label: 'Invalid', value: llms.invalidRoutes, status: llms.invalidRoutes > 0 ? 'error' : undefined },
+    {
+      label: 'Invalid',
+      value: llms.invalidRoutes,
+      status: llms.invalidRoutes > 0
+        ? 'error'
+        : undefined,
+    },
     { label: 'Missing', value: llms.missingRoutes },
-    { label: 'Fetch failed', value: llms.fetchFailedRoutes, status: llms.fetchFailedRoutes > 0 ? 'error' : undefined },
+    {
+      label: 'Fetch failed',
+      value: llms.fetchFailedRoutes,
+      status: llms.fetchFailedRoutes > 0
+        ? 'error'
+        : undefined,
+    },
   ]
 })
 
@@ -213,7 +225,7 @@ const webmcpFacts = computed<FactItem[]>(() => {
         description="This scan ran without llms.txt or WebMCP audit results."
         compact
       />
-      <UiCard v-if="findingItems.length" size="sm" variant="surface">
+      <UiCard v-if="findingItems.length" size="sm">
         <UiDisclosure label="Checked rules" :count="findingItems.length">
           <ul class="divide-y divide-default text-sm">
             <li v-for="finding in findingItems" :key="finding.auditId" class="flex items-center justify-between py-2">

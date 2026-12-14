@@ -149,7 +149,7 @@ const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
 </script>
 
 <template>
-  <UiCard size="sm" variant="surface" :emphasis="cardEmphasis">
+  <UiCard size="sm" :emphasis="cardEmphasis">
     <div class="space-y-3">
       <!-- Header -->
       <div class="flex items-center justify-between gap-2">

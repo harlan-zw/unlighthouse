@@ -287,7 +287,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
     </UiPageHeader>
 
     <!-- Active scan banner -->
-    <button v-if="activeScan.isActive" type="button" class="w-full rounded-lg border border-default bg-elevated/40 p-4 text-left transition-colors hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" @click="openActiveScan">
+    <button v-if="activeScan.isActive" type="button" class="w-full rounded-lg border border-default bg-(--ui-card-bg) p-4 text-left transition-colors hover:border-accented focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" @click="openActiveScan">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
           <UiSyncDot status="syncing" size="2" />

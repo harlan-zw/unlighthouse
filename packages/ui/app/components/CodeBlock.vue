@@ -41,7 +41,7 @@ const preAttrs = computed(() => {
   <div v-else class="group relative" :class="blockClass">
     <pre
       v-bind="preAttrs"
-      class="font-mono text-xs overflow-auto rounded-md bg-elevated text-muted"
+      class="font-mono text-xs overflow-auto rounded-md border border-default bg-(--ui-input-bg) text-muted"
       :class="[
         dense ? 'p-1' : 'p-3',
         copyable && text ? (dense ? 'pr-8' : 'pr-12') : '',

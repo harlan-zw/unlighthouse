@@ -151,7 +151,9 @@ const routeCheckColumns: UiTableColumn<RouteCheckRow>[] = [
     cell: ({ row }) => h(UiTableMetricCell, {
       value: row.original.fails,
       display: String(row.original.fails),
-      status: row.original.fails > 0 ? 'poor' : 'neutral',
+      status: row.original.fails > 0
+        ? 'poor'
+        : 'neutral',
       muted: row.original.fails === 0,
     }),
   },

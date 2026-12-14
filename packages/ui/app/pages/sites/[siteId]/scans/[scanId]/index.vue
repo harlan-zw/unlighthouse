@@ -199,7 +199,7 @@ const showSummaryBar = computed(() => Boolean(
       <nav
         v-if="visibleCategories.length"
         aria-label="Category scores"
-        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-default"
+        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-(--ui-card-bg)"
         :class="visibleCategories.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'"
       >
         <NuxtLink

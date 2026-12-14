@@ -636,7 +636,7 @@ async function handleSubmit() {
           </UiChip>
         </template>
 
-        <div id="scan-advanced-options" class="space-y-4 rounded-lg border border-default bg-default/60 p-3">
+        <div id="scan-advanced-options" class="space-y-4 border-t border-default pt-4">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <UFormField name="scan-mode" label="Scope">
               <UiTogglePill
@@ -720,7 +720,7 @@ async function handleSubmit() {
                   :disabled="selectedCategories.length === 1 && selectedCategories.includes(cat.value)"
                 >
                 <span
-                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default px-2.5 py-1 text-xs text-muted opacity-75 transition-colors hover:bg-elevated/50 peer-checked:opacity-100 peer-checked:border-accented peer-checked:bg-elevated peer-checked:text-highlighted peer-checked:font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
+                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default bg-transparent px-3 py-1 text-xs text-muted transition-colors hover:border-accented hover:text-default peer-checked:border-accented peer-checked:bg-(--ui-segmented-active-bg) peer-checked:text-highlighted peer-checked:font-medium peer-checked:shadow-(--elevation-flat) peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
                 >
                   <UiIcon :name="selectedCategories.includes(cat.value) ? 'check' : cat.icon" class="size-3.5 shrink-0" aria-hidden="true" />
                   <span>{{ cat.label }}</span>

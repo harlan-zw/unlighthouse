@@ -73,7 +73,9 @@ export function createFormatters() {
   function fmtMetric(v: number | null | undefined, isScore: boolean, metric?: string): string {
     if (isScore)
       return fmtScore(v)
-    return formatMetricValue(v, metric === 'cls' ? '' : 'ms')
+    return formatMetricValue(v, metric === 'cls'
+      ? ''
+      : 'ms')
   }
 
   // Byte sizes used by pack reports (wasted bytes) and the asset

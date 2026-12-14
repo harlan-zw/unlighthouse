@@ -197,7 +197,12 @@ Use `tabular-nums` / `.numerals-display` on every columnar or hero number: score
 
 ## Surfaces, elevation & radius
 
-Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.** `UiAtmosphere` is the sole exception for focused threshold surfaces such as onboarding; it never appears behind audit data. Hierarchy comes from the surface tier ladder (`bg-default` → `bg-muted` → `bg-elevated` → `bg-accented`) and a two-tier depth system.
+Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.** `UiAtmosphere` is the sole exception for focused threshold surfaces such as onboarding; it never appears behind audit data. Hierarchy follows a light-from-above depth ladder defined in `packages/ui/app/assets/css/brand.css`:
+
+- **L0 canvas (`--ui-bg`):** Warm Chalk (`#F2EFE8`) in light, Warm Obsidian (`#07080A`) in dark.
+- **L1 cards (`--ui-card-bg`):** Warm Paper (`#FAF8F4`) in light, `#11141B` in dark. Use default `<UiCard>`; avoid `variant="surface"` or gray boxes (`bg-muted`, `bg-default/60`) nested inside lifted cards. Separate grouped fields with hairline dividers (`border-t border-default`) instead of boxed sub-containers.
+- **L2 emphasis (`--ui-card-bg-emphasis`):** `#FFFFFF` in light, lifted obsidian in dark. Max one per page.
+- **Controls (`--ui-input-bg`, `--ui-segmented-*`):** Inputs render `#FFFFFF` with a hairline ring in light mode and sunken obsidian in dark mode. Segmented controls recess the track (`--ui-segmented-track-bg`) and lift the active tile (`--ui-segmented-active-bg`).
 
 Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build and break the runtime remap). Components reference **only** the presets:
 

@@ -237,7 +237,9 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
     headClass: 'w-24',
     cell: ({ row }) => h(UiTableMetricCell, {
       value: row.original.lcp_p75,
-      display: row.original.lcp_p75 == null ? null : fmtMs(row.original.lcp_p75),
+      display: row.original.lcp_p75 == null
+        ? null
+        : fmtMs(row.original.lcp_p75),
       status: cwvMetricStatus('lcp', row.original.lcp_p75),
     }),
   },
@@ -250,7 +252,9 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
     headClass: 'w-24',
     cell: ({ row }) => h(UiTableMetricCell, {
       value: row.original.cls_p75,
-      display: row.original.cls_p75 == null ? null : fmtCls(row.original.cls_p75),
+      display: row.original.cls_p75 == null
+        ? null
+        : fmtCls(row.original.cls_p75),
       status: cwvMetricStatus('cls', row.original.cls_p75),
     }),
   },
@@ -263,7 +267,9 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
     headClass: 'w-24',
     cell: ({ row }) => h(UiTableMetricCell, {
       value: row.original.inp_p75,
-      display: row.original.inp_p75 == null ? null : fmtMs(row.original.inp_p75),
+      display: row.original.inp_p75 == null
+        ? null
+        : fmtMs(row.original.inp_p75),
       status: cwvMetricStatus('inp', row.original.inp_p75),
     }),
   },
