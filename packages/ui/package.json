@@ -1,0 +1,55 @@
+{
+  "name": "@unlighthouse/ui",
+  "type": "module",
+  "version": "1.0.0-beta.6",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harlan-zw/unlighthouse.git",
+    "directory": "packages/ui"
+  },
+  "exports": {
+    ".": "./dist/index.html",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.html",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24.13.1"
+  },
+  "scripts": {
+    "dev": "nuxi dev",
+    "build": "nuxi generate && node ./scripts/copy-public.mjs",
+    "typecheck": "nuxt typecheck",
+    "test:publint": "publint"
+  },
+  "devDependencies": {
+    "@iconify-json/hugeicons": "catalog:",
+    "@iconify-json/lucide": "catalog:",
+    "@nuxt/icon": "catalog:",
+    "@nuxt/ui": "catalog:dependencies",
+    "@nuxtjs/color-mode": "catalog:",
+    "@tanstack/table-core": "catalog:dependencies",
+    "@tanstack/vue-table": "catalog:dependencies",
+    "@unlighthouse/contracts": "workspace:*",
+    "@unlighthouse/core": "workspace:*",
+    "@vueuse/core": "catalog:dependencies",
+    "hookable": "catalog:dependencies",
+    "motion-v": "catalog:",
+    "nuxt": "catalog:",
+    "nuxt-use-query": "catalog:",
+    "rangi": "catalog:",
+    "reka-ui": "catalog:",
+    "tailwindcss": "catalog:dependencies",
+    "vue": "catalog:dependencies",
+    "vue-router": "catalog:",
+    "vue-sonner": "catalog:",
+    "vue-tsc": "catalog:",
+    "zod": "catalog:"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  }
+}

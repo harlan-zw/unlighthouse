@@ -20,6 +20,8 @@ relatedPages:
     title: Improving Accuracy
 ---
 
+# Total Blocking Time (TBT)
+
 Total Blocking Time measures the total time the main thread was blocked during page load. It's the heaviest-weighted Lighthouse metric (30%) and indicates how responsive a page will feel during the loading phase.
 
 ## What TBT Measures
@@ -41,7 +43,7 @@ While the main thread is blocked, the browser can't respond to user input like c
 | Score | Rating |
 |-------|--------|
 | ≤ 200ms | Good |
-| 200ms - 600ms | Needs Improvement |
+| 200ms to 600ms | Needs Improvement |
 | > 600ms | Poor |
 
 Lighthouse tests on simulated mobile hardware. A TBT under 200ms indicates the page should feel responsive during load.
@@ -53,7 +55,7 @@ TBT and [INP](/glossary/inp) both measure responsiveness, but differently:
 | Metric | When | What | Type |
 |--------|------|------|------|
 | TBT | During load | Main thread blocking | Lab metric |
-| INP | Throughout session | Actual interaction latency | Field metric |
+| INP | Throughout page visit | Actual interaction latency | Field metric |
 
 TBT is a lab proxy for interactivity during load. INP measures real user interactions over time. Low TBT often correlates with good INP, but not always.
 
@@ -70,15 +72,15 @@ High TBT means:
 
 ## Common TBT Issues
 
-**Large JavaScript bundles** - More code means more parsing and execution time.
+**Large JavaScript bundles**: More code means more parsing and execution time.
 
-**Unoptimized third-party scripts** - Analytics, ads, and widgets competing for main thread.
+**Unoptimized third-party scripts**: Analytics, ads, and widgets competing for main thread.
 
-**Heavy frameworks** - Client-side rendering with large framework overhead.
+**Heavy frameworks**: Client-side rendering with large framework overhead.
 
-**Synchronous operations** - Layout thrashing, forced reflows, blocking API calls.
+**Synchronous operations**: Layout thrashing, forced reflows, blocking API calls.
 
-**No code splitting** - Loading JavaScript that isn't needed for initial view.
+**No code splitting**: Loading JavaScript that isn't needed for initial view.
 
 ## How to Measure TBT
 
@@ -87,7 +89,7 @@ Use [Unlighthouse](/guide/getting-started/unlighthouse-cli) to measure TBT acros
 For individual pages:
 
 - Lighthouse in Chrome DevTools
-- [PageSpeed Insights](https://pagespeed.web.dev/) - Lab data section
+- [PageSpeed Insights](https://pagespeed.web.dev/): Lab data section
 - WebPageTest
 
 ### Measure in Browser
@@ -126,12 +128,12 @@ console.log('TBT tracking active. Call getTBT() to see current total.')
 
 Key optimization strategies:
 
-1. **Break up Long Tasks** - Split large functions using `setTimeout`, `requestIdleCallback`, or `scheduler.yield()`
-2. **Reduce JavaScript** - Remove unused code, tree-shake dependencies
-3. **Code split** - Load only what's needed for initial view
-4. **Defer third-party scripts** - Load analytics and ads after critical content
-5. **Use web workers** - Move heavy computation off the main thread
-6. **Optimize CSS** - Large stylesheets can block the main thread during parsing
+1. **Break up Long Tasks**: Split large functions using `setTimeout`, `requestIdleCallback`, or `scheduler.yield()`
+2. **Reduce JavaScript**: Remove unused code, tree-shake dependencies
+3. **Code split**: Load only what's needed for initial view
+4. **Defer third-party scripts**: Load analytics and ads after critical content
+5. **Use web workers**: Move heavy computation off the main thread
+6. **Optimize CSS**: Large stylesheets can block the main thread during parsing
 
 ```ts
 // Break up a long task

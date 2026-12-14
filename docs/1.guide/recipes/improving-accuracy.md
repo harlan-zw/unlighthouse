@@ -1,13 +1,6 @@
 ---
 title: "Improving Lighthouse Accuracy"
-description: "Optimize Lighthouse scan accuracy with multiple samples and reduced concurrency for more reliable, consistent Core Web Vitals results."
-keywords:
-  - lighthouse accuracy
-  - lighthouse score variability
-  - lighthouse consistent results
-  - lighthouse multiple runs
-  - core web vitals accuracy
-  - lighthouse reliable scores
+description: "Improve Lighthouse score consistency with multi-sample runs, serial performance audits, and throttling."
 navigation:
   title: "Improving Accuracy"
 relatedPages:
@@ -19,78 +12,36 @@ relatedPages:
     title: Core Web Vitals Glossary
 ---
 
-Lighthouse scores can vary 5-10 points between runs due to network conditions, CPU load, and browser state. These techniques improve consistency for reliable [Core Web Vitals](/glossary) measurement.
+CPU load and network conditions can change Lighthouse measurements between runs.
+Use repeated audits and serial performance scans for more consistent results.
 
-## Why Scores Vary
-
-Single Lighthouse runs can fluctuate by 5-10 points due to:
-- CPU load from other browser tabs or processes
-- Network latency variations
-- Memory pressure
-- Background service workers
-
-For reliable performance monitoring, use multiple samples.
-
-## Multiple Samples Per URL
-
-Run Lighthouse multiple times and average the results for better accuracy:
+## Repeat each audit
 
 ```ts
 import { defineUnlighthouseConfig } from 'unlighthouse/config'
 
 export default defineUnlighthouseConfig({
-  scanner: {
-    samples: 3, // Run 3 scans per URL and average results
-  },
+  site: 'https://example.com',
+  scanner: { samples: 3, perfConcurrency: 'serial' },
 })
 ```
 
-::tip
-Use `samples: 3` for development, `samples: 5` for CI/production audits.
-::
+`samples` accepts values from 1 to 10.
+Unlighthouse retains the median run by performance score.
+The retained metrics, report, and screenshot belong to that same audit.
 
-## Reduce Parallel Scans
+## Protect performance measurements
 
-Limit concurrent workers to reduce CPU contention and improve score consistency:
+Serial performance audits avoid competing for CPU within the audit pool.
+Non-performance audits can still use parallel workers.
+If you select `perfConcurrency: 'parallel'`, treat performance scores as contended measurements.
+The local auditor reports `reliablePerfScores: false` for that mode.
 
-```ts
-import { defineUnlighthouseConfig } from 'unlighthouse/config'
+## Control the environment
 
-export default defineUnlighthouseConfig({
-  puppeteerClusterOptions: {
-    maxConcurrency: 1, // Single worker for maximum accuracy
-  },
-})
-```
+Close unrelated workloads before comparing local scans.
+Keep the device and Lighthouse throttling profile consistent between comparisons.
+CI and localhost defaults disable throttling unless you supply an explicit profile.
+Use `lighthouseOptions.throttling` when you need a fixed profile.
 
-## Enable Throttling
-
-Network throttling simulates real-world conditions and reduces score variability:
-
-```ts
-export default defineUnlighthouseConfig({
-  scanner: {
-    throttle: true, // Simulate 4G network
-  },
-})
-```
-
-## Recommended Production Config
-
-For the most accurate results:
-
-```ts
-export default defineUnlighthouseConfig({
-  scanner: {
-    samples: 5,
-    throttle: true,
-  },
-  puppeteerClusterOptions: {
-    maxConcurrency: 1,
-  },
-})
-```
-
-::warning
-Higher accuracy increases scan time significantly. Balance accuracy needs with scan duration.
-::
+Puppeteer cluster concurrency settings do not control the v1 auditor.

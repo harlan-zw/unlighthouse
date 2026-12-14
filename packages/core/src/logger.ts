@@ -1,29 +1,10 @@
-import type { ConsolaInstance } from 'consola'
+import type { Logger } from '@unlighthouse/contracts'
 import { createConsola } from 'consola'
-import { createContext } from 'unctx'
-import { AppName } from './constants'
 
-const loggerCtx = createContext<ConsolaInstance>()
-
-export function createLogger(debug = false) {
-  const logger = createConsola().withTag(AppName)
-
-  if (debug) {
-    // debug
-    logger.level = 4
-  }
-  loggerCtx.set(logger)
-  return logger
+export interface CreateLoggerOptions {
+  level?: number
 }
 
-/**
- * Gets the instantiated logger instance using the shared context, persists the application logging configuration.
- */
-export const useLogger: () => ConsolaInstance = () => {
-  let logger = loggerCtx.tryUse()
-  // just in-case the logger wasn't initialised, we want to always return an instance to avoid null checks in DX
-  if (!logger)
-    logger = createLogger()
-
-  return logger
+export function createLogger(opts: CreateLoggerOptions = {}): Logger {
+  return createConsola({ level: opts.level ?? 3 }).withTag('unlighthouse')
 }

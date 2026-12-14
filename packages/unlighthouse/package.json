@@ -1,7 +1,7 @@
 {
   "name": "unlighthouse",
   "type": "module",
-  "version": "0.20.0",
+  "version": "1.0.0-beta.6",
   "description": "Delightfully scan your entire website with Google Lighthouse. Navigate your performance, accessibility and SEO.",
   "license": "MIT",
   "homepage": "https://github.com/harlan-zw/unlighthouse#readme",
@@ -26,50 +26,82 @@
       "types": "./types.d.mts",
       "import": "./dist/index.mjs"
     },
-    "./config": {
-      "types": {
-        "import": "./config.d.mts",
-        "default": "./config.d.ts"
-      },
-      "import": "./config.mjs"
-    },
+    "./cli": "./dist/cli/cli.mjs",
+    "./ci": "./dist/cli/ci.mjs",
+    "./config": "./config.mjs",
     "./package.json": "./package.json"
   },
   "main": "./dist/index.mjs",
-  "types": "./types.d.ts",
+  "types": "./types.d.mts",
+  "typesVersions": {
+    "*": {
+      "config": [
+        "dist/config"
+      ]
+    }
+  },
   "bin": {
     "unlighthouse": "bin/unlighthouse.mjs",
-    "unlighthouse-ci": "bin/unlighthouse-ci.mjs"
+    "unlighthouse-ci": "bin/unlighthouse-ci.mjs",
+    "unlighthouse-mcp": "bin/unlighthouse-mcp.mjs"
   },
   "files": [
+    "bin",
     "config.d.mts",
-    "config.d.ts",
     "config.mjs",
     "dist",
-    "skills",
     "types.d.mts",
     "types.d.ts"
   ],
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=24.13.1"
   },
   "scripts": {
-    "build": "obuild",
-    "stub": "obuild --stub",
-    "test:attw": "attw --pack"
-  },
-  "peerDependenciesMeta": {
-    "puppeteer": {
-      "optional": true
-    },
-    "vue": {
-      "optional": true
-    }
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "typecheck": "tsc --noEmit",
+    "test:attw": "attw --pack --profile esm-only",
+    "test:publint": "publint"
   },
   "dependencies": {
-    "@unlighthouse/cli": "workspace:*",
-    "@unlighthouse/client": "workspace:*",
+    "@unlighthouse/contracts": "workspace:*",
     "@unlighthouse/core": "workspace:*",
-    "c12": "catalog:dependencies"
+    "@unlighthouse/mcp": "workspace:*",
+    "better-opn": "catalog:dependencies",
+    "tinypool": "catalog:",
+    "ws": "catalog:dependencies",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@lhci/utils": "catalog:",
+    "@libsql/client": "catalog:",
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@puppeteer/browsers": "catalog:dependencies",
+    "@types/better-sqlite3": "catalog:",
+    "@types/node": "catalog:",
+    "@unlighthouse/lighthouse-runtime": "workspace:*",
+    "@unlighthouse/ui": "workspace:*",
+    "aws4fetch": "catalog:",
+    "c12": "catalog:dependencies",
+    "cac": "catalog:dependencies",
+    "chrome-launcher": "catalog:dependencies",
+    "citty": "catalog:dependencies",
+    "consola": "catalog:dependencies",
+    "defu": "catalog:dependencies",
+    "drizzle-orm": "catalog:dependencies",
+    "fflate": "catalog:dependencies",
+    "h3": "catalog:dependencies",
+    "hookable": "catalog:dependencies",
+    "jiti": "catalog:",
+    "launch-editor": "catalog:dependencies",
+    "lighthouse": "catalog:dependencies",
+    "listhen": "catalog:dependencies",
+    "puppeteer-core": "catalog:dependencies",
+    "ufo": "catalog:dependencies",
+    "unstorage": "catalog:"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
   }
 }

@@ -1,0 +1,122 @@
+/* Unlighthouse Chromatic Strobe surface & primary seam: Warm Chalk (light),
+   Warm Obsidian (dark), and Signal Emerald primary (zero legacy violet).
+   Respects the DS depth ladder:
+   - L0 canvas:   --ui-bg (Warm Chalk #F2EFE8 / Warm Obsidian #07080A)
+   - L1 cards:    --ui-card-bg (--ui-bg-elevated: Warm Paper #FAF8F4 / #11141B)
+   - L2 emphasis: --ui-card-bg-emphasis (#FFFFFF / lifted obsidian)
+   - L3 overlays: --ui-overlay-bg (#FFFFFF / lifted obsidian above L1)
+   - Controls:    --ui-input-bg / --ui-control-bg (#FFFFFF light; sunken/elevated dark)
+   - Hover:       --ui-hover-bg (visible on both L0 canvas and L1/L2 cards in both modes)
+   - Segmented:   recessed track (--ui-segmented-track-bg) + lifted active tile (--ui-segmented-active-bg) */
+:root {
+  --ul-spark-anchor: #111316;
+  --ul-spark-cyan: #0EA5E9;
+  --ul-spark-emerald: #10B981;
+  --ul-spark-amber: #F59E0B;
+  --ul-spark-coral: #F43F5E;
+  --ul-spark-blend: multiply;
+  --ui-color-primary-50: var(--color-emerald-50);
+  --ui-color-primary-100: var(--color-emerald-100);
+  --ui-color-primary-200: var(--color-emerald-200);
+  --ui-color-primary-300: var(--color-emerald-300);
+  --ui-color-primary-400: var(--color-emerald-400);
+  --ui-color-primary-500: var(--color-emerald-500);
+  --ui-color-primary-600: var(--color-emerald-600);
+  --ui-color-primary-700: var(--color-emerald-700);
+  --ui-color-primary-800: var(--color-emerald-800);
+  --ui-color-primary-900: var(--color-emerald-900);
+  --ui-color-primary-950: var(--color-emerald-950);
+  --ui-primary: var(--color-emerald-700);
+  --ui-viz-brand: #10B981;
+  --selection-hl: oklch(68% 0.16 160);
+  --selection-hl2: oklch(62% 0.17 168);
+  --selection-pool: oklch(50% 0.16 164 / 0.45);
+  --ui-bg: #F2EFE8;
+  --ui-bg-sunken: #E9E5DC;
+  --ui-bg-muted: #ECE8DF;
+  --ui-bg-elevated: #FAF8F4;
+  --ui-bg-accented: #E3DED4;
+  --ui-bg-inverted: #111316;
+  --ui-card-bg: var(--ui-bg-elevated);
+  --ui-card-bg-subtle: color-mix(in oklab, var(--ui-bg-elevated) 65%, var(--ui-bg));
+  --ui-card-bg-emphasis: #FFFFFF;
+  --ui-overlay-bg: #FFFFFF;
+  --ui-datalist-bg: var(--ui-bg-elevated);
+  --ui-stat-card-bg: var(--ui-bg-elevated);
+  --ui-stat-legible-bg: var(--ui-bg-elevated);
+  --ui-strip-bg: var(--ui-bg-elevated);
+  --ui-empty-bg: var(--ui-bg-elevated);
+  --ui-input-bg: #FFFFFF;
+  --ui-control-bg: #FFFFFF;
+  --ui-hover-bg: color-mix(in oklab, var(--ui-bg-accented) 55%, transparent);
+  --ui-segmented-track-bg: var(--ui-bg-muted);
+  --ui-segmented-active-bg: #FFFFFF;
+  --ui-table-bg: var(--ui-card-bg);
+  --ui-light-text: #27272A;
+  --ui-light-text-highlighted: #111316;
+  --ui-light-text-dimmed: #52525B;
+}
+
+.dark {
+  --ul-spark-anchor: #F2EFE8;
+  --ul-spark-cyan: #38BDF8;
+  --ul-spark-emerald: #34D399;
+  --ul-spark-amber: #FBBF24;
+  --ul-spark-coral: #FB7185;
+  --ul-spark-blend: screen;
+  --ui-primary: var(--color-emerald-400);
+  --selection-hl: oklch(64% 0.15 160);
+  --selection-hl2: oklch(70% 0.14 168);
+  --selection-pool: oklch(72% 0.14 164 / 0.35);
+  --ui-bg: #07080A;
+  --ui-bg-sunken: #050608;
+  --ui-bg-muted: #0D1016;
+  --ui-bg-elevated: #11141B;
+  --ui-bg-accented: #191E28;
+  --ui-bg-inverted: #F2EFE8;
+  --ui-card-bg: var(--ui-bg-elevated);
+  --ui-card-bg-subtle: var(--ui-bg-muted);
+  --ui-card-bg-emphasis: color-mix(in oklab, var(--ui-bg-elevated) 92%, #FFFFFF);
+  --ui-overlay-bg: color-mix(in oklab, var(--ui-bg-elevated) 70%, var(--ui-bg-accented));
+  --ui-datalist-bg: var(--ui-bg-elevated);
+  --ui-stat-card-bg: var(--ui-bg-elevated);
+  --ui-stat-legible-bg: var(--ui-bg-elevated);
+  --ui-strip-bg: var(--ui-bg-muted);
+  --ui-empty-bg: var(--ui-bg-muted);
+  --ui-input-bg: var(--ui-bg-sunken);
+  --ui-control-bg: var(--ui-bg-elevated);
+  --ui-hover-bg: color-mix(in oklab, var(--ui-bg-accented) 75%, transparent);
+  --ui-segmented-track-bg: var(--ui-bg-sunken);
+  --ui-segmented-active-bg: var(--ui-bg-accented);
+  --ui-table-bg: var(--ui-card-bg);
+}
+
+/* Match sticky table headers to their enclosing card or bordered frame so
+   headers inside L1 cards do not paint an L0 canvas stripe across the top. */
+[data-ui-card],
+:is([data-ui="UiTable"], [data-ui="UiTableShell"])[data-bordered] {
+  --ui-table-head-bg: var(--ui-card-bg);
+  --ui-table-compact-head-bg: var(--ui-card-bg-subtle);
+}
+
+/* Render expanded rows inside bordered tables flush against the card surface
+   with a hairline top divider instead of a nested accented box. */
+[data-ui="UiTable"][data-bordered] .expanded-row > td > div {
+  background-color: transparent;
+  border-top: 1px solid var(--ui-border);
+  border-radius: 0;
+}
+
+/* Compact empty states inside a card or bordered table already have an
+   enclosing container; drop the nested dashed border and recessed well fill. */
+:is([data-ui-card], [data-ui="UiTable"][data-bordered], [data-ui="UiTableShell"][data-bordered]) [data-ui-surface="well"] {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/* Lift UiChip count/status pills inside light-mode cards from L0 bg-default to
+   --ui-control-bg so chips inside Warm Paper cards do not render as beige boxes.
+   Dark mode keeps bg-default so chips stay distinct from the L1 card fill. */
+:root:not(.dark) [data-ui-card] span.inline-flex.items-center.font-medium.whitespace-nowrap.rounded-md.border.bg-default {
+  background-color: var(--ui-control-bg);
+}

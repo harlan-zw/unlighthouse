@@ -1,71 +1,61 @@
 ---
 title: "Chrome Dependency"
-description: "Configure Chrome browser settings for Unlighthouse scanning, including system Chrome usage and custom installations."
-keywords:
-  - lighthouse chrome
-  - puppeteer chrome
-  - chromium lighthouse
-  - chrome executable path
-  - lighthouse browser
+description: "Configure Chrome detection, automatic browser downloads, and shared runtime caches for local audits."
 navigation:
   title: "Chrome Dependency"
 relatedPages:
   - path: /guide/guides/puppeteer
-    title: Puppeteer Configuration
+    title: Chrome Options
   - path: /guide/guides/common-errors
     title: Common Errors
   - path: /guide/guides/docker
     title: Docker
 ---
 
-Unlighthouse uses your system Chrome installation to keep package size minimal. When Chrome isn't available, it automatically downloads a compatible Chromium binary.
+Browser-backed audits (`riplh` Layer 2 and `--auditor local`) require Chrome.
+Pass `--layer static` with the default `riplh` auditor to run without Chrome.
+Unlighthouse uses an installed browser when available.
+If no browser exists, Unlighthouse downloads Chrome before the first browser-backed audit.
+Later audits reuse that browser.
 
-## Disabling system Chrome
+## Select an installed browser
 
-You can disable the system chrome usage by modifying the `chrome.useSystem` flag.
-
-This will make Unlighthouse download and use the latest Chrome binary instead.
-
-```ts
-import { defineUnlighthouseConfig } from 'unlighthouse/config'
-
-export default defineUnlighthouseConfig({
-  chrome: {
-    useSystem: false
-  },
-})
+```sh
+CHROME_PATH=/usr/bin/google-chrome pnpm exec unlighthouse --site https://example.com
 ```
 
-## Customizing the fallback installer
+Both `riplh` Layer 2 and `--auditor local` resolve `RIPLH_CHROME_PATH` first, then `CHROME_PATH` (skipped in `--layer static`).
+Set either variable to the executable available on your machine or container.
+Use `CHROME_FLAGS` for process arguments.
+See [Chrome Options](/guide/guides/puppeteer).
 
-When Chrome can't be found on your system or if the `chrome.useSystem: false` flag is passed, then a fallback will be attempted.
+## Automatic downloads
 
-This fallback will download a chrome binary for your system and use that path.
+Set `chrome.useSystem: false` to use the downloaded browser.
+An existing `RIPLH_CHROME_PATH` or `CHROME_PATH` takes precedence over this setting.
+Clear both variables to force the downloaded browser.
+Set `chrome.useDownloadFallback: false` to require an installed browser.
+Set `chrome.downloadFallbackVersion` to select a Chrome build.
+Set `chrome.downloadFallbackCacheDir` to select the browser cache directory.
+The CLI checks `~/.unlighthouse` by default. If its permissions fail, Chrome uses the private replacement directory described below.
 
-There are a number of options you can customize on this.
+The Lighthouse and Puppeteer runtime downloads as one prebuilt archive on first use of `--auditor local` or `--auditor cdp-connect`, or when Chrome must be downloaded.
+By default, the audit archive downloads over native HTTP and verifies the pinned archive hash; proxies, custom registries, credentials, certificates, or a detected `.npmrc` file use `npm` instead.
+The dashboard downloads via `npm` when you open the CLI server or export a static report.
+First-use downloads require network access.
+Cached dependencies work offline.
 
-- `chrome.useDownloadFallback` - Disables the fallback installer
-- `chrome.downloadFallbackVersion` - Which Chrome for Testing version to download (default: the version pinned by the installed `puppeteer-core`)
-- `chrome.downloadFallbackCacheDir` - Where the binary should be saved (default `$home/.unlighthouse`)
+The CLI excludes Lighthouse's upstream error-reporting dependencies from audit downloads.
+Lighthouse library audits do not initialize that reporting system.
+The CLI also excludes source maps, type declarations, unused assets, and translated audit text.
+CLI audit output uses English.
+Audit logic remains upstream Lighthouse code.
+The standalone Core package keeps the dependencies supplied by its host.
 
-```ts
-export default defineUnlighthouseConfig({
-  chrome: {
-    useDownloadFallback: true,
-    downloadFallbackVersion: '153.0.8010.36',
-    downloadFallbackCacheDir: '/tmp/unlighthouse',
-  },
-})
-```
+Set `UNLIGHTHOUSE_RUNTIME_CACHE` to select the shared dependency cache.
+The default follows `XDG_CACHE_HOME`, or uses `~/.cache/unlighthouse/runtime`.
+If the default fails permission checks, Unlighthouse uses `$XDG_CACHE_HOME/unlighthouse-runtime` or `~/.unlighthouse-runtime` when XDG is unset.
+It checks the new directory before use and downloads the required files again.
+Explicit cache paths must pass the same checks. Unlighthouse never redirects them.
 
-## Using your own chrome path
-
-You can provide your own chrome path by setting `puppeteerOptions.executablePath`.
-
-```ts
-export default defineUnlighthouseConfig({
-  puppeteerOptions: {
-    executablePath: '/usr/bin/chrome',
-  },
-})
-```
+`puppeteerOptions.executablePath` has no effect on v1 auditors.

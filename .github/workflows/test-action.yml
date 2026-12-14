@@ -1,0 +1,75 @@
+name: Test GitHub Action
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+      - v1
+    paths:
+      - 'packages/github-action/**'
+      - .github/workflows/test-action.yml
+  pull_request:
+    paths:
+      - 'packages/github-action/**'
+      - .github/workflows/test-action.yml
+
+jobs:
+  shape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.0.10
+
+      - name: Use Node.js v24
+        uses: actions/setup-node@v7
+        with:
+          node-version: v24
+          cache: pnpm
+
+      - name: Prepare an offline CLI that fails without a regression
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p fixture/node_modules/{.bin,unlighthouse}
+          cd fixture
+          echo '{"private":true,"dependencies":{"unlighthouse":"1.0.0"}}' > package.json
+          echo '{"name":"unlighthouse","version":"1.0.0"}' > node_modules/unlighthouse/package.json
+          cat > node_modules/.bin/unlighthouse-ci <<'EOF'
+          #!/usr/bin/env node
+          const { writeFileSync } = require('node:fs')
+          const file = process.argv[process.argv.indexOf('--compare-output') + 1]
+          writeFileSync(file, '## Unlighthouse comparison\n\n**No significant change**\n\n- **Improved**: 0\n- **Regressed**: 0\n')
+          process.exitCode = 1
+          EOF
+          chmod +x node_modules/.bin/unlighthouse-ci
+
+      - name: Run the Action from a clean checkout
+        id: scan
+        uses: ./packages/github-action
+        continue-on-error: true
+        env:
+          npm_config_offline: 'true'
+        with:
+          site: https://example.com
+          working-directory: ${{ runner.temp }}/fixture
+          unlighthouse-version: 1.0.0
+          compare-with: latest
+          comment-on-pr: 'false'
+
+      - name: Check the scan failure and comparison independently
+        env:
+          OUTCOME: ${{ steps.scan.outcome }}
+          REGRESSIONS: ${{ steps.scan.outputs.has-regressions }}
+          REPORT: ${{ steps.scan.outputs.compare-markdown-path }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$REGRESSIONS" = false
+          test -s "$REPORT"
+
+      - run: pnpm install
+      - run: pnpm --filter @unlighthouse/github-action build
+      - run: pnpm --filter @unlighthouse/github-action test

@@ -37,4 +37,4 @@ jobs:
       PULLD_GITHUB_TOKEN: ${{ secrets.PULLD_GITHUB_TOKEN }}
     with:
       routine: ${{ inputs.routine || 'ci-review' }}
-      verify: pnpm exec vitest run --exclude test/ci.test.ts
+      verify: pnpm exec vitest run

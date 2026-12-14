@@ -20,7 +20,9 @@ relatedPages:
     title: Improving Accuracy
 ---
 
-Cumulative Layout Shift measures visual stability—how much page content unexpectedly moves during loading. It's one of Google's three [Core Web Vitals](/glossary) and affects both user experience and search rankings.
+# Cumulative Layout Shift (CLS)
+
+Cumulative Layout Shift measures visual stability: how much page content moves unexpectedly during loading. It's one of Google's three [Core Web Vitals](/glossary) and affects both user experience and search rankings.
 
 ## What CLS Measures
 
@@ -28,8 +30,8 @@ CLS quantifies unexpected layout shifts that occur without user interaction. A l
 
 The score is calculated by multiplying:
 
-- **Impact fraction** - How much of the viewport was affected
-- **Distance fraction** - How far the elements moved
+- **Impact fraction**: How much of the viewport was affected
+- **Distance fraction**: How far the elements moved
 
 Higher scores mean more disruptive shifts.
 
@@ -38,14 +40,14 @@ Higher scores mean more disruptive shifts.
 | Score | Rating |
 |-------|--------|
 | ≤ 0.1 | Good |
-| 0.1 - 0.25 | Needs Improvement |
+| 0.1 to 0.25 | Needs Improvement |
 | > 0.25 | Poor |
 
 [Google recommends](https://web.dev/articles/cls) a CLS score of 0.1 or less for at least 75% of page visits.
 
 ## Why CLS Matters
 
-Layout shifts frustrate users. You've experienced it: reading an article when an ad loads and pushes content down, causing you to lose your place—or worse, clicking the wrong button.
+Layout shifts frustrate users. Reading an article when an ad loads and pushes content down can cause you to lose your place, or click the wrong button.
 
 Poor CLS leads to:
 
@@ -56,15 +58,15 @@ Poor CLS leads to:
 
 ## Common CLS Causes
 
-**Images without dimensions** - When images load without width/height attributes, the browser doesn't know how much space to reserve.
+**Images without dimensions**: When images load without width/height attributes, the browser doesn't know how much space to reserve.
 
-**Ads and embeds** - Third-party content that injects itself into the page without reserved space.
+**Ads and embeds**: Third-party content that injects itself into the page without reserved space.
 
-**Web fonts** - Font swapping causes text to reflow when custom fonts load.
+**Web fonts**: Font swapping causes text to reflow when custom fonts load.
 
-**Dynamically injected content** - JavaScript that inserts content above existing elements.
+**Dynamically injected content**: JavaScript that inserts content above existing elements.
 
-**Animations** - CSS animations that change element size or position.
+**Animations**: CSS animations that change element size or position.
 
 ## How to Measure CLS
 
@@ -123,11 +125,11 @@ getCLS()
 
 Key strategies to maintain visual stability:
 
-1. **Always set image dimensions** - Use `width` and `height` attributes or CSS aspect-ratio
-2. **Reserve space for ads** - Use fixed containers for ad slots
-3. **Preload fonts** - Use `font-display: optional` or preload critical fonts
-4. **Avoid inserting content above existing content** - Add new elements below the fold or use transforms
-5. **Use CSS transforms for animations** - Transform doesn't trigger layout recalculation
+1. **Always set image dimensions**: Use `width` and `height` attributes or CSS aspect-ratio
+2. **Reserve space for ads**: Use fixed containers for ad slots
+3. **Preload fonts**: Use `font-display: optional` or preload critical fonts
+4. **Avoid inserting content above existing content**: Add new elements below the fold or use transforms
+5. **Use CSS transforms for animations**: Transform doesn't trigger layout recalculation
 
 ::tip
 Use `aspect-ratio` CSS property for responsive images:

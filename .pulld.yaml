@@ -33,7 +33,7 @@ checks:
       - tree-shaking
   - id: visual-ui
     paths:
-      - 'packages/client/**'
+      - 'packages/ui/**'
     mode: live
     metrics:
       - layout

@@ -1,13 +1,13 @@
 ---
-title: "Webpack Integration"
+title: "webpack Migration"
 icon: i-logos-webpack
-description: "Add Lighthouse auditing to webpack-based projects with development server integration and HMR support."
+description: "Run Unlighthouse alongside a webpack development or preview server after migrating from the removed webpack integration."
 keywords:
   - webpack lighthouse
   - webpack performance
-  - webpack plugin lighthouse
+  - webpack lighthouse migration
 navigation:
-  title: "Webpack"
+  title: "webpack migration"
 deprecated: true
 relatedPages:
   - path: /integrations/cli
@@ -18,95 +18,48 @@ relatedPages:
     title: Configuration
 ---
 
+# webpack migration
+
 ::warning
-**Deprecated**: This integration will be removed in v1.0. Use [CLI](/integrations/cli) or [CI](/integrations/ci) instead. See [deprecation notice](/integration-deprecations).
+`@unlighthouse/webpack` was removed in Unlighthouse v1. Remove it from `package.json` and your webpack configuration. Use the [CLI](/integrations/cli) or [CI runner](/integrations/ci) instead. See [the deprecation notice](/integration-deprecations).
 ::
 
-Lighthouse auditing for webpack-based applications during development.
+## Development
 
-## Install
+Start your webpack dev server as usual:
 
-::code-group
-
-```bash [yarn]
-yarn add -D @unlighthouse/webpack
+```bash
+pnpm webpack serve
 ```
 
-```bash [npm]
-npm install -D @unlighthouse/webpack
+Then run Unlighthouse against it from another terminal:
+
+```bash
+npx unlighthouse --site http://localhost:8080
 ```
 
-```bash [pnpm]
-pnpm add -D @unlighthouse/webpack
-```
+You can rescan individual routes from the dashboard while developing without coupling scans to webpack hooks.
 
-::
+## Build and CI
 
-### Git ignore reports
+Serve your built bundle from an earlier process or CI service step, or target a deployed preview URL:
 
-Unlighthouse will save your reports in `outputDir` (`.unlighthouse` by default),
-it's recommended you .gitignore these files.
-
-```shell
-.unlighthouse
-```
-
-## Usage
-
-To begin using Unlighthouse, you'll need to add extend your webpack configuration.
-
-When you run your webpack app, it will give you the URL of client, only once you visit the client will Unlighthouse
-start.
-
-### webpack.config.js example
-
-```js webpack.config.js
-import Unlighthouse from '@unlighthouse/webpack'
-
-export default {
-  // ...
-  plugins: [
-    Unlighthouse({
-      // config
-    }),
-  ],
-}
-```
-
-### CJS example
-
-```js webpack.config.js
-const Unlighthouse = require('@unlighthouse/webpack')
-
-export default {
-  // ...
-  plugins: [
-    Unlighthouse({
-      // config
-    }),
-  ],
-}
+```bash
+npx unlighthouse-ci --site http://localhost:8080
 ```
 
 ## Configuration
 
-You can either configure Unlighthouse via the plugin, or you can provide a [config file](/guide/guides/config)
-in the root directory.
+Move options previously passed to `Unlighthouse({ ... })` into `unlighthouse.config.ts`:
 
-### Example
+```ts [unlighthouse.config.ts]
+import { defineUnlighthouseConfig } from 'unlighthouse/config'
 
-```js webpack.config.ts
-import Unlighthouse from '@unlighthouse/webpack'
-
-export default {
-  // ...
-  plugins: [
-    Unlighthouse({
-      scanner: {
-        // simulate a desktop device
-        device: 'desktop',
-      }
-    }),
-  ],
-}
+export default defineUnlighthouseConfig({
+  scanner: {
+    device: 'desktop',
+  },
+})
 ```
+
+See [route definitions](/guide/guides/route-definitions) if your project uses file-based routing.

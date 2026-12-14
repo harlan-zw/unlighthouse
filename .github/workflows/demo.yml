@@ -2,41 +2,58 @@ name: Build Unlighthouse Demo
 
 on:
   workflow_dispatch:
+    inputs:
+      urls:
+        description: Optional comma-separated paths for a focused mobile and desktop demo scan
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
 
-permissions:
-  contents: read
-
 jobs:
   demo:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v6
+      - name: Use Node.js v24
+        uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version: v24
           registry-url: https://registry.npmjs.org/
           cache: pnpm
 
-      - run: pnpm i
-      - run: pnpm build
+      - name: Install Dependencies
+        run: pnpm install
+
+      - name: PNPM build
+        run: pnpm run build
 
       - name: Run Unlighthouse CI
-        run: pnpm ci:docs && mv .unlighthouse dist
+        run: |
+          if [ -n "$DEMO_URLS" ]; then
+            pnpm ci:docs --urls "$DEMO_URLS" --disable-sitemap --device mobile,desktop
+          else
+            pnpm ci:docs
+          fi
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DEMO_URLS: ${{ inputs.urls }}
+          NODE_AUTH_TOKEN: ${{secrets.NPM_TOKEN}}
+
+      - name: Locate static dashboard
+        id: report
+        run: node scripts/demo-report.ts
 
       - name: Deploy to Netlify
-        uses: nwtgck/actions-netlify@v3.0
+        uses: nwtgck/actions-netlify@v4.0
         with:
-          publish-dir: ./dist
+          publish-dir: ${{ steps.report.outputs.publish-dir }}
           production-branch: main
           production-deploy: true
           github-token: ${{ secrets.GITHUB_TOKEN }}

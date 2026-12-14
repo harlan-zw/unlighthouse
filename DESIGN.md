@@ -1,0 +1,323 @@
+---
+name: Unlighthouse UI
+description: Design system for the Unlighthouse dashboard: minimal, editorial, data legibility over visual theatrics.
+theme:
+  primary: emerald
+  neutral: zinc
+  radius: 0.5rem
+  fonts:
+    sans: Hubot Sans
+    display: Hubot Sans
+    mono: Fira Code
+---
+
+# Unlighthouse UI Design System
+
+Canonical patterns for the Unlighthouse dashboard. Components enforce most rules automatically; use the right component and the rule follows. This doc covers what components don't enforce, how the layers compose, and where new UI belongs.
+
+These rules implement Unlighthouse's design principle: **minimal, editorial, data legibility over visual theatrics.** Chrome stays monochrome and quiet so audit scores, severity, and metric identity do the talking. When a design choice trades clarity for polish, clarity wins.
+
+The design principle as a tradeoff: **we prioritize data legibility over visual impact.**
+
+---
+
+## Architecture: where UI lives
+
+There are three homes for a component. Pick by ownership and reuse, not by what it looks like. Getting this right is what keeps reuse legible across the app.
+
+### 1. Design-system layer (`packages/ui/layers/design-system/`)
+
+Generic UI primitives, tokens, fonts, motion, chart helpers, formatters, and design vocabularies (`Status`, severity, health, data-viz palette). Wired via `extends: ['./layers/design-system']` in `packages/ui/nuxt.config.ts`. Components register globally with `pathPrefix: false` + `priority: 10`, so consume them under their bare name: `<UiButton>`, `<UiTooltip>`, `<UiSparkline>`, `<UiTable>`.
+
+**This layer is a one-way mirror of the canonical design system at `nuxtseo.com`.** Resyncs copy canonical files over local ones; local-only files added here are wiped on the next resync. **Never put Unlighthouse-specific UI in this layer.** Domain components (scan tables, score rings, audit findings) do not belong here and will not survive a sync. Treat it as read-only: consume its primitives, don't extend it in-tree.
+
+Primitives must render with prop fixtures alone: no `useFetch`, no API client, no auth or billing state. Domain data arrives via props or slots.
+
+### 2. App-global (`packages/ui/app/components/`)
+
+Unlighthouse-wide components shared across two or more unrelated features. Auto-imported under their bare name (`<AppSidebar>`, `<QueryError>`, `<SidebarShell>`). This is where a feature component graduates to once a second feature needs it.
+
+### 3. Feature-local (`packages/ui/app/features/<feature>/components/`)
+
+Components scoped to a single feature (`scan`, `sites`, `compare`, `dashboard`). **Not auto-imported**: import them explicitly (`import ScoreRing from '~/features/scan/components/ScoreRing.vue'`). The explicit import signals that the component is feature-private; promote to app-global only when a second, unrelated feature imports it.
+
+### Placement decision
+
+```
+Is it a generic primitive (button, tooltip, table, sparkline, chip)?
+  → it already exists in the DS layer. Use it. Do NOT re-implement.
+Is it Unlighthouse-domain UI used by ≥2 unrelated features?
+  → app/components/ (auto-imported, bare name)
+Is it Unlighthouse-domain UI used by one feature?
+  → app/features/<feature>/components/ (explicit import)
+```
+
+Before building any primitive from scratch, check the DS layer first. A hand-rolled sparkline, ring, stat card, skeleton, or table is almost always a duplicate of an existing `Ui*` primitive.
+
+---
+
+## Component bans: use the wrapper, not the raw primitive
+
+The DS layer ships opinionated wrappers around Nuxt UI primitives so chrome (shadow, ring, motion, semantics) stays consistent. Raw primitives bypass the design system and are review hard-rejects.
+
+| Raw (banned) | Use instead |
+|--------------|-------------|
+| `UButton` | `UiButton` |
+| `UTooltip` | `UiTooltip` |
+| `UPopover` | `UiPopover` |
+| `UTable` | `UiTable` |
+| `UAlert` | `UiAlert` |
+| `UCard` | `UiCard` |
+| `USkeleton` | `UiSkeleton` |
+| `UChip` | `UiChip` |
+| `UInput` | `UiInput` |
+| `USelect` | `UiSelect` |
+| `UTabs` (without panel slots) | `UiTabs` (page/subnav) or `UiTogglePill` (compact segmented toggle) |
+| `UProgress` | `UiMeter` (`progress` prop for `role="progressbar"`) |
+| `UModal` (confirm dialogs) | `useConfirm()` / `UiConfirmDialog` |
+
+`UDrawer`, `UModal` (form modals and lightboxes), `USlideover`, `UAccordion`, `USwitch`, `UFormField`, `UDropdownMenu`, `USeparator`, and reka `Splitter*` have no wrapper yet; use them raw, themed via `app.config.ts`.
+
+---
+
+## Voice & Copy
+
+COPY.md records reused dashboard strings and follows this section. GLOSSARY.md owns navigation nouns.
+
+UI strings, empty states, error messages and tooltips read like CLI output, not marketing copy. Opinionated, terminal-shaped, assumes the reader runs Lighthouse audits and edits code.
+
+| Don't | Do |
+|-------|-----|
+| "Optimize your site's performance" | "12 routes scoring below 50 on performance" |
+| "Configure scan settings" | "Set throttling, device, and route discovery" |
+| "Welcome! Let's get started" | "Connect a site to run your first audit" |
+| "There was an error" | "Scan failed: connection refused on `:3000`. Check the server is running and retry." |
+| "Good job!" | "92, passing" |
+
+**Rules:**
+- Lead with the noun and the number. State what is, not what could be.
+- File paths, route names, status codes, exact counts > adjectives.
+- Empty-state titles sell the value of the feature, not the absence of data ("Run a scan to surface render-blocking resources" > "No scans yet").
+- "View report" is canonical for opening a scan result. No "Learn more", "Get started", "Discover", "Unlock".
+- Error strings name the failure and the next action in one sentence.
+- Button labels are `verb + object`: `Run scan`, `Export results`, `View report`. Never `OK`, `Submit`, or bare verbs.
+- Score copy pairs number with status: `92, passing` not `Good`.
+- Severity labels: `critical / serious / moderate / minor / info`. Match audit conventions; do not soften.
+
+---
+
+## Diagnose, don't display
+
+Every score, hero metric and audit row earns its place by answering **"so what?"** in a way the user can act on without leaving the page.
+
+- A naked score is a vanity tile. Pair it with a status word (`passing / needs work / poor`) or a delta vs the prior scan.
+- Metric cards (`MetricStatCard`) ship value + distribution + percentile row by default. A bare value is incomplete.
+- Issue/finding rows carry severity, affected page count, and an expandable page list. A row without affordance is a stat, not a diagnosis.
+- Result tables include the action: "View report", "Open route", "Copy selector". If the user has to take a value elsewhere to understand it, the view failed.
+
+---
+
+## Colors
+
+### Mode
+
+Light **and** dark. `colorMode.preference: 'system'`. Every surface must resolve through semantic `--ui-*` tokens so both modes work without per-mode class pairs. Never hardcode a color that only reads in one mode.
+
+### Identity
+
+```ts
+// packages/ui/app/app.config.ts
+ui: { colors: { primary: 'emerald', neutral: 'zinc', pro: 'emerald' } }
+```
+
+App tokens override the canonical layer without changing the mirror.
+`packages/ui/app/assets/css/brand.css` defines Warm Chalk (`#F2EFE8`), Warm Obsidian (`#07080A`), and Signal Emerald (`#10B981`).
+`Brand` pairs the product name with `UnlighthouseMark`, the Chromatic Spark Strobe vector asset.
+The mark uses five sparks above 20px and three sparks at smaller sizes.
+Its chromatic colors are registered brand assets.
+
+- **Primary CTAs** resolve to inverted neutral (`bg-inverted` / `text-inverted`), near-white on dark and dark slate on light. The "lit from above" Vercel / Linear pattern. The CTA reads as a typographic moment, not a colored splash.
+- **Signal Emerald** supplies the primary and `pro` token scales. Standard CTAs retain inverted neutral styling.
+- **Active nav, selected rows, hovered links** use `text-highlighted` and `bg-elevated`, never a saturated tint.
+
+### Semantic tokens (never hardcode hex)
+
+**Text:** `text-default`, `text-muted` (secondary), `text-dimmed` (tertiary), `text-highlighted` (active), `text-toned` (labels), `text-inverted` (on CTAs).
+
+**Backgrounds:** `bg-default` (page), `bg-elevated` (cards), `bg-muted` (pills), `bg-accented` (hover), `bg-inverted` (CTAs).
+
+**Borders:** `border-default`, `border-accented` (active).
+
+Prefer Nuxt UI shorthands. Use `[var(--ui-*)]` only for opacity modifiers or `color-mix()`. Never write a raw hex in a template; route status hex through the composables below.
+
+### Status & vocabulary colors
+
+Saturated color in chrome is permitted only when it encodes information. Source it, never inline it.
+
+| Need | Source (`layers/design-system/app/composables/`) |
+|------|--------------------------------------------------|
+| Status (`success / error / warning / info / neutral`) | `semanticColors`, `thresholdToSemantic(value, good, poor)`, `thresholdHex(...)` |
+| Health rollup (`healthy / attention / issues / unknown`) | `healthToSemantic`, `healthColors` |
+| Chart series identity | `dataVizColors` (`vizColorMap`) |
+| Lighthouse score → color / label | `useScoreColor()` (app): `scoreToColor`, `scoreToRingColor`, `scoreToLabel` |
+
+Lighthouse thresholds: `>= 0.9` success, `>= 0.5` warning, `< 0.5` error.
+
+### Color budget
+
+Before adding color outside the registered brand mark, check its purpose.
+Use the matching composable for status, health, or chart series identity.
+Use neutral tokens for decoration.
+
+---
+
+## Typography
+
+| Token | Font | Usage |
+|-------|------|-------|
+| `--font-sans` / `--font-display` | Hubot Sans (variable, wght 200 to 900, wdth 75 to 125%) | Body, UI, headings |
+| `--font-mono` | Fira Code | URLs, route paths, status codes, raw audit output |
+
+Hubot Sans is a single variable family driving both body and display via axis tokens; there is no separate display font. Avoid the top 5 web fonts (Inter, Roboto, Open Sans, Lato, Montserrat) and bare `system-ui`.
+
+**Type axes** (`:root` in `css/global.css`, the single source of truth):
+
+```css
+--wght-body: 430;  --wght-emphasis: 540;  --wght-heading: 620;  --wght-title: 680;  --wght-numeral: 560;
+--wdth-body: 100%; --wdth-heading: 92%;   --wdth-numeral: 95%;
+--tracking-tight: -0.02em; --tracking-snug: -0.01em; --tracking-eyebrow: 0.08em;
+--size-title: 1.5rem; --size-heading: 1.125rem; --size-subheading: 1rem;
+```
+
+`.dashboard-theme` overrides the size tokens to a denser tier (title 1rem / heading 0.8125rem / sub 0.75rem) and sets tabular numerals globally. Use the semantic text classes (`.text-title`, `.text-heading`, `.text-subheading`, `.numerals-display`, `.eyebrow`) so context retunes them automatically.
+
+Use `tabular-nums` / `.numerals-display` on every columnar or hero number: scores, durations, byte counts, and percentages. Type scale is rem-fixed; this is application UI, so avoid `clamp()` fluid scales in dashboard text. With chrome stripped of saturation, typography carries the hierarchy color used to provide; lean on size, weight, and width axes.
+
+---
+
+## Surfaces, elevation & radius
+
+Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.** `UiAtmosphere` is the sole exception for focused threshold surfaces such as onboarding; it never appears behind audit data. Hierarchy follows a light-from-above depth ladder defined in `packages/ui/app/assets/css/brand.css`:
+
+- **L0 canvas (`--ui-bg`):** Warm Chalk (`#F2EFE8`) in light, Warm Obsidian (`#07080A`) in dark.
+- **L1 cards (`--ui-card-bg`):** Warm Paper (`#FAF8F4`) in light, `#11141B` in dark. Use default `<UiCard>`; avoid `variant="surface"` or gray boxes (`bg-muted`, `bg-default/60`) nested inside lifted cards. Separate grouped fields with hairline dividers (`border-t border-default`) instead of boxed sub-containers.
+- **L2 emphasis (`--ui-card-bg-emphasis`):** `#FFFFFF` in light, lifted obsidian in dark. Max one per page.
+- **L3 overlays (`--ui-overlay-bg`):** `#FFFFFF` in light, lifted obsidian in dark for floating tooltips, popovers, dropdowns, and chart tooltips. Modals use `--ui-card-bg`; slideovers that host cards stay on `--ui-bg`.
+- **Controls & hover (`--ui-input-bg`, `--ui-control-bg`, `--ui-hover-bg`, `--ui-segmented-*`):** Inputs and secondary buttons render `#FFFFFF` in light mode and sunken/elevated obsidian in dark mode. Interactive rows and buttons inside cards use `hover:bg-(--ui-hover-bg)` (never `hover:bg-elevated`, which matches L1 cards, or `hover:bg-muted`, which darkens in dark mode). Segmented controls recess the track (`--ui-segmented-track-bg`) and lift the active tile (`--ui-segmented-active-bg`).
+
+Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build and break the runtime remap). Components reference **only** the presets:
+
+| Preset | Use |
+|--------|-----|
+| `--elevation-inset` | Recessed carved edge: resting stat cards, skeletons |
+| `--elevation-flat` | 1px hairline, zero lift: dashboard cards, table shells |
+| `--elevation-raised` | Resting drop shadow + bevel: marketing cards, hover |
+| `--elevation-overlay` | Atmospheric shadow: modals, drawers, alerts |
+| `--elevation-popover` | Atmospheric + brand bevel: tooltips, popovers, dropdowns |
+| `--elevation-emphasis` | The one in-page contrast move: max one surface per page |
+| `--elevation-hover` | Accent-tinted halo, hover-only |
+
+`.dashboard-theme` remaps `--elevation-raised` to `--elevation-flat`, so dashboard cards resolve to a hairline ring and sit flat instead of floating. `--shadow-focus` is the standalone focus ring, orthogonal to the ladder.
+
+**Radius:** `--ui-radius: 0.5rem`. `rounded-full` for dots, avatars, and status pills; `rounded-md` for badges, buttons, and inputs; `rounded-lg` for cards, panels, modals, tooltips, and popovers. `rounded-xl` and `rounded-2xl` are absent by design; if a surface looks soft, drop a tier.
+
+---
+
+## Buttons
+
+`UiButton` exposes one styling knob: a semantic `purpose` prop. There is no raw `color` / `variant`.
+
+| `purpose` | Intent | Resolves to |
+|-----------|--------|-------------|
+| `cta` | Primary commit / page action | neutral solid (inverted) |
+| `secondary` (default) | Alternative action | neutral outline |
+| `quiet` | Low-emphasis: icon-only, inline, nav, alerts | neutral ghost |
+| `danger` | Destructive | error soft (ghost when icon-only) |
+| `link` | Tertiary action below a cta/secondary | neutral link, no chrome |
+
+`cta` at `lg`/`xl` gets the full cursor-tracked CTA motion; smaller and `quiet` buttons stay subtle.
+Standard CTAs use inverted neutral tokens.
+
+---
+
+## Spacing, density & motion
+
+4pt base grid: `1 2 3 4 6 8 12 16`. Avoid `5 7 9 10 11`. Density tokens (`--density-card-padding`, `--density-element-gap`, `--density-section-gap`) are the central knobs consumed by `UiCard`: tune there, not per-page. Dashboards use the compact end; reserve generous spacing (`py-12`+) for onboarding and marketing surfaces.
+
+Motion-v is imported directly in components (`import { m } from 'motion-v'`); there is no Nuxt module in this version. Easing tokens:
+
+```css
+--ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+--ease-spring:   cubic-bezier(0.34, 1.56, 0.64, 1);
+--ease-exit:     cubic-bezier(0.4, 0, 1, 1);
+```
+
+Hover/toggle 150 to 200ms standard; enter 200ms standard; leave 100 to 150ms exit; reveal-with-overshoot 400ms spring. No animation over 400ms in dashboard surfaces. Stagger only on initial load, never on data refresh. `prefers-reduced-motion` collapses entrances to instant opacity. Focus uses `focus-visible:ring-2`, never `focus:`.
+
+---
+
+## Data visualization
+
+Charts and sparklines come from the DS layer (`UiSparkline`, `UiStat` / `UiStats`, `UiTrend`, `UiTable*`), plus the chart-frame helpers (`UiChartFrame`, `UiChartTooltip`, `useChartHover`, `useChartBrush`, `useChartTickPlan`). Series colors resolve through `dataVizColors`; metric and score colors resolve through `useScoreColor`. A sparkline without a legend uses a neutral token. Distribution histograms color bars by threshold band via the semantic palette. Never hand-roll a chart primitive the layer already ships.
+
+---
+
+## Formatting
+
+Display values go through shared formatters, never inline `toFixed` / `Intl` calls.
+
+| Need | Source |
+|------|--------|
+| Friendly counts (1.2K, 45M) | `useHumanFriendlyNumber` (`formatting.ts`) |
+| Plain number / percent / currency | `formatNumber`, `formatPercent`, `formatCurrency` (`formatting.ts`) |
+| Relative time | `formatTimeAgo` (`formatting.ts`) |
+| Trend delta % | `calcTrendPercent` (`formatting.ts`) |
+| Clamp / percent-change math | `clamp`, `percentChange` (`utils/number.ts`) |
+| App-side formatting helpers | `useFormat()` (`app/composables/useFormat.ts`) |
+
+---
+
+## Manual review checklist
+
+Rules not enforced by components:
+
+- Use DS wrappers, never the raw banned primitives (see Component bans).
+- No new components in `layers/design-system/`: it is a mirror; app UI goes in `app/components/` or `app/features/*/components/`.
+- Check the DS layer before hand-rolling any primitive (sparkline, ring, stat, skeleton, table).
+- No `text-gray-*` / `slate-*` / `zinc-*` / `stone-*` literals: use semantic `--ui-*` tokens. Both light and dark must resolve.
+- No hardcoded hex / rgb / rgba in templates; status color goes through `semanticColors` / `dataVizColors` / `useScoreColor`. Inline `:style` for *computed geometry* (width / height / left) or *sourced colors* is fine.
+- No `bg-white` / `text-black`, no `backdrop-blur`, no glass or mesh. Decorative gradients are restricted to canonical `UiAtmosphere` threshold surfaces.
+- No drop shadows on cards beyond the elevation presets; overlays use `--elevation-popover`.
+- No `rounded-xl` / `rounded-2xl`; cards `rounded-lg`, controls `rounded-md`.
+- No emoji in UI copy. No bouncy easing beyond `--ease-spring`.
+- `font-mono` + `truncate` + `UiTooltip` for URLs / selectors / routes in tables.
+- Numeric columns right-aligned, `tabular-nums`. Tap targets ≥ 44×44px on mobile. Body text ≥ 14px (prefer 16px). Contrast AA minimum.
+- "View report" is the canonical label for opening a scan result.
+
+---
+
+## Design Decisions
+
+- **Persistent dashboard shell.** AppSidebar and the header stay mounted across Browse, Sites, Scans, and Agents. Compare and onboarding use dedicated layouts.
+- **Site switching belongs in the header.** Search by site name or host. Keep the scan section on the destination site's latest scan. Discard source scan IDs and route IDs. If no scan exists, open site history.
+- **Canonical navigation refresh.** Shell, navigation, tabs, terminal, and contrast tokens follow nuxtseo.com commit `f944d7773bf4c2a76097f8166f8fc075950e1b1e`. Preserve Unlighthouse assets and existing atmosphere tokens. The shell permits skip-link focus. The terminal uses purpose-driven buttons.
+- **Agents setup uses local tools.** MCP runs through stdio. Skill instructions save manually as SKILL.md. Setup commands use the original project root and installed v1 executable.
+
+- **DS layer is a canonical mirror, not editable in-tree.** `packages/ui/layers/design-system` is copied one-way from `nuxtseo.com`. Adopt it as-is; never add Unlighthouse-specific components there (a resync wipes them). App UI lives in `app/components/` (cross-feature) or `app/features/*/components/` (feature-local, explicit import).
+- **Atmosphere at the front door only.** Onboarding retains `UiFocusedSurface` and maps its twilight gradient to neutral ash locally. Audit data surfaces remain quiet.
+- **Light + dark via `system`.** The dashboard is an SPA (`ssr: false`) with `colorMode.preference: 'system'`. Every surface resolves through semantic tokens; no per-mode class pairs.
+- **Chromatic Spark Strobe identity.** App tokens use emerald and zinc, with Warm Chalk and Warm Obsidian surfaces. Standard CTAs invert to neutral (`bg-inverted`).
+- **`UiButton` uses purpose.** `cta / secondary / quiet / danger / link` map to fixed color and variant pairs.
+- **Hubot Sans is the only family.** One variable font (wght 200 to 900, wdth 75 to 125%) drives body and display via axis tokens; Fira Code for mono. No separate display family.
+- **Two-tier elevation in CSS vars.** Components reference `--elevation-*` presets only; `.dashboard-theme` remaps `raised → flat` so dense data surfaces sit on a hairline ring.
+- **`.dashboard-theme` must wrap the app root.** It was applied nowhere, so every card rendered at editorial elevation/type scale; `packages/ui/app/app.vue` now wraps `NuxtLayout`/`NuxtPage` in it, inside `UApp`.
+- **Text budget and disclosure.** Keep card headers, section headers, and controls free of inline prose descriptions or decorative eyebrows. Move methodology, score formulas, and scope caveats into `UiHelpLabel` or collapsed `UiDisclosure`.
+- **Canonical DS sync.** `packages/ui/layers/design-system` is synced with `nuxtseo.com` (`UiTable`, `UiProgressCircle` color/rounded, `UiSegmentedBar`, `UiDisclosure`, `UiHelpLabel`, `UiTogglePill`, `UiTrend`, `:where()` CSS seams, contrast fixes). Local `Disclosure.vue`, `DistributionBar.vue`, and `UiPillSelect.vue` were removed in favor of canonical primitives.
+
+### Upstream queue (nuxtseo.com DS)
+
+Local patterns that remain candidates for upstreaming:
+
+- A threshold-aware muted variant of `UiTableTrendCell` (compare's noise-threshold pattern, currently in `features/compare/presentation.ts`).
+- **Check terminology in UI.** User-facing copy uses `Check` and `Checks` (`Issues by check`, `Check changes`, `View Insights`). Internal command, config, and route identifiers (`pack.list`, `pack.run`, `/packs/[pack]`) stay unchanged.
+- The findings-accordion pattern (severity + count + expandable route list), shared across check reports via `FindingsAccordion.vue`.

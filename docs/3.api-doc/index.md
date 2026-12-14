@@ -1,13 +1,6 @@
 ---
 title: "API Reference"
-description: "Complete API reference for Unlighthouse core functions, context methods, and hooks system for building custom integrations."
-keywords:
-  - unlighthouse api
-  - unlighthouse programmatic
-  - createUnlighthouse
-  - useUnlighthouse
-  - unlighthouse hooks
-  - unlighthouse integration api
+description: "Programmatic Node.js API reference for createUnlighthouseHost, CrawlSession controls, and host hooks."
 navigation:
   title: "API Reference"
 relatedPages:
@@ -19,250 +12,112 @@ relatedPages:
     title: Configuration Guide
 ---
 
-Programmatic API for building custom integrations and extending Unlighthouse functionality. Use these functions to create custom providers, respond to scan events, and integrate with your build tools.
+Use `createUnlighthouseHost` for programmatic scans in Node.js.
+Keep the returned host and pass it to your integration code.
 
-## Core Package
-
-Functions from `@unlighthouse/core`:
-
-### `createUnlighthouse()`{lang="ts"}
-
-- **Type:** `(userConfig: UserConfig, provider?: Provider) => Promise<UnlighthouseContext>`{lang="ts"}
-
-  This is the entry point to using Unlighthouse, it will initialise Unlighthouse with the provided configuration and an optional provider.
-
-  When no provider is given, a default provider is created which will try and resolve route definitions and URLs.
-
-  ```ts
-  import { createUnlighthouse } from '@unlighthouse/core'
-
-  createUnlighthouse(
-    // config
-    { configFile: 'mysite.config.ts' },
-    // provider
-    {
-      name: 'custom',
-      // some custom implementation to find the route definitions
-      routeDefinitions: () => generateRouteDefinitions(),
-    }
-  )
-  ```
-
-### `defineUnlighthouseConfig()`{lang="ts"}
-
-- **Type:** `(userConfig: UserConfig) => Promise<UnlighthouseContext>`{lang="ts"}
-
-  A simple define wrapper to provide typings to config definitions. This is primarily used when creating a
-  config file `unlighthouse.config.ts`
-
-  Powered by [c12](https://github.com/unjs/c12).
-
-  ```ts
-  import { defineUnlighthouseConfig } from 'unlighthouse/config'
-
-  export default defineUnlighthouseConfig({
-    site: 'harlanzw.com'
-  })
-  ```
-
-### `generateClient()`{lang="ts"}
-
-- **Type:** `(options: GenerateClientOptions) => Promise<void>`{lang="ts"}
-
-  This copies over the client from `@unlighthouse/ui` to be used to render our scans details.
-
-  It's publicly exposed to provide a tight integrations for custom client builds, such as the CI build.
-
-  ```ts
-  import { generateClient } from '@unlighthouse/core'
-
-  // ...
-  logger.info('Generating static client.')
-  await generateClient({ static: true })
-  logger.success(`Static client generated at \`${unlighthouse.runtimeSettings.generatedClientPath}\`, ready for hosting.`)
-  ```
-
-### `useUnlighthouse()`{lang="ts"}
-
-- **Type:** `() => UnlighthouseContext`{lang="ts"}
-
-  Unlighthouse makes use of a [composition API](https://github.com/unjs/unctx) to retain the core state. This allows you to access unlighthouse _anywhere_,
-  which is great to avoid transferring state between your logic.
-
-  ```ts
-  import { useUnlighthouse } from '@unlighthouse/core'
-
-  // access the lighthouse context, pick out the worker
-  const { worker } = useUnlighthouse()
-  // force whichever route matches home.md to be re-scanned
-  worker.invalidateFile('/home.md')
-  ```
-
-### `useLogger()`{lang="ts"}
-
-- **Type:** `() => void`{lang="ts"}
-
-  Get the global logger instance. This is useful for tight unlighthouse integrations which want to make use of the
-  `debug` config.
-
-  ```ts
-  import { useLogger } from '@unlighthouse/core'
-
-  // you need to instantiate the logger to get the instance
-  const logger = useLogger()
-  // force whichever route matches home.md to be re-scanned
-  logger.debug('Something weird has happened')
-  ```
-
-## @unlighthouse/server
-
-Functions exposed from the `@unlighthouse/server` package.
-
-This package is used for instances where unlighthouse is running without a provider which has an accessible web server. For instance
-running Unlighthouse with the `cli` provider will use this package.
-
-### `createServer()`{lang="ts"}
-
-- **Type:** `() => Promise<void>`{lang="ts"}
-
-  Creates a [h3](https://github.com/unjs/h3) app which uses [listhen](https://github.com/unjs/listhen) as a web server.
-  This is used to host the API and the client.
-
-  ```ts
-  import { createServer } from '@unlighthouse/server'
-
-  // ...
-  const { server, app } = await createServer()
-  // server is an instance of listhen, app is an instance of h3
-  await unlighthouse.setServerContext({ url: server.url, server: server.server, app })
-  await unlighthouse.start()
-  ```
-
-## Unlighthouse Context
-
-Functions exposed from unlighthouse context provided by `useUnlighthouse()` or `createUnlighthouse()` .
-
-### `start()`{lang="ts"}
-
-- **Type:** `() => Promise<UnlighthouseContext>`{lang="ts"}
-
-  Start the client and the queue worker. A server context must be provided before this function is called.
-
-### `setCiContext()`{lang="ts"}
-
-- **Type:** `() => Promise<UnlighthouseContext>`{lang="ts"}
-
-  Running Unlighthouse via CI does not require a server or the client, so we have a special utility for it.
-
-### `setServerContext()`{lang="ts"}
-
-- **Type:** `(arg: ServerContextArg) => Promise<UnlighthouseContext>`{lang="ts"}
-
-  To use Unlighthouse with a client, it needs a server / app to register the API and client middleware.
-
-### `setSiteUrl()`{lang="ts"}
-
-- **Type:** `(url: string) => void`{lang="ts"}
-
-  Sets the site URL that will be scanned if it's not known at initialisation.
-
-## Hooks
-
-Unlighthouse provides hooks using [hookable](https://github.com/unjs/hookable) which allow you tailor the core behaviour.
-
-Hooks can be accessed on the `hooks` property of the context and will always return a `Promise<void>|void`.
+## Create a host
 
 ```ts
-export type HookResult = Promise<void> | void
-```
+import { createUnlighthouseHost } from 'unlighthouse'
 
-```ts
-import { useUnlighthouse } from '@unlighthouse/core'
-
-const { hooks } = useUnlighthouse()
-
-hooks.hook('task-complete', (path, response) => {
-  console.log('task is finished at path', path)
+const host = await createUnlighthouseHost({
+  userConfig: {
+    site: 'https://example.com',
+    urls: ['/', '/about'],
+  },
+  behavior: { ws: null },
 })
 ```
 
-### `site-changed`{lang="ts"}
+`userConfig` loads alongside your config file.
+`behavior.ws: null` disables WebSocket broadcasting for scripts without a dashboard.
+The factory also accepts an explicit `logger`, `env`, and custom `packs`.
 
-- **Type:** `(site: string) => HookResult`{lang="ts"}
+## Prepare resolved config
 
-  It's possible the site is not known at initialisation, this hook is called when it's set or changed.
+Use `onResolvedConfig` before the host derives output paths and initializes adapters.
 
-  ```ts
-  hooks.hook('site-changed', (site) => {
-    // generate payload for site
-  })
-  ```
+```ts
+import { createUnlighthouseHost } from 'unlighthouse'
 
-### `worker-finished`{lang="ts"}
+const host = await createUnlighthouseHost({
+  userConfig: { site: 'https://example.com' },
+  onResolvedConfig(config) {
+    console.log(config.site)
+  },
+})
+```
 
-- **Type:** `() => HookResult`{lang="ts"}
+## Start and await a scan
 
-  Called when the worker has finished processing all queued routes. Will be called multiple times if routes are re-queued.
+```ts
+const crawl = await host.start()
+const { scanId, summary } = await crawl.done
+console.log(scanId, summary.completed, summary.failed)
+```
 
-  Mostly useful for the CI environment.
+`start()` returns a `CrawlSession` handle for the scan.
+Await `crawl.done` for completion and scan failures.
 
-  ```ts
-  hooks.hook('worker-finished', () => {
-    console.log('all done :)')
-  })
-  ```
+| `CrawlSession` member | Purpose |
+| --- | --- |
+| `stats()` | Read discovered, scanned, failed, and total counts. |
+| `state()` | Read scan status. |
+| `cancel(reason?)` | Cancel the scan. |
+| `capabilities.pausable` | Check whether pause and resume are supported. |
+| `pause()` and `resume()` | Control a supported crawler. |
+| `events` | Iterate scan events. |
+| `subscribe(handler)` | Subscribe and receive an unsubscribe function. |
+| `replay(count)` | Read recent buffered events. |
 
-### `route-definitions-provided`{lang="ts"}
+## Register hooks
 
-- **Type:** `(routeDefinitions: any[]) => HookResult`{lang="ts"}
+Register hooks before starting the scan:
 
-  When route definitions are provided to Unlighthouse this function will be called useful for delaying internal logic
-  until the definitions are found.
+```ts
+host.hooks.hook('scan:route-complete', ({ url, metrics }) => {
+  console.log(url, metrics.scorePerformance)
+})
 
-### `visited-client`{lang="ts"}
+host.hooks.hook('scan:complete', ({ scanId, summary }) => {
+  console.log(scanId, summary.completed)
+})
+```
 
-- **Type:** `() => HookResult`{lang="ts"}
+Hook payloads contain typed scan data.
+`scan:route-complete` contains extracted metrics instead of the full Lighthouse result.
+Config-file `hooks` and Puppeteer page hooks are unsupported.
 
-  Called when a user visits the path of the `@unlighthouse/ui` for the first time. Useful for starting the worker on-demand.
+## Read reports and export the dashboard
 
-  ```ts
-  // only start when the user wants to see the client
-  hooks.hookOnce('visited-client', () => {
-    unlighthouse.start()
-  })
-  ```
+After initializing the host, read scan records through storage:
 
-### `task-added`{lang="ts"}
+```ts
+const { items } = await host.handlerCtx.storage.routes.listForScan(crawl.scanId)
+console.log(items)
+host.runtimeSettings.currentScanId = crawl.scanId
+await host.generateClient({ static: true })
+await host.close?.()
+```
 
-- **Type:** `(path: string, response: UnlighthouseRouteReport) => HookResult`{lang="ts"}
+`host.core` and `host.handlerCtx` require initialized adapters.
+Call `start()`, `setServerContext()`, or `generateClient()` before accessing them.
+Hook registration does not require storage initialization.
 
-  Fired when a new task is added to the queue worker.
+## Command registry
 
-### `task-started`{lang="ts"}
+`@unlighthouse/contracts/commands` exports the `commands` registry shared across HTTP, CLI, UI, and MCP transports.
+Inspect all registered command schemas and routes at runtime with `manifest`, or read the [MCP tool mapping](/integrations/mcp#exposed-tools).
 
-- **Type:** `(path: string, response: UnlighthouseRouteReport) => HookResult`{lang="ts"}
+## Checks
 
-  Fired when a task has started to work.
+Built-in checks reconcile scan results into typed reports, including `overview`, `cwv`, `crux`, `images`, `js-bundle`, `a11y-quick-wins`, `seo-basics`, `best-practices`, `insights`, and `agentic-browsing`.
+Run checks via `pack.list`, `pack.summaries`, and `pack.run`, or register custom checks through `packs` in config or `createUnlighthouseHost({ packs })`.
 
-### `task-complete`{lang="ts"}
+## Low-level adapters
 
-- **Type:** `(path: string, response: UnlighthouseRouteReport, taskName: string) => HookResult`{lang="ts"}
+`@unlighthouse/core` exports the core factory and adapters.
+Use them when you need custom storage, crawling, seeds, or auditors.
+The host factory supplies the Node.js runtime for ordinary integrations.
 
-Fired when a task has completed it's work.
-
-### `discovered-internal-links`{lang="ts"}
-
-- **Type:** `(path: string, internalLinks: string[]) => HookResult`{lang="ts"}
-
-Fired when a path discovered internal links, used for "crawl" mode.
-
-### `puppeteer:before-goto`{lang="ts"}
-
-- **Type:** `(page: Page) => HookResult`{lang="ts"}
-
-Fired before Lighthouse navigates the page to its URL.
-Unlighthouse re-applies the configured cookies, extra headers and
-user agent before it calls this hook.
-
-Use it to prepare the page. For example, intercept requests, inject a
-script, or seed extra state.
+See [Migrating to v1](/guide/guides/migrating-to-v1) for removed global accessors and provider APIs.

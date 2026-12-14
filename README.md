@@ -1,90 +1,124 @@
-![unlighthouse - Scan your entire website with Google Lighthouse.](https://repository-images.githubusercontent.com/423079536/c88a81ee-43ec-40fc-a615-1d29bbeaaeb4)
+![Unlighthouse: Scan your entire website with Google Lighthouse.](./.github/banner.png)
 
 <h1>Unlighthouse</h1>
 
 [![npm version][npm-version-src]][npm-version-href]
 [![npm downloads][npm-downloads-src]][npm-downloads-href]
 [![License][license-src]][license-href]
-<a href="https://skilld.dev/gh/harlan-zw/unlighthouse">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://skilld.dev/b/harlan-zw/unlighthouse?theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://skilld.dev/b/harlan-zw/unlighthouse?theme=light">
-    <img alt="Skill repository on skilld.dev" src="https://skilld.dev/b/harlan-zw/unlighthouse?theme=light">
-  </picture>
-</a>
 
 <p align="center">
-Unlighthouse scans your entire site using Google Lighthouse,<br> with a modern UI, minimal config and smart sampling.
+Scan your entire website with Google Lighthouse 13, checks, scan comparisons, CI budgets, and a local MCP server.
 </p>
 
-<p align="center"><a href="https://inspect.unlighthouse.dev/">View Demo</a></p>
+<p align="center"><a href="https://demo.unlighthouse.dev/">View Demo</a> &middot; <a href="https://unlighthouse.dev/v1/guide/getting-started/installation">Documentation</a></p>
 
 <p align="center">
 <table>
 <tbody>
+<tr>
 <td align="center">
-<sub>Made possible by my <a href="https://github.com/sponsors/harlan-zw">Sponsor Program 💖</a><br> Follow me <a href="https://twitter.com/harlan_zw">@harlan_zw</a> 🐦 • Join <a href="https://discord.gg/275MBUBvgP">Discord</a> for help</sub><br>
+<sub>Supported by the <a href="https://github.com/sponsors/harlan-zw">Sponsor Program</a><br>Follow <a href="https://x.com/harlan_zw">@harlan_zw</a> on X • Join <a href="https://discord.gg/275MBUBvgP">Discord</a> for help</sub><br>
 </td>
+</tr>
 </tbody>
 </table>
 </p>
 
-## Quick Setup
+## Requirements
 
-Run the following command:
+- Node.js `>= 24.13.1`
+
+## Quickstart
+
+### Interactive CLI and dashboard
+
+Run a scan and open the local dashboard:
 
 ```bash
-npx unlighthouse --site <your-site>
-# or PNPM
-pnpm dlx unlighthouse --site <your-site>
+npx unlighthouse@beta --site https://example.com
+# or pnpm
+pnpm dlx unlighthouse@beta --site https://example.com
 ```
 
-> [!TIP]
-> Using an AI agent? Get the unlighthouse Skill on [skilld.dev/gh/harlan-zw/unlighthouse](https://skilld.dev/gh/harlan-zw/unlighthouse).
+### CI runner
 
-_Requirements: Node >= 22.18.0._
+Install the package in your project and run `unlighthouse-ci` to check score budgets and export reports:
 
-## Getting Started
+```bash
+pnpm add -D unlighthouse@beta
+pnpm exec unlighthouse-ci --site https://example.com --budget 80 --reporter json
+```
 
-Install instructions for all integrations can be found on the [docs](https://unlighthouse.dev/) site.
+### MCP server for AI agents
 
-Need a hand? Join the [Discord](https://discord.gg/275MBUBvgP) for one-on-one help.
+Add the local stdio MCP server (`unlighthouse-mcp`) to Claude Code or another MCP client:
 
-### gitignore
+```bash
+claude mcp add unlighthouse -- npx -y -p unlighthouse@beta unlighthouse-mcp --site https://example.com
+```
 
-Unlighthouse will save your reports in `outputDir`,
-it's recommended you .gitignore these files.
+### Agent Skill
 
-```shell
+Generate an Agent Skill for this package with [skilld](https://github.com/harlan-zw/skilld):
+
+```bash
+npx skilld add unlighthouse
+```
+
+## Checks
+
+Unlighthouse includes ten built-in checks:
+
+- `overview`: sub-1KB summary with category averages, score distribution, worst routes, and template groups
+- `cwv`: performance metrics across audited URLs with source and coverage
+- `crux`: Chrome User Experience Report field metrics joined per route
+- `images`: image optimization findings and estimated byte savings
+- `a11y-quick-wins`: accessibility violations grouped by rule with element samples
+- `js-bundle`: unused, blocking, duplicated, and third-party JavaScript findings
+- `seo-basics`: SEO audit findings and crawlability checks
+- `best-practices`: Lighthouse Best Practices findings grouped by rule
+- `insights`: Lighthouse performance insights ranked by estimated metric savings
+- `agentic-browsing`: Lighthouse 13 WebMCP, `llms.txt`, and agent accessibility checks
+
+You can also register the opt-in `@unlighthouse/core/packs/nuxt` check or custom checks.
+
+## Storage and `.gitignore`
+
+Unlighthouse stores scan databases, report blobs, and generated dashboards under `outputPath` (`.unlighthouse` by default). Add `.unlighthouse` to `.gitignore`:
+
+```text
 .unlighthouse
 ```
 
-#### Debugging
+## Debugging
 
-If you run into any issues with Unlighthouse, the first step should be to re-run the scan with debugging enabled.
+Enable debug logging when diagnosing configuration, discovery, or browser errors:
 
 ```bash
-# NPM
-npx unlighthouse --site unlighthouse.dev --debug
-# or PNPM
-pnpm dlx unlighthouse --site unlighthouse.dev --debug
+npx unlighthouse@beta --site https://example.com --debug
 ```
 
-## Docs
+## Documentation
 
-Integration instructions, Guides, API and config spec can be found on [docs](https://unlighthouse.dev/) site.
+- [Installation](https://unlighthouse.dev/v1/guide/getting-started/installation)
+- [CLI](https://unlighthouse.dev/v1/integrations/cli)
+- [CI/CD](https://unlighthouse.dev/v1/integrations/ci)
+- [MCP for AI Agents](https://unlighthouse.dev/v1/integrations/mcp)
+- [Self-Hosted](https://unlighthouse.dev/v1/integrations/self-hosted)
+- [Configuration](https://unlighthouse.dev/v1/guide/guides/config)
+- [API Reference](https://unlighthouse.dev/v1/api-doc)
 
 ## Sponsors
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/harlan-zw/static/main/sponsors.svg">
-    <img src='https://raw.githubusercontent.com/harlan-zw/static/main/sponsors.svg' alt='Sponsors'/>
+    <img src="https://raw.githubusercontent.com/harlan-zw/static/main/sponsors.svg" alt="Sponsors">
   </a>
 </p>
 
 ## License
 
-Licensed under the [MIT license](https://github.com/harlan-zw/unlighthouse/blob/main/LICENSE.md).
+Licensed under the [MIT license](./LICENSE.md).
 
 <!-- Badges -->
 [npm-version-src]: https://img.shields.io/npm/v/unlighthouse/latest.svg?style=flat&colorA=18181B&colorB=28CF8D

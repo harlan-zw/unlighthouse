@@ -1,4 +1,4 @@
-name: CI
+name: Test
 
 on:
   # No paths-ignore: the `changes` job skips the other jobs on docs-only changes,
@@ -6,7 +6,7 @@ on:
   push:
     branches:
       - main
-  # Every base, so stacked pull requests are tested too.
+      - v1
   pull_request:
 
 concurrency:
@@ -17,25 +17,18 @@ permissions:
   contents: read
 
 jobs:
-  # Decides whether the other jobs run. A job skipped by `if:` still reports its
-  # check as passed, so a docs-only pull request can merge when checks are
-  # required. An event-level `paths-ignore` skips the whole workflow instead, and
-  # required checks never report.
   changes:
     runs-on: ubuntu-24.04-arm
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
-          # All commits and trees, for the merge base. The diff reads names only,
-          # so it needs no blobs.
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
       - id: diff
         env:
-          # Globs, one per line. A change to these paths alone skips the other jobs.
           PATHS_IGNORE: |
             **/README.md
             docs/**
@@ -45,24 +38,17 @@ jobs:
           base=
           head=$GITHUB_SHA
           if [ -n "$PR_BASE" ]; then
-            # Pull request: what the checked-out merge commit changes against the base
-            # branch. The other jobs test this merge commit, not the pull request head.
             base=$GITHUB_SHA^1
           elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then
             if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
-              # Default branch: every job runs, docs-only pushes too. A skipped run on a
-              # docs commit would report main green while the code commit before it failed.
               echo "Push to $DEFAULT_BRANCH. Every job runs."
               echo "code=true" >> "$GITHUB_OUTPUT"
               exit 0
             else
-              # Other branch: everything it changes against the default branch.
-              # A diff of this push alone would let a docs commit turn a red branch green.
               base=origin/$DEFAULT_BRANCH
             fi
           fi
 
-          # A tag, a manual run, a new default branch: no base, so every job runs.
           if [ -z "$base" ] || [ -z "${base//0/}" ]; then
             echo "No diff base for this $GITHUB_EVENT_NAME event. Every job runs."
             echo "code=true" >> "$GITHUB_OUTPUT"
@@ -85,84 +71,130 @@ jobs:
             echo "Only ignored paths changed in $base...$head. The other jobs skip."
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
-            # Print the count only: a crafted file name could inject a workflow command.
             echo "$(wc -l <<< "$changed") paths changed in $base...$head outside PATHS_IGNORE."
           fi
 
+  runtime-windows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.0.10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.13.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Test audit download and cache recovery
+        run: pnpm exec vitest run packages/unlighthouse/test/audit-artifact.test.ts packages/unlighthouse/test/audit-download-config.test.ts packages/unlighthouse/test/compact-runtime.test.ts packages/unlighthouse/test/runtime-download.test.ts
+      - name: Build audit packages
+        run: pnpm --filter @unlighthouse/contracts --filter @unlighthouse/core --filter @unlighthouse/mcp --filter @unlighthouse/lighthouse-runtime --filter unlighthouse run build
+      - name: Pack audit runtime
+        run: pnpm --filter @unlighthouse/lighthouse-runtime pack --out "${{ runner.temp }}/audit-runtime.tgz"
+      - name: Audit with downloaded Chrome
+        env:
+          SMOKE_OUTPUT: ${{ runner.temp }}/unlighthouse-smoke
+        run: node packages/unlighthouse/scripts/smoke-runtime.ts cold "${{ runner.temp }}/audit-runtime.tgz"
+      - name: Audit with offline runtime reuse
+        env:
+          SMOKE_OUTPUT: ${{ runner.temp }}/unlighthouse-smoke
+        run: node packages/unlighthouse/scripts/smoke-runtime.ts offline
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: windows-audit-smoke
+          path: ${{ runner.temp }}/unlighthouse-smoke/smoke-*.json
+          if-no-files-found: ignore
+
   lint:
     needs: changes
-    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.0.10
+
+      - name: Use Node.js v24
+        uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version: v24
+          registry-url: https://registry.npmjs.org/
           cache: pnpm
-      - run: pnpm i
-      - run: pnpm lint
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm exec eslint .
 
   typecheck:
     needs: changes
-    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22.x
-          cache: pnpm
-      - run: pnpm i
-      - run: pnpm typecheck
+      - uses: actions/checkout@v7
 
-  build:
-    needs: changes
-    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.0.10
+
+      - name: Use Node.js v24
+        uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version: v24
+          registry-url: https://registry.npmjs.org/
           cache: pnpm
-      - run: pnpm i
-      - run: pnpm build
-      - run: pnpm run --if-present test:attw
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Check Cloudflare app generated types
+        run: pnpm --filter @unlighthouse/app-cloudflare run types:check
+
+      - name: Typecheck Cloudflare app
+        run: pnpm --filter @unlighthouse/app-cloudflare run typecheck
 
   test:
     needs: changes
-    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22.x
-          cache: pnpm
-      - run: pnpm i
-      - run: pnpm build
-      - run: pnpm test
+      - uses: actions/checkout@v7
 
-  test-e2e:
-    needs: changes
-    # `!cancelled()` replaces the implicit `success()`: if `changes` fails, the job runs.
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.0.10
+
+      - name: Use Node.js v24
+        uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version: v24
+          registry-url: https://registry.npmjs.org/
           cache: pnpm
-      - run: pnpm i
-      - run: pnpm build
-      - run: pnpm test:e2e
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Test Cloudflare app in workerd
+        run: pnpm --filter @unlighthouse/app-cloudflare run test
+
+      - name: Dry-run Cloudflare Worker bundle
+        run: pnpm --filter @unlighthouse/app-cloudflare run deploy:dry-run
+
+      - name: Test
+        run: pnpm run test
+
+      - name: Test attw
+        run: pnpm run test:attw
+
+      - name: Test publint
+        run: pnpm run test:publint

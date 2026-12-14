@@ -1,0 +1,31 @@
+/* Keep critical controls readable and accessible in light mode and on mobile
+   where dense desktop tables use the design system's compact label sizes. */
+.light.dashboard-theme {
+  --ui-text-success: var(--ui-color-success-800);
+  --ui-text-info: var(--ui-color-info-700);
+  --ui-text-warning: var(--ui-color-warning-800);
+}
+
+:root,
+.dark,
+.dashboard-theme {
+  --focus-ring-color: var(--ui-border-accented);
+}
+
+@media (width < 640px) {
+  .dashboard-theme :is(.text-label, .text-mini) {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}
+
+.onboarding-scan-alert .text-xs {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-motion-button__leading .animate-spin {
+    animation: none !important;
+  }
+}
