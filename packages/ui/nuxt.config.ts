@@ -103,6 +103,12 @@ export default defineNuxtConfig({
         ?.split(',')
         .map(h => h.trim())
         .filter(Boolean),
+      proxy: {
+        '/api/favicon': {
+          target: (process.env.NUXT_PUBLIC_UNLIGHTHOUSE_API_URL || 'http://localhost:5678/api').replace(/\/api\/?$/, ''),
+          changeOrigin: true,
+        },
+      },
     },
   },
   compatibilityDate: '2026-05-24',

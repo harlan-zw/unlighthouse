@@ -223,6 +223,7 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
   await emit('audit:before', {
     scanId,
     url: parsedUrl,
+    device,
     auditor: beforeMeta.auditor,
     ...(beforeMeta.layer
       ? { layer: beforeMeta.layer }
@@ -413,10 +414,16 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
     const afterAuditor = reportAuditor ?? beforeMeta.auditor
     const afterLayer = metrics.executionLayer ?? beforeMeta.layer
     logger?.debug?.(`Audited ${url} [${device}] in ${Date.now() - auditStart}ms`)
-    await emit('scan:route-complete', { scanId, url: parsedUrl, metrics })
+    await emit('scan:route-complete', {
+      scanId,
+      url: parsedUrl,
+      device,
+      metrics,
+    })
     await emit('audit:after', {
       scanId,
       url: parsedUrl,
+      device,
       auditor: afterAuditor,
       ...(afterLayer
         ? { layer: afterLayer }
@@ -434,10 +441,16 @@ export async function auditRoute(deps: RouteAuditDeps, args: RouteAuditArgs): Pr
   catch (err) {
     const structured = toStructuredError(err)
     logger?.error?.(`Audit failed: ${url} [${device}]: ${structured.message || err}`)
-    await emit('scan:route-failed', { scanId, url: parsedUrl, error: structured })
+    await emit('scan:route-failed', {
+      scanId,
+      url: parsedUrl,
+      device,
+      error: structured,
+    })
     await emit('audit:after', {
       scanId,
       url: parsedUrl,
+      device,
       auditor: beforeMeta.auditor,
       ...(beforeMeta.layer
         ? { layer: beforeMeta.layer }

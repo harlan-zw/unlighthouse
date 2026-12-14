@@ -8,6 +8,7 @@ import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/us
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
+import { formatDisplayUrl } from '~/utils/site-url'
 import { resolveBundleRuntimeNotice } from './bundle-runtime'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
@@ -60,13 +61,17 @@ function bundleKindShort(kind: string): string {
   return BUNDLE_KIND_SHORT[kind] ?? kind
 }
 function shortResource(url: string): string {
+  return formatDisplayUrl(url)
+}
+function isExternalResourceUrl(resource: string): boolean {
+  if (!/^https?:\/\//i.test(resource.trim()))
+    return false
   try {
-    const u = new URL(url)
-    return `${u.hostname}${u.pathname}`
+    void new URL(resource)
+    return true
   }
   catch (_err) {
-    // Non-URL resource labels are already displayable.
-    return url
+    return false
   }
 }
 
@@ -186,6 +191,7 @@ function inspectMoreRoutes(routes: readonly string[]) {
 const runtimeNotice = computed(() => resolveBundleRuntimeNotice(props.report))
 
 const UiChipC = resolveComponent('UiChip')
+const UiFaviconC = resolveComponent('UiFavicon')
 const UiTooltipC = resolveComponent('UiTooltip')
 const UiTableDashC = resolveComponent('UiTableDash')
 
@@ -205,31 +211,45 @@ const columns: UiTableColumn<BundleFinding>[] = [
   {
     accessorKey: 'kind',
     header: 'Type',
-    headClass: 'w-44',
-    cell: ({ row }) => h('span', { class: 'text-xs font-medium whitespace-nowrap' }, bundleKindLabel(row.original.kind)),
+    headClass: 'w-36',
+    cell: ({ row }) => h('span', { class: 'text-xs font-medium' }, bundleKindLabel(row.original.kind)),
   },
   {
     accessorKey: 'resource',
     header: 'Resource',
-    headClass: 'min-w-[14rem]',
-    cell: ({ row }) => h(UiTooltipC, { text: row.original.resource }, {
-      default: () => h('span', { class: 'block max-w-md truncate font-mono text-xs text-muted' }, shortResource(row.original.resource)),
-    }),
+    headClass: 'min-w-0',
+    cell: ({ row }) => {
+      const label = shortResource(row.original.resource)
+      const showFavicon = isExternalResourceUrl(row.original.resource)
+      return h(UiTooltipC, { text: row.original.resource, triggerAs: 'child' }, {
+        default: () => h('span', { class: 'inline-flex max-w-[12rem] sm:max-w-[14rem] xl:max-w-xs items-center gap-1.5 font-mono text-xs text-muted' }, [
+          showFavicon
+            ? h(UiFaviconC, {
+                domain: row.original.resource,
+                size: 14,
+                decorative: true,
+                class: 'shrink-0',
+              })
+            : null,
+          h('span', { class: 'truncate' }, label),
+        ]),
+      })
+    },
   },
   {
     id: 'impact',
     accessorFn: row => row.wastedBytes ?? row.wastedMs ?? row.blockingMs ?? row.mainThreadMs ?? 0,
     header: 'Impact',
     numeric: true,
-    headClass: 'w-36',
+    headClass: 'w-28 sm:w-32',
     cell: ({ row }) => {
       const text = impactText(row.original)
       if (text === '—')
         return h(UiTableDashC)
       return h('span', {
         class: row.original.wastedBytes || row.original.wastedMs || row.original.blockingMs
-          ? 'text-xs font-medium tabular-nums text-warning whitespace-nowrap'
-          : 'text-xs tabular-nums text-muted whitespace-nowrap',
+          ? 'text-xs font-medium tabular-nums text-warning'
+          : 'text-xs tabular-nums text-muted',
       }, text)
     },
   },
@@ -237,7 +257,7 @@ const columns: UiTableColumn<BundleFinding>[] = [
     accessorKey: 'routeCount',
     header: 'Routes',
     numeric: true,
-    headClass: 'w-20',
+    headClass: 'w-16 sm:w-20',
     cell: ({ row }) => h('span', { class: 'text-xs tabular-nums text-muted' }, String(row.original.routeCount)),
   },
 ]
@@ -248,8 +268,11 @@ const columns: UiTableColumn<BundleFinding>[] = [
     <template v-if="report.findings?.length">
       <UiSummaryStrip v-if="runtimeNotice" status="info" :title="runtimeNotice" />
 
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <div class="flex flex-wrap items-center gap-2">
+      <div
+        v-if="kindOptions.length > 2 || severityOptions.length > 2 || report.totalBytesSavable > 0 || report.totalRenderBlockingMs > 0"
+        class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted"
+      >
+        <div v-if="kindOptions.length > 2 || severityOptions.length > 2" class="flex flex-wrap items-center gap-2">
           <UiTogglePill
             v-if="kindOptions.length > 2"
             v-model="kindFilter"
@@ -264,11 +287,8 @@ const columns: UiTableColumn<BundleFinding>[] = [
             label="Filter bundle findings by severity"
             :options="severityOptions"
           />
-          <span v-if="kindOptions.length <= 2 && severityOptions.length <= 2" class="tabular-nums">
-            {{ report.findings.length }} finding{{ report.findings.length === 1 ? '' : 's' }}
-          </span>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div v-if="report.totalBytesSavable > 0 || report.totalRenderBlockingMs > 0" class="flex flex-wrap items-center gap-2 ml-auto">
           <UiChip v-if="report.totalBytesSavable > 0" purpose="status" status="warning" tabular>
             {{ fmtBytes(report.totalBytesSavable) }} savable
           </UiChip>
@@ -305,9 +325,9 @@ const columns: UiTableColumn<BundleFinding>[] = [
                     class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                     @click="onRouteClick($event, r, row.routes)"
                   >
-                    {{ r }}
+                    {{ formatDisplayUrl(r) }}
                   </NuxtLink>
-                  <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
+                  <span v-else class="block px-2 py-1 break-all">{{ formatDisplayUrl(r) }}</span>
                 </li>
                 <li v-if="row.routeCount > row.routes.length">
                   <UiButton

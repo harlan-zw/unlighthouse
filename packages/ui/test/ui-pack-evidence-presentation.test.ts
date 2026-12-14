@@ -34,7 +34,7 @@ describe('pack evidence presentation', () => {
       collectionPeriod: { firstDate: '2026-09-01', lastDate: '2026-09-28' },
     })).toEqual([
       'Origin field data',
-      'https://example.com',
+      'example.com',
       'crux',
       '2026-09-01 to 2026-09-28',
     ])

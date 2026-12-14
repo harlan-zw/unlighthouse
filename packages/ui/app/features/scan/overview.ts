@@ -78,7 +78,7 @@ const CATEGORY_DEFS = [
   },
   {
     key: 'agentic-browsing',
-    label: 'Agentic Browsing',
+    label: 'Agentic',
     icon: 'bot',
     path: 'packs/agentic-browsing',
   },

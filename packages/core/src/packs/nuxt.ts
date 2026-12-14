@@ -73,7 +73,7 @@ interface FixRule {
   docsUrl: string | null
 }
 
-const NUXT_FIX_MAP: Record<string, FixRule> = {
+const NUXT_FIX_MAP = {
   'modern-image-formats': { fix: 'Serve AVIF or WebP with <NuxtImg> or <NuxtPicture> from @nuxt/image for automatic format negotiation.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com' },
   'uses-optimized-images': { fix: 'Let @nuxt/image compress and size images at request time with <NuxtImg>.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com' },
   'uses-responsive-images': { fix: 'Use <NuxtImg sizes> to emit a responsive srcset instead of shipping one large asset.', module: '@nuxt/image', docsUrl: 'https://image.nuxt.com/usage/nuxt-img#sizes' },
@@ -92,7 +92,7 @@ const NUXT_FIX_MAP: Record<string, FixRule> = {
   'document-title': { fix: 'Set titles with useSeoMeta()/useHead() (or @nuxtjs/seo defaults).', module: '@nuxtjs/seo', docsUrl: 'https://nuxtseo.com' },
   'meta-description': { fix: 'Set descriptions with useSeoMeta({ description }).', module: '@nuxtjs/seo', docsUrl: 'https://nuxt.com/docs/api/composables/use-seo-meta' },
   'canonical': { fix: 'Emit canonical links via @nuxtjs/seo (or useHead link).', module: '@nuxtjs/seo', docsUrl: 'https://nuxtseo.com' },
-}
+} satisfies Record<string, FixRule>
 
 // LH savings keys are upper-cased on the finding; keep them as-is.
 const SAVINGS_KEYS = ['LCP', 'FCP', 'INP', 'CLS', 'TBT'] as const

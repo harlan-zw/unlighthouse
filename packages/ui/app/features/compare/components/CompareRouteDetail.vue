@@ -14,6 +14,7 @@ import {
 } from '~/features/compare/presentation'
 import { createScreenshotUrl } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const props = withDefaults(defineProps<{
   row: CompareRouteRow
@@ -226,10 +227,11 @@ const diagnosticRows = computed(() =>
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0 flex-1 space-y-1">
           <h2 v-if="!inSlideover" class="font-mono text-sm font-medium break-all text-default">
-            {{ row.path || row.url }}
+            {{ row.path || formatDisplayUrl(row.url) }}
           </h2>
-          <p class="font-mono text-xs text-muted break-all">
-            {{ row.url }}
+          <p class="flex items-center gap-1.5 font-mono text-xs text-muted break-all">
+            <UiFavicon :domain="row.url" :size="14" decorative class="shrink-0" />
+            <span>{{ formatDisplayUrl(row.url) }}</span>
           </p>
         </div>
         <div v-if="showStepControls" class="flex shrink-0 items-center gap-1">
@@ -443,7 +445,7 @@ const diagnosticRows = computed(() =>
           @click="screenshotExpanded = true"
         >
           <span class="block text-xs text-muted">Base</span>
-          <div class="max-h-44 overflow-hidden rounded-md border border-default bg-elevated">
+          <div class="max-h-44 overflow-hidden rounded-md border border-default bg-(--ui-input-bg)">
             <img
               :src="baseScreenshotSrc"
               :width="row.device === 'desktop' ? 1440 : 390"
@@ -463,7 +465,7 @@ const diagnosticRows = computed(() =>
           @click="screenshotExpanded = true"
         >
           <span class="block text-xs text-muted">Current</span>
-          <div class="max-h-44 overflow-hidden rounded-md border border-default bg-elevated">
+          <div class="max-h-44 overflow-hidden rounded-md border border-default bg-(--ui-input-bg)">
             <img
               :src="currentScreenshotSrc"
               :width="row.device === 'desktop' ? 1440 : 390"
@@ -487,7 +489,7 @@ const diagnosticRows = computed(() =>
               <div class="text-xs font-medium text-muted">
                 Base
               </div>
-              <div class="max-h-[70dvh] overflow-y-auto rounded-md border border-default bg-elevated">
+              <div class="max-h-[70dvh] overflow-y-auto rounded-md border border-default bg-(--ui-input-bg)">
                 <img
                   :src="baseScreenshotSrc"
                   :width="row.device === 'desktop' ? 1440 : 390"
@@ -501,7 +503,7 @@ const diagnosticRows = computed(() =>
               <div class="text-xs font-medium text-muted">
                 Current
               </div>
-              <div class="max-h-[70dvh] overflow-y-auto rounded-md border border-default bg-elevated">
+              <div class="max-h-[70dvh] overflow-y-auto rounded-md border border-default bg-(--ui-input-bg)">
                 <img
                   :src="currentScreenshotSrc"
                   :width="row.device === 'desktop' ? 1440 : 390"

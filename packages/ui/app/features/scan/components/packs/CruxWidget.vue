@@ -12,6 +12,7 @@ import { formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
 import { cwvBand } from '~/utils/scoring'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
 
@@ -216,9 +217,9 @@ const findingColumns: UiTableColumn<CruxFinding>[] = [
                 }
               },
             }, {
-              default: () => row.original.url,
+              default: () => formatDisplayUrl(row.original.url),
             })
-          : h('span', { class: 'block max-w-[28rem] truncate font-mono text-xs' }, row.original.url),
+          : h('span', { class: 'block max-w-[28rem] truncate font-mono text-xs' }, formatDisplayUrl(row.original.url)),
       })
     },
   },
@@ -290,7 +291,7 @@ function gapValue(metric: GapEntry['metric'], value: number | null): string {
 function formatEntryScope(g: GapEntry): string {
   const scope = `${g.fieldScope === 'origin'
     ? 'Origin'
-    : 'URL'}: ${g.fieldScopeUrl}`
+    : 'URL'}: ${formatDisplayUrl(g.fieldScopeUrl)}`
   return g.fieldCollectionPeriod
     ? `${scope} · ${g.fieldCollectionPeriod.firstDate} to ${g.fieldCollectionPeriod.lastDate}`
     : scope
@@ -302,7 +303,7 @@ function sectionScopeSummary(entries: GapEntry[]): string | null {
   const scopes = [
     ...new Set(entries.map(g => `${g.fieldScope === 'origin'
       ? 'Origin'
-      : 'URL'}: ${g.fieldScopeUrl}`)),
+      : 'URL'}: ${formatDisplayUrl(g.fieldScopeUrl)}`)),
   ]
   const periods = [
     ...new Set(entries.flatMap(g => g.fieldCollectionPeriod
@@ -386,7 +387,7 @@ const gapSections = computed(() => [
               <UiChip purpose="status" :status="section.status" tabular class="shrink-0">
                 {{ section.entries.length }}
               </UiChip>
-              <UiHelpLabel :text="section.title" :tooltip="section.tooltip" class="min-w-0 truncate" />
+              <UiHelpLabel :text="section.title" :tooltip="section.tooltip" class="min-w-0 whitespace-normal text-left" />
             </h2>
             <p v-if="section.scopeSummary" class="mt-1 truncate text-xs text-muted">
               {{ section.scopeSummary }}
@@ -402,9 +403,9 @@ const gapSections = computed(() => [
                     class="font-mono flex min-h-11 lg:min-h-0 items-center max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md"
                     @click="onGapRouteClick($event, g, section.entries)"
                   >
-                    <span class="truncate">{{ g.url }}</span>
+                    <span class="truncate">{{ formatDisplayUrl(g.url) }}</span>
                   </NuxtLink>
-                  <span v-else class="font-mono truncate block max-w-[14rem] text-default">{{ g.url }}</span>
+                  <span v-else class="font-mono truncate block max-w-[14rem] text-default">{{ formatDisplayUrl(g.url) }}</span>
                 </UiTooltip>
                 <span class="tabular-nums text-muted shrink-0">
                   <span class="uppercase font-medium text-default">{{ g.metric }}</span>

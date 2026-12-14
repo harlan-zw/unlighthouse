@@ -9,6 +9,7 @@ import { commandEntries, commandToRoute, isAsyncIterable } from '@unlighthouse/c
 import { createErrorEnvelope, ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalError, logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { defineEventHandler, getQuery, getRouterParams, H3, readBody, setResponseHeader, setResponseStatus } from 'h3'
+import { createFaviconHandler } from './favicon'
 import { createCommandExecutor } from './handlers/execute'
 
 /**
@@ -106,8 +107,8 @@ function errorResponse(event: H3Event, err: unknown, opts: { exposeInternal?: bo
 }
 
 export function createHttpRouter(opts: CreateHttpRouterOptions): H3 {
-  const { handlers, ctx: ctxOpt } = opts
-  const log = opts.logger?.withTag('api')
+  const { handlers, ctx: ctxOpt, logger } = opts
+  const log = logger?.withTag('api')
   const ctxFactory: HandlerCtxFactory
     = typeof ctxOpt === 'function'
       ? ctxOpt
@@ -116,6 +117,8 @@ export function createHttpRouter(opts: CreateHttpRouterOptions): H3 {
   const exposeInternal = opts.exposeInternal ?? false
   const router = new H3()
   const executor = createCommandExecutor({ handlers })
+
+  router.get('/favicon', createFaviconHandler({ logger }))
 
   for (const [name, cmd] of commandEntries()) {
     const handler = handlers[name]

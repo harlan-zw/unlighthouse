@@ -241,7 +241,7 @@ const caveatLine = computed(() => ready.value
             <span
               v-if="checkMetaByLabel.get(link.label)!.badge"
               class="tabular-nums text-muted"
-            >· {{ checkMetaByLabel.get(link.label)!.badge }}</span>
+            >{{ (checkMetaByLabel.get(link.label)!.criticalCount > 0 ? '' : '· ') + checkMetaByLabel.get(link.label)!.badge }}</span>
           </template>
         </template>
       </UiTabs>

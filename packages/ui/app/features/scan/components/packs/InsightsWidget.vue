@@ -4,6 +4,7 @@ import { shouldOpenInSlideover, targetFromScanRouteLink } from '~/composables/us
 import { useAffectedRouteLinks } from '~/features/scan/affected-route-links'
 import { formatInsightSavings, formatRouteCount } from '~/features/scan/pack-presentation'
 import { routeParamString } from '~/features/scan/route-context'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 const props = defineProps<{ report: unknown, scanBase?: string }>()
 const route = useRoute()
@@ -89,10 +90,6 @@ function showMoreMetricRoutes(insightId: string, metric: string, routes: Readonl
 <template>
   <div class="space-y-4">
     <template v-if="report.insights?.length">
-      <div class="text-xs text-muted tabular-nums">
-        {{ report.insights.length }} insight{{ report.insights.length === 1 ? '' : 's' }}
-      </div>
-
       <UiCard size="sm" flush>
         <QueryError v-if="linksError" :error="linksError" :on-retry="refreshLinks" class="px-3 pt-2 sm:px-4" />
         <p v-else-if="linksPending" role="status" class="px-3 pt-2 text-sm text-muted sm:px-4">
@@ -134,9 +131,9 @@ function showMoreMetricRoutes(insightId: string, metric: string, routes: Readonl
                       class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                       @click="onRouteClick($event, wr.url, routes ?? [])"
                     >
-                      {{ wr.url }}<span v-if="wr.savings && wr.savings > 0" class="ml-1.5 text-dimmed tabular-nums">· {{ formatInsightSavings(String(metric), wr.savings) }}</span>
+                      {{ formatDisplayUrl(wr.url) }}<span v-if="wr.savings && wr.savings > 0" class="ml-1.5 text-dimmed tabular-nums">· {{ formatInsightSavings(String(metric), wr.savings) }}</span>
                     </NuxtLink>
-                    <span v-else class="block px-2 py-1 break-all">{{ wr.url }}<span v-if="wr.savings && wr.savings > 0" class="tabular-nums"> · {{ formatInsightSavings(String(metric), wr.savings) }}</span></span>
+                    <span v-else class="block px-2 py-1 break-all">{{ formatDisplayUrl(wr.url) }}<span v-if="wr.savings && wr.savings > 0" class="tabular-nums"> · {{ formatInsightSavings(String(metric), wr.savings) }}</span></span>
                   </li>
                   <li v-if="routes && routes.length > visibleWorstRoutes(insight.id, String(metric), routes).length">
                     <UiButton

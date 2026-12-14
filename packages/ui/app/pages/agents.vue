@@ -138,16 +138,6 @@ function selectSitePill(url: string) {
     : url
 }
 
-function guardTerminalCopy(event: Event) {
-  if (ready.value)
-    return
-  const target = event.target
-  if (target instanceof HTMLElement && target.closest('.ui-static-terminal__copy, .ui-motion-button')) {
-    event.preventDefault()
-    event.stopPropagation()
-  }
-}
-
 function onCopied() {
   toast.success('Copied to clipboard')
 }
@@ -196,11 +186,27 @@ function onCopied() {
               :model-value="site"
               placeholder="https://example.com"
               class="w-full font-mono"
-              :ui="{ base: 'min-h-11 lg:min-h-8' }"
+              :ui="{ base: 'min-h-11 lg:min-h-8 ps-9', leading: 'ps-3 pointer-events-none' }"
               :spellcheck="false"
               autocomplete="url"
               @update:model-value="onSiteInput"
-            />
+            >
+              <template #leading>
+                <UiFavicon
+                  v-if="site.trim() && !siteError"
+                  :domain="site.trim()"
+                  :size="16"
+                  decorative
+                  class="shrink-0"
+                />
+                <UiIcon
+                  v-else
+                  name="globe"
+                  class="size-4 shrink-0 text-dimmed"
+                  aria-hidden="true"
+                />
+              </template>
+            </UiInput>
             <div v-if="sites.length" class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Registered sites">
               <UiButton
                 v-for="entry in sites"
@@ -238,16 +244,11 @@ function onCopied() {
           </div>
         </div>
 
-        <div
-          :class="[!ready && 'opacity-75 agent-setup-terminal--disabled']"
-          @click.capture="guardTerminalCopy"
-          @keydown.enter.capture="guardTerminalCopy"
-          @keydown.space.capture="guardTerminalCopy"
-        >
+        <div :class="!ready && 'opacity-75'">
           <CodeBlock
             v-if="activeMcpTab === 'prompt'"
             :code="prompt"
-            :copyable="ready"
+            :copyable="false"
             tabindex="0"
             role="region"
             aria-label="Setup prompt"
@@ -280,12 +281,12 @@ function onCopied() {
           </UiDisclosure>
           <div class="flex flex-wrap shrink-0 items-center gap-2">
             <UiCopyButton purpose="secondary" size="xs" :text="agentSkill" label="Copy instructions" @copied="onCopied" />
-            <UiCopyButton purpose="quiet" size="xs" :text="agentSkillSaveCommand" label="Copy save command" @copied="onCopied" />
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2 border-t border-default pt-3 text-xs text-muted">
           <span>Save SKILL.md:</span>
           <CodeBlock inline :code="agentSkillSaveCommand" class="text-xs" />
+          <UiCopyButton purpose="quiet" size="xs" :text="agentSkillSaveCommand" label="Copy save command" @copied="onCopied" />
         </div>
       </div>
     </UiCard>
@@ -299,8 +300,8 @@ function onCopied() {
   overflow-wrap: anywhere;
 }
 
-.agent-setup-terminal--disabled :deep(.ui-motion-button:has(.ui-static-terminal__copy)) {
-  pointer-events: none;
-  opacity: 0.35;
+.agent-setup-terminal :deep(.ui-motion-button:has(.ui-static-terminal__copy)),
+.agent-setup-terminal :deep(.ui-static-terminal__copy) {
+  display: none;
 }
 </style>

@@ -11,6 +11,7 @@ import { scanRouteLink } from '~/features/scan/route-links'
 import { restrainedCwvColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
 import { comparisonForLoadedScan } from '~/features/sites/history-baselines'
 import { useScanStore } from '~/stores/scan'
+import { formatDisplayUrl } from '~/utils/site-url'
 
 type RouteDeviceFilter = 'all' | 'mobile' | 'desktop'
 export type RouteQuickFilter = 'all' | 'failing' | 'poor-cwv' | 'failed'
@@ -22,6 +23,7 @@ export interface RouteRow {
   routeName?: string | null
   device: string
   auditor: string | null
+  lhrBlobKey?: string | null
   screenshotBlobKey?: string | null
   capturedAt?: string | null
   executionLayer?: ExecutionLayer | null
@@ -566,7 +568,7 @@ export function useScanRoutesTable() {
         toast.error('Route rescan failed', { description: `${normalizeApiError(result.error).message}. Check the route URL and retry.` })
         return
       }
-      toast.success('Route rescan complete', { description: row.path || row.url })
+      toast.success('Route rescan complete', { description: row.path || formatDisplayUrl(row.url) })
     }
     finally {
       if (rescanningKey.value === key)
