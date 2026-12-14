@@ -184,6 +184,9 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      - name: Smoke test static UI SPA boot
+        run: node packages/ui/scripts/smoke-boot.ts
+
       - name: Test Cloudflare app in workerd
         run: pnpm --filter @unlighthouse/app-cloudflare run test
 
