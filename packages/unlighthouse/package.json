@@ -50,6 +50,7 @@
     "config.d.mts",
     "config.mjs",
     "dist",
+    "skills",
     "types.d.mts",
     "types.d.ts"
   ],

@@ -7,6 +7,7 @@ import { fetchCruxHistory, getSiteOrigin } from '@unlighthouse/core/auditors/cru
 import { pruneScans } from '@unlighthouse/core/runtime'
 import { asDrizzleDatabase } from '@unlighthouse/core/storage/drizzle'
 import { and, eq } from 'drizzle-orm'
+import { resolveCruxApiKey } from '../../cli/util'
 
 export interface HistorySubscriberDeps {
   resolvedConfig: ResolvedUserConfig
@@ -90,14 +91,15 @@ export function historySubscriber(deps: HistorySubscriberDeps): void {
         })
     }
 
-    if (resolvedConfig.googleApiKey && resolvedConfig.site) {
+    const cruxApiKey = resolveCruxApiKey(resolvedConfig)
+    if (cruxApiKey && resolvedConfig.site) {
       const origin = getSiteOrigin(resolvedConfig.site)
       const hostname = new URL(origin).host
       const db = storage.db
         ? asDrizzleDatabase(storage.db)
         : null
       for (const formFactor of ['PHONE', 'DESKTOP'] as const) {
-        fetchCruxHistory({ apiKey: resolvedConfig.googleApiKey, origin, formFactor })
+        fetchCruxHistory({ apiKey: cruxApiKey, origin, formFactor })
           .then(async (series) => {
             if (!series.lcp.length && !series.inp.length && !series.cls.length)
               return

@@ -19,6 +19,7 @@ import { routeDefinitionSeeds } from '@unlighthouse/core/seeds/route-definitions
 import { version } from '../package.json'
 import { resolveAuditor } from './auditor'
 import { initStorage } from './cli/storage-init'
+import { resolveCruxApiKey } from './cli/util'
 
 export interface CreateLocalRuntimeOptions {
   config: UnlighthouseConfig
@@ -187,9 +188,10 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
     if ('seedSiteFile' in auditor && typeof auditor.seedSiteFile === 'function')
       void auditor.seedSiteFile(origin, '/robots.txt', res)
   }
-  const environmentPacks = opts.env.CRUX_API_KEY
+  const cruxApiKey = resolveCruxApiKey(opts.config, opts.env)
+  const environmentPacks = cruxApiKey
     ? [
-        createCruxPack({ apiKey: opts.env.CRUX_API_KEY }),
+        createCruxPack({ apiKey: cruxApiKey }),
       ]
     : []
   const packs = [
