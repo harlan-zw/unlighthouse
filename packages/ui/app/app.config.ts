@@ -103,7 +103,6 @@ export default defineAppConfig({
     selectMenu: {
       slots: {
         base: 'w-full rounded-md bg-(--ui-input-bg) focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
-        content: 'ui-popover-content bg-(--ui-overlay-bg) ring-accented',
       },
       defaultVariants: {
         color: 'neutral',
@@ -143,27 +142,6 @@ export default defineAppConfig({
           class: 'outline-(--ui-border-accented) focus-visible:outline-2 focus-visible:outline-(--ui-border-accented) focus-visible:ring-accented',
         },
       ],
-    },
-    tooltip: {
-      slots: {
-        content: 'bg-(--ui-overlay-bg) text-highlighted ring-default rounded-lg',
-        arrow: 'fill-[var(--ui-overlay-bg)]',
-      },
-    },
-    popover: {
-      slots: {
-        content: 'ui-popover-content bg-(--ui-overlay-bg) ring-accented',
-      },
-    },
-    dropdownMenu: {
-      slots: {
-        content: 'ui-popover-content bg-(--ui-overlay-bg) ring-accented',
-      },
-    },
-    contextMenu: {
-      slots: {
-        content: 'ui-popover-content bg-(--ui-overlay-bg) ring-accented',
-      },
     },
     modal: {
       slots: {

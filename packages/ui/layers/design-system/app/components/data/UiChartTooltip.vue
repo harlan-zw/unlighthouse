@@ -8,7 +8,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // available room, or beside it on a plot too short to hold it. Teleported to
 // `body` over a 0x0 in-flow anchor so `overflow-hidden` cards and group frames
 // never clip the tooltip when it extends past the chart bounds. Uses the shared
-// overlay chrome (`.ui-popover-content` + `bg-default`) so it reads as a solid
+// overlay chrome (`.ui-popover-content` + `--ui-overlay-bg`, falling back to `--ui-bg`) so it reads as a solid
 // raised card in both light/dark — the metric rows consumers pass in use the
 // standard text tokens (text-muted / text-default / text-dimmed), which only
 // stay legible on a non-inverted surface. No companion crosshair pill, no
@@ -131,7 +131,7 @@ onBeforeUnmount(() => {
         :data-visible="visible || undefined"
       >
         <div
-          class="ui-popover-content min-w-[120px] max-w-[280px] rounded-md bg-default text-default ring ring-default transition-transform duration-150 ease-out motion-reduce:transition-none"
+          class="ui-popover-content min-w-[120px] max-w-[280px] rounded-md bg-[var(--ui-overlay-bg,var(--ui-bg))] text-default ring ring-default transition-transform duration-150 ease-out motion-reduce:transition-none"
           :class="PLACEMENT_CLASS[placement ?? 'above']"
         >
           <div

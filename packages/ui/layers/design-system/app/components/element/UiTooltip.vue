@@ -311,7 +311,7 @@ export const sizes = {
 
 <style>
 .ui-tooltip-content {
-  background-color: var(--ui-bg-elevated);
+  background-color: var(--ui-tooltip-bg, var(--ui-overlay-bg, var(--ui-bg-elevated)));
   /* Popover-tier depth — see global.css. --elevation-popover carries the
      atmospheric shadow + brand bevel; --surface-raised is the top-lit fill. */
   background-image: var(--surface-raised);

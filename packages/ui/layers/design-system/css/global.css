@@ -980,8 +980,8 @@ input:-webkit-autofill:focus,
 textarea:-webkit-autofill,
 select:-webkit-autofill {
   -webkit-text-fill-color: var(--ui-text-highlighted);
-  -webkit-box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
-  box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
+  -webkit-box-shadow: 0 0 0 1000px var(--ui-input-bg, var(--ui-bg-elevated)) inset;
+  box-shadow: 0 0 0 1000px var(--ui-input-bg, var(--ui-bg-elevated)) inset;
   caret-color: var(--ui-text);
   /* Defeat the UA's delayed fade-to-yellow without animating anything real. */
   transition: background-color 9999s ease-in-out 0s;
@@ -1130,7 +1130,7 @@ textarea {
    tooltip element itself because a tooltip mounted on `document.body`
    (UiTopEntityStackChart) sits outside every container. */
 :is(.unovis-xy-container, .unovis-single-container, .unovis-tooltip, .vis-tooltip) {
-  --vis-tooltip-background-color: var(--ui-bg);
+  --vis-tooltip-background-color: var(--ui-overlay-bg, var(--ui-bg));
   --vis-tooltip-border-color: var(--ui-border);
   --vis-tooltip-text-color: var(--ui-text);
   --vis-tooltip-shadow-color: transparent;
