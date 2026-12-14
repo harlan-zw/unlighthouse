@@ -4,6 +4,9 @@
 //   2. /__launch traversal: a `file` that escapes `root` → 403.
 // Plus thorough unit coverage of the pure decision helpers.
 
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createApp, defineEventHandler, getQuery, setResponseStatus, toWebHandler } from 'h3'
 import { describe, expect, it } from 'vitest'
 import { createApiOriginGate } from '../src/server'
@@ -18,6 +21,7 @@ import {
   resolveClientIp,
   resolveCorsConfig,
   resolveLaunchPath,
+  resolveStaticClientPath,
 } from '../src/server-guards'
 
 const LOCAL = 'http://localhost:5678'
@@ -269,6 +273,64 @@ describe('checkApiOrigin — enumerated allow/reject rules', () => {
     })
     expect(unlisted._tag).toBe('reject')
   })
+
+  it('rejects Sec-Fetch-Site: cross-site even when Origin and Referer are absent (no-referrer CSRF)', () => {
+    const d = chk({
+      host: 'localhost:5678',
+      origin: null,
+      referer: null,
+      secFetchSite: 'cross-site',
+      siteOrigin: SITE,
+      exposed: false,
+    })
+    expect(d._tag).toBe('reject')
+    expect(d.reason).toContain('cross-site')
+  })
+
+  it('allows Sec-Fetch-Site: cross-site only when Origin explicitly matches siteOrigin or allowedOrigins', () => {
+    // Embedded fetch from configured siteOrigin sends Origin + Sec-Fetch-Site: cross-site.
+    expect(chk({
+      host: 'localhost:5678',
+      origin: SITE,
+      referer: null,
+      secFetchSite: 'cross-site',
+      siteOrigin: SITE,
+      exposed: false,
+    })._tag).toBe('allow')
+
+    // Configured CORS origin also allowed when Origin explicitly matches.
+    expect(chk({
+      host: 'localhost:5678',
+      origin: 'https://dashboard.example.com',
+      referer: null,
+      secFetchSite: 'cross-site',
+      siteOrigin: null,
+      allowedOrigins: ['https://dashboard.example.com'],
+      exposed: false,
+      trustLoopbackOrigin: false,
+    })._tag).toBe('allow')
+
+    // Referer-only cross-site GET (e.g. <img> on siteOrigin) must still be rejected.
+    expect(chk({
+      host: 'localhost:5678',
+      origin: null,
+      referer: `${SITE}/page`,
+      secFetchSite: 'cross-site',
+      siteOrigin: SITE,
+      exposed: false,
+    })._tag).toBe('reject')
+
+    // Unlisted cross-site Origin is rejected even in loopback-trust posture.
+    expect(chk({
+      host: 'localhost:5678',
+      origin: 'http://127.0.0.1:9999',
+      referer: null,
+      secFetchSite: 'cross-site',
+      siteOrigin: SITE,
+      exposed: false,
+      trustLoopbackOrigin: true,
+    })._tag).toBe('reject')
+  })
 })
 
 describe('host / origin classification helpers', () => {
@@ -448,6 +510,27 @@ describe('checkWsUpgrade — WS handshake gate', () => {
     })
     expect(denied._tag).toBe('reject')
   })
+
+  it('rejects Sec-Fetch-Site: cross-site on WS upgrade unless Origin matches siteOrigin or allowedOrigins', () => {
+    expect(checkWsUpgrade({
+      ...base,
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: null,
+      referer: null,
+      secFetchSite: 'cross-site',
+    })._tag).toBe('reject')
+
+    expect(checkWsUpgrade({
+      ...base,
+      siteOrigin: SITE,
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: SITE,
+      referer: null,
+      secFetchSite: 'cross-site',
+    })._tag).toBe('allow')
+  })
 })
 
 describe('resolveLaunchPath — traversal constraint', () => {
@@ -483,6 +566,34 @@ describe('resolveLaunchPath — traversal constraint', () => {
     expect(ok.target).toBe('/home/user/project/pages/index.vue:12:5')
     // suffix must not let a traversal through
     expect(resolveLaunchPath(ROOT, '../../../etc/passwd:1:1')._tag).toBe('reject')
+  })
+
+  it.skipIf(process.platform === 'win32')('rejects symlinks that escape root (file, directory ancestor, and dangling)', () => {
+    const base = mkdtempSync(join(tmpdir(), 'unlighthouse-launch-symlink-'))
+    const root = join(base, 'project')
+    const outsideDir = join(base, 'outside')
+    try {
+      mkdirSync(root, { recursive: true })
+      mkdirSync(outsideDir, { recursive: true })
+      const outsideFile = join(outsideDir, 'secret.txt')
+      const insideFile = join(root, 'inside.vue')
+      writeFileSync(outsideFile, 'secret')
+      writeFileSync(insideFile, '<template />')
+
+      symlinkSync(outsideFile, join(root, 'escape-file.vue'))
+      symlinkSync(outsideDir, join(root, 'escape-dir'))
+      symlinkSync(join(outsideDir, 'missing.txt'), join(root, 'dangling-escape.vue'))
+      symlinkSync(insideFile, join(root, 'safe-link.vue'))
+
+      expect(resolveLaunchPath(root, 'escape-file.vue')._tag).toBe('reject')
+      expect(resolveLaunchPath(root, 'escape-file.vue:10:2')._tag).toBe('reject')
+      expect(resolveLaunchPath(root, 'escape-dir/future.txt')._tag).toBe('reject')
+      expect(resolveLaunchPath(root, 'dangling-escape.vue')._tag).toBe('reject')
+      expect(resolveLaunchPath(root, 'safe-link.vue')._tag).toBe('ok')
+    }
+    finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })
 
@@ -564,6 +675,17 @@ describe('createApiOriginGate — DNS-rebinding regression (required)', () => {
     }))
     expect(res.status).toBe(200)
   })
+
+  it('rejects Sec-Fetch-Site: cross-site without Origin or Referer with 403', async () => {
+    const h = mountGate()
+    const res = await h(new Request(`${LOCAL}/api/scan/current`, {
+      headers: {
+        'host': HOST,
+        'sec-fetch-site': 'cross-site',
+      },
+    }))
+    expect(res.status).toBe(403)
+  })
 })
 
 describe('/__launch — traversal regression (required)', () => {
@@ -604,6 +726,40 @@ describe('static client asset containment', () => {
     expect(okAsset._tag).toBe('ok')
     const okPayload = resolveStaticClientPath(root, '/assets/payload.js')
     expect(okPayload._tag).toBe('ok')
+  })
+
+  it.skipIf(process.platform === 'win32')('rejects symlinks escaping clientRoot or targeting blocked storage files', () => {
+    const base = mkdtempSync(join(tmpdir(), 'unlighthouse-static-symlink-'))
+    const clientRoot = join(base, 'client')
+    const outsideDir = join(base, 'outside')
+    try {
+      mkdirSync(join(clientRoot, 'assets'), { recursive: true })
+      mkdirSync(join(clientRoot, 'blobs'), { recursive: true })
+      mkdirSync(outsideDir, { recursive: true })
+      const outsideFile = join(outsideDir, 'etc-secret.txt')
+      const dbFile = join(clientRoot, 'db.sqlite')
+      const blobFile = join(clientRoot, 'blobs', 'lhr.json.gz')
+      const safeFile = join(clientRoot, 'assets', 'real.js')
+      writeFileSync(outsideFile, 'secret')
+      writeFileSync(dbFile, 'sqlite-bytes')
+      writeFileSync(blobFile, 'blob-bytes')
+      writeFileSync(safeFile, 'console.log(1)')
+
+      symlinkSync(outsideFile, join(clientRoot, 'assets', 'escape.js'))
+      symlinkSync(outsideDir, join(clientRoot, 'escape-dir'))
+      symlinkSync(dbFile, join(clientRoot, 'assets', 'db-link.js'))
+      symlinkSync(blobFile, join(clientRoot, 'assets', 'blob-link.js'))
+      symlinkSync(safeFile, join(clientRoot, 'assets', 'safe-link.js'))
+
+      expect(resolveStaticClientPath(clientRoot, '/assets/escape.js')._tag).toBe('reject')
+      expect(resolveStaticClientPath(clientRoot, '/escape-dir/etc-secret.txt')._tag).toBe('reject')
+      expect(resolveStaticClientPath(clientRoot, '/assets/db-link.js')._tag).toBe('reject')
+      expect(resolveStaticClientPath(clientRoot, '/assets/blob-link.js')._tag).toBe('reject')
+      expect(resolveStaticClientPath(clientRoot, '/assets/safe-link.js')._tag).toBe('ok')
+    }
+    finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })
 

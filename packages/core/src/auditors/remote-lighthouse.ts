@@ -2,6 +2,7 @@ import type { Logger } from '@unlighthouse/contracts'
 import type { AuditOpts, Auditor, AuditorCapabilities, AuditorReport, Page } from '@unlighthouse/contracts/ports'
 import { ofetch } from 'ofetch'
 import { LIGHTHOUSE_DEFAULT_CATEGORIES } from './categories'
+import { resolveLighthouseConfig } from './lighthouse-config'
 import { assertLighthouseResult, attachExtractedRouteData } from './lighthouse-report'
 
 // Generic remote-Lighthouse adapter. The remote service runs Lighthouse on its own
@@ -65,24 +66,147 @@ function resolveCapabilities(overrides?: Partial<AuditorCapabilities>): AuditorC
   }
 }
 
+const SENSITIVE_QUERY_PARAM_RE = /^(?:key|token|api[_-]?key|access[_-]?token|auth|authorization|secret|password|passwd|sig|signature)$/i
+const URL_IN_TEXT_RE = /https?:\/\/[^\s"'<>)]+/gi
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-async function defaultTransport(req: RemoteLighthouseRequest): Promise<AuditorReport> {
-  const response: unknown = await ofetch(req.endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...req.headers },
-    query: req.token
-      ? { token: req.token }
-      : undefined,
-    body: {
-      url: req.url,
-      config: req.lighthouseConfig,
-    },
-    timeout: req.timeoutMs,
-    signal: req.signal,
+/**
+ * Redact URL userinfo and sensitive query parameters from error text so
+ * remote Lighthouse credentials never leak into logs, storage, or API responses.
+ */
+export function redactUrlCredentials(
+  text: string,
+  extraSecrets: readonly (string | undefined)[] = [],
+): string {
+  let sanitized = text.replace(URL_IN_TEXT_RE, (match) => {
+    try {
+      const parsed = new URL(match)
+      let changed = false
+      if (parsed.username || parsed.password) {
+        parsed.username = ''
+        parsed.password = ''
+        changed = true
+      }
+      if (parsed.search) {
+        const params: string[] = []
+        for (const [key, value] of parsed.searchParams.entries()) {
+          if (SENSITIVE_QUERY_PARAM_RE.test(key)) {
+            params.push(`${encodeURIComponent(key)}=[REDACTED]`)
+            changed = true
+          }
+          else {
+            params.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+          }
+        }
+        if (changed) {
+          const query = params.length > 0
+            ? `?${params.join('&')}`
+            : ''
+          return `${parsed.origin}${parsed.pathname}${query}${parsed.hash}`
+        }
+      }
+      return changed
+        ? parsed.toString()
+        : match
+    }
+    catch {
+      return match
+    }
   })
+
+  for (const secret of extraSecrets) {
+    if (!secret)
+      continue
+    sanitized = sanitized.replaceAll(secret, '[REDACTED]')
+    const encoded = encodeURIComponent(secret)
+    if (encoded !== secret)
+      sanitized = sanitized.replaceAll(encoded, '[REDACTED]')
+  }
+
+  return sanitized
+}
+
+function redactTransportError(
+  error: unknown,
+  extraSecrets: readonly (string | undefined)[] = [],
+  depth = 0,
+): Error {
+  if (!(error instanceof Error))
+    return new Error(redactUrlCredentials(String(error), extraSecrets))
+
+  const sanitized = new Error(redactUrlCredentials(error.message, extraSecrets)) as Error & {
+    status?: number
+    statusCode?: number
+    code?: string
+  }
+  sanitized.name = error.name
+
+  const raw = error as Error & {
+    status?: unknown
+    statusCode?: unknown
+    code?: unknown
+  }
+  if (typeof raw.status === 'number')
+    sanitized.status = raw.status
+  if (typeof raw.statusCode === 'number')
+    sanitized.statusCode = raw.statusCode
+  if (typeof raw.code === 'string')
+    sanitized.code = raw.code
+  if (depth < 3 && error.cause !== undefined)
+    sanitized.cause = redactTransportError(error.cause, extraSecrets, depth + 1)
+
+  return sanitized
+}
+
+function buildRemoteLighthouseConfig(req: RemoteLighthouseRequest): Record<string, unknown> {
+  const hasDevice = req.device !== undefined
+  const hasFlags = Object.keys(req.lighthouseFlags).length > 0
+  if (!hasDevice && !hasFlags)
+    return req.lighthouseConfig
+
+  const deviceSettings = hasDevice
+    ? resolveLighthouseConfig({ emulatedFormFactor: req.device }).settings
+    : undefined
+  const existingSettings = isRecord(req.lighthouseConfig.settings)
+    ? req.lighthouseConfig.settings
+    : undefined
+
+  return {
+    ...(req.lighthouseConfig.extends === undefined
+      ? { extends: 'lighthouse:default' }
+      : {}),
+    ...req.lighthouseConfig,
+    settings: {
+      ...deviceSettings,
+      ...existingSettings,
+      ...req.lighthouseFlags,
+    },
+  }
+}
+
+async function defaultTransport(req: RemoteLighthouseRequest): Promise<AuditorReport> {
+  let response: unknown
+  try {
+    response = await ofetch(req.endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...req.headers },
+      query: req.token
+        ? { token: req.token }
+        : undefined,
+      body: {
+        url: req.url,
+        config: buildRemoteLighthouseConfig(req),
+      },
+      timeout: req.timeoutMs,
+      signal: req.signal,
+    })
+  }
+  catch (error) {
+    throw redactTransportError(error, [req.token])
+  }
   if (!isRecord(response))
     return assertLighthouseResult(response)
 

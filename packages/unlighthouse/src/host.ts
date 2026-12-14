@@ -396,6 +396,9 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
           host: request.headers.host ?? null,
           origin: request.headers.origin ?? null,
           referer: request.headers.referer ?? null,
+          secFetchSite: typeof request.headers['sec-fetch-site'] === 'string'
+            ? request.headers['sec-fetch-site']
+            : null,
           siteOrigin: wsSiteOrigin,
           allowedOrigins: wsCors.allowedOrigins,
           exposed: wsExposed,

@@ -11,7 +11,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { buildCliArgs, buildNpxArgs, buildPrCommentRequest, comparisonHasRegressions, extractPrNumber, parseBooleanInput } from './index.ts'
+import { buildChildEnv, buildCliArgs, buildNpxArgs, buildPrCommentRequest, comparisonHasRegressions, extractPrNumber, parseBooleanInput, validateUnlighthouseVersion } from './index.ts'
 
 function readInputs(): ActionInputs {
   const site = (process.env.UNLIGHTHOUSE_SITE ?? '').trim()
@@ -22,7 +22,7 @@ function readInputs(): ActionInputs {
   return {
     site,
     device: process.env.UNLIGHTHOUSE_DEVICE ?? 'mobile',
-    unlighthouseVersion: process.env.UNLIGHTHOUSE_VERSION ?? 'latest',
+    unlighthouseVersion: validateUnlighthouseVersion(process.env.UNLIGHTHOUSE_VERSION),
     budget: process.env.UNLIGHTHOUSE_BUDGET,
     buildStatic: parseBooleanInput(process.env.UNLIGHTHOUSE_BUILD_STATIC, false),
     compareWith: process.env.UNLIGHTHOUSE_COMPARE_WITH ?? '',
@@ -45,7 +45,7 @@ async function runUnlighthouseCi(args: string[], unlighthouseVersion: string): P
   return new Promise<number>((resolve, reject) => {
     const child = spawn('npx', buildNpxArgs(unlighthouseVersion, args), {
       stdio: 'inherit',
-      env: process.env,
+      env: buildChildEnv(process.env),
       shell: false,
     })
     child.on('error', reject)

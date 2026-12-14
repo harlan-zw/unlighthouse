@@ -1,7 +1,7 @@
 import type { ResolvedUserConfig, RuntimeSettings } from '@unlighthouse/contracts'
 import type { HandlerCtx } from '@unlighthouse/core/api/handlers'
 import type { ServerHookMap } from '../src/server-hooks'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { memoryStorage } from '@unlighthouse/core/storage/memory'
@@ -237,5 +237,46 @@ describe('mountServer — trustProxy force-disables localBypass', () => {
       },
     }))
     expect(res.status).toBe(401)
+  })
+})
+
+describe('mountServer — Sec-Fetch-Site CSRF, POST-only /__launch, and symlink containment', () => {
+  it('rejects Sec-Fetch-Site: cross-site without Origin/Referer and rejects GET /__launch', async () => {
+    const handler = await createMountedHandler({})
+
+    const crossSite = await handler(new Request('http://localhost:5678/api/manifest', {
+      headers: {
+        'host': 'localhost:5678',
+        'sec-fetch-site': 'cross-site',
+      },
+    }))
+    expect(crossSite.status).toBe(403)
+
+    const getLaunch = await handler(new Request('http://localhost:5678/api/__launch?file=index.html', {
+      method: 'GET',
+      headers: {
+        host: 'localhost:5678',
+        origin: 'http://localhost:5678',
+      },
+    }))
+    expect(getLaunch.status).toBe(404)
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses to serve a static file symlink pointing outside generatedClientPath', async () => {
+    const outsideDir = mkdtempSync(join(tmpdir(), 'unlighthouse-outside-secret-'))
+    tempDirs.push(outsideDir)
+    const secretFile = join(outsideDir, 'secret.txt')
+    writeFileSync(secretFile, 'top-secret-contents')
+
+    const handler = await createMountedHandler({})
+    // createMountedHandler pushes clientDir as the last tempDirs entry.
+    const clientDir = tempDirs[tempDirs.length - 1]!
+    symlinkSync(secretFile, join(clientDir, 'leak.txt'))
+
+    const res = await handler(new Request('http://localhost:5678/leak.txt', {
+      headers: { host: 'localhost:5678' },
+    }))
+    expect(res.status).toBe(404)
+    expect(await res.text()).not.toContain('top-secret-contents')
   })
 })

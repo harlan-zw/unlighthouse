@@ -655,3 +655,37 @@ it('ignores project .npmrc in unvalidated downloadRuntimePackages and does not p
     await rm(root, { recursive: true, force: true })
   }
 }, 30_000)
+
+it('isolates npm_config_cache inside the staging directory for unvalidated downloadRuntimePackages', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unlighthouse-npm-cache-isolation-'))
+  const cacheDir = join(root, 'cache')
+  const inheritedCache = join(root, 'inherited-npm-cache')
+  const inheritedCacheUpper = join(root, 'inherited-npm-cache-upper')
+  const name = '@fixture-unlighthouse/cache-isolated'
+  const registry = await createTarballRegistry({
+    root,
+    name,
+    version: '1.0.0',
+    code: 'export const ok = true\n',
+  })
+  try {
+    const resolve = await downloadRuntimePackages({ [name]: '1.0.0' }, {
+      cacheDir,
+      env: {
+        npm_config_registry: registry.origin,
+        npm_config_cache: inheritedCache,
+        NPM_CONFIG_CACHE: inheritedCacheUpper,
+        npm_config_fetch_retries: '0',
+      },
+    })
+    expect((await import(resolve(name))).ok).toBe(true)
+    await expect(stat(inheritedCache)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(stat(inheritedCacheUpper)).rejects.toMatchObject({ code: 'ENOENT' })
+    const installedDir = dirname(dirname(dirname(dirname(fileURLToPath(resolve(name))))))
+    await expect(stat(join(installedDir, '.npm-cache'))).rejects.toMatchObject({ code: 'ENOENT' })
+  }
+  finally {
+    registry.close()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)

@@ -75,8 +75,43 @@ export function buildCliArgs(inputs: ActionInputs, compareOutputPath: string | n
   return args
 }
 
+const STRICT_SEMVER_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9a-z-]+(?:\.[0-9a-z-]+)*)?(?:\+[0-9a-z-]+(?:\.[0-9a-z-]+)*)?$/i
+const STRICT_DIST_TAG_RE = /^[a-z][a-z0-9-]{0,63}$/
+const REDACTED_CHILD_ENV_KEYS = new Set([
+  'GITHUB_TOKEN',
+  'INPUT_GITHUB-TOKEN',
+  'INPUT_GITHUB_TOKEN',
+])
+
+/**
+ * Validate `unlighthouse-version` against strict semver or npm dist-tag syntax.
+ * Rejects URLs, file paths, npm aliases, flags, and package-spec or shell injection.
+ */
+export function validateUnlighthouseVersion(raw: string | undefined): string {
+  const version = raw?.trim() || 'latest'
+  if (STRICT_SEMVER_RE.test(version) || STRICT_DIST_TAG_RE.test(version))
+    return version
+  throw new Error(`Invalid unlighthouse-version: "${version}". Expected a semver version or npm dist-tag.`)
+}
+
+/**
+ * Strip GitHub credentials from the child process environment before spawning
+ * `unlighthouse-ci` so untrusted workspace code cannot exfiltrate them.
+ */
+export function buildChildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const clean: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined)
+      continue
+    if (REDACTED_CHILD_ENV_KEYS.has(key.toUpperCase()))
+      continue
+    clean[key] = value
+  }
+  return clean
+}
+
 export function buildNpxArgs(unlighthouseVersion: string | undefined, cliArgs: string[]): string[] {
-  const version = unlighthouseVersion?.trim() || 'latest'
+  const version = validateUnlighthouseVersion(unlighthouseVersion)
   return [
     '--yes',
     '--package',
