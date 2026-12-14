@@ -280,7 +280,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
     <UiPageHeader title="Sites" flush>
       <template v-if="!isStatic && !isEmpty" #actions>
         <UiButton purpose="secondary" size="sm" icon="add" label="Add site" class="min-h-11 sm:min-h-8" @click="openAdd" />
-        <UiButton purpose="cta" size="sm" icon="radar" class="min-h-11 sm:min-h-8" @click="openRunScan()">
+        <UiButton purpose="cta" size="sm" class="min-h-11 sm:min-h-8" @click="openRunScan()">
           Run scan
         </UiButton>
       </template>
@@ -322,7 +322,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
         <UiButton purpose="secondary" icon="add" @click="openAdd">
           Add site
         </UiButton>
-        <UiButton purpose="cta" icon="radar" @click="openRunScan()">
+        <UiButton purpose="cta" @click="openRunScan()">
           Run scan
         </UiButton>
       </div>
@@ -395,7 +395,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
             <UiButton v-if="isStatic" purpose="quiet" size="xs" icon="external" :aria-label="`Open ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openSite(row)" />
             <template v-else-if="row.registered">
               <UiTooltip text="Run scan" trigger-as="child">
-                <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
+                <UiButton purpose="quiet" size="xs" icon="play" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
               </UiTooltip>
               <UiTooltip text="Edit site" trigger-as="child">
                 <UiButton purpose="quiet" size="xs" icon="edit" :aria-label="`Edit ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openEdit(row.site)" />
@@ -406,7 +406,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
             </template>
             <template v-else>
               <UiTooltip text="Run scan" trigger-as="child">
-                <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
+                <UiButton purpose="quiet" size="xs" icon="play" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
               </UiTooltip>
               <UiTooltip text="Register site" trigger-as="child">
                 <UiButton

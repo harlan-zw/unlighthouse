@@ -151,7 +151,6 @@ function retryLoad() {
           <UiButton
             purpose="secondary"
             size="xs"
-            icon="radar"
             block
             class="min-h-11 lg:min-h-8 justify-center"
             @click="handleRunScan"
