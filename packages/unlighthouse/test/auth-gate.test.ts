@@ -139,17 +139,16 @@ describe('auth gate — exemptions', () => {
   })
 })
 
-// LOCAL_BYPASS depends on the socket's remoteAddress (or X-F-F when
-// trust-proxy is on). h3's toWebHandler doesn't synthesize a socket, so
-// these tests exercise only the trust-proxy / X-F-F path which IS
-// reachable through the Request headers.
-describe('auth gate — local bypass (trust-proxy=true)', () => {
-  it('bypasses when X-Forwarded-For is 127.0.0.1 and LOCAL_BYPASS is on', async () => {
+// LOCAL_BYPASS must NEVER be active alongside trustProxy: behind a reverse
+// proxy, trusting X-Forwarded-For or the proxy's loopback socket IP for auth
+// bypass would allow remote callers to bypass Bearer authentication.
+describe('auth gate — local bypass disabled under trust-proxy', () => {
+  it('disables localBypass when trustProxy is true even if X-Forwarded-For is 127.0.0.1', async () => {
     const h = mountGated({ apiToken: TOKEN, localBypass: true, trustProxy: true })
     const res = await h(new Request('http://test.local/api/scan/current', {
       headers: { 'x-forwarded-for': '127.0.0.1' },
     }))
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(401)
   })
 
   it('does NOT bypass when X-Forwarded-For is a real IP', async () => {
@@ -160,11 +159,8 @@ describe('auth gate — local bypass (trust-proxy=true)', () => {
     expect(res.status).toBe(401)
   })
 
-  it('uses the LEFT-most X-Forwarded-For entry (real client)', async () => {
+  it('does NOT bypass when X-Forwarded-For ends with 127.0.0.1 under trustProxy', async () => {
     const h = mountGated({ apiToken: TOKEN, localBypass: true, trustProxy: true })
-    // 1.2.3.4 is the real client; 127.0.0.1 is the proxy hop. Auth must
-    // reject — otherwise a public client behind our own proxy looks
-    // local just because the LAST hop is loopback.
     const res = await h(new Request('http://test.local/api/scan/current', {
       headers: { 'x-forwarded-for': '1.2.3.4, 127.0.0.1' },
     }))
@@ -259,5 +255,34 @@ describe('rate limit gate — bounded buckets, hashed keys, auth ordering', () =
     expect(bucketKeys).toHaveLength(1)
     expect(bucketKeys[0]?.startsWith('t:')).toBe(true)
     expect(bucketKeys[0]).not.toContain(TOKEN)
+  })
+
+  it('buckets by the right-most X-Forwarded-For hop so spoofed left-most IPs cannot bypass rate limits', async () => {
+    const { createRateLimitGate } = await import('../src/server')
+    const app = createApp()
+    const bucketKeys: string[] = []
+    app.use(createRateLimitGate({
+      rateLimitRpm: 2,
+      apiBase: '/api',
+      trustProxy: true,
+      hasApiToken: false,
+      onBucketInsert: key => bucketKeys.push(key),
+    }))
+    app.use(defineEventHandler(() => ({ ok: true })))
+    const h = toWebHandler(app)
+
+    const r1 = await h(new Request('http://test.local/api/scan/current', {
+      headers: { 'x-forwarded-for': '10.0.0.1, 203.0.113.50' },
+    }))
+    const r2 = await h(new Request('http://test.local/api/scan/current', {
+      headers: { 'x-forwarded-for': '10.0.0.2, 203.0.113.50' },
+    }))
+    const r3 = await h(new Request('http://test.local/api/scan/current', {
+      headers: { 'x-forwarded-for': '10.0.0.3, 203.0.113.50' },
+    }))
+    expect(r1.status).toBe(200)
+    expect(r2.status).toBe(200)
+    expect(r3.status).toBe(429)
+    expect(bucketKeys).toEqual(['i:203.0.113.50'])
   })
 })

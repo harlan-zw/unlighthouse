@@ -17,7 +17,7 @@ function stripBrackets(host: string): string {
 }
 
 /** Drop the `:port` suffix from a `host[:port]` header value. IPv6-aware. */
-function hostnameOf(hostHeader: string): string {
+export function hostnameOf(hostHeader: string): string {
   const h = hostHeader.trim()
   if (h.startsWith('[')) {
     // `[::1]:5678` → `::1`
@@ -26,9 +26,10 @@ function hostnameOf(hostHeader: string): string {
       ? stripBrackets(h)
       : h.slice(1, end)
   }
-  // `localhost:5678` → `localhost`; a bare IPv6 (`::1`) has no port suffix.
+  // `localhost:5678` → `localhost`; a bare IPv6 (`::1`, `2001:db8::1`) has
+  // multiple colons and no port suffix.
   const colon = h.lastIndexOf(':')
-  if (colon !== -1 && !h.slice(colon + 1).includes(':'))
+  if (colon !== -1 && h.indexOf(':') === colon)
     return h.slice(0, colon)
   return h
 }
@@ -90,6 +91,47 @@ function originHost(value: string): string | null {
   }
 }
 
+/** Normalize `apiPrefix` to always have a leading `/`, no trailing `/`, defaulting to `/api`. */
+export function normaliseApiPrefix(apiPrefix?: string | null): string {
+  const trimmed = (apiPrefix ?? '').trim().replace(/^\/+|\/+$/g, '')
+  return trimmed
+    ? `/${trimmed}`
+    : '/api'
+}
+
+export interface ResolvedCorsConfig {
+  /** Raw allowlist entries (may include `'*'`). */
+  allowlist: string[]
+  /** True when wildcard `'*'` is permitted for CORS headers. */
+  allowAny: boolean
+  /** Normalized explicit origins (excluding `'*'`), safe for origin-gate checks. */
+  allowedOrigins: string[]
+}
+
+/**
+ * Resolve CORS allowlist and normalized explicit origins from host env.
+ * Shared by HTTP (`server.ts`) and raw Node WebSocket upgrade (`host.ts`).
+ */
+export function resolveCorsConfig(
+  env: { UNLIGHTHOUSE_CORS_ORIGINS?: string, UNLIGHTHOUSE_API_TOKEN?: string },
+): ResolvedCorsConfig {
+  const corsOriginsEnv = env.UNLIGHTHOUSE_CORS_ORIGINS
+  const apiToken = env.UNLIGHTHOUSE_API_TOKEN
+  const allowlist = corsOriginsEnv
+    ? corsOriginsEnv.split(',').map(s => s.trim()).filter(Boolean)
+    : apiToken
+      ? ['http://localhost:3000', 'http://127.0.0.1:3000']
+      : ['*']
+  const allowAny = allowlist.includes('*')
+  const allowedOrigins = Array.from(new Set(
+    allowlist
+      .filter(entry => entry !== '*')
+      .map(entry => normaliseOrigin(entry))
+      .filter((origin): origin is string => origin !== null),
+  ))
+  return { allowlist, allowAny, allowedOrigins }
+}
+
 // ── /api/** origin + host check ──────────────────────────────────────────────
 
 export interface ApiOriginCheckInput {
@@ -101,6 +143,8 @@ export interface ApiOriginCheckInput {
   referer: string | null
   /** Configured `site` origin (e.g. `https://example.com`), or null. */
   siteOrigin: string | null
+  /** Explicitly allowlisted browser origins (normalized, excluding `*`). */
+  allowedOrigins?: readonly string[]
   /** Server bound to a non-loopback host (explicit `--host` / `host` config). */
   exposed: boolean
   /**
@@ -108,7 +152,7 @@ export interface ApiOriginCheckInput {
    * 127.0.0.1 alias). True only in the default local CLI posture (no token, no
    * pinned CORS origins). A token- or CORS-pinned deployment is "locked down"
    * and must not accept an arbitrary local page's cross-port XHR, so callers
-   * set this false there and only same-origin / the site origin pass.
+   * set this false there and only same-origin / configured origins pass.
    */
   trustLoopbackOrigin: boolean
 }
@@ -175,6 +219,17 @@ export function checkApiOrigin(input: ApiOriginCheckInput): GuardDecision {
   // Configured site origin: CORS-enabled embedding of the dashboard in the site.
   if (siteOrigin != null && requestOrigin === normaliseOrigin(siteOrigin))
     return { _tag: 'allow', reason: 'configured site origin' }
+
+  // Explicitly configured CORS origins (UNLIGHTHOUSE_CORS_ORIGINS or token-mode localhost defaults).
+  if (input.allowedOrigins?.length) {
+    for (const allowed of input.allowedOrigins) {
+      if (allowed === '*')
+        continue
+      const normalised = normaliseOrigin(allowed)
+      if (normalised !== null && requestOrigin === normalised)
+        return { _tag: 'allow', reason: 'configured CORS origin' }
+    }
+  }
 
   return { _tag: 'reject', reason: `cross-origin request from ${requestOrigin}` }
 }
@@ -319,4 +374,35 @@ export function checkBearerAuth(input: BearerAuthCheckInput): GuardDecision {
   }
 
   return { _tag: 'reject', reason: 'missing or invalid bearer token' }
+}
+
+// ── Trust-proxy client IP resolution ────────────────────────────────────────
+
+export interface ResolveClientIpInput {
+  xForwardedFor: string | string[] | null | undefined
+  remoteAddress: string | null | undefined
+  trustProxy: boolean
+}
+
+/**
+ * Resolve the client IP for rate-limiting bucketing and loopback checks.
+ * When `trustProxy` is true, prefers the right-most `X-Forwarded-For` entry
+ * (the hop appended by the trusted reverse proxy) rather than the spoofable
+ * left-most entry supplied by the client.
+ */
+export function resolveClientIp(input: ResolveClientIpInput): string | null {
+  const remote = input.remoteAddress?.trim() || null
+  if (!input.trustProxy)
+    return remote
+
+  const raw = Array.isArray(input.xForwardedFor)
+    ? input.xForwardedFor.join(',')
+    : input.xForwardedFor
+  if (raw) {
+    const entries = raw.split(',').map(s => s.trim()).filter(Boolean)
+    const rightMost = entries[entries.length - 1]
+    if (rightMost)
+      return rightMost
+  }
+  return remote
 }

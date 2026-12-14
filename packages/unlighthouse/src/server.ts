@@ -15,7 +15,18 @@ import { createHttpRouter } from '@unlighthouse/core/api/http'
 import { defineEventHandler, getHeader, getQuery, getRequestIP, H3, sendRedirect, serveStatic, setResponseHeader, setResponseStatus, withBase } from 'h3'
 import launch from 'launch-editor'
 import { joinURL } from 'ufo'
-import { checkApiOrigin, checkBearerAuth, isExposedHost, normaliseOrigin, parseBearerHeader, resolveLaunchPath, resolveStaticClientPath } from './server-guards'
+import {
+  checkApiOrigin,
+  checkBearerAuth,
+  isExposedHost,
+  normaliseApiPrefix,
+  normaliseOrigin,
+  parseBearerHeader,
+  resolveClientIp,
+  resolveCorsConfig,
+  resolveLaunchPath,
+  resolveStaticClientPath,
+} from './server-guards'
 
 async function statFileOrNull(path: string, logger?: Logger) {
   try {
@@ -82,8 +93,10 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   const log = logger?.withTag('server')
 
   const root = new H3()
+  const apiPrefix = normaliseApiPrefix(resolvedConfig.apiPrefix)
+  const apiBase = joinURL(resolvedConfig.routerPrefix, apiPrefix)
 
-  log?.debug(`Mounting: prefix=${resolvedConfig.routerPrefix}, dashboard=${runtimeSettings.generatedClientPath}`)
+  log?.debug(`Mounting: prefix=${resolvedConfig.routerPrefix}, apiPrefix=${apiPrefix}, dashboard=${runtimeSettings.generatedClientPath}`)
 
   root.get('/__lighthouse/', defineEventHandler(event => sendRedirect(event, resolvedConfig.routerPrefix)))
 
@@ -119,7 +132,7 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
 
   // WebSocket upgrade (only when ws is enabled).
   if (ws) {
-    log?.debug('WS upgrade endpoint registered at /api/ws')
+    log?.debug(`WS upgrade endpoint registered at ${joinURL(apiPrefix, 'ws')}`)
     apiRouter.get('/ws', defineEventHandler((event) => {
       const request = event.runtime?.node?.req
       return request instanceof IncomingMessage
@@ -134,7 +147,7 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   const dashboardRouter = createDashboardApi(storage, logger)
   apiRouter.use('/dashboard/**', withBase('/dashboard', dashboardRouter.handler))
 
-  root.use('/api/**', withBase('/api', apiRouter.handler))
+  root.use(joinURL(apiPrefix, '**'), withBase(apiPrefix, apiRouter.handler))
 
   // Static client with SPA fallback.
   root.get('/**', defineEventHandler(async (event) => {
@@ -202,27 +215,20 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   //     there's nothing meaningful for CORS to protect, and a strict
   //     localhost allowlist breaks the tailnet / tunnel paths users
   //     rely on for "show this dashboard on my phone".
-  const corsOriginsEnv = env.UNLIGHTHOUSE_CORS_ORIGINS
-  const apiTokenForCors = env.UNLIGHTHOUSE_API_TOKEN
-  let corsAllowlist: string[]
-  if (corsOriginsEnv)
-    corsAllowlist = corsOriginsEnv.split(',').map(s => s.trim()).filter(Boolean)
-  else if (apiTokenForCors)
-    corsAllowlist = ['http://localhost:3000', 'http://127.0.0.1:3000']
-  else
-    corsAllowlist = ['*']
-  const corsAllowAny = corsAllowlist.includes('*')
+  const cors = resolveCorsConfig(env)
+  const { allowlist: corsAllowlist, allowAny: corsAllowAny, allowedOrigins: corsAllowedOrigins } = cors
   log?.info(`cors: ${corsAllowAny
     ? 'open (*)'
     : `allowlist [${corsAllowlist.join(', ')}]`}`)
 
   app.use(defineEventHandler((event) => {
     const origin = getHeader(event, 'origin')
+    const normalisedOrigin = normaliseOrigin(origin)
     // Echo back the requesting origin only when it's allowed. Echoing
     // `*` works for unauthenticated GETs but breaks credentialed
     // requests (browsers reject `*` with credentials) — picking the
     // single origin is broader-compatible and tighter.
-    if (origin && (corsAllowAny || corsAllowlist.includes(origin))) {
+    if (origin && (corsAllowAny || (normalisedOrigin !== null && corsAllowedOrigins.includes(normalisedOrigin)))) {
       setResponseHeader(event, 'Access-Control-Allow-Origin', origin)
       setResponseHeader(event, 'Vary', 'Origin')
     }
@@ -263,8 +269,9 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   // deployment where an arbitrary local page must not pass the origin gate.
   const trustLoopbackOrigin = !env.UNLIGHTHOUSE_CORS_ORIGINS && !env.UNLIGHTHOUSE_API_TOKEN
   app.use(createApiOriginGate({
-    apiBase: joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix),
+    apiBase,
     siteOrigin,
+    allowedOrigins: corsAllowedOrigins,
     exposed,
     trustLoopbackOrigin,
     logger: log,
@@ -281,24 +288,22 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   //   - /health and /ready: monitoring endpoints; leaking the token to
   //     a healthcheck poller would be a footgun.
   //   - Connections from 127.0.0.1 / ::1 when UNLIGHTHOUSE_LOCAL_BYPASS=1
-  //     so an operator can shell in and curl without exporting the token
-  //     into every shell.
+  //     (and trust-proxy is off) so an operator can shell in and curl
+  //     without exporting the token into every shell.
   const apiToken = env.UNLIGHTHOUSE_API_TOKEN
   const localBypass = env.UNLIGHTHOUSE_LOCAL_BYPASS === '1'
-  // Trust-proxy turns on X-Forwarded-* awareness for downstream client
-  // identity (auth bypass + rate-limit bucketing). Only enable when the
-  // app actually sits behind a proxy you control — without that, any
-  // client can spoof the header and become "127.0.0.1".
+  // Trust-proxy turns on X-Forwarded-For awareness for downstream client
+  // identity (rate-limit bucketing). Only enable when the app sits behind a
+  // reverse proxy you control.
   const trustProxy = env.UNLIGHTHOUSE_TRUST_PROXY === '1'
+  const effectiveLocalBypass = localBypass && !trustProxy
   if (trustProxy && localBypass) {
-    // Behind a real proxy the socket.remoteAddress is always the
-    // proxy's IP, which often is 127.0.0.1 — combined with LOCAL_BYPASS
-    // this turns auth off for the whole world. Loud refuse rather than
-    // warn; the misconfiguration is footgun-grade.
-    logger?.warn?.('[auth] UNLIGHTHOUSE_TRUST_PROXY=1 + UNLIGHTHOUSE_LOCAL_BYPASS=1 disables auth for all requests via the proxy. Drop LOCAL_BYPASS in hosted setups.')
+    // Behind a reverse proxy, socket.remoteAddress is the proxy's IP (often
+    // 127.0.0.1) and X-Forwarded-For must never authorize loopback bypass.
+    logger?.warn?.('[auth] UNLIGHTHOUSE_TRUST_PROXY=1 + UNLIGHTHOUSE_LOCAL_BYPASS=1 is unsafe; disabling localBypass.')
   }
   if (trustProxy)
-    log?.info(`network: trust-proxy enabled (X-Forwarded-For honoured)`)
+    log?.info(`network: trust-proxy enabled (right-most X-Forwarded-For honoured)`)
 
   if (apiToken) {
     if (apiToken.length < 16) {
@@ -313,13 +318,13 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
       // refuse to start.
       logger?.warn?.('[cors] UNLIGHTHOUSE_CORS_ORIGINS=* while UNLIGHTHOUSE_API_TOKEN is set. Pin specific origins instead.')
     }
-    log?.info(`auth: Bearer-token gate enabled on ${joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix)}/* (local-bypass=${localBypass})`)
+    log?.info(`auth: Bearer-token gate enabled on ${apiBase}/* (local-bypass=${effectiveLocalBypass})`)
     // Run Bearer auth BEFORE the rate limiter so unauthenticated callers
     // cannot allocate rate-limit buckets with arbitrary tokens.
     app.use(createBearerAuthGate({
       apiToken,
-      apiBase: joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix),
-      localBypass,
+      apiBase,
+      localBypass: effectiveLocalBypass,
       trustProxy,
     }))
   }
@@ -334,7 +339,7 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
     log?.info(`rate-limit: ${rateLimitRpm} req/min per bucket (token+IP fallback)`)
     app.use(createRateLimitGate({
       rateLimitRpm,
-      apiBase: joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix),
+      apiBase,
       trustProxy,
       hasApiToken: Boolean(apiToken),
     }))
@@ -367,6 +372,8 @@ export interface ApiOriginGateOptions {
   apiBase: string
   /** Configured site origin (allowed for embedding), or null. */
   siteOrigin: string | null
+  /** Explicitly allowlisted browser origins (normalized, excluding `*`). */
+  allowedOrigins?: readonly string[]
   /** Server bound to a non-loopback host (Host check relaxed). */
   exposed: boolean
   /** Trust loopback-served page Origins (default local posture only). */
@@ -390,6 +397,7 @@ export function createApiOriginGate(opts: ApiOriginGateOptions) {
       origin: getHeader(event, 'origin') ?? null,
       referer: getHeader(event, 'referer') ?? null,
       siteOrigin: opts.siteOrigin,
+      allowedOrigins: opts.allowedOrigins,
       exposed: opts.exposed,
       trustLoopbackOrigin: opts.trustLoopbackOrigin,
     })
@@ -500,6 +508,7 @@ export function createBearerAuthGate(opts: BearerAuthGateOptions) {
   const apiPathPrefix = opts.apiBase.endsWith('/')
     ? opts.apiBase
     : `${opts.apiBase}/`
+  const effectiveLocalBypass = opts.localBypass && !opts.trustProxy
 
   return defineEventHandler((event) => {
     const path = event.url.pathname
@@ -515,7 +524,7 @@ export function createBearerAuthGate(opts: BearerAuthGateOptions) {
       authorization: getHeader(event, 'authorization'),
       apiToken: opts.apiToken,
       clientIp: getClientIp(event, opts.trustProxy),
-      localBypass: opts.localBypass,
+      localBypass: effectiveLocalBypass,
     })
     if (decision._tag === 'allow')
       return
@@ -531,9 +540,13 @@ function parseBearer(event: H3Event): string | null {
 }
 
 // Resolve the client IP for auth-bypass and rate-limiting bucketing.
-// When trustProxy is on, prefer the left-most X-Forwarded-For entry
-// (the original client per the standard). Otherwise use the socket peer
-// directly so a misconfigured deploy can't spoof identity via headers.
+// When trustProxy is on, prefer the right-most X-Forwarded-For entry
+// (the hop appended by the trusted reverse proxy). Otherwise use the socket
+// peer directly so a misconfigured deploy can't spoof identity via headers.
 export function getClientIp(event: H3Event, trustProxy: boolean): string | null {
-  return getRequestIP(event, { xForwardedFor: trustProxy }) ?? null
+  return resolveClientIp({
+    xForwardedFor: getHeader(event, 'x-forwarded-for'),
+    remoteAddress: getRequestIP(event, { xForwardedFor: false }) ?? null,
+    trustProxy,
+  })
 }

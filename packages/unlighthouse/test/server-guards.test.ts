@@ -10,9 +10,13 @@ import { createApiOriginGate } from '../src/server'
 import {
   checkApiOrigin,
   checkWsUpgrade,
+  hostnameOf,
   isExposedHost,
   isLoopbackHostname,
+  normaliseApiPrefix,
   normaliseOrigin,
+  resolveClientIp,
+  resolveCorsConfig,
   resolveLaunchPath,
 } from '../src/server-guards'
 
@@ -217,7 +221,7 @@ describe('checkApiOrigin — enumerated allow/reject rules', () => {
     expect(xo._tag).toBe('reject')
   })
 
-  it('accepts 127.0.0.1 and ::1 loopback Hosts', () => {
+  it('accepts 127.0.0.1 and ::1 loopback Hosts (bracketed and bare IPv6)', () => {
     expect(chk({
       host: '127.0.0.1:5678',
       origin: 'http://127.0.0.1:5678',
@@ -232,6 +236,38 @@ describe('checkApiOrigin — enumerated allow/reject rules', () => {
       siteOrigin: null,
       exposed: false,
     })._tag).toBe('allow')
+    expect(chk({
+      host: '::1',
+      origin: null,
+      referer: null,
+      siteOrigin: null,
+      exposed: false,
+      trustLoopbackOrigin: false,
+    })._tag).toBe('allow')
+  })
+
+  it('allows configured allowedOrigins (ignoring wildcard *) and rejects unlisted origins', () => {
+    const allowed = chk({
+      host: 'localhost:5678',
+      origin: 'https://dashboard.example.com',
+      referer: null,
+      siteOrigin: null,
+      allowedOrigins: ['https://dashboard.example.com/', 'http://localhost:3000'],
+      exposed: false,
+      trustLoopbackOrigin: false,
+    })
+    expect(allowed._tag).toBe('allow')
+
+    const unlisted = chk({
+      host: 'localhost:5678',
+      origin: 'https://evil.example.com',
+      referer: null,
+      siteOrigin: null,
+      allowedOrigins: ['https://dashboard.example.com', '*'],
+      exposed: false,
+      trustLoopbackOrigin: false,
+    })
+    expect(unlisted._tag).toBe('reject')
   })
 })
 
@@ -260,6 +296,67 @@ describe('host / origin classification helpers', () => {
     expect(normaliseOrigin('http://localhost:5678/x?y=1')).toBe('http://localhost:5678')
     expect(normaliseOrigin('not a url')).toBe(null)
     expect(normaliseOrigin(null)).toBe(null)
+  })
+
+  it('hostnameOf strips :port without corrupting bare IPv6 literals', () => {
+    expect(hostnameOf('localhost:5678')).toBe('localhost')
+    expect(hostnameOf('127.0.0.1:5678')).toBe('127.0.0.1')
+    expect(hostnameOf('[::1]:5678')).toBe('::1')
+    expect(hostnameOf('::1')).toBe('::1')
+    expect(hostnameOf('2001:db8::1')).toBe('2001:db8::1')
+  })
+
+  it('normaliseApiPrefix enforces leading slash, no trailing slash, and /api default', () => {
+    expect(normaliseApiPrefix(undefined)).toBe('/api')
+    expect(normaliseApiPrefix('')).toBe('/api')
+    expect(normaliseApiPrefix('/')).toBe('/api')
+    expect(normaliseApiPrefix('custom-api/')).toBe('/custom-api')
+    expect(normaliseApiPrefix('/custom-api///')).toBe('/custom-api')
+    expect(normaliseApiPrefix('/v1/api/')).toBe('/v1/api')
+  })
+
+  it('resolveCorsConfig normalizes allowlists and excludes wildcard from allowedOrigins', () => {
+    const explicit = resolveCorsConfig({
+      UNLIGHTHOUSE_CORS_ORIGINS: 'https://dash.example.com/, http://localhost:3000, *',
+    })
+    expect(explicit.allowAny).toBe(true)
+    expect(explicit.allowedOrigins).toEqual(['https://dash.example.com', 'http://localhost:3000'])
+
+    const tokenDefault = resolveCorsConfig({
+      UNLIGHTHOUSE_API_TOKEN: 'secret-token-32chars-xxxxxxxxxxx',
+    })
+    expect(tokenDefault.allowAny).toBe(false)
+    expect(tokenDefault.allowedOrigins).toEqual(['http://localhost:3000', 'http://127.0.0.1:3000'])
+
+    const open = resolveCorsConfig({})
+    expect(open.allowAny).toBe(true)
+    expect(open.allowedOrigins).toEqual([])
+  })
+
+  it('resolveClientIp uses right-most X-Forwarded-For hop when trustProxy is true and ignores XFF when false', () => {
+    expect(resolveClientIp({
+      xForwardedFor: '127.0.0.1, 203.0.113.10',
+      remoteAddress: '10.0.0.1',
+      trustProxy: true,
+    })).toBe('203.0.113.10')
+
+    expect(resolveClientIp({
+      xForwardedFor: ['127.0.0.1', '198.51.100.7, 203.0.113.99'],
+      remoteAddress: '10.0.0.1',
+      trustProxy: true,
+    })).toBe('203.0.113.99')
+
+    expect(resolveClientIp({
+      xForwardedFor: '127.0.0.1, 203.0.113.10',
+      remoteAddress: '10.0.0.1',
+      trustProxy: false,
+    })).toBe('10.0.0.1')
+
+    expect(resolveClientIp({
+      xForwardedFor: '',
+      remoteAddress: '10.0.0.1',
+      trustProxy: true,
+    })).toBe('10.0.0.1')
   })
 })
 
@@ -326,6 +423,30 @@ describe('checkWsUpgrade — WS handshake gate', () => {
       referer: null,
     })
     expect(d._tag).toBe('reject')
+  })
+
+  it('allows explicitly configured allowedOrigins on WS upgrade and rejects unlisted origins', () => {
+    const allowed = checkWsUpgrade({
+      ...base,
+      trustLoopbackOrigin: false,
+      allowedOrigins: ['https://dashboard.example.com', 'http://localhost:3000'],
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: 'https://dashboard.example.com',
+      referer: null,
+    })
+    expect(allowed._tag).toBe('allow')
+
+    const denied = checkWsUpgrade({
+      ...base,
+      trustLoopbackOrigin: false,
+      allowedOrigins: ['https://dashboard.example.com'],
+      reqPath: '/api/ws',
+      host: 'localhost:5678',
+      origin: 'https://evil.example.com',
+      referer: null,
+    })
+    expect(denied._tag).toBe('reject')
   })
 })
 
