@@ -266,6 +266,34 @@ const SEVERITY_RANK: Record<TopIssueItem['severity'], number> = {
 
 const INSIGHT_METRICS = ['LCP', 'FCP', 'TBT', 'INP', 'CLS'] as const
 
+/** Scale unitless CLS to ms-equivalent (0.25 CLS == 500ms critical bar) for ranking. */
+function normalizedImpact(metric: string | undefined, value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+    return 0
+  return metric === 'cls'
+    ? value * 2000
+    : value
+}
+
+function compareTopIssues(a: TopIssueItem, b: TopIssueItem): number {
+  const bySev = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
+  if (bySev !== 0)
+    return bySev
+  const byRoutes = b.routeCount - a.routeCount
+  if (byRoutes !== 0)
+    return byRoutes
+  const byImpact = normalizedImpact(b.metric, b.impactMs) - normalizedImpact(a.metric, a.impactMs)
+  if (byImpact !== 0)
+    return byImpact
+  if (a.pack !== b.pack) {
+    if (a.pack === 'cwv')
+      return -1
+    if (b.pack === 'cwv')
+      return 1
+  }
+  return a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
+}
+
 function shortAssetName(raw: string): string {
   try {
     const parsed = new URL(raw)
@@ -336,10 +364,13 @@ function extractIssuesForPack(packName: string, report: unknown): TopIssueItem[]
       return parsed.data.insights.map((insight) => {
         let topMetric: (typeof INSIGHT_METRICS)[number] | undefined
         let topValue = 0
+        let topScore = 0
         for (const metric of INSIGHT_METRICS) {
           const val = insight.maxSingleRouteSavings[metric]
-          if (typeof val === 'number' && val > topValue) {
+          const score = normalizedImpact(metric.toLowerCase(), val)
+          if (typeof val === 'number' && score > topScore) {
             topValue = val
+            topScore = score
             topMetric = metric
           }
         }
@@ -465,6 +496,9 @@ function extractIssuesForPack(packName: string, report: unknown): TopIssueItem[]
         const routes = Array.isArray(f.routes)
           ? f.routes.filter((r): r is string => typeof r === 'string').slice(0, 5)
           : []
+        const routeCount = typeof f.routeCount === 'number' && Number.isFinite(f.routeCount) && f.routeCount >= 0
+          ? Math.trunc(f.routeCount)
+          : routes.length
         items.push({
           pack: packName,
           id: typeof f.auditId === 'string'
@@ -472,9 +506,7 @@ function extractIssuesForPack(packName: string, report: unknown): TopIssueItem[]
             : f.title,
           title: f.title,
           severity: normalizeFindingSeverity(f.severity),
-          routeCount: typeof f.routeCount === 'number'
-            ? f.routeCount
-            : routes.length,
+          routeCount,
           routes,
         })
       }
@@ -495,23 +527,12 @@ export function extractTopIssuesFromReports(
         ? `perf:${item.id}`
         : `${item.pack}:${item.id}`
       const existing = byKey.get(dedupeKey)
-      if (!existing || (item.impactMs ?? 0) > (existing.impactMs ?? 0))
+      if (!existing || compareTopIssues(item, existing) < 0)
         byKey.set(dedupeKey, item)
     }
   }
 
   return Array.from(byKey.values())
-    .sort((a, b) => {
-      const bySev = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
-      if (bySev !== 0)
-        return bySev
-      const byRoutes = b.routeCount - a.routeCount
-      if (byRoutes !== 0)
-        return byRoutes
-      const byImpact = (b.impactMs ?? 0) - (a.impactMs ?? 0)
-      if (byImpact !== 0)
-        return byImpact
-      return a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
-    })
+    .sort(compareTopIssues)
     .slice(0, limit)
 }

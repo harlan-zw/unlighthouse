@@ -28,6 +28,7 @@ const {
   layerBreakdown,
   failedCount,
   topIssues,
+  topIssuesUnavailable,
   topIssuesError,
   topIssuesStatus,
   refreshTopIssues,
@@ -300,6 +301,8 @@ const categoryFillerClasses = computed(() => {
 
       <OverviewCwvFixes
         :issues="topIssues"
+        :unavailable="topIssuesUnavailable"
+        :has-flagged-checks="packIssueSummaries.length > 0"
         :pack-labels="packLabels"
         :error="topIssuesError"
         :status="topIssuesStatus"

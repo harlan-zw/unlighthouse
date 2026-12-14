@@ -1,5 +1,4 @@
-import type { CwvFix, OverviewReport } from '@unlighthouse/contracts/packs'
-import { CwvReportSchema } from '@unlighthouse/contracts/packs'
+import type { OverviewReport } from '@unlighthouse/contracts/packs'
 
 export function overviewDistributionRows(total: number, distribution: OverviewReport['distribution']) {
   const denominator = Math.max(1, total)
@@ -21,24 +20,4 @@ export function overviewRoutePath(url: string): string {
   return `${parsed.pathname}${parsed.hash.startsWith('#/')
     ? parsed.hash
     : ''}${parsed.search}`
-}
-
-export type OverviewFixes
-  = | { _tag: 'Unavailable' }
-    | { _tag: 'Invalid' }
-    | { _tag: 'Ready', fixes: CwvFix[] }
-
-/** Preserve the CWV pack's ranking and single-route estimates. */
-export function parseOverviewFixes(report: unknown): OverviewFixes {
-  if (report == null)
-    return { _tag: 'Unavailable' }
-  const parsed = CwvReportSchema.safeParse(report)
-  if (!parsed.success)
-    return { _tag: 'Invalid' }
-  if (parsed.data.routesAnalysed === 0)
-    return { _tag: 'Unavailable' }
-  return {
-    _tag: 'Ready',
-    fixes: parsed.data.topFixes.slice(0, 3),
-  }
 }

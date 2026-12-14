@@ -13,6 +13,8 @@ import { formatMetricValue } from '~/utils/format'
 
 const props = defineProps<{
   issues: TopIssueItem[]
+  unavailable?: boolean
+  hasFlaggedChecks?: boolean
   packLabels?: ReadonlyMap<string, string>
   error: ApiError | null
   status: 'idle' | 'pending' | 'success' | 'error'
@@ -200,6 +202,8 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
           </div>
         </li>
       </ol>
+      <UiEmptyState v-else-if="hasFlaggedChecks" icon="info" title="Open issues in checks above." compact />
+      <UiAlert v-else-if="unavailable" status="info" title="Check summaries unavailable" />
       <UiEmptyState v-else icon="success" title="All checks passing." compact />
     </div>
   </UiCard>

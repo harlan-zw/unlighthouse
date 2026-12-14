@@ -312,6 +312,10 @@ export function useScanOverview() {
   )
 
   const topIssues = computed<TopIssueItem[]>(() => packSummariesData.value?.topIssues ?? [])
+  const topIssuesUnavailable = computed(() => packSummariesStatus.value === 'success' && (
+    packSummariesData.value?.topIssues === undefined
+    || !packSummariesData.value?.packs?.length
+  ))
   const packLabels = computed(() => new Map((packListData.value?.packs ?? []).map(p => [p.name, p.ui.tab])))
 
   const packIssueSummaries = computed<PackIssueSummary[]>(() => buildPackIssueSummaries({
@@ -436,6 +440,7 @@ export function useScanOverview() {
     layerBreakdown,
     failedCount,
     topIssues,
+    topIssuesUnavailable,
     topIssuesError: packSummariesError,
     topIssuesStatus: packSummariesStatus,
     refreshTopIssues: refreshPackSummaries,
