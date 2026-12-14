@@ -16,13 +16,13 @@
 // `buildStaticSnapshot()` as `window.__unlighthouse_payload.snapshot`, `ci.ts`
 // consumes `--build-static`, and `api.client.ts` swaps in `createStaticClient`
 // when `window.__unlighthouse_static`.
-import type { Auditor, Logger, StaticSnapshot, UnlighthouseCore } from '@unlighthouse/contracts'
+import type { Auditor, Logger, StaticCategorySummary, StaticSnapshot, UnlighthouseCore } from '@unlighthouse/contracts'
 import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
 import type { CommandName } from '@unlighthouse/contracts/commands'
 import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { HookMap } from '@unlighthouse/contracts/hooks'
 import type { Pack } from '@unlighthouse/contracts/packs'
-import type { SiteRecord, Storage } from '@unlighthouse/contracts/ports'
+import type { BlobStore, SiteRecord, Storage } from '@unlighthouse/contracts/ports'
 import type { Device, ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { PackRegistry } from '../packs/index'
 import type { HandlerCtx } from './handlers'
@@ -97,6 +97,16 @@ export async function buildStaticSnapshot(opts: {
   // Pre-run the dashboard packs so pack.run and pack.summaries hit the cache
   // offline. Runs in Node at build time where zlib/crypto are available;
   // failures are non-fatal (that pack page just shows empty offline).
+  const scanDevices = Array.from(new Set<Device>([
+    ...(scan?.summary?.devices ?? []),
+    ...routes.map(r => r.device),
+  ]))
+  const perDeviceTargets = scanDevices.length > 1
+    ? scanDevices
+    : []
+  const handlers = createHandlers()
+  const ctx = createStaticHandlerCtx(storage, config, opts.version, opts.packRegistry)
+
   const defaultPacks = opts.packRegistry
     ? Array.from(new Set([
         ...STATIC_SNAPSHOT_PACKS,
@@ -105,16 +115,6 @@ export async function buildStaticSnapshot(opts: {
     : STATIC_SNAPSHOT_PACKS
   const packs = opts.packs ?? defaultPacks
   if (packs.length) {
-    const handlers = createHandlers()
-    const ctx = createStaticHandlerCtx(storage, config, opts.version, opts.packRegistry)
-    const scanDevices = Array.from(new Set<Device>([
-      ...(scan?.summary?.devices ?? []),
-      ...routes.map(r => r.device),
-    ]))
-    const perDeviceTargets = scanDevices.length > 1
-      ? scanDevices
-      : []
-
     for (const pack of packs) {
       try {
         await handlers['pack.run'].run({ scanId, pack }, ctx)
@@ -129,6 +129,32 @@ export async function buildStaticSnapshot(opts: {
         catch (err) {
           logOperationalWarn('host.static_snapshot_pack_failed', err, { scanId, pack, device }, opts.logger)
         }
+      }
+    }
+  }
+
+  // Precompute scan.categories while Node already has every route contract blob
+  // locally so the static dashboard never has to fetch every route blob just to
+  // render the Overview category cards.
+  const categories: Record<string, StaticCategorySummary[]> = {}
+  if (scan) {
+    const executor = createCommandExecutor({ handlers })
+    try {
+      const unscoped = await executor.execute('scan.categories', { scanId }, ctx)
+      if ('categories' in unscoped)
+        categories[scanId] = unscoped.categories
+    }
+    catch (err) {
+      logOperationalWarn('host.static_snapshot_categories_failed', err, { scanId }, opts.logger)
+    }
+    for (const device of perDeviceTargets) {
+      try {
+        const scoped = await executor.execute('scan.categories', { scanId, device }, ctx)
+        if ('categories' in scoped)
+          categories[`${scanId}@${device}`] = scoped.categories
+      }
+      catch (err) {
+        logOperationalWarn('host.static_snapshot_categories_failed', err, { scanId, device }, opts.logger)
       }
     }
   }
@@ -192,6 +218,9 @@ export async function buildStaticSnapshot(opts: {
       : [],
     routes,
     blobs,
+    ...(Object.keys(categories).length > 0
+      ? { categories }
+      : {}),
     packRuns,
     sites,
     config,
@@ -218,12 +247,96 @@ const LIVE_ONLY_COMMANDS = new Set<CommandName>([
   'scan.preview',
 ])
 
-function seedStorage(snapshot: StaticSnapshot): Storage {
-  const storage = memoryStorage()
+export type StaticBlobFetcher = (url: string) => Promise<Uint8Array | null>
 
-  // Blobs first — handlers reconcile route/summary from the contract blob.
-  for (const [key, json] of Object.entries(snapshot.blobs))
-    void storage.blobs.put(key, new TextEncoder().encode(json))
+async function defaultFetchBlob(url: string): Promise<Uint8Array | null> {
+  if (typeof globalThis.fetch !== 'function')
+    return null
+  const res = await globalThis.fetch(url)
+  if (!res.ok)
+    return null
+  return new Uint8Array(await res.arrayBuffer())
+}
+
+function createStaticBlobStore(
+  baseBlobs: BlobStore,
+  snapshot: StaticSnapshot,
+  fetchBlob: StaticBlobFetcher = defaultFetchBlob,
+): BlobStore {
+  const encoder = new TextEncoder()
+  const cache = new Map<string, Uint8Array>()
+  const inFlight = new Map<string, Promise<Uint8Array | null>>()
+  const inlineBlobs = snapshot.blobs ?? {}
+  const blobUrls = snapshot.blobUrls ?? {}
+
+  return {
+    async put(key, data, opts) {
+      cache.set(key, data)
+      await baseBlobs.put(key, data, opts)
+    },
+    async get(key) {
+      const hit = cache.get(key)
+      if (hit)
+        return hit
+
+      const inline = inlineBlobs[key]
+      if (inline !== undefined) {
+        const bytes = encoder.encode(inline)
+        cache.set(key, bytes)
+        return bytes
+      }
+
+      const url = blobUrls[key]
+      if (url) {
+        let pending = inFlight.get(key)
+        if (!pending) {
+          pending = fetchBlob(url)
+            .then((bytes) => {
+              if (bytes)
+                cache.set(key, bytes)
+              return bytes
+            })
+            .finally(() => {
+              inFlight.delete(key)
+            })
+          inFlight.set(key, pending)
+        }
+        return pending
+      }
+
+      return baseBlobs.get(key)
+    },
+    async has(key) {
+      if (cache.has(key) || key in inlineBlobs || key in blobUrls)
+        return true
+      return baseBlobs.has(key)
+    },
+    async delete(key) {
+      cache.delete(key)
+      await baseBlobs.delete(key)
+    },
+    async list(prefix) {
+      const keys = new Set<string>(await baseBlobs.list(prefix))
+      for (const k of cache.keys()) {
+        if (k.startsWith(prefix))
+          keys.add(k)
+      }
+      for (const k of Object.keys(inlineBlobs)) {
+        if (k.startsWith(prefix))
+          keys.add(k)
+      }
+      for (const k of Object.keys(blobUrls)) {
+        if (k.startsWith(prefix))
+          keys.add(k)
+      }
+      return Array.from(keys)
+    },
+  }
+}
+
+function seedStorage(snapshot: StaticSnapshot, fetchBlob?: StaticBlobFetcher): Storage {
+  const storage = memoryStorage()
+  storage.blobs = createStaticBlobStore(storage.blobs, snapshot, fetchBlob)
 
   for (const scan of snapshot.scans)
     void storage.scans.create(scan)
@@ -331,9 +444,9 @@ function buildStaticPackRegistry(snapshot: StaticSnapshot, provided?: PackRegist
  */
 export function createStaticClient(
   snapshot: StaticSnapshot,
-  opts?: { packs?: PackRegistry },
+  opts?: { packs?: PackRegistry, fetchBlob?: StaticBlobFetcher },
 ): UnlighthouseClient {
-  const storage = seedStorage(snapshot)
+  const storage = seedStorage(snapshot, opts?.fetchBlob)
   const handlers = createHandlers()
   const executor = createCommandExecutor({ handlers })
   const packRegistry = buildStaticPackRegistry(snapshot, opts?.packs)
@@ -354,6 +467,15 @@ export function createStaticClient(
         throw new Error(WRITE_REJECT_MESSAGE)
       if (!handler || typeof handler.run !== 'function')
         throw new Error(`${name}: not available in a static report`)
+      if (name === 'scan.categories' && snapshot.categories) {
+        const parsedInput = cmd.input.parse(input ?? {}) as { scanId: string, device?: Device }
+        const cacheKey = parsedInput.device
+          ? `${parsedInput.scanId}@${parsedInput.device}`
+          : parsedInput.scanId
+        const cached = snapshot.categories[cacheKey]
+        if (cached)
+          return cmd.output.parse({ categories: cached })
+      }
       const output = await executor.execute(name, input ?? {}, ctx)
       return cmd.output.parse(output)
     }

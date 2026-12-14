@@ -9,6 +9,7 @@ import type {
   StaticScreenshotMap,
 } from './types'
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseScanId } from '@unlighthouse/contracts'
@@ -157,6 +158,32 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
   const assetsDir = join(runtimeSettings.generatedClientPath, 'assets')
   await mkdir(assetsDir, { recursive: true })
 
+  // Externalize contract/pack blobs out of blocking `assets/payload.js` into
+  // content-hashed static files fetched lazily on demand by createStaticClient.
+  // Keeps initial payload.js under ~300 KB instead of embedding megabytes of
+  // per-route LHR JSON upfront.
+  if (options.static && snapshot && Object.keys(snapshot.blobs).length > 0) {
+    const blobsDir = join(assetsDir, 'blobs')
+    await mkdir(blobsDir, { recursive: true })
+    const blobUrls: Record<string, string> = { ...snapshot.blobUrls }
+    const writtenHashes = new Set<string>()
+    for (const [key, json] of Object.entries(snapshot.blobs)) {
+      const hash = createHash('sha256').update(json).digest('hex').slice(0, 16)
+      const filename = `${hash}.json`
+      if (!writtenHashes.has(hash)) {
+        await writeFile(join(blobsDir, filename), json, 'utf-8')
+        writtenHashes.add(hash)
+      }
+      blobUrls[key] = `${prefix || '/'}assets/blobs/${filename}`
+    }
+    snapshot = {
+      ...snapshot,
+      blobs: {},
+      blobUrls,
+    }
+    staticData.snapshot = snapshot
+  }
+
   // #275: export each route/device screenshot to a static file so offline
   // thumbnails resolve without the `/dashboard/screenshot` API. Prefers the
   // dedicated screenshot blob, then falls back to the LHR's fullPageScreenshot.
@@ -232,6 +259,24 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
     `window.__unlighthouse_payload = ${payloadJson}`,
     { encoding: 'utf-8' },
   )
+
+  // Emit standard `_headers` cache rules (honored by Netlify and Cloudflare Pages)
+  // so content-hashed Nuxt bundles and externalized static blobs cache at the edge.
+  if (options.static) {
+    const rootPrefix = prefix || '/'
+    const headersContent = [
+      `${rootPrefix}_nuxt/*`,
+      '  Cache-Control: public, max-age=31536000, immutable',
+      '',
+      `${rootPrefix}assets/blobs/*`,
+      '  Cache-Control: public, max-age=31536000, immutable',
+      '',
+      `${rootPrefix}assets/payload.js`,
+      '  Cache-Control: public, max-age=300, must-revalidate',
+      '',
+    ].join('\n')
+    await writeFile(join(runtimeSettings.generatedClientPath, '_headers'), headersContent, 'utf-8')
+  }
 
   logger?.debug('Client generated successfully')
 }
