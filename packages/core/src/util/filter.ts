@@ -12,18 +12,29 @@ interface CreateFilterOptions {
 // pages (`/products/cat/item-123`), every page was silently dropped (#152,
 // #385). We add a `/**` catch-all variant so a folder pattern covers the whole
 // subtree, while leaving the literal and single-level forms working as before.
+function stripTrailingSlashes(value: string): string {
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === 47)
+    end--
+  return end === value.length
+    ? value
+    : value.slice(0, end)
+}
+
 function expandPattern(rule: string): string[] {
   // Author already used a recursive glob — respect it as-is.
   if (rule.includes('**'))
     return [rule]
-  const trimmed = rule.replace(/\/+$/, '') || '/'
+  const trimmed = stripTrailingSlashes(rule) || '/'
   // `/foo/*` → also match deeper paths via `/foo/**` (keep `/*` for one level).
   if (trimmed.endsWith('/*')) {
     const base = trimmed.slice(0, -2) || '/'
     return [trimmed, `${base}/**`]
   }
   // Plain `/foo` → match the folder itself AND everything under it.
-  return [rule, trimmed, `${trimmed}/**`]
+  if (trimmed === '/')
+    return ['/', '/**']
+  return [trimmed, `${trimmed}/**`]
 }
 
 export function createFilter(options: CreateFilterOptions = {}): (path: string) => boolean {

@@ -141,4 +141,28 @@ describe('scan Workflow', () => {
 
     expect(lifecycle.cancel).toHaveBeenCalledWith('workflow terminated')
   })
+
+  it('reports multi-device totals as urls.length * devices.length', async () => {
+    const audit = vi.fn(async () => ({ scanned: 2, failed: 0 }))
+    const workflow = createWorkflow(audit)
+    const step = new FakeWorkflowStep()
+    const multiDeviceParams: ScanWorkflowParams = {
+      ...params(),
+      devices: ['mobile', 'desktop'],
+    }
+
+    await expect(workflow.run(event(multiDeviceParams), step as never)).resolves.toEqual({
+      scanId: 'scan-workflow-1',
+      discovered: 1,
+      scanned: 2,
+      failed: 0,
+    })
+
+    expect(lifecycle.progress).toHaveBeenCalledWith({
+      discovered: 1,
+      scanned: 2,
+      failed: 0,
+      total: 2,
+    })
+  })
 })

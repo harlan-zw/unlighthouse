@@ -466,6 +466,50 @@ describe('createUnlighthouseCore orchestration', () => {
     expect(session.state()).toBe('cancelled')
   })
 
+  it('cancel before lifecycle.create completes still cancels persisted scan without caching a no-op', async () => {
+    const baseStorage = memoryStorage()
+    let releaseCreate!: () => void
+    const createGate = new Promise<void>((resolve) => {
+      releaseCreate = resolve
+    })
+    const storage: Storage = {
+      ...baseStorage,
+      scans: {
+        ...baseStorage.scans,
+        create: async (scan) => {
+          await createGate
+          return baseStorage.scans.create(scan)
+        },
+      },
+    }
+    const core = createUnlighthouseCore({
+      config: baseConfig,
+      auditor: passingAuditor(),
+      seeds: emptySeeds,
+      crawler: hangingCrawler('https://example.com/x'),
+      storage,
+    })
+
+    const session = core.run()
+    const settled = session.done.then(v => ({ ok: true as const, v }), e => ({ ok: false as const, e }))
+    const events: HookEvent[] = []
+    session.subscribe(e => events.push(e))
+
+    // Cancel BEFORE storage.scans.create has run.
+    const cancelPromise = session.cancel('early-cancel')
+    await Promise.resolve()
+    releaseCreate()
+    await cancelPromise
+
+    const result = await settled
+    expect(result.ok).toBe(false)
+    expect(session.state()).toBe('cancelled')
+    expect(await baseStorage.scans.get(session.scanId)).toMatchObject({ status: 'cancelled' })
+    const cancelledEvents = events.filter((e): e is Extract<HookEvent, { event: 'scan:cancelled' }> => e.event === 'scan:cancelled')
+    expect(cancelledEvents).toHaveLength(1)
+    expect(cancelledEvents[0]?.payload.reason).toBe('early-cancel')
+  })
+
   it('pause/resume capability gating: missing methods', async () => {
     const storage = memoryStorage()
     const core = createUnlighthouseCore({

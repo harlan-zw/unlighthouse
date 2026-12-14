@@ -103,7 +103,7 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
 
   async function setStatusIfActive(status: ScanStatus): Promise<boolean> {
     const current = await currentStatus()
-    if (!current || current === status || TERMINAL_STATUSES.has(current))
+    if (!current || current === status || current === 'paused' || TERMINAL_STATUSES.has(current))
       return false
     await storage.scans.update(scanId, { status })
     return true
@@ -178,7 +178,14 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
       durationMs: Date.now() - startedAtMs,
       devices,
     }
-    await storage.scans.update(scanId, { status, summary })
+    const current = await storage.scans.get(scanId)
+    if (!current || TERMINAL_STATUSES.has(current.status))
+      return current?.summary ?? summary
+
+    const nextStatus = current.status === 'paused'
+      ? 'paused'
+      : status
+    await storage.scans.update(scanId, { status: nextStatus, summary })
     await emit('scan:progress', {
       scanId,
       discovered: stats.discovered,

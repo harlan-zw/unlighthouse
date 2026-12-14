@@ -1,6 +1,6 @@
 import type { ScanId } from '@unlighthouse/contracts/types/atoms'
 import type { HandlerCtx } from '../src/api/handlers/types'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { computePackDiffs } from '../src/api/handlers/compare/pack-diffs'
 
 const BASE_SCAN_ID = 'base-scan' as ScanId
@@ -21,7 +21,10 @@ function makeRun(scanId: ScanId, packName: string, report: unknown, reportBlobKe
 function makeCtx(base: unknown, current: unknown, options: {
   basePackName?: string
   currentPackName?: string
+  baseBlobKey?: string
+  currentBlobKey?: string
   blobs?: Record<string, string>
+  onBlobGet?: (key: string) => void
 } = {}): HandlerCtx {
   return {
     storage: {
@@ -36,9 +39,9 @@ function makeCtx(base: unknown, current: unknown, options: {
               ? base
               : current,
             scanId === BASE_SCAN_ID && base == null
-              ? 'base-report.json'
+              ? options.baseBlobKey ?? `scans/${BASE_SCAN_ID}/packs/js-bundle-1.0.0.json`
               : scanId === CURRENT_SCAN_ID && current == null
-                ? 'current-report.json'
+                ? options.currentBlobKey ?? `scans/${CURRENT_SCAN_ID}/packs/js-bundle-1.0.0.json`
                 : null,
           ),
         ],
@@ -47,9 +50,12 @@ function makeCtx(base: unknown, current: unknown, options: {
         get: async (scanId: ScanId) => ({ scanId, device: 'desktop' }),
       },
       blobs: {
-        get: async (key: string) => options.blobs?.[key]
-          ? new TextEncoder().encode(options.blobs[key])
-          : null,
+        get: async (key: string) => {
+          options.onBlobGet?.(key)
+          return options.blobs?.[key]
+            ? new TextEncoder().encode(options.blobs[key])
+            : null
+        },
       },
     },
   } as unknown as HandlerCtx
@@ -109,8 +115,8 @@ describe('computePackDiffs', () => {
     }
     const ctx = makeCtx(null, null, {
       blobs: {
-        'base-report.json': JSON.stringify(shared),
-        'current-report.json': JSON.stringify(current),
+        [`scans/${BASE_SCAN_ID}/packs/js-bundle-1.0.0.json`]: JSON.stringify(shared),
+        [`scans/${CURRENT_SCAN_ID}/packs/js-bundle-1.0.0.json`]: JSON.stringify(current),
       },
     })
 
@@ -137,6 +143,28 @@ describe('computePackDiffs', () => {
   it('does not report unreadable spilled reports as unchanged', async () => {
     const [diff] = await computePackDiffs(makeCtx(null, null), BASE_SCAN_ID, CURRENT_SCAN_ID)
 
+    expect(diff?.hasChanges).toBe(true)
+  })
+
+  it('refuses to read spilled pack blobs outside scans/<scanId>/', async () => {
+    const getSpy = vi.fn()
+    const foreignKey = `scans/${CURRENT_SCAN_ID}/packs/js-bundle-1.0.0.json`
+    const traversalKey = `scans/${CURRENT_SCAN_ID}/../${BASE_SCAN_ID}/packs/js-bundle-1.0.0.json`
+    const ctx = makeCtx(null, null, {
+      baseBlobKey: foreignKey,
+      currentBlobKey: traversalKey,
+      blobs: {
+        [foreignKey]: JSON.stringify({ scanId: CURRENT_SCAN_ID, routesAnalysed: 1, findings: [] }),
+        [traversalKey]: JSON.stringify({ scanId: BASE_SCAN_ID, routesAnalysed: 1, findings: [] }),
+      },
+      onBlobGet: getSpy,
+    })
+
+    const [diff] = await computePackDiffs(ctx, BASE_SCAN_ID, CURRENT_SCAN_ID)
+
+    expect(getSpy).not.toHaveBeenCalled()
+    expect(diff?.base).toBeNull()
+    expect(diff?.current).toBeNull()
     expect(diff?.hasChanges).toBe(true)
   })
 })

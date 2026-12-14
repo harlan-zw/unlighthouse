@@ -79,4 +79,25 @@ describe('createFilter', () => {
     expect(f('/products/deep/page')).toBe(true)
     expect(f('/blog/post')).toBe(false)
   })
+
+  it('handles repeated slashes in linear time without backtracking', () => {
+    const onlySlashes = '/'.repeat(50_000)
+    const manyTrailingSlashes = `/products${'/'.repeat(50_000)}`
+    const started = performance.now()
+    const folderFilter = createFilter({
+      include: [manyTrailingSlashes],
+    })
+    const rootFilter = createFilter({
+      include: [onlySlashes],
+    })
+    const matchedFolder = folderFilter('/products/item-1')
+    const missedFolder = folderFilter('/other')
+    const matchedRoot = rootFilter('/anything')
+    const elapsed = performance.now() - started
+
+    expect(matchedFolder).toBe(true)
+    expect(missedFolder).toBe(false)
+    expect(matchedRoot).toBe(true)
+    expect(elapsed).toBeLessThan(250)
+  })
 })

@@ -120,9 +120,28 @@ function decodeXmlText(value: string): string {
   })
 }
 
+function stripXmlComments(xml: string): string {
+  let cursor = 0
+  let result = ''
+  while (cursor < xml.length) {
+    const start = xml.indexOf('<!--', cursor)
+    if (start === -1) {
+      return cursor === 0
+        ? xml
+        : result + xml.slice(cursor)
+    }
+    result += xml.slice(cursor, start)
+    const end = xml.indexOf('-->', start + 4)
+    if (end === -1)
+      return result
+    cursor = end + 3
+  }
+  return result
+}
+
 function extractXmlLocations(xml: string, root: SitemapXmlRoot): string[] {
   // Comments can contain examples with `<loc>` tags; they are not document entries.
-  const document = xml.replace(/<!--[\s\S]*?-->/g, '')
+  const document = stripXmlComments(xml)
   const prefix = root.prefix
     ? `(?:${escapeRegExp(root.prefix)}:)?`
     : ''

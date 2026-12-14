@@ -18,6 +18,7 @@ import type {
   Logger,
   ReconciledReport,
   ScanId,
+  ScanStatus,
   ScanSummary,
   Storage,
   StructuredError,
@@ -38,6 +39,7 @@ import { base64ToBytes } from '../util/base64'
 import { computeMedianRun } from '../util/median'
 
 const textEncoder = new TextEncoder()
+const TERMINAL_SCAN_STATUSES = new Set<ScanStatus>(['complete', 'cancelled', 'error'])
 
 /** Emit on whatever hook/event bus the caller owns. */
 export type EmitFn = Hookable<HookMap>['callHook']
@@ -500,15 +502,23 @@ export async function finalizeScan(deps: FinalizeDeps, args: FinalizeArgs): Prom
   const { storage, logger, emit } = deps
   const { scanId, devices, startedAtMs, stats } = args
 
-  // Double-run guard — a retried finalize must not re-emit scan:complete or
-  // re-run packs. (The local crawler path calls this exactly once with the row
-  // still in a non-terminal state, so it always proceeds.)
+  // Terminal-state guard — a retried finalize must not re-emit scan:complete,
+  // re-run packs, or overwrite a scan that was already cancelled or errored.
   const existing = await storage.scans.get(scanId).catch((err) => {
     logOperationalWarn('scan.finalize_probe_failed', err, { scanId }, logger)
     return null
   })
-  if (existing?.status === 'complete' && existing.summary)
-    return existing.summary
+  if (existing && TERMINAL_SCAN_STATUSES.has(existing.status)) {
+    return existing.summary ?? {
+      routes: Math.max(0, (stats.discovered - (stats.skipped ?? 0)) * devices.length),
+      completed: stats.scanned,
+      failed: stats.failed,
+      scoreAverage: null,
+      scoresByCategory: {},
+      durationMs: Math.max(0, Date.now() - startedAtMs),
+      devices,
+    }
+  }
 
   const scoredRoutes = stats.scanned > 0
     ? (await storage.routes.listForScan(scanId, { page: 1, pageSize: 10_000 })).items
@@ -587,6 +597,15 @@ export async function finalizeScan(deps: FinalizeDeps, args: FinalizeArgs): Prom
       logOperationalWarn('scan.pack_system_failed', err, { scanId }, logger)
     }
   }
+
+  // Re-check before committing terminal completion so a cancel/error racing
+  // with pack reconciliation is never overwritten back to `complete`.
+  const latest = await storage.scans.get(scanId).catch((err) => {
+    logOperationalWarn('scan.finalize_probe_failed', err, { scanId }, logger)
+    return null
+  })
+  if (latest && TERMINAL_SCAN_STATUSES.has(latest.status))
+    return latest.summary ?? summary
 
   logger?.info?.(`Scan ${scanId} complete: ${summary.completed} of ${summary.routes} routes audited, ${summary.failed} failed, avg score: ${summary.scoreAverage?.toFixed(2) ?? 'N/A'}, ${(summary.durationMs / 1000).toFixed(1)}s`)
   await storage.scans.update(scanId, {
