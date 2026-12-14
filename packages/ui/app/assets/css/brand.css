@@ -95,7 +95,7 @@
    bg-default + hover:bg-elevated from the DS layer's white-canvas app.config.
    Route them through --ui-control-bg / --ui-hover-bg so secondary buttons lift
    above cards in Warm Chalk and hover stays visible inside L1/L2 cards. */
-.ui-motion-button__btn.bg-default.ring-default {
+.ui-motion-button__btn.bg-default.ring-default:not(:disabled):not([aria-disabled="true"]) {
   background-color: var(--ui-control-bg);
 }
 .ui-motion-button__btn.bg-default.ring-default:not(:disabled):not([aria-disabled="true"]):is(:hover, :active),
