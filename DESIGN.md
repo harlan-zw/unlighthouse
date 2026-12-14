@@ -70,8 +70,13 @@ The DS layer ships opinionated wrappers around Nuxt UI primitives so chrome (sha
 | `UCard` | `UiCard` |
 | `USkeleton` | `UiSkeleton` |
 | `UChip` | `UiChip` |
+| `UInput` | `UiInput` |
+| `USelect` | `UiSelect` |
+| `UTabs` (without panel slots) | `UiTabs` (page/subnav) or `UiTogglePill` (compact segmented toggle) |
+| `UProgress` | `UiMeter` (`progress` prop for `role="progressbar"`) |
+| `UModal` (confirm dialogs) | `useConfirm()` / `UiConfirmDialog` |
 
-`UDrawer`, `USelect`, `UInput`, `UTabs`, `UModal`, `UAccordion`, `USwitch`, reka `Splitter*` have no wrapper yet; use them raw, themed via `app.config.ts`.
+`UDrawer`, `UModal` (form modals and lightboxes), `USlideover`, `UAccordion`, `USwitch`, `UFormField`, `UDropdownMenu`, `USeparator`, and reka `Splitter*` have no wrapper yet; use them raw, themed via `app.config.ts`.
 
 ---
 
@@ -154,7 +159,7 @@ Saturated color in chrome is permitted only when it encodes information. Source 
 | Status (`success / error / warning / info / neutral`) | `semanticColors`, `thresholdToSemantic(value, good, poor)`, `thresholdHex(...)` |
 | Health rollup (`healthy / attention / issues / unknown`) | `healthToSemantic`, `healthColors` |
 | Chart series identity | `dataVizColors` (`vizColorMap`) |
-| Lighthouse score → color / label | `useScoreColor()` (app): `scoreToColor`, `scoreToBg`, `scoreToRingColor`, `scoreToLabel` |
+| Lighthouse score → color / label | `useScoreColor()` (app): `scoreToColor`, `scoreToRingColor`, `scoreToLabel` |
 
 Lighthouse thresholds: `>= 0.9` success, `>= 0.5` warning, `< 0.5` error.
 
@@ -192,7 +197,12 @@ Use `tabular-nums` / `.numerals-display` on every columnar or hero number: score
 
 ## Surfaces, elevation & radius
 
-Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.** `UiAtmosphere` is the sole exception for focused threshold surfaces such as onboarding; it never appears behind audit data. Hierarchy comes from the surface tier ladder (`bg-default` → `bg-muted` → `bg-elevated` → `bg-accented`) and a two-tier depth system.
+Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.** `UiAtmosphere` is the sole exception for focused threshold surfaces such as onboarding; it never appears behind audit data. Hierarchy follows a light-from-above depth ladder defined in `packages/ui/app/assets/css/brand.css`:
+
+- **L0 canvas (`--ui-bg`):** Warm Chalk (`#F2EFE8`) in light, Warm Obsidian (`#07080A`) in dark.
+- **L1 cards (`--ui-card-bg`):** Warm Paper (`#FAF8F4`) in light, `#11141B` in dark. Use default `<UiCard>`; avoid `variant="surface"` or gray boxes (`bg-muted`, `bg-default/60`) nested inside lifted cards. Separate grouped fields with hairline dividers (`border-t border-default`) instead of boxed sub-containers.
+- **L2 emphasis (`--ui-card-bg-emphasis`):** `#FFFFFF` in light, lifted obsidian in dark. Max one per page.
+- **Controls (`--ui-input-bg`, `--ui-segmented-*`):** Inputs render `#FFFFFF` with a hairline ring in light mode and sunken obsidian in dark mode. Segmented controls recess the track (`--ui-segmented-track-bg`) and lift the active tile (`--ui-segmented-active-bg`).
 
 Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build and break the runtime remap). Components reference **only** the presets:
 

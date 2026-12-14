@@ -1,5 +1,11 @@
 /* Unlighthouse Chromatic Strobe surface & primary seam: Warm Chalk (light),
-   Warm Obsidian (dark), and Signal Emerald primary (zero legacy violet). */
+   Warm Obsidian (dark), and Signal Emerald primary (zero legacy violet).
+   Respects the DS depth ladder:
+   - L0 canvas:   --ui-bg (Warm Chalk #F2EFE8 / Warm Obsidian #07080A)
+   - L1 cards:    --ui-card-bg (--ui-bg-elevated: Warm Paper #FAF8F4 / #11141B)
+   - L2 emphasis: --ui-card-bg-emphasis (#FFFFFF / lifted obsidian)
+   - Controls:    --ui-input-bg (#FFFFFF in light / sunken #050608 in dark)
+   - Segmented:   recessed track (--ui-segmented-track-bg) + lifted active tile (--ui-segmented-active-bg) */
 :root {
   --ul-spark-anchor: #111316;
   --ul-spark-blend: multiply;
@@ -22,6 +28,17 @@
   --ui-bg-elevated: #FAF8F4;
   --ui-bg-accented: #E3DED4;
   --ui-bg-inverted: #111316;
+  --ui-card-bg: var(--ui-bg-elevated);
+  --ui-card-bg-subtle: color-mix(in oklab, var(--ui-bg-elevated) 65%, var(--ui-bg));
+  --ui-card-bg-emphasis: #FFFFFF;
+  --ui-datalist-bg: var(--ui-bg-elevated);
+  --ui-stat-card-bg: var(--ui-bg-elevated);
+  --ui-stat-legible-bg: var(--ui-bg-elevated);
+  --ui-strip-bg: var(--ui-bg-elevated);
+  --ui-empty-bg: var(--ui-bg-elevated);
+  --ui-input-bg: #FFFFFF;
+  --ui-segmented-track-bg: var(--ui-bg-muted);
+  --ui-segmented-active-bg: #FFFFFF;
   --ui-light-text: #27272A;
   --ui-light-text-highlighted: #111316;
   --ui-light-text-dimmed: #52525B;
@@ -37,4 +54,26 @@
   --ui-bg-elevated: #11141B;
   --ui-bg-accented: #191E28;
   --ui-bg-inverted: #F2EFE8;
+  --ui-card-bg: var(--ui-bg-elevated);
+  --ui-card-bg-subtle: var(--ui-bg-muted);
+  --ui-card-bg-emphasis: color-mix(in oklab, var(--ui-bg-elevated) 92%, #FFFFFF);
+  --ui-datalist-bg: var(--ui-bg-elevated);
+  --ui-stat-card-bg: var(--ui-bg-elevated);
+  --ui-stat-legible-bg: var(--ui-bg-elevated);
+  --ui-strip-bg: var(--ui-bg-muted);
+  --ui-empty-bg: var(--ui-bg-muted);
+  --ui-input-bg: var(--ui-bg-sunken);
+  --ui-segmented-track-bg: var(--ui-bg-sunken);
+  --ui-segmented-active-bg: var(--ui-bg-accented);
+}
+
+/* Warm Chalk elevates --ui-bg-elevated (#FAF8F4) above --ui-bg (#F2EFE8), so
+   UiTogglePill's light-mode classes (bg-elevated/85 track, bg-default active)
+   would invert. Route both through the segmented surface tokens. */
+:root:not(.dark) .ui-toggle-pill {
+  background-color: var(--ui-segmented-track-bg);
+}
+:root:not(.dark) .ui-toggle-pill [data-toggle-thumb],
+:root:not(.dark) .ui-toggle-pill [data-toggle-active].bg-default {
+  background-color: var(--ui-segmented-active-bg);
 }

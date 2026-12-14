@@ -540,44 +540,42 @@ async function handleSubmit() {
               >https://</span>
             </template>
             <template #trailing>
-              <button
+              <UiButton
                 v-if="siteUrl"
-                type="button"
+                purpose="quiet"
+                size="xs"
+                icon="close"
                 aria-label="Clear URL"
-                class="relative inline-flex size-6 items-center justify-center rounded-md text-dimmed transition-colors hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented after:absolute after:-inset-2 after:content-['']"
+                class="min-h-11 min-w-11 sm:min-h-6 sm:min-w-6"
                 @click="clearSiteUrl"
-              >
-                <UiIcon name="close" class="size-3.5" aria-hidden="true" />
-              </button>
+              />
             </template>
           </UiInput>
         </UFormField>
 
-        <div v-if="!initialUrl && knownSites.length" class="flex flex-wrap items-center gap-2">
-          <button
+        <div v-if="!initialUrl && knownSites.length" class="flex flex-wrap items-center gap-2" role="group" aria-label="Known sites">
+          <UiButton
             v-for="site in knownSites"
             :key="site.id"
-            type="button"
-            class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-            :class="normalizedUrl === normalizeSiteUrl(site.url)
-              ? 'border-accented bg-elevated text-highlighted font-medium'
-              : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
+            :purpose="normalizedUrl === normalizeSiteUrl(site.url) ? 'cta' : 'secondary'"
+            size="xs"
+            :aria-pressed="normalizedUrl === normalizeSiteUrl(site.url)"
+            class="min-h-11 sm:min-h-8"
             @click="selectKnownSite(site.url)"
           >
             <UiFavicon :domain="siteSlug(site.url)" :size="12" alt="" />
             <span>{{ site.name || siteSlug(site.url) }}</span>
-          </button>
+          </UiButton>
         </div>
 
-        <p
+        <div
           id="site-scope-status"
           class="flex min-h-5 items-center gap-2 text-xs text-muted"
           role="status"
           aria-live="polite"
         >
           <template v-if="scopeChecking">
-            <span class="size-1.5 shrink-0 rounded-full bg-dimmed motion-safe:animate-pulse" aria-hidden="true" />
-            <span>Checking…</span>
+            <UiSyncDot status="pending" label="Checking…" />
           </template>
 
           <template v-else-if="scanMode === 'page' && normalizedUrl && scanEstimate">
@@ -628,7 +626,7 @@ async function handleSubmit() {
           <template v-else>
             <span class="truncate">Whole site · {{ deviceInlineSummary }}</span>
           </template>
-        </p>
+        </div>
       </div>
 
       <UiDisclosure v-model:open="advancedOpen" label="Scan options">
@@ -638,7 +636,7 @@ async function handleSubmit() {
           </UiChip>
         </template>
 
-        <div id="scan-advanced-options" class="space-y-4 rounded-lg border border-default bg-default/60 p-3">
+        <div id="scan-advanced-options" class="space-y-4 border-t border-default pt-4">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <UFormField name="scan-mode" label="Scope">
               <UiTogglePill
@@ -722,7 +720,7 @@ async function handleSubmit() {
                   :disabled="selectedCategories.length === 1 && selectedCategories.includes(cat.value)"
                 >
                 <span
-                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default px-2.5 py-1 text-xs text-muted opacity-75 transition-colors hover:bg-elevated/50 peer-checked:opacity-100 peer-checked:border-accented peer-checked:bg-elevated peer-checked:text-highlighted peer-checked:font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
+                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default bg-transparent px-3 py-1 text-xs text-muted transition-colors hover:border-accented hover:text-default peer-checked:border-accented peer-checked:bg-(--ui-segmented-active-bg) peer-checked:text-highlighted peer-checked:font-medium peer-checked:shadow-(--elevation-flat) peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
                 >
                   <UiIcon :name="selectedCategories.includes(cat.value) ? 'check' : cat.icon" class="size-3.5 shrink-0" aria-hidden="true" />
                   <span>{{ cat.label }}</span>

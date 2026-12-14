@@ -187,6 +187,7 @@ const runtimeNotice = computed(() => resolveBundleRuntimeNotice(props.report))
 
 const UiChipC = resolveComponent('UiChip')
 const UiTooltipC = resolveComponent('UiTooltip')
+const UiTableDashC = resolveComponent('UiTableDash')
 
 const columns: UiTableColumn<BundleFinding>[] = [
   {
@@ -219,18 +220,23 @@ const columns: UiTableColumn<BundleFinding>[] = [
     id: 'impact',
     accessorFn: row => row.wastedBytes ?? row.wastedMs ?? row.blockingMs ?? row.mainThreadMs ?? 0,
     header: 'Impact',
-    align: 'right',
+    numeric: true,
     headClass: 'w-36',
-    cell: ({ row }) => h('span', {
-      class: row.original.wastedBytes || row.original.wastedMs || row.original.blockingMs
-        ? 'text-xs font-medium tabular-nums text-warning whitespace-nowrap'
-        : 'text-xs tabular-nums text-muted whitespace-nowrap',
-    }, impactText(row.original)),
+    cell: ({ row }) => {
+      const text = impactText(row.original)
+      if (text === '—')
+        return h(UiTableDashC)
+      return h('span', {
+        class: row.original.wastedBytes || row.original.wastedMs || row.original.blockingMs
+          ? 'text-xs font-medium tabular-nums text-warning whitespace-nowrap'
+          : 'text-xs tabular-nums text-muted whitespace-nowrap',
+      }, text)
+    },
   },
   {
     accessorKey: 'routeCount',
     header: 'Routes',
-    align: 'right',
+    numeric: true,
     headClass: 'w-20',
     cell: ({ row }) => h('span', { class: 'text-xs tabular-nums text-muted' }, String(row.original.routeCount)),
   },
@@ -282,10 +288,7 @@ const columns: UiTableColumn<BundleFinding>[] = [
         :data="filteredFindings"
         :row-id="(r) => `${r.kind}:${r.resource}`"
         label="JS bundle findings"
-        class="min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
-        tabindex="0"
-        role="region"
-        aria-label="JS bundle findings"
+        class="min-w-0 max-w-full"
       >
         <template #expanded-component="{ row }">
           <div class="space-y-2 p-3 text-xs">
@@ -307,13 +310,14 @@ const columns: UiTableColumn<BundleFinding>[] = [
                   <span v-else class="block px-2 py-1 break-all">{{ r }}</span>
                 </li>
                 <li v-if="row.routeCount > row.routes.length">
-                  <button
-                    type="button"
-                    class="inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 py-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
+                  <UiButton
+                    purpose="link"
+                    size="xs"
+                    class="min-h-11 lg:min-h-7 px-2 font-sans"
                     @click="inspectMoreRoutes(row.routes)"
                   >
                     +{{ row.routeCount - row.routes.length }} more
-                  </button>
+                  </UiButton>
                 </li>
               </ul>
             </div>
@@ -321,14 +325,15 @@ const columns: UiTableColumn<BundleFinding>[] = [
         </template>
 
         <template #empty>
-          <div class="flex flex-col items-center gap-2 py-4">
-            <p class="text-sm text-muted">
-              No findings match these filters.
-            </p>
+          <UiEmptyState
+            icon="search-x"
+            title="No findings match these filters."
+            compact
+          >
             <UiButton purpose="secondary" size="xs" icon="filter-remove" @click="clearFilters">
               Clear filters
             </UiButton>
-          </div>
+          </UiEmptyState>
         </template>
       </UiTable>
     </template>

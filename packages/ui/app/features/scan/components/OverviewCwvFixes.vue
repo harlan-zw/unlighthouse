@@ -128,17 +128,12 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
       </UiButton>
     </template>
     <QueryError v-if="error" :error="error" :on-retry="onRetry" class="p-3 sm:p-4" />
-    <div v-else-if="(status === 'idle' || status === 'pending') && fixes._tag !== 'Ready'" class="space-y-3 p-3 sm:p-4" role="status">
+    <div v-else-if="(status === 'idle' || status === 'pending') && fixes._tag !== 'Ready'" class="p-3 sm:p-4">
       <UiLoadingState :rows="3" />
-      <p class="text-sm text-muted">
-        Loading performance metrics
-      </p>
     </div>
-    <template v-else-if="fixes._tag === 'Ready'">
-      <p v-if="status === 'pending'" role="status" class="px-3 pt-2 text-sm text-muted sm:px-4">
-        Refreshing performance metrics
-      </p>
-      <ol v-if="fixes.fixes.length" class="divide-y divide-default">
+    <div v-else-if="fixes._tag === 'Ready'" class="relative" :aria-busy="status === 'pending'">
+      <UiRefreshHairline v-if="status === 'pending'" />
+      <ol v-if="fixes.fixes.length" class="divide-y divide-default" :class="status === 'pending' && 'opacity-60 transition-opacity'">
         <li v-for="(fix, index) in fixes.fixes" :key="fixKey(fix)" class="px-3 py-2 sm:px-4">
           <button
             type="button"
@@ -146,7 +141,7 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
             :aria-expanded="fix.routes.length ? isExpanded(fix) : undefined"
             @click="toggleFix(fix)"
           >
-            <div class="flex min-w-0 flex-1 items-center gap-2.5">
+            <div class="flex min-w-0 flex-1 items-center gap-2">
               <UiIcon
                 v-if="fix.routes.length"
                 name="chevron-right"
@@ -167,34 +162,36 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
           <div v-if="isExpanded(fix) && fix.routes.length" class="mt-2 pl-4 space-y-2">
             <ul class="space-y-0.5 font-mono text-xs text-muted">
               <li v-for="r in fix.routes" :key="r">
-                <NuxtLink
-                  :to="routeToLink(r)"
-                  class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
-                  @click="onFixRouteClick($event, r, fix.routes)"
-                >
-                  {{ fallbackRoutePath(r) }}
-                </NuxtLink>
+                <UiTooltip :text="r" trigger-as="child">
+                  <NuxtLink
+                    :to="routeToLink(r)"
+                    class="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
+                    @click="onFixRouteClick($event, r, fix.routes)"
+                  >
+                    <span class="truncate">{{ fallbackRoutePath(r) }}</span>
+                  </NuxtLink>
+                </UiTooltip>
               </li>
             </ul>
             <div class="flex items-center justify-between gap-2 px-2 text-xs">
               <span v-if="fix.routeCount > fix.routes.length" class="text-dimmed tabular-nums">
                 +{{ fix.routeCount - fix.routes.length }} more
               </span>
-              <NuxtLink
+              <UiButton
+                purpose="link"
+                size="xs"
+                trailing-icon="arrow-up-right"
                 :to="insightsLink"
-                class="inline-flex items-center gap-1 rounded-md text-muted hover:text-default hover:underline ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                class="ml-auto min-h-11 lg:min-h-0"
               >
-                Open Insights
-                <UiIcon name="arrow-up-right" class="size-3" />
-              </NuxtLink>
+                View Insights
+              </UiButton>
             </div>
           </div>
         </li>
       </ol>
-      <p v-else class="px-3 py-4 text-sm text-muted sm:px-4">
-        No estimated fixes in this report.
-      </p>
-    </template>
+      <UiEmptyState v-else icon="inbox" title="No estimated fixes in this report." compact />
+    </div>
     <div v-else class="p-3 sm:p-4">
       <UiAlert status="info" title="Performance metrics report unavailable" />
     </div>

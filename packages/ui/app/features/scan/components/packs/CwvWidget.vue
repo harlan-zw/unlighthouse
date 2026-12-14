@@ -24,7 +24,6 @@ const activeDevice = computed(() =>
     ? route.query.device
     : undefined,
 )
-const expandedFixes = ref(new Set<string>())
 
 function metricRoutesTo(metric: string) {
   const query: Record<string, string> = {
@@ -55,23 +54,13 @@ function fixKey(fix: CwvFix): string {
   return `${fix.insight}:${fix.metric}`
 }
 
-function isFixExpanded(fix: CwvFix): boolean {
-  return expandedFixes.value.has(fixKey(fix))
-}
-
-function toggleFix(fix: CwvFix) {
-  if (!fix.routes.length) {
-    void router.push(insightsPackTo.value)
-    return
-  }
-  const key = fixKey(fix)
-  const next = new Set(expandedFixes.value)
-  if (next.has(key))
-    next.delete(key)
-  else
-    next.add(key)
-  expandedFixes.value = next
-}
+const topFixItems = computed(() =>
+  (report.value.topFixes ?? []).slice(0, 10).map(fix => ({
+    ...fix,
+    value: fixKey(fix),
+    label: fix.title || fix.insight,
+  })),
+)
 
 function fallbackPath(urlOrPath: string): string {
   try {
@@ -173,10 +162,10 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
       >
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-muted">{{ m.metric?.toUpperCase() || '' }}</span>
+            <UiMetricLabel :label="m.metric?.toUpperCase() || ''" tone="muted" />
             <NuxtLink
               :to="metricRoutesTo(m.metric)"
-              class="inline-flex items-center gap-1 text-xs text-muted tabular-nums hover:text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded"
+              class="inline-flex items-center gap-1 text-xs text-muted tabular-nums hover:text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md"
               :aria-label="`View routes sorted by ${m.metric.toUpperCase()}`"
             >
               {{ m.coverage.analysed }}/{{ m.coverage.eligible }}
@@ -205,59 +194,61 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
       </UiCard>
     </div>
 
-    <UiCard v-if="report.topFixes?.length" size="sm" flush title="Lighthouse insights" title-tag="h2">
-      <div class="divide-y divide-default">
-        <div
-          v-for="fix in report.topFixes.slice(0, 10)"
-          :key="fixKey(fix)"
-          class="px-3 py-2 sm:px-4"
-        >
-          <button
-            type="button"
-            class="flex w-full min-h-11 lg:min-h-8 items-center justify-between gap-3 rounded-md px-2 py-1 text-left hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented cursor-pointer"
-            :aria-expanded="fix.routes.length ? isFixExpanded(fix) : undefined"
-            @click="toggleFix(fix)"
-          >
+    <UiCard v-if="topFixItems.length" size="sm" flush title="Lighthouse insights" title-tag="h2">
+      <UAccordion
+        :items="topFixItems"
+        type="multiple"
+        class="w-full"
+        :ui="{
+          trigger: 'px-3 py-2 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+          content: 'px-3 pb-3 sm:px-4',
+          label: 'min-w-0 flex-1',
+          trailingIcon: 'shrink-0',
+        }"
+      >
+        <template #default="{ item: fix }">
+          <div class="flex w-full min-w-0 items-center justify-between gap-3 text-left">
             <div class="min-w-0 flex-1 flex items-center gap-2">
-              <UiIcon
-                v-if="fix.routes.length"
-                name="chevron-right"
-                class="size-3.5 shrink-0 text-muted transition-transform"
-                :class="{ 'rotate-90': isFixExpanded(fix) }"
-                aria-hidden="true"
-              />
               <span class="text-sm font-medium truncate">{{ fix.title || fix.insight }}</span>
               <span class="text-xs text-muted shrink-0 tabular-nums">{{ formatRouteCount(fix.routeCount) }} · {{ fix.metric.toUpperCase() }}</span>
             </div>
             <UiChip purpose="count" tabular class="shrink-0">
               {{ formatInsightSavings(fix.metric, fix.maxImpactMs) }} max
             </UiChip>
-          </button>
-
-          <div v-if="isFixExpanded(fix) && fix.routes.length" class="mt-2 pl-4 space-y-2">
-            <ul class="space-y-0.5 font-mono text-xs text-muted">
+          </div>
+        </template>
+        <template #content="{ item: fix }">
+          <div class="space-y-2">
+            <ul v-if="fix.routes.length" class="space-y-0.5 font-mono text-xs text-muted">
               <li v-for="r in fix.routes" :key="r">
-                <NuxtLink
-                  :to="routeToLink(r)"
-                  class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
-                  @click="onFixRouteClick($event, r, fix.routes)"
-                >
-                  {{ fallbackPath(r) }}
-                </NuxtLink>
+                <UiTooltip :text="r" trigger-as="child">
+                  <NuxtLink
+                    :to="routeToLink(r)"
+                    class="flex min-h-11 items-center rounded-md px-2 py-1 hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
+                    @click="onFixRouteClick($event, r, fix.routes)"
+                  >
+                    <span class="truncate">{{ fallbackPath(r) }}</span>
+                  </NuxtLink>
+                </UiTooltip>
               </li>
             </ul>
             <div class="flex items-center justify-between gap-2 px-2 text-xs">
               <span v-if="fix.routeCount > fix.routes.length" class="text-dimmed tabular-nums">
                 +{{ fix.routeCount - fix.routes.length }} more
               </span>
-              <NuxtLink :to="insightsPackTo" class="inline-flex items-center gap-1 rounded-md text-muted hover:text-default hover:underline ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented">
-                Open Insights
-                <UiIcon name="arrow-up-right" class="size-3" />
-              </NuxtLink>
+              <UiButton
+                purpose="link"
+                size="xs"
+                :to="insightsPackTo"
+                trailing-icon="arrow-up-right"
+                class="ml-auto min-h-11 lg:min-h-0"
+              >
+                View Insights
+              </UiButton>
             </div>
           </div>
-        </div>
-      </div>
+        </template>
+      </UAccordion>
     </UiCard>
 
     <UiEmptyState

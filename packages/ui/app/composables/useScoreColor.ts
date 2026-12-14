@@ -8,39 +8,19 @@ export function createScoreColorHelpers() {
     }
   }
 
-  function scoreToBg(score: number | null): string {
-    switch (scoreBand(score)) {
-      case 'good': return 'bg-elevated'
-      case 'average': return 'bg-warning/10'
-      case 'poor': return 'bg-error/10'
-      default: return 'bg-muted'
-    }
-  }
-
   function scoreToRingColor(score: number | null): string {
     return bandHex(scoreBand(score))
   }
 
   function scoreToLabel(score: number | null): string {
     if (score === null)
-      return '-'
+      return '—'
     return String(Math.round(score * 100))
-  }
-
-  function scoreToBadgeVariant(score: number | null): 'default' | 'secondary' | 'destructive' | 'outline' {
-    switch (scoreBand(score)) {
-      case 'good': return 'default'
-      case 'average': return 'secondary'
-      case 'poor': return 'destructive'
-      default: return 'outline'
-    }
   }
 
   return {
     scoreToColor,
-    scoreToBg,
     scoreToRingColor,
     scoreToLabel,
-    scoreToBadgeVariant,
   }
 }

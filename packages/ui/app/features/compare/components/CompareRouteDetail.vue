@@ -291,18 +291,13 @@ const diagnosticRows = computed(() =>
     </div>
 
     <!-- Triggered metric callout -->
-    <div
+    <UiAlert
       v-if="triggered.summaryText"
-      class="flex items-start gap-2 rounded-lg border border-default bg-elevated/50 px-3 py-2 text-xs"
-      role="status"
+      :status="row.status === 'regressed' ? 'error' : 'success'"
+      :animated="false"
     >
-      <span
-        class="mt-1 size-1.5 shrink-0 rounded-full"
-        :class="row.status === 'regressed' ? 'bg-error' : 'bg-success'"
-        aria-hidden="true"
-      />
-      <span class="font-medium text-default">{{ triggered.summaryText }}</span>
-    </div>
+      {{ triggered.summaryText }}
+    </UiAlert>
 
     <!-- Metric breakdown table -->
     <UiTableShell
@@ -310,20 +305,17 @@ const diagnosticRows = computed(() =>
       compact
       size="sm"
       label="Route metric comparison"
-      class="min-w-0 overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-      tabindex="0"
-      role="region"
-      aria-label="Route metric comparison"
+      class="min-w-0"
     >
       <template #head>
         <UiTableTh>Metric</UiTableTh>
-        <UiTableTh align="right">
+        <UiTableTh numeric>
           Base
         </UiTableTh>
-        <UiTableTh align="right">
+        <UiTableTh numeric>
           Current
         </UiTableTh>
-        <UiTableTh align="right">
+        <UiTableTh numeric>
           Delta
         </UiTableTh>
       </template>
@@ -331,12 +323,8 @@ const diagnosticRows = computed(() =>
       <template v-for="group in detailGroupRows" :key="group.id">
         <tr class="border-b border-default bg-elevated/40">
           <th colspan="4" scope="colgroup" class="px-3 py-1.5 text-left text-label text-muted font-medium">
-            <span class="inline-flex items-center gap-1.5">
-              {{ group.label }}
-              <UiTooltip v-if="group.tooltip" :text="group.tooltip" trigger-as="button">
-                <UiIcon name="info" class="size-2.5 opacity-60" />
-              </UiTooltip>
-            </span>
+            <UiHelpLabel v-if="group.tooltip" :text="group.label" :tooltip="group.tooltip" />
+            <span v-else>{{ group.label }}</span>
           </th>
         </tr>
         <tr
@@ -345,29 +333,29 @@ const diagnosticRows = computed(() =>
           class="border-b border-default last:border-0"
           :class="metricRowHighlight(item.metric.key)"
         >
-          <UiTableTd size="sm" class="font-medium">
+          <UiTableTd size="sm" row-header class="font-medium">
             <span class="inline-flex items-center gap-1.5">
-              <span
-                v-if="triggered.regressedKeys.has(item.metric.key)"
-                class="size-1.5 shrink-0 rounded-full bg-error"
-                aria-hidden="true"
-              />
-              <UiTooltip v-if="item.metric.hint" :text="item.metric.hint" trigger-as="button">
-                <span>{{ item.metric.label }}</span>
-              </UiTooltip>
+              <UiValenceDot v-if="triggered.regressedKeys.has(item.metric.key)" direction="down" />
+              <UiHelpLabel v-if="item.metric.hint" :text="item.metric.label" :tooltip="item.metric.hint" />
               <span v-else>{{ item.metric.label }}</span>
             </span>
           </UiTableTd>
-          <UiTableTd size="sm" align="right" class="tabular-nums text-muted">
-            {{ fmtMetric(row.base?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+          <UiTableTd size="sm" numeric class="text-muted">
+            <template v-if="row.base?.[item.metric.key] != null">
+              {{ fmtMetric(row.base?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+            </template>
+            <UiTableDash v-else />
           </UiTableTd>
-          <UiTableTd size="sm" align="right" class="tabular-nums text-default">
-            {{ fmtMetric(row.current?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+          <UiTableTd size="sm" numeric class="text-default">
+            <template v-if="row.current?.[item.metric.key] != null">
+              {{ fmtMetric(row.current?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+            </template>
+            <UiTableDash v-else />
           </UiTableTd>
           <UiTableTd
             size="sm"
-            align="right"
-            class="tabular-nums font-medium"
+            numeric
+            class="font-medium"
             :class="item.delta.klass"
           >
             {{ item.delta.text }}
@@ -380,7 +368,7 @@ const diagnosticRows = computed(() =>
         <th colspan="4" scope="colgroup" class="px-3 py-1 text-left">
           <button
             type="button"
-            class="min-h-11 sm:min-h-6 w-full text-label text-muted hover:text-default transition-colors flex items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
+            class="min-h-11 sm:min-h-6 w-full text-label text-muted hover:text-default transition-colors flex items-center gap-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
             :aria-expanded="diagnosticsExpanded"
             @click="toggleDiagnostics"
           >
@@ -397,29 +385,29 @@ const diagnosticRows = computed(() =>
           class="border-b border-default last:border-0"
           :class="metricRowHighlight(item.metric.key)"
         >
-          <UiTableTd size="sm" class="font-medium text-muted">
+          <UiTableTd size="sm" row-header class="font-medium text-muted">
             <span class="inline-flex items-center gap-1.5">
-              <span
-                v-if="triggered.regressedKeys.has(item.metric.key)"
-                class="size-1.5 shrink-0 rounded-full bg-error"
-                aria-hidden="true"
-              />
-              <UiTooltip v-if="item.metric.hint" :text="item.metric.hint" trigger-as="button">
-                <span>{{ item.metric.label }}</span>
-              </UiTooltip>
+              <UiValenceDot v-if="triggered.regressedKeys.has(item.metric.key)" direction="down" />
+              <UiHelpLabel v-if="item.metric.hint" :text="item.metric.label" :tooltip="item.metric.hint" />
               <span v-else>{{ item.metric.label }}</span>
             </span>
           </UiTableTd>
-          <UiTableTd size="sm" align="right" class="tabular-nums text-muted">
-            {{ fmtMetric(row.base?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+          <UiTableTd size="sm" numeric class="text-muted">
+            <template v-if="row.base?.[item.metric.key] != null">
+              {{ fmtMetric(row.base?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+            </template>
+            <UiTableDash v-else />
           </UiTableTd>
-          <UiTableTd size="sm" align="right" class="tabular-nums text-default">
-            {{ fmtMetric(row.current?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+          <UiTableTd size="sm" numeric class="text-default">
+            <template v-if="row.current?.[item.metric.key] != null">
+              {{ fmtMetric(row.current?.[item.metric.key] ?? null, item.metric.score, item.metric.key) }}
+            </template>
+            <UiTableDash v-else />
           </UiTableTd>
           <UiTableTd
             size="sm"
-            align="right"
-            class="tabular-nums font-medium"
+            numeric
+            class="font-medium"
             :class="item.delta.klass"
           >
             {{ item.delta.text }}
@@ -433,14 +421,15 @@ const diagnosticRows = computed(() =>
     <div v-if="hasAnyScreenshot" class="space-y-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-label text-muted">Screenshots</span>
-        <button
-          type="button"
-          class="inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-xs text-muted hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-6 cursor-pointer"
+        <UiButton
+          purpose="quiet"
+          size="xs"
+          icon="view"
+          class="min-h-11 lg:min-h-6"
           @click="screenshotExpanded = true"
         >
-          <UiIcon name="view" class="size-3" />
           Compare full size
-        </button>
+        </UiButton>
       </div>
       <div
         class="grid gap-3"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { UiStatProps } from '#layers/design-system/app/shared/stat'
+import ScanStatusBadge from '~/features/scan/components/ScanStatusBadge.vue'
 import { formatActiveAuditLayer, formatAuditDuration, shortRoutePath } from '~/features/scan/riplh'
 import { restrainedScoreColor } from '~/features/scan/score-restraint'
 import { useScanStore } from '~/stores/scan'
@@ -67,24 +68,22 @@ const etaLabel = computed(() => {
   return formatDurationHelper(ms)
 })
 
-const containerClass = computed(() => {
-  if (store.status === 'paused')
-    return 'border-warning/30 bg-warning/5'
+const cardEmphasis = computed<'error' | 'warning' | 'neutral' | false>(() => {
   if (store.status === 'error')
-    return 'border-error/30 bg-error/5'
+    return 'error'
+  if (store.status === 'paused')
+    return 'warning'
   if (store.isActive)
-    return 'border-info/30 bg-info/5'
-  return 'border-default bg-default'
+    return 'neutral'
+  return false
 })
 
-const dotColorClass = computed(() => {
-  switch (store.status) {
-    case 'paused': return 'bg-warning'
-    case 'error': return 'bg-error'
-    case 'complete': return 'bg-[var(--ui-border-accented)]'
-    case 'cancelled': return 'bg-muted'
-    default: return 'bg-info'
-  }
+const meterTone = computed<'neutral' | 'warning' | 'error'>(() => {
+  if (store.status === 'error')
+    return 'error'
+  if (store.status === 'paused')
+    return 'warning'
+  return 'neutral'
 })
 
 const summaryStats = computed<UiStatProps[]>(() => [
@@ -93,11 +92,13 @@ const summaryStats = computed<UiStatProps[]>(() => [
     value: store.total > 0
       ? `${store.scanned}/${store.total}`
       : String(store.scanned),
+    size: 'sm',
     animatedValue: false,
   },
   {
     title: 'Failed',
     value: store.failed,
+    size: 'sm',
     valueClass: store.failed > 0
       ? 'text-error'
       : undefined,
@@ -108,17 +109,20 @@ const summaryStats = computed<UiStatProps[]>(() => [
     value: store.avgPerfScore != null
       ? scoreToLabel(store.avgPerfScore)
       : '—',
+    size: 'sm',
     valueClass: restrainedScoreColor(store.avgPerfScore),
     animatedValue: false,
   },
   {
     title: 'Elapsed',
     value: elapsedLabel.value,
+    size: 'sm',
     animatedValue: false,
   },
   {
     title: 'ETA',
     value: etaLabel.value,
+    size: 'sm',
     animatedValue: false,
   },
 ])
@@ -145,45 +149,52 @@ const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
 </script>
 
 <template>
-  <div class="rounded-lg border p-3 sm:p-4 space-y-3" :class="containerClass">
-    <!-- Header -->
-    <div class="flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="relative flex size-2 shrink-0">
-          <span
-            v-if="store.isActive"
-            class="absolute inline-flex size-full motion-safe:animate-ping rounded-full bg-info opacity-75"
+  <UiCard size="sm" :emphasis="cardEmphasis">
+    <div class="space-y-3">
+      <!-- Header -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <template v-if="store.isActive">
+            <UiSyncDot status="syncing" size="2" />
+            <span class="text-sm font-medium capitalize shrink-0">{{ store.status }}</span>
+          </template>
+          <ScanStatusBadge v-else :status="store.status" class="shrink-0" />
+          <span class="text-sm text-muted truncate">{{ store.site }}</span>
+          <UiChip v-if="store.skipped > 0" purpose="count" size="xs" tabular class="shrink-0">
+            {{ store.skipped }} skipped
+          </UiChip>
+        </div>
+        <span class="text-sm font-medium tabular-nums shrink-0">{{ store.percent }}%</span>
+      </div>
+
+      <UiAlert v-if="store.error" status="error" title="Scan error" :description="store.error" />
+
+      <UiMeter
+        :value="store.percent"
+        :max="100"
+        :tone="meterTone"
+        size="sm"
+        label="Scan progress"
+        :value-text="`${store.percent}%`"
+        progress
+      />
+
+      <UiStats variant="inline" layout="grid" class="gap-3" :data="summaryStats" />
+
+      <UiTooltip v-if="activeAuditLines.length" :text="runningNowSummary" side="top" size="lg" trigger-as="child">
+        <div class="flex items-center gap-2 text-xs text-muted min-w-0 border-t border-default pt-2">
+          <UiIcon
+            :name="store.status === 'paused' ? 'pause' : 'loading'"
+            class="size-3 shrink-0"
+            :class="store.status === 'paused' ? 'text-warning' : 'motion-safe:animate-spin text-info'"
+            aria-hidden="true"
           />
-          <span class="relative inline-flex size-2 rounded-full" :class="dotColorClass" />
-        </span>
-        <span class="text-sm font-medium capitalize shrink-0">{{ store.status }}</span>
-        <span class="text-sm text-muted truncate">{{ store.site }}</span>
-        <UiChip v-if="store.skipped > 0" purpose="count" size="xs" tabular class="shrink-0">
-          {{ store.skipped }} skipped
-        </UiChip>
-      </div>
-      <span class="text-sm font-medium tabular-nums shrink-0">{{ store.percent }}%</span>
+          <span class="font-medium text-default shrink-0 tabular-nums">
+            Running ({{ activeAuditLines.length }}):
+          </span>
+          <span class="font-mono truncate">{{ runningNowSummary }}</span>
+        </div>
+      </UiTooltip>
     </div>
-
-    <UiAlert v-if="store.error" status="error" title="Scan error" :description="store.error" />
-
-    <UProgress :model-value="store.percent" color="neutral" size="sm" aria-label="Scan progress" />
-
-    <UiStats variant="inline" layout="grid" size="sm" class="gap-3" :data="summaryStats" />
-
-    <UiTooltip v-if="activeAuditLines.length" :text="runningNowSummary" side="top" size="lg" trigger-as="child">
-      <div class="flex items-center gap-2 text-xs text-muted min-w-0 border-t border-default pt-2">
-        <UiIcon
-          :name="store.status === 'paused' ? 'pause' : 'loading'"
-          class="size-3 shrink-0"
-          :class="store.status === 'paused' ? 'text-warning' : 'animate-spin text-info'"
-          aria-hidden="true"
-        />
-        <span class="font-medium text-default shrink-0 tabular-nums">
-          Running ({{ activeAuditLines.length }}):
-        </span>
-        <span class="font-mono truncate">{{ runningNowSummary }}</span>
-      </div>
-    </UiTooltip>
-  </div>
+  </UiCard>
 </template>

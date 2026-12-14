@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useTimeoutFn } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 
 defineOptions({ inheritAttrs: false })
@@ -21,11 +20,6 @@ const {
 }>()
 
 const attrs = useAttrs()
-const preRef = useTemplateRef<HTMLPreElement>('preRef')
-const copied = ref(false)
-const { start: resetCopied } = useTimeoutFn(() => {
-  copied.value = false
-}, 1500, { immediate: false })
 
 const text = computed(() => code == null
   ? ''
@@ -36,25 +30,6 @@ const preAttrs = computed(() => {
   const { class: _class, ...rest } = attrs
   return rest
 })
-
-async function copyCode() {
-  const value = text.value || preRef.value?.textContent || ''
-  if (!value)
-    return
-  if (!navigator.clipboard) {
-    toast.error('Could not copy. Select the text and copy it manually.')
-    return
-  }
-  await navigator.clipboard.writeText(value)
-    .then(() => {
-      copied.value = true
-      resetCopied()
-      toast.success('Copied to clipboard')
-    })
-    .catch(() => {
-      toast.error('Could not copy. Select the text and copy it manually.')
-    })
-}
 </script>
 
 <template>
@@ -65,9 +40,8 @@ async function copyCode() {
   ><slot>{{ text }}</slot></code>
   <div v-else class="group relative" :class="blockClass">
     <pre
-      ref="preRef"
       v-bind="preAttrs"
-      class="font-mono text-xs overflow-auto rounded bg-elevated text-muted"
+      class="font-mono text-xs overflow-auto rounded-md border border-default bg-(--ui-input-bg) text-muted"
       :class="[
         dense ? 'p-1' : 'p-3',
         copyable && text ? (dense ? 'pr-8' : 'pr-12') : '',
@@ -76,13 +50,13 @@ async function copyCode() {
       :style="{ maxHeight }"
     ><slot>{{ text }}</slot></pre>
     <div v-if="copyable && text" class="absolute top-2 right-2">
-      <UiButton
+      <UiCopyButton
+        :text="text"
         purpose="quiet"
         size="xs"
-        :icon="copied ? 'check' : 'copy'"
+        aria-label="Copy code"
         class="opacity-75 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-        :aria-label="copied ? 'Copied' : 'Copy code'"
-        @click="copyCode"
+        @copied="() => toast.success('Copied to clipboard')"
       />
     </div>
   </div>

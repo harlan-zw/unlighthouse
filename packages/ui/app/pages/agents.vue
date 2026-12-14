@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { UiTabItem } from '#layers/design-system/app/components/element/UiTabs.vue'
 import type { AgentSetup } from '~/features/agents/setup'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -98,11 +99,19 @@ const config = computed(() => buildMcpConfig(previewSetup.value))
 const prompt = computed(() => buildAgentPrompt(previewSetup.value))
 
 const activeMcpTab = ref<'prompt' | 'claude' | 'json'>('prompt')
-const mcpTabs = [
+const mcpTabs: UiTabItem<'prompt' | 'claude' | 'json'>[] = [
   { value: 'prompt', label: 'Setup prompt' },
   { value: 'claude', label: 'Claude Code' },
   { value: 'json', label: 'MCP JSON' },
 ]
+
+const activeMcpText = computed(() => {
+  if (activeMcpTab.value === 'claude')
+    return command.value
+  if (activeMcpTab.value === 'json')
+    return config.value
+  return prompt.value
+})
 
 const copyLabel = computed(() => {
   if (activeMcpTab.value === 'claude')
@@ -139,25 +148,8 @@ function guardTerminalCopy(event: Event) {
   }
 }
 
-function copyActiveMcp() {
-  if (!setup.value)
-    return
-  const text = activeMcpTab.value === 'claude'
-    ? command.value
-    : activeMcpTab.value === 'json'
-      ? config.value
-      : prompt.value
-  return copyText(text)
-}
-
-async function copyText(text: string) {
-  if (!navigator.clipboard) {
-    toast.error('Could not copy. Select the text and copy it manually.')
-    return
-  }
-  await navigator.clipboard.writeText(text)
-    .then(() => toast.success('Copied to clipboard'))
-    .catch(() => toast.error('Could not copy. Select the text and copy it manually.'))
+function onCopied() {
+  toast.success('Copied to clipboard')
 }
 </script>
 
@@ -210,35 +202,39 @@ async function copyText(text: string) {
               @update:model-value="onSiteInput"
             />
             <div v-if="sites.length" class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Registered sites">
-              <button
+              <UiButton
                 v-for="entry in sites"
                 :key="entry.id"
-                type="button"
-                class="inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-                :class="site.trim() === entry.url
-                  ? 'border-accented bg-elevated text-highlighted font-medium'
-                  : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
+                :purpose="site.trim() === entry.url ? 'cta' : 'secondary'"
+                size="xs"
+                :aria-pressed="site.trim() === entry.url"
+                class="min-h-11 sm:min-h-8"
                 @click="selectSitePill(entry.url)"
               >
                 <UiFavicon :domain="siteSlug(entry.url)" :size="12" alt="" />
                 <span>{{ entry.name || siteSlug(entry.url) }}</span>
-              </button>
+              </UiButton>
             </div>
           </UFormField>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default pt-3">
-          <UTabs
+          <UiTabs
             v-model="activeMcpTab"
-            :content="false"
-            size="sm"
+            kind="subnav"
             :items="mcpTabs"
+            aria-label="MCP setup method"
           />
           <div class="flex items-center gap-2">
             <span v-if="!ready" class="text-xs text-dimmed">Template preview</span>
-            <UiButton purpose="cta" size="sm" icon="copy" :disabled="!ready" @click="copyActiveMcp">
-              {{ copyLabel }}
-            </UiButton>
+            <UiCopyButton
+              purpose="cta"
+              size="sm"
+              :text="activeMcpText"
+              :label="copyLabel"
+              :disabled="!ready"
+              @copied="onCopied"
+            />
           </div>
         </div>
 
@@ -276,25 +272,23 @@ async function copyText(text: string) {
       </div>
     </UiCard>
 
-    <section id="skill" aria-label="Skill" class="rounded-lg border border-default bg-default p-3 sm:p-4 space-y-3">
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <UiDisclosure label="Skill: View SKILL.md" class="min-w-0 flex-1">
-          <CodeBlock :code="agentSkill" tabindex="0" role="region" aria-label="Skill" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" />
-        </UiDisclosure>
-        <div class="flex flex-wrap shrink-0 items-center gap-2">
-          <UiButton purpose="secondary" size="xs" icon="copy" @click="copyText(agentSkill)">
-            Copy instructions
-          </UiButton>
-          <UiButton purpose="quiet" size="xs" icon="terminal" @click="copyText(agentSkillSaveCommand)">
-            Copy save command
-          </UiButton>
+    <UiCard id="skill" size="sm" role="region" aria-label="Skill">
+      <div class="space-y-3">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <UiDisclosure label="Skill: View SKILL.md" class="min-w-0 flex-1">
+            <CodeBlock :code="agentSkill" tabindex="0" role="region" aria-label="Skill" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" />
+          </UiDisclosure>
+          <div class="flex flex-wrap shrink-0 items-center gap-2">
+            <UiCopyButton purpose="secondary" size="xs" :text="agentSkill" label="Copy instructions" @copied="onCopied" />
+            <UiCopyButton purpose="quiet" size="xs" :text="agentSkillSaveCommand" label="Copy save command" @copied="onCopied" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 border-t border-default pt-3 text-xs text-muted">
+          <span>Save SKILL.md:</span>
+          <CodeBlock inline :code="agentSkillSaveCommand" class="text-xs" />
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 border-t border-default pt-3 text-xs text-muted">
-        <span>Save SKILL.md:</span>
-        <CodeBlock inline :code="agentSkillSaveCommand" class="text-xs" />
-      </div>
-    </section>
+    </UiCard>
   </div>
 </template>
 

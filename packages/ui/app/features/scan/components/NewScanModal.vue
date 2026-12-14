@@ -5,7 +5,7 @@ const route = useRoute()
 const isStatic = useIsStatic()
 const { isOpen, prefilledUrl, closeRunScan } = useRunScanModal()
 
-watch(() => route.fullPath, () => {
+useCloseOnNavigation(() => route.fullPath, () => {
   if (isOpen.value)
     closeRunScan()
 })

@@ -35,9 +35,7 @@ const errorMessage = computed(() => {
 <template>
   <main class="flex min-h-dvh flex-col items-center justify-center bg-default p-4 text-default">
     <div class="max-w-md text-center">
-      <div class="size-16 rounded-full bg-error/10 flex items-center justify-center mx-auto mb-6">
-        <UiIcon name="warning" class="size-8 text-error" />
-      </div>
+      <UiStatusBadge size="md" status="error" icon="warning" class="mx-auto mb-6" />
       <h1 class="text-3xl font-semibold mb-3">
         {{ errorTitle }}
       </h1>
@@ -45,7 +43,7 @@ const errorMessage = computed(() => {
         {{ errorMessage }}
       </p>
 
-      <div v-if="error.statusCode" class="text-6xl font-mono font-bold text-muted/50 mb-6">
+      <div v-if="error.statusCode" class="text-6xl font-mono font-bold tabular-nums text-muted/50 mb-6">
         {{ error.statusCode }}
       </div>
 

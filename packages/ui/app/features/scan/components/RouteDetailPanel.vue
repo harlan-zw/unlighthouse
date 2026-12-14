@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { FactItem } from '#layers/design-system/app/components/data/UiFactsGrid.vue'
+import { formatGroupedNumber, useHumanFriendlyNumber } from '#layers/design-system/app/composables/formatting'
 import ScoreRing from '~/features/scan/components/ScoreRing.vue'
 import { formatInsightSavings } from '~/features/scan/pack-presentation'
 import { executionLayerChipProps } from '~/features/scan/riplh'
@@ -68,6 +70,82 @@ const {
 const { fmtMs, fmtTimestamp } = createFormatters()
 const isStatic = useIsStatic()
 const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.value?.layer))
+
+const deviceToggleOptions = computed(() =>
+  availableDevices.value.map(d => ({
+    value: d,
+    label: d.charAt(0).toUpperCase() + d.slice(1),
+    icon: d === 'mobile'
+      ? 'smartphone'
+      : 'monitor',
+  })),
+)
+
+const measurementFacts = computed<FactItem[]>(() => {
+  const provenance = routeData.value?.provenance
+  if (!provenance)
+    return []
+  const items: FactItem[] = []
+  if (provenance.capturedAt) {
+    items.push({
+      label: 'Captured at',
+      value: fmtTimestamp(provenance.capturedAt),
+      wrap: true,
+    })
+  }
+  if (provenance.lighthouseVersion)
+    items.push({ label: 'Lighthouse version', value: provenance.lighthouseVersion })
+  if (routeData.value?.route?.device) {
+    const dev = routeData.value.route.device
+    items.push({ label: 'Recorded device', value: dev.charAt(0).toUpperCase() + dev.slice(1) })
+  }
+  if (routeDurationMs.value != null) {
+    items.push({
+      label: 'Audit duration',
+      value: fmtMs(routeDurationMs.value),
+    })
+  }
+  if (provenance.benchmarkIndex != null) {
+    items.push({
+      label: 'Benchmark index',
+      value: formatGroupedNumber(Math.round(provenance.benchmarkIndex)),
+    })
+  }
+  if (riplhBadge.value)
+    items.push({ label: 'Auditor / layer', value: riplhBadge.value.text, mono: true })
+  if (riplhProvenance.value.browserProvenance?.scriptDiffScore != null) {
+    items.push({
+      label: 'Script diff score',
+      value: useHumanFriendlyNumber(riplhProvenance.value.browserProvenance.scriptDiffScore, 2),
+    })
+  }
+  if (riplhProvenance.value.browserProvenance?.cdpCacheHits != null || riplhProvenance.value.browserProvenance?.cdpCacheMisses != null) {
+    items.push({
+      label: 'CDP cache',
+      value: `${riplhProvenance.value.browserProvenance?.cdpCacheHits ?? 0} hits / ${riplhProvenance.value.browserProvenance?.cdpCacheMisses ?? 0} misses`,
+    })
+  }
+  if (riplhProvenance.value.browserProvenance?.cpuThrottleRate != null)
+    items.push({ label: 'CPU throttle', value: `${riplhProvenance.value.browserProvenance.cpuThrottleRate}x` })
+  if (performanceSourceText.value) {
+    items.push({
+      label: 'Performance source',
+      value: performanceSourceText.value,
+      span: true,
+      wrap: true,
+    })
+  }
+  if (provenance.userAgent) {
+    items.push({
+      label: 'User agent',
+      value: provenance.userAgent,
+      mono: true,
+      span: true,
+      wrap: true,
+    })
+  }
+  return items
+})
 </script>
 
 <template>
@@ -80,7 +158,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
 
     <QueryError v-if="scanMetaError" :error="scanMetaError" :on-retry="refreshScanMeta" />
 
-    <UiCard v-else-if="failedLiveRoute" size="sm" variant="surface">
+    <UiCard v-else-if="failedLiveRoute" size="sm">
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0 space-y-1">
@@ -98,15 +176,17 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               <span v-if="failedLiveRoute.durationMs != null" class="tabular-nums">
                 {{ fmtMs(failedLiveRoute.durationMs) }}
               </span>
-              <a
-                :href="failedLiveRoute.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 rounded-md font-mono hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-              >
-                <span class="truncate">{{ failedLiveRoute.url }}</span>
-                <UiIcon name="external" class="size-3 shrink-0" />
-              </a>
+              <UiTooltip :text="failedLiveRoute.url" side="top" size="lg" trigger-as="child">
+                <a
+                  :href="failedLiveRoute.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex min-h-11 lg:min-h-6 items-center gap-1 rounded-md font-mono hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                >
+                  <span class="truncate">{{ failedLiveRoute.url }}</span>
+                  <UiIcon name="external" class="size-3 shrink-0" />
+                </a>
+              </UiTooltip>
             </div>
           </div>
           <UiButton v-if="!isStatic" purpose="secondary" size="sm" :loading="rescanning" icon="refresh" @click="rescanRoute">
@@ -170,24 +250,26 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <div v-if="hasMultipleDevices" class="flex items-center gap-2">
             <span class="text-xs text-muted">View as</span>
-            <UTabs
+            <UiTogglePill
               v-model="deviceFilter"
-              :content="false"
               size="sm"
-              :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
-              :items="availableDevices.map(d => ({ value: d, label: d.charAt(0).toUpperCase() + d.slice(1), icon: d === 'mobile' ? 'smartphone' : 'monitor' }))"
+              label="View as device"
+              :options="deviceToggleOptions"
             />
           </div>
           <template v-if="!isStatic">
-            <a
+            <UiButton
               v-if="routeData.route?.lhrBlobKey"
+              purpose="secondary"
+              size="sm"
+              icon="download"
               :href="rawLhrUrl"
               :download="lhrDownloadName"
-              class="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md px-2.5 text-sm ring-1 ring-default text-default hover:bg-elevated transition-colors lg:h-8 lg:min-h-6 lg:min-w-6"
+              external
+              class="min-h-11 lg:min-h-0"
             >
-              <UiIcon name="download" class="size-4" />
               Download LHR
-            </a>
+            </UiButton>
             <UiButton
               v-if="canRunBrowserAudit"
               purpose="secondary"
@@ -234,26 +316,27 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       </UiAlert>
 
       <!-- Unified Category Scores horizontal strip -->
-      <div
-        v-if="scores.length"
-        class="grid grid-cols-2 sm:grid-cols-4 rounded-lg border border-default bg-default divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden"
-        :class="scores.length >= 5 && !inSlideover ? 'lg:grid-cols-5' : ''"
-      >
-        <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 px-3 py-2 sm:px-4 min-w-0">
-          <ScoreRing v-if="s.categoryScoreDisplayMode === 'gauge'" :score="s.score" size="sm" class="shrink-0" />
-          <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default bg-muted/40">
-            <UiIcon name="bot" class="size-4 text-muted" />
-          </div>
-          <div class="min-w-0">
-            <div class="text-xs font-medium text-default truncate">
-              {{ s.label }}
+      <UiCard v-if="scores.length" size="sm" flush>
+        <div
+          class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-default"
+          :class="scores.length >= 5 && !inSlideover ? 'lg:grid-cols-5' : ''"
+        >
+          <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 px-3 py-2 sm:px-4 min-w-0">
+            <ScoreRing v-if="s.categoryScoreDisplayMode === 'gauge'" :score="s.score" size="sm" class="shrink-0" />
+            <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default">
+              <UiIcon name="bot" class="size-4 text-muted" />
             </div>
-            <div v-if="s.categoryScoreDisplayMode === 'fraction'" class="numerals-display text-sm font-bold" :class="scoreToColor(s.score)">
-              {{ categoryScoreLabel(s) }}
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-default truncate">
+                {{ s.label }}
+              </div>
+              <div v-if="s.categoryScoreDisplayMode === 'fraction'" class="numerals-display text-sm font-bold" :class="scoreToColor(s.score)">
+                {{ categoryScoreLabel(s) }}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </UiCard>
 
       <!-- 2-col hero: Core Web Vitals + Secondary diagnostics + compact click-to-enlarge screenshot -->
       <div
@@ -262,7 +345,6 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       >
         <UiCard
           size="sm"
-          variant="surface"
           title="Performance metrics"
           :class="hasScreenshot ? (inSlideover ? 'md:col-span-2' : 'lg:col-span-2') : 'max-w-3xl'"
         >
@@ -272,9 +354,10 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                 Core Web Vitals
               </div>
               <div class="grid gap-3" :class="cwvMetrics.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'">
-                <div v-for="m in cwvMetrics" :key="m.label" class="rounded-md bg-muted/40 p-2.5 text-center">
-                  <div class="text-xs text-muted mb-1">
-                    {{ m.label }}
+                <div v-for="m in cwvMetrics" :key="m.label" class="rounded-md border border-default p-3 text-center">
+                  <div class="flex justify-center text-xs text-muted mb-1">
+                    <UiHelpLabel v-if="m.description" :text="m.label" :tooltip="m.description" />
+                    <span v-else>{{ m.label }}</span>
                   </div>
                   <div class="numerals-display text-lg font-semibold" :class="metricColor(m.label, m.value)">
                     {{ formatMetric(m.value, m.unit) }}
@@ -288,9 +371,10 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                 Diagnostic metrics
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div v-for="m in secondaryMetrics" :key="m.label" class="rounded-md bg-muted/40 p-2.5 text-center">
-                  <div class="text-xs text-muted mb-0.5">
-                    {{ m.label }}
+                <div v-for="m in secondaryMetrics" :key="m.label" class="rounded-md border border-default p-3 text-center">
+                  <div class="flex justify-center text-xs text-muted mb-0.5">
+                    <UiHelpLabel v-if="m.description" :text="m.label" :tooltip="m.description" />
+                    <span v-else>{{ m.label }}</span>
                   </div>
                   <div class="numerals-display text-base font-semibold" :class="metricColor(m.label, m.value)">
                     {{ formatMetric(m.value, m.unit) }}
@@ -301,28 +385,30 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
           </div>
         </UiCard>
 
-        <UiCard v-if="hasScreenshot" size="sm" variant="surface" :class="inSlideover ? 'md:col-span-1' : 'lg:col-span-1'">
-          <template #header>
-            <div class="flex flex-row items-center justify-between gap-2">
-              <h2 class="text-label text-muted">
-                Visual
-              </h2>
-              <div class="flex items-center gap-3">
-                <button
-                  type="button"
-                  class="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md text-xs text-muted hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-6 lg:min-w-6"
-                  @click="screenshotExpanded = true"
-                >
-                  <UiIcon name="view" class="size-3" />
-                  Enlarge
-                </button>
-                <a
-                  :href="screenshotFullUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md text-xs text-muted hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-6 lg:min-w-6"
-                >Open <UiIcon name="external" class="size-3" /></a>
-              </div>
+        <UiCard v-if="hasScreenshot" size="sm" title="Visual" title-tag="h2" :class="inSlideover ? 'md:col-span-1' : 'lg:col-span-1'">
+          <template #actions>
+            <div class="flex items-center gap-1">
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                icon="view"
+                class="min-h-11 lg:min-h-6"
+                @click="screenshotExpanded = true"
+              >
+                Enlarge
+              </UiButton>
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                trailing-icon="external"
+                :href="screenshotFullUrl"
+                external
+                target="_blank"
+                rel="noopener noreferrer"
+                class="min-h-11 lg:min-h-6"
+              >
+                Open
+              </UiButton>
             </div>
           </template>
           <button
@@ -357,19 +443,24 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               >
             </div>
             <div class="flex justify-end">
-              <a
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                trailing-icon="external"
                 :href="screenshotFullUrl"
+                external
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 rounded-md text-xs text-muted hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
-              >Open original image <UiIcon name="external" class="size-3" /></a>
+              >
+                Open original image
+              </UiButton>
             </div>
           </div>
         </template>
       </UModal>
 
       <!-- Flattened Measurement details disclosure -->
-      <div v-if="routeData.provenance" class="rounded-lg border border-default bg-default px-3 py-2 sm:px-4">
+      <UiCard v-if="routeData.provenance" size="sm">
         <UiDisclosure label="Measurement details">
           <div class="space-y-3">
             <div v-if="escalationTags.length" class="flex flex-wrap items-center gap-1.5">
@@ -384,106 +475,19 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                 {{ tag.label }}
               </UiChip>
             </div>
-            <dl class="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-              <div v-if="routeData.provenance.capturedAt">
-                <dt class="text-muted">
-                  Captured at
-                </dt>
-                <dd class="break-words">
-                  {{ fmtTimestamp(routeData.provenance.capturedAt) }}
-                </dd>
-              </div>
-              <div v-if="routeData.provenance.lighthouseVersion">
-                <dt class="text-muted">
-                  Lighthouse version
-                </dt>
-                <dd>{{ routeData.provenance.lighthouseVersion }}</dd>
-              </div>
-              <div v-if="routeData.route?.device">
-                <dt class="text-muted">
-                  Recorded device
-                </dt>
-                <dd class="capitalize">
-                  {{ routeData.route.device }}
-                </dd>
-              </div>
-              <div v-if="routeDurationMs != null">
-                <dt class="text-muted">
-                  Audit duration
-                </dt>
-                <dd class="tabular-nums">
-                  {{ fmtMs(routeDurationMs) }}
-                </dd>
-              </div>
-              <div v-if="routeData.provenance.benchmarkIndex != null">
-                <dt class="text-muted">
-                  Benchmark index
-                </dt>
-                <dd class="tabular-nums">
-                  {{ formatMetricValue(routeData.provenance.benchmarkIndex, '') }}
-                </dd>
-              </div>
-              <div v-if="riplhBadge">
-                <dt class="text-muted">
-                  Auditor / layer
-                </dt>
-                <dd class="font-mono">
-                  {{ riplhBadge.text }}
-                </dd>
-              </div>
-              <div v-if="riplhProvenance.browserProvenance?.scriptDiffScore != null">
-                <dt class="text-muted">
-                  Script diff score
-                </dt>
-                <dd class="tabular-nums">
-                  {{ riplhProvenance.browserProvenance.scriptDiffScore.toFixed(2) }}
-                </dd>
-              </div>
-              <div v-if="riplhProvenance.browserProvenance?.cdpCacheHits != null || riplhProvenance.browserProvenance?.cdpCacheMisses != null">
-                <dt class="text-muted">
-                  CDP cache
-                </dt>
-                <dd class="tabular-nums">
-                  {{ riplhProvenance.browserProvenance?.cdpCacheHits ?? 0 }} hits / {{ riplhProvenance.browserProvenance?.cdpCacheMisses ?? 0 }} misses
-                </dd>
-              </div>
-              <div v-if="riplhProvenance.browserProvenance?.cpuThrottleRate != null">
-                <dt class="text-muted">
-                  CPU throttle
-                </dt>
-                <dd class="tabular-nums">
-                  {{ riplhProvenance.browserProvenance.cpuThrottleRate }}x
-                </dd>
-              </div>
-              <div v-if="performanceSourceText" class="sm:col-span-2 lg:col-span-3">
-                <dt class="text-muted">
-                  Performance source
-                </dt>
-                <dd class="break-words">
-                  {{ performanceSourceText }}
-                </dd>
-              </div>
-              <div v-if="routeData.provenance.userAgent" class="sm:col-span-2 lg:col-span-3">
-                <dt class="text-muted">
-                  User agent
-                </dt>
-                <dd class="break-all font-mono">
-                  {{ routeData.provenance.userAgent }}
-                </dd>
-              </div>
-            </dl>
+            <UiFactsGrid v-if="measurementFacts.length" :facts="measurementFacts" :columns="3" />
           </div>
         </UiDisclosure>
-      </div>
+      </UiCard>
 
       <!-- Category Sections -->
       <template v-for="cat in categoryAudits" :key="cat.id">
         <!-- Collapse 0-failing category cards into 1-line UiDisclosure strips -->
-        <div
+        <UiCard
           v-if="cat.failing.length === 0"
-          class="rounded-lg border border-default bg-default px-3 py-2 sm:px-4"
+          size="sm"
         >
-          <UiDisclosure :label="`${cat.label} · ${cat.passing.length} passed`">
+          <UiDisclosure :label="cat.label" :count="`${cat.passing.length} passed`">
             <div class="space-y-3">
               <UAccordion
                 v-if="cat.passing.length"
@@ -501,7 +505,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                   <div class="flex items-center gap-2 text-left text-sm">
                     <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
                     <span class="text-muted">{{ audit.title || audit.id }}</span>
-                    <span v-if="audit.displayValue" class="text-muted text-sm ml-auto mr-4 shrink-0">
+                    <span v-if="audit.displayValue" class="text-muted text-sm tabular-nums ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
                     </span>
                   </div>
@@ -522,7 +526,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                           </div>
                           <CodeBlock v-if="item.node?.snippet" :code="item.node.snippet" dense class="mt-1" />
                           <CodeBlock v-if="item.snippet" :code="item.snippet" dense class="mt-1" />
-                          <div class="flex gap-2 mt-1 flex-wrap">
+                          <div class="flex gap-2 mt-1 flex-wrap tabular-nums">
                             <span v-if="item.totalBytes" class="text-muted">{{ formatBytes(item.totalBytes) }}</span>
                             <span v-if="item.transferSize" class="text-muted">{{ formatBytes(item.transferSize) }} transferred</span>
                           </div>
@@ -554,9 +558,9 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               </UiDisclosure>
             </div>
           </UiDisclosure>
-        </div>
+        </UiCard>
 
-        <UiCard v-else size="sm" variant="surface">
+        <UiCard v-else size="sm">
           <template #header>
             <div class="flex items-center justify-between">
               <h2 class="text-heading text-default flex items-center gap-2">
@@ -582,7 +586,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
               type="multiple"
               class="w-full"
               :ui="{
-                trigger: 'px-2 py-2.5 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+                trigger: 'px-2 py-2 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
                 content: 'px-2 pb-2',
                 label: 'min-w-0 flex-1',
                 trailingIcon: 'shrink-0',
@@ -590,11 +594,9 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
             >
               <template #default="{ item: audit }">
                 <div class="flex items-center gap-2 text-left text-sm">
-                  <UiChip purpose="status" :status="severityColor(audit.severity)" class="shrink-0">
-                    {{ audit.severity }}
-                  </UiChip>
+                  <UiSeverityDot :severity="severityColor(audit.severity)" :label="audit.severity ?? undefined" class="shrink-0 capitalize" />
                   <span>{{ audit.title || audit.id }}</span>
-                  <span v-if="audit.displayValue" class="text-muted text-xs ml-auto mr-4 shrink-0">
+                  <span v-if="audit.displayValue" class="text-muted text-xs tabular-nums ml-auto mr-4 shrink-0">
                     {{ audit.displayValue }}
                   </span>
                 </div>
@@ -628,7 +630,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                         <div v-if="item.reason" class="text-muted mt-1">
                           {{ item.reason }}
                         </div>
-                        <div class="flex gap-2 mt-1 flex-wrap">
+                        <div class="flex gap-2 mt-1 flex-wrap tabular-nums">
                           <span v-if="item.wastedBytes" class="text-warning">{{ formatBytes(item.wastedBytes) }} wasted</span>
                           <span v-if="item.wastedMs" class="text-warning">{{ fmtMs(item.wastedMs) }} wasted</span>
                           <span v-if="item.totalBytes" class="text-muted">{{ formatBytes(item.totalBytes) }} total</span>
@@ -661,7 +663,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                   <div class="flex items-center gap-2 text-left text-sm">
                     <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
                     <span class="text-muted">{{ audit.title || audit.id }}</span>
-                    <span v-if="audit.displayValue" class="text-muted text-sm ml-auto mr-4 shrink-0">
+                    <span v-if="audit.displayValue" class="text-muted text-sm tabular-nums ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
                     </span>
                   </div>
@@ -682,7 +684,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                           </div>
                           <CodeBlock v-if="item.node?.snippet" :code="item.node.snippet" dense class="mt-1" />
                           <CodeBlock v-if="item.snippet" :code="item.snippet" dense class="mt-1" />
-                          <div class="flex gap-2 mt-1 flex-wrap">
+                          <div class="flex gap-2 mt-1 flex-wrap tabular-nums">
                             <span v-if="item.totalBytes" class="text-muted">{{ formatBytes(item.totalBytes) }}</span>
                             <span v-if="item.transferSize" class="text-muted">{{ formatBytes(item.transferSize) }} transferred</span>
                           </div>
@@ -719,12 +721,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       </template>
 
       <!-- Stack Packs -->
-      <UiCard v-if="routeData.stackPacks?.length" size="sm" variant="surface">
-        <template #header>
-          <h2 class="text-label text-muted">
-            Framework Recommendations
-          </h2>
-        </template>
+      <UiCard v-if="routeData.stackPacks?.length" size="sm" title="Framework Recommendations" title-tag="h2">
         <div v-for="pack in routeData.stackPacks" :key="pack.id" class="mb-4 last:mb-0">
           <div class="text-sm font-medium mb-1">
             {{ pack.title }}
@@ -736,12 +733,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       </UiCard>
 
       <!-- Entities -->
-      <UiCard v-if="routeData.entities?.length" size="sm" variant="surface">
-        <template #header>
-          <h2 class="text-label text-muted">
-            Third-Party Entities
-          </h2>
-        </template>
+      <UiCard v-if="routeData.entities?.length" size="sm" title="Third-Party Entities" title-tag="h2">
         <div class="flex flex-wrap gap-2">
           <UiChip v-for="entity in routeData.entities" :key="entity.name" :purpose="entity.isFirstParty ? 'status' : 'count'" :status="entity.isFirstParty ? 'info' : 'neutral'">
             {{ entity.name }}

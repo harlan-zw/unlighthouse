@@ -65,13 +65,15 @@ const section = computed(() => {
     </div>
 
     <div class="flex shrink-0 items-center gap-1">
-      <NuxtLink
+      <UiButton
         v-if="inSite && sites.length > 1"
+        purpose="quiet"
+        size="xs"
         to="/?all=1"
-        class="inline-flex min-h-11 items-center rounded-md px-2 text-xs text-muted hover:text-highlighted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+        class="min-h-11"
       >
         All sites
-      </NuxtLink>
+      </UiButton>
       <UiButton
         v-if="!isStatic"
         purpose="quiet"

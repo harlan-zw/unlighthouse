@@ -9,9 +9,7 @@ usePageTitle('Run Scan')
 
 <template>
   <div class="mx-auto max-w-lg space-y-4">
-    <h1 class="text-title">
-      Run scan
-    </h1>
+    <UiPageHeader title="Run scan" flush :border="false" />
 
     <NewScanForm :initial-url="initialUrl" focused />
   </div>

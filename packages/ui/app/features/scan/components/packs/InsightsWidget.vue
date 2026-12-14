@@ -103,7 +103,7 @@ function showMoreMetricRoutes(insightId: string, metric: string, routes: Readonl
           type="multiple"
           class="w-full"
           :ui="{
-            trigger: 'px-3 py-2.5 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
+            trigger: 'px-3 py-2 sm:px-4 focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented',
             content: 'px-3 pb-3 sm:px-4',
             label: 'min-w-0 flex-1',
             trailingIcon: 'shrink-0',
@@ -139,13 +139,14 @@ function showMoreMetricRoutes(insightId: string, metric: string, routes: Readonl
                     <span v-else class="block px-2 py-1 break-all">{{ wr.url }}<span v-if="wr.savings && wr.savings > 0" class="tabular-nums"> · {{ formatInsightSavings(String(metric), wr.savings) }}</span></span>
                   </li>
                   <li v-if="routes && routes.length > visibleWorstRoutes(insight.id, String(metric), routes).length">
-                    <button
-                      type="button"
-                      class="inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 py-1 font-sans text-xs text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
+                    <UiButton
+                      purpose="link"
+                      size="xs"
+                      class="min-h-11 lg:min-h-7 px-2 font-sans"
                       @click="showMoreMetricRoutes(insight.id, String(metric), routes)"
                     >
                       +{{ routes.length - visibleWorstRoutes(insight.id, String(metric), routes).length }} more
-                    </button>
+                    </UiButton>
                   </li>
                 </ul>
               </div>

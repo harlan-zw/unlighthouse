@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import type { UiTabLink } from '#layers/design-system/app/components/element/UiTabs.vue'
 import type { ApiError } from '~/composables/useApiError'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { ICON_ROLES } from '#layers/design-system/shared/icons'
@@ -180,10 +181,22 @@ const primaryCheckLinks = computed(() => partitionedChecks.value.primary.map((li
     label: link.label,
     to: link.to,
     badge: link.badge,
-    isActive: link.active?.(route.path) ?? false,
+    active: link.active,
     criticalCount: summary?.criticalCount ?? 0,
   }
 }))
+
+const checkTabLinks = computed<UiTabLink[]>(() =>
+  primaryCheckLinks.value.map(check => ({
+    label: check.label,
+    to: check.to,
+    active: check.active,
+  })),
+)
+
+const checkMetaByLabel = computed(() =>
+  new Map(primaryCheckLinks.value.map(check => [check.label, check])),
+)
 
 const otherCheckLinks = computed(() => partitionedChecks.value.other)
 
@@ -212,33 +225,26 @@ const caveatLine = computed(() => ready.value
       v-if="primaryCheckLinks.length || otherCheckLinks.length"
       class="flex items-center justify-between gap-2"
     >
-      <nav
+      <UiTabs
+        v-if="checkTabLinks.length"
+        kind="subnav"
+        :links="checkTabLinks"
         aria-label="Checks"
-        class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-0.5 py-1"
+        class="min-w-0 flex-1"
       >
-        <NuxtLink
-          v-for="check in primaryCheckLinks"
-          :key="check.name"
-          :to="check.to"
-          :aria-current="check.isActive ? 'page' : undefined"
-          class="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
-          :class="check.isActive
-            ? 'bg-elevated text-highlighted border-accented font-medium'
-            : 'border-default text-muted hover:text-default'"
-        >
-          <span
-            v-if="check.criticalCount > 0"
-            class="size-1.5 shrink-0 rounded-full bg-error"
-            aria-hidden="true"
-          />
-          <span>{{ check.label }}</span>
-          <span
-            v-if="check.badge"
-            class="tabular-nums"
-            :class="check.isActive ? 'text-default' : 'text-muted'"
-          >· {{ check.badge }}</span>
-        </NuxtLink>
-      </nav>
+        <template #trailing="{ link }">
+          <template v-if="checkMetaByLabel.get(link.label)">
+            <UiSeverityDot
+              v-if="checkMetaByLabel.get(link.label)!.criticalCount > 0"
+              severity="error"
+            />
+            <span
+              v-if="checkMetaByLabel.get(link.label)!.badge"
+              class="tabular-nums text-muted"
+            >· {{ checkMetaByLabel.get(link.label)!.badge }}</span>
+          </template>
+        </template>
+      </UiTabs>
 
       <UDropdownMenu
         v-if="otherDropdownItems.length"
@@ -259,13 +265,12 @@ const caveatLine = computed(() => ready.value
     <UiPageHeader class="pack-page-header" :title="title" flush stack-actions-on-mobile>
       <template #actions>
         <div v-if="hasMultipleDevices || $slots.actions" class="flex flex-wrap items-center gap-3">
-          <UTabs
+          <UiTogglePill
             v-if="hasMultipleDevices"
             v-model="activeDevice"
-            :content="false"
             size="sm"
-            :ui="{ trigger: 'min-h-11 min-w-11 md:min-h-8 md:min-w-0' }"
-            :items="[
+            label="Filter by device"
+            :options="[
               { value: 'all', label: 'All' },
               { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
               { value: 'desktop', label: 'Desktop', icon: 'monitor' },
