@@ -97,8 +97,8 @@ When `scanner.robotsTxt` is enabled (the default), v1 still reads `/robots.txt` 
 The HTML crawler does not apply `robots.txt` group exclusion rules; use `scanner.exclude` for paths you must exclude.
 Supply sitemap URLs explicitly with `scanner.sitemap` when needed, and review crawl policy before scanning a production site.
 
-The `cookies` option applies to fetch helpers, but does not seed the local Lighthouse browser.
-For cookie headers, use `extraHeaders.Cookie`.
+The default `riplh` auditor applies `cookies` in both Layer 1 and Layer 2.
+With `--auditor local` (Chrome Launcher), `cookies` is ignored; pass cookies through `extraHeaders.Cookie` instead.
 The HTML discovery crawler receives configured headers and cookies for the site's origin.
 Cross-origin redirects do not receive those credentials.
 
@@ -125,10 +125,10 @@ Legacy `discovery.pagesDir` and `discovery.supportedExtensions` do not configure
 
 ### Browser customization
 
-The local auditor uses Lighthouse with Chrome Launcher.
-It does not use the previous Puppeteer cluster.
+The default `riplh` auditor runs static analysis and lazily launches headless Chrome when runtime signals are needed, while `--auditor local` runs full Google Lighthouse through Chrome Launcher.
+Neither auditor uses the previous Puppeteer cluster.
 `puppeteerClusterOptions` has no replacement.
-`puppeteerOptions` does not configure the local auditor, even though the config parser accepts it.
+`puppeteerOptions` does not configure v1 auditors, even though the config parser accepts it.
 
 Use `CHROME_FLAGS` for Chrome process arguments.
 Use `lighthouseOptions` for supported Lighthouse audit settings.
@@ -186,7 +186,9 @@ const crawl = await host.start()
 const result = await crawl.done
 console.log(result.scanId, result.summary)
 
+host.runtimeSettings.currentScanId = crawl.scanId
 await host.generateClient({ static: true })
+await host.close?.()
 ```
 
 `start()` returns a `CrawlSession` handle for the scan.

@@ -1,6 +1,6 @@
 ---
 title: "Unlighthouse --desktop Flag & Device Configuration"
-description: "Run Unlighthouse in desktop mode with the --desktop flag: pnpm exec unlighthouse --site <url> --desktop. Configure mobile, desktop, or custom viewports with throttling."
+description: "Run Unlighthouse in desktop mode with the --desktop flag: pnpm exec unlighthouse --site <url> --desktop. Configure mobile, desktop, or multi-device matrix scans with throttling."
 keywords:
   - unlighthouse --desktop
   - unlighthouse --desktop flag
@@ -71,6 +71,8 @@ export default defineUnlighthouseConfig({
 ### Mobile Scanning (Default)
 
 ```ts
+import { defineUnlighthouseConfig } from 'unlighthouse/config'
+
 export default defineUnlighthouseConfig({
   scanner: {
     device: 'mobile',
@@ -80,24 +82,17 @@ export default defineUnlighthouseConfig({
 
 ## Custom Dimensions
 
-Test specific viewport sizes for responsive breakpoints:
-
-```ts
-export default defineUnlighthouseConfig({
-  lighthouseOptions: {
-    screenEmulation: {
-      width: 1800,
-      height: 1000,
-    },
-  },
-})
-```
+::note
+Unlighthouse v1 locks `screenEmulation` to the two `formFactor` presets (`mobile`: 412x823, `desktop`: 1350x940). Browser auditors overwrite custom `lighthouseOptions.screenEmulation` values from the selected device profile.
+::
 
 ## Network Throttling
 
 Throttling simulates slower network and CPU conditions for more realistic performance testing:
 
 ```ts
+import { defineUnlighthouseConfig } from 'unlighthouse/config'
+
 export default defineUnlighthouseConfig({
   scanner: {
     throttle: true,
@@ -106,5 +101,5 @@ export default defineUnlighthouseConfig({
 ```
 
 ::note
-Throttling is automatically enabled for production sites and disabled for localhost by default.
+Throttling is automatically enabled for production sites and disabled for localhost and CI environments by default.
 ::

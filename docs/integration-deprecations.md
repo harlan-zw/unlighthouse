@@ -51,14 +51,14 @@ You should remove any of the following packages from your project.
 Run the interactive CLI against an already-running local server:
 
 ```bash
-npx unlighthouse --site http://localhost:3000
+npx unlighthouse@beta --site http://localhost:3000
 ```
 
 For automation, run the CI command against a deployed preview URL or a preview
 server started by an earlier job step:
 
 ```bash
-npx unlighthouse-ci --site https://preview.example.com
+npx -p unlighthouse@beta unlighthouse-ci --site https://preview.example.com
 ```
 
 Use the dashboard to rescan routes during development. For file-based route

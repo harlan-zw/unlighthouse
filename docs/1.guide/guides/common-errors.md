@@ -43,7 +43,7 @@ See [Migrating to v1](/guide/guides/migrating-to-v1).
 ## Routes are missing
 
 If links need JavaScript, supply explicit `urls` or a sitemap.
-The HTML crawler does not execute JavaScript or receive Lighthouse authentication headers.
+The HTML crawler does not execute JavaScript or use browser storage seeding (`localStorage`, `sessionStorage`, or `indexedDb`).
 See [URL Discovery](/guide/guides/url-discovery) and [Authentication](/guide/guides/authentication).
 
 ## Enable logs

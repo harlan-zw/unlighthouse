@@ -1,6 +1,6 @@
 ---
 title: "Authentication"
-description: "Audit authenticated pages using basic auth, request headers, localStorage, sessionStorage, and IndexedDB."
+description: "Audit authenticated pages using basic auth, request headers, cookies, localStorage, sessionStorage, and IndexedDB."
 navigation:
   title: "Authentication"
 relatedPages:
@@ -12,8 +12,8 @@ relatedPages:
     title: Configuration
 ---
 
-The local auditor supports basic auth, request headers, and browser storage seeding.
-It does not expose Puppeteer pages for interactive login.
+Both the default `riplh` auditor and `--auditor local` support basic auth, request headers, and browser storage seeding.
+Neither auditor exposes Puppeteer pages for interactive login.
 
 ## Basic auth
 
@@ -42,8 +42,8 @@ export default defineUnlighthouseConfig({
 })
 ```
 
-Headers reach Lighthouse and fetch helpers.
-The `cookies` config option does not seed the local Lighthouse browser.
+Headers reach `htmlCrawler`, fetch helpers, and both `riplh` and `--auditor local`.
+The `cookies` config option works with `htmlCrawler` and the default `riplh` auditor, while `--auditor local` ignores `cookies` and requires `extraHeaders.Cookie`.
 
 ## Browser storage
 
@@ -54,6 +54,16 @@ export default defineUnlighthouseConfig({
   site: 'https://example.com',
   localStorage: { token: process.env.SCAN_TOKEN || '' },
   sessionStorage: { session: process.env.SCAN_SESSION || '' },
+  indexedDb: {
+    app: {
+      stores: {
+        auth: {
+          keyPath: 'id',
+          records: [{ id: 'current', token: process.env.SCAN_TOKEN || '' }],
+        },
+      },
+    },
+  },
 })
 ```
 
@@ -62,9 +72,9 @@ Match the storage keys your application reads.
 
 ## Protected route discovery
 
-The HTML crawler does not receive the authentication headers used by Lighthouse.
-Authenticated HTML discovery therefore needs a custom crawler or another tested integration.
-Keep affected integrations on 0.x until their replacement works.
+`htmlCrawler` sends configured `auth`, `extraHeaders`, and `cookies` on same-origin requests, stripping credentials on cross-origin redirects.
+Browser storage (`localStorage`, `sessionStorage`, and `indexedDb`) only seeds browser audits and does not authenticate HTML discovery.
+For pages gated solely by browser storage, supply explicit `urls` or a sitemap instead of relying on link crawling.
 
 ## Page-based login
 
