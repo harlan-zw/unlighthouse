@@ -75,6 +75,8 @@ export function createCliCommand(options: CliEntryOptions = {}) {
   return buildCli({
     version,
     argv,
+    agentMode: agent,
+    env,
     runRoot: async (rootOptions) => {
       try {
         const { runCliRoot } = await import('./root-runtime')

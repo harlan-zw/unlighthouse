@@ -63,9 +63,9 @@ createUnlighthouseCore({
 
 ## The command registry
 
-`@unlighthouse/contracts/commands` is **the source of truth** — 36 typed `{ name, input, output, run }` commands (`define.ts`). Hosts project the registry into their transport and get every command for free; a client derives its routes from the same `commandToRoute` the server uses, so they can't drift (a CI parity test enforces coverage, now three-legged: HTTP, MCP, and the citty CLI — D-033).
+`@unlighthouse/contracts/commands` is **the source of truth** — 39 typed `{ name, input, output, run }` commands (`define.ts`). Hosts project the registry into their transport and get every command for free; a client derives its routes from the same `commandToRoute` the server uses, so they can't drift (a CI parity test enforces coverage, now three-legged: HTTP, MCP, and the citty CLI — D-033).
 
-Namespaces (`packages/contracts/src/commands/`): `scan.*` (start, status, cancel, pause, resume, delete, import, results, summary, meta, current, rescanAll, categories), `route.*` (get, audits, rescan), `history.*` (list, rescan, prune), `compare.*` (run, detail, markdown, findPrevious), `assert.evaluate`, `pack.*` (run, list), `query.routes`, `events.*` (subscribe, tail — streaming), `sites.*` (list, create, delete), and top-level `meta` (`manifest`, `health`, `ready`, `auditors.list`). Handlers live in `packages/core/src/api/handlers/`.
+Namespaces (`packages/contracts/src/commands/`): `scan.*` (start, status, cancel, pause, preview, resume, delete, import, results, summary, meta, current, rescanAll, categories), `route.*` (get, audits, rescan), `history.*` (list, rescan, prune), `compare.*` (run, detail, markdown, findPrevious), `assert.evaluate`, `pack.*` (run, list, summaries), `query.*` (routes, sql), `events.*` (subscribe, tail — streaming), `sites.*` (list, create, delete), and top-level `meta` (`manifest`, `health`, `ready`, `auditors.list`). Handlers live in `packages/core/src/api/handlers/`.
 
 ## The API layer
 

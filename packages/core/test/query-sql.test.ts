@@ -2,7 +2,7 @@ import type { HandlerCtx } from '../src/api/handlers'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createHandlers } from '../src/api/handlers'
-import { createSqliteSqlExecutor, createStorage, prepareReadOnlySql, sanitizeSqlErrorMessage } from '../src/storage'
+import { createLibsqlSqlExecutor, createSqliteSqlExecutor, createStorage, prepareReadOnlySql, sanitizeSqlErrorMessage } from '../src/storage'
 import { INIT_SQL_STATEMENTS } from '../src/storage/drizzle'
 import { memoryStorage } from '../src/storage/memory'
 
@@ -47,15 +47,18 @@ describe('read-only SQL guardrails (prepareReadOnlySql)', () => {
     ['ATTACH', 'ATTACH DATABASE ":memory:" AS other'],
     ['CTE write', 'WITH x AS (SELECT 1) INSERT INTO sites VALUES ("1","a","b",null,"c")'],
     ['escape string bypass', String.raw`SELECT E'\\'; DROP TABLE scans; --`],
+    ['SQLite backslash-quote smuggle', String.raw`SELECT E'\'; DROP TABLE scans; --'`],
     ['dollar quote bypass', `SELECT $$ok$$; DROP TABLE scans`],
+    ['dollar quote smuggle', `SELECT $tag$; DROP TABLE scans; $tag$`],
     ['nested block comment bypass', `SELECT /* /* */ */ 1; DROP TABLE scans`],
+    ['SQLite non-nesting block comment smuggle', `SELECT /* /* */ ; DROP TABLE scans /* */`],
     ['CR-only line comment bypass', `SELECT 1 -- comment\r; DROP TABLE scans`],
+    ['CR quote-smuggling bypass', `SELECT 1 -- comment\r'\n; DROP TABLE scans; --'`],
     ['unterminated block comment', `SELECT /* never closed`],
     ['unterminated string literal', `SELECT 'never closed`],
     ['unterminated double-quoted identifier', `SELECT "never closed`],
     ['unterminated backtick identifier', 'SELECT `never closed'],
     ['unterminated bracket identifier', 'SELECT [never closed'],
-    ['unterminated dollar quote', 'SELECT $tag$never closed'],
   ])('rejects %s', (_label, sql) => {
     expect(() => prepareReadOnlySql(sql)).toThrow()
   })
@@ -169,5 +172,40 @@ describe('query.sql handler over node:sqlite', () => {
   it('returns NOT_SUPPORTED when storage has no SQL executor', async () => {
     const memCtx = makeCtx(memoryStorage())
     await expect(querySql.run({ schema: true }, memCtx)).rejects.toThrow(/SQLite or libSQL/i)
+  })
+
+  it('executes createLibsqlSqlExecutor queries inside a read-only transaction when supported', async () => {
+    const calls: string[] = []
+    const executor = createLibsqlSqlExecutor({
+      execute: async () => {
+        calls.push('direct')
+        return { columns: [], rows: [] }
+      },
+      transaction: async (mode) => {
+        calls.push(`tx:${mode}`)
+        return {
+          execute: async (sql) => {
+            calls.push(`tx.execute:${sql.includes('SELECT 1')
+              ? 'ok'
+              : 'other'}`)
+            return {
+              columns: ['n'],
+              rows: [
+                [1],
+              ],
+            }
+          },
+          close: async () => {
+            calls.push('tx.close')
+          },
+        }
+      },
+    })
+
+    const res = await executor.query('SELECT 1 AS n', { limit: 10 })
+    expect(res.rows).toEqual([
+      { n: 1 },
+    ])
+    expect(calls).toEqual(['tx:read', 'tx.execute:ok', 'tx.close'])
   })
 })

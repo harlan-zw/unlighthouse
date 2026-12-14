@@ -1,4 +1,5 @@
-import type { Logger, ResolvedUserConfig, Storage } from '@unlighthouse/contracts'
+import type { Logger, Storage } from '@unlighthouse/contracts'
+import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { HookMap } from '@unlighthouse/contracts/hooks'
 import type { Hookable } from 'hookable'
 import { parseScanId } from '@unlighthouse/contracts'
@@ -11,10 +12,11 @@ import { and, eq } from 'drizzle-orm'
 import { resolveCruxApiKey } from '../../cli/util'
 
 export interface HistorySubscriberDeps {
-  resolvedConfig: ResolvedUserConfig
+  config: UnlighthouseConfig
   storage: Storage
   hooks: Hookable<HookMap>
   logger?: Logger
+  env?: NodeJS.ProcessEnv
 }
 
 async function writeScanManifest(storage: Storage, scanId: string): Promise<void> {
@@ -64,10 +66,15 @@ async function writeScanManifest(storage: Storage, scanId: string): Promise<void
  * is needed.
  */
 export function historySubscriber(deps: HistorySubscriberDeps): void {
-  const { hooks, resolvedConfig, storage, logger } = deps
+  const { hooks, config, storage, logger, env = process.env } = deps
 
   hooks.hook('scan:complete', async ({ scanId }) => {
     logger?.debug?.(`Writing history enrichment for scan: ${scanId}`)
+
+    const scan = await storage.scans.get(parseScanId(scanId)).catch((err: unknown) => {
+      logger?.warn?.(`Failed to load scan ${scanId} for history enrichment: ${err}`)
+      return null
+    })
 
     // Per-scan manifest.json — LHCI-compatible directory descriptor. Lists
     // every route + the scan summary so external tooling can ingest a folder
@@ -80,7 +87,7 @@ export function historySubscriber(deps: HistorySubscriberDeps): void {
     // Non-fatal — retention is best-effort housekeeping, never a reason to fail
     // a completed scan. `pruneScans` is pure over the Storage port, so the CLI
     // host gets the same behaviour agents reach via `history.prune`.
-    const retention = resolvedConfig.retention
+    const retention = config.retention
     if (retention && (retention.maxScansPerSite != null || retention.maxAgeDays != null)) {
       await pruneScans(storage, retention)
         .then((res) => {
@@ -92,13 +99,14 @@ export function historySubscriber(deps: HistorySubscriberDeps): void {
         })
     }
 
-    const cruxApiKey = resolveCruxApiKey(resolvedConfig)
-    const cruxProxyUrl = process.env.UNLIGHTHOUSE_CRUX_PROXY_URL === 'false'
+    const cruxApiKey = resolveCruxApiKey(config, env)
+    const cruxProxyUrl = env.UNLIGHTHOUSE_CRUX_PROXY_URL === 'false'
       ? undefined
-      : (process.env.UNLIGHTHOUSE_CRUX_PROXY_URL || DEFAULT_CRUX_PROXY_URL)
+      : (env.UNLIGHTHOUSE_CRUX_PROXY_URL || DEFAULT_CRUX_PROXY_URL)
+    const targetSite = scan?.site || config.site
 
-    if (resolvedConfig.site) {
-      const origin = getSiteOrigin(resolvedConfig.site)
+    if (targetSite && targetSite !== 'http://localhost') {
+      const origin = getSiteOrigin(targetSite)
       const hostname = new URL(origin).hostname
       const host = new URL(origin).host
       const db = storage.db
@@ -122,26 +130,29 @@ export function historySubscriber(deps: HistorySubscriberDeps): void {
       }
 
       if (cruxApiKey) {
-        for (const formFactor of ['PHONE', 'DESKTOP'] as const) {
-          fetchCruxHistory({ apiKey: cruxApiKey, origin, formFactor })
-            .then(series => persistCruxSeries(formFactor, series))
-            .catch((err: unknown) => {
-              logger?.warn?.(`CrUX fetch failed (${formFactor}): ${err instanceof Error
-                ? err.message
-                : String(err)}`)
-            })
-        }
-      }
-      else if (cruxProxyUrl && isPublicCruxHost(hostname)) {
-        fetchCruxProxyOrigin(hostname, cruxProxyUrl)
-          .then(res => res
-            ? persistCruxSeries('PHONE', res.series)
-            : undefined)
-          .catch((err: unknown) => {
-            logger?.warn?.(`CrUX proxy fetch failed (${hostname}): ${err instanceof Error
+        await Promise.allSettled((['PHONE', 'DESKTOP'] as const).map(async (formFactor) => {
+          try {
+            const series = await fetchCruxHistory({ apiKey: cruxApiKey, origin, formFactor })
+            await persistCruxSeries(formFactor, series)
+          }
+          catch (err: unknown) {
+            logger?.warn?.(`CrUX fetch failed (${formFactor}): ${err instanceof Error
               ? err.message
               : String(err)}`)
-          })
+          }
+        }))
+      }
+      else if (cruxProxyUrl && isPublicCruxHost(hostname)) {
+        try {
+          const res = await fetchCruxProxyOrigin(hostname, cruxProxyUrl)
+          if (res)
+            await persistCruxSeries('PHONE', res.series)
+        }
+        catch (err: unknown) {
+          logger?.warn?.(`CrUX proxy fetch failed (${hostname}): ${err instanceof Error
+            ? err.message
+            : String(err)}`)
+        }
       }
     }
   })

@@ -10,7 +10,6 @@ export const DEFAULT_SQL_LIMIT = 100
 export const MAX_SQL_LIMIT = 1000
 export const MAX_SQL_ERROR_CHARS = 400
 
-const DOLLAR_TAG_RE = /^\$(?:[A-Z_\u0080-\uFFFF][\w\u0080-\uFFFF]*)?\$/i
 const IDENT_START_RE = /^[A-Z_\u0080-\uFFFF]/i
 const IDENT_CONT_RE = /^[\w$\u0080-\uFFFF]/
 const ALLOWED_START_RE = /^\s*(?:SELECT|WITH)\b/i
@@ -41,10 +40,11 @@ type MaskedSqlResult
     | { _tag: 'InvalidInput', message: string }
 
 /**
- * Single-pass SQL lexer that masks comments, string literals (standard `'...'`,
- * `E'...'`/`e'...'` escape strings, and `$tag$...$tag$` dollar quotes), and
- * quoted identifiers (`"..."`, `` `...` ``, `[...]`) while preserving exact
- * character offsets and line endings. Fails closed on unterminated constructs.
+ * Single-pass SQLite lexer that masks comments (`-- ...` and non-nesting
+ * `/* ... *\/`), standard `'...'` string literals (with `''` escapes only),
+ * and SQLite quoted identifiers (`"..."`, `` `...` ``, `[...]`) while
+ * preserving exact character offsets and line endings. Fails closed on
+ * unterminated constructs.
  */
 function scanAndMaskSqlForGuard(sql: string): MaskedSqlResult {
   const masked = sql.split('')
@@ -55,72 +55,37 @@ function scanAndMaskSqlForGuard(sql: string): MaskedSqlResult {
     }
   }
 
+  // Reject bare CR (`\r` not followed by `\n`): SQLite only ends `--` comments
+  // at `\n`, so bare `\r` can only cause cross-engine line-ending confusion.
+  if (/\r(?!\n)/.test(sql))
+    return { _tag: 'InvalidInput', message: 'Bare carriage return (CR) characters are not allowed in SQL queries.' }
+
   let i = 0
   while (i < sql.length) {
     const c = sql[i]!
 
-    // Line comment: ends at LF (\n) or CR (\r).
+    // SQLite line comment: ends at LF (\n) only.
     if (c === '-' && sql[i + 1] === '-') {
       let j = i + 2
-      while (j < sql.length && sql[j] !== '\n' && sql[j] !== '\r')
+      while (j < sql.length && sql[j] !== '\n')
         j++
       blank(i, j)
       i = j
       continue
     }
 
-    // Nested block comment: /* /* */ */
+    // SQLite block comments do not nest; they end at the first `*/`.
     if (c === '/' && sql[i + 1] === '*') {
-      let depth = 1
-      let j = i + 2
-      while (j < sql.length && depth > 0) {
-        if (sql[j] === '/' && sql[j + 1] === '*') {
-          depth++
-          j += 2
-        }
-        else if (sql[j] === '*' && sql[j + 1] === '/') {
-          depth--
-          j += 2
-        }
-        else {
-          j++
-        }
-      }
-      if (depth > 0)
+      const close = sql.indexOf('*/', i + 2)
+      if (close === -1)
         return { _tag: 'InvalidInput', message: 'Unterminated block comment in SQL query.' }
-      blank(i, j)
-      i = j
+      const end = close + 2
+      blank(i, end)
+      i = end
       continue
     }
 
-    // Escape string literal: E'...' / e'...'
-    if ((c === 'E' || c === 'e') && sql[i + 1] === '\'') {
-      let j = i + 2
-      let closed = false
-      while (j < sql.length) {
-        if (sql[j] === '\\') {
-          j += 2
-          continue
-        }
-        if (sql[j] === '\'') {
-          if (sql[j + 1] === '\'') {
-            j += 2
-            continue
-          }
-          closed = true
-          j++
-          break
-        }
-        j++
-      }
-      if (!closed)
-        return { _tag: 'InvalidInput', message: 'Unterminated escape string literal in SQL query.' }
-      blank(i, j)
-      i = j
-      continue
-    }
-
-    // Standard single-quoted string literal: '...' (handles '' escapes).
+    // Standard SQLite single-quoted string literal: '...' ('' escapes only; no backslash escapes).
     if (c === '\'') {
       let j = i + 1
       let closed = false
@@ -199,24 +164,7 @@ function scanAndMaskSqlForGuard(sql: string): MaskedSqlResult {
       continue
     }
 
-    // Dollar-quoted string literal: $$...$$ or $tag$...$tag$.
-    if (c === '$') {
-      const tagMatch = DOLLAR_TAG_RE.exec(sql.slice(i))
-      if (tagMatch) {
-        const tag = tagMatch[0]
-        const close = sql.indexOf(tag, i + tag.length)
-        if (close === -1)
-          return { _tag: 'InvalidInput', message: 'Unterminated dollar-quoted string literal in SQL query.' }
-        const end = close + tag.length
-        blank(i, end)
-        i = end
-        continue
-      }
-      i++
-      continue
-    }
-
-    // Consume full unquoted identifiers so `tableE'...'` or `foo$bar$` never misparses.
+    // Consume full unquoted identifiers.
     if (IDENT_START_RE.test(c)) {
       let j = i + 1
       while (j < sql.length && IDENT_CONT_RE.test(sql[j]!))
@@ -462,22 +410,43 @@ export function createSqliteSqlExecutor(opts: {
   }
 }
 
+export interface LibsqlLikeResult {
+  columns: string[]
+  columnTypes?: string[]
+  rows: Array<Record<string, unknown> | unknown[]>
+}
+
+export interface LibsqlLikeTransaction {
+  execute: (sql: string) => Promise<LibsqlLikeResult>
+  close: () => void | Promise<void>
+}
+
 export interface LibsqlLikeClient {
-  execute: (sql: string) => Promise<{
-    columns: string[]
-    columnTypes?: string[]
-    rows: Array<Record<string, unknown> | unknown[]>
-  }>
+  execute: (sql: string) => Promise<LibsqlLikeResult>
+  transaction?: (mode: 'read') => Promise<LibsqlLikeTransaction>
 }
 
 /** Create a read-only SQL executor over a `@libsql/client` instance. */
 export function createLibsqlSqlExecutor(client: LibsqlLikeClient): SqlExecutor {
+  async function executeReadOnly(sql: string): Promise<LibsqlLikeResult> {
+    if (typeof client.transaction === 'function') {
+      const tx = await client.transaction('read')
+      try {
+        return await tx.execute(sql)
+      }
+      finally {
+        await tx.close()
+      }
+    }
+    return client.execute(sql)
+  }
+
   return {
     engine: 'libsql',
     async query(sql: string, { limit }): Promise<SqlQueryResult> {
       const started = performance.now()
       const wrapped = `SELECT * FROM (${sql}\n) LIMIT ${limit + 1}`
-      const res = await client.execute(wrapped)
+      const res = await executeReadOnly(wrapped)
       const colNames = res.columns ?? []
       const colTypes = res.columnTypes ?? []
       const rawRows = res.rows ?? []
