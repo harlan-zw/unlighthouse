@@ -1,4 +1,4 @@
-![unlighthouse - Scan your entire website with Google Lighthouse.](https://repository-images.githubusercontent.com/423079536/c88a81ee-43ec-40fc-a615-1d29bbeaaeb4)
+![Unlighthouse: Scan your entire website with Google Lighthouse.](https://repository-images.githubusercontent.com/423079536/c88a81ee-43ec-40fc-a615-1d29bbeaaeb4)
 
 <h1>Unlighthouse</h1>
 
@@ -52,7 +52,7 @@ Need a hand? Join the [Discord](https://discord.gg/275MBUBvgP) for one-on-one he
 
 ### gitignore
 
-Unlighthouse will save your reports in `outputDir`,
+Unlighthouse will save your reports in `outputPath`,
 it's recommended you .gitignore these files.
 
 ```shell

@@ -71,7 +71,7 @@ await unlighthouse.setServerContext({
 
 #### API
 
-The [unrouted](https://github.com/harlan-zw/unrouted) API handles:
+The [h3](https://github.com/unjs/h3) API handles:
 
 - Sending scan updates to your browser
 - Serving Lighthouse reports
@@ -94,12 +94,12 @@ Unlighthouse can start in two ways:
 ::code-group
 
 ```ts [Immediate Start]
-// CLI mode - starts immediately
+// CLI mode: starts immediately
 unlighthouse.start()
 ```
 
 ```ts [Lazy Start]
-// Integration mode - waits for first client access
+// Integration mode: waits for first client access
 hooks.hookOnce('visited-client', () => {
   unlighthouse.start()
 })
@@ -133,7 +133,7 @@ For every URL it finds, Unlighthouse does two things:
 ##### Step 2: Full Lighthouse Scan
 
 - Opens the page in Chrome
-- Runs all the Lighthouse tests (including [Core Web Vitals](/glossary) like [LCP](/glossary/lcp), [CLS](/glossary/cls), [INP](/glossary/inp))
+- Runs Lighthouse audits (including lab metrics like [LCP](/glossary/lcp), [CLS](/glossary/cls), and [TBT](/glossary/tbt), a load-time lab indicator separate from field [INP](/glossary/inp))
 - Saves the report as HTML and JSON files
 
 #### Live Updates

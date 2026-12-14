@@ -20,7 +20,7 @@ relatedPages:
     title: LCP for SPAs
 ---
 
-Scan React, Vue, Angular, and other SPAs with client-side routing. SPAs require JavaScript execution for link discovery and accurate [Core Web Vitals](/glossary) measurement.
+Scan React, Vue, Angular, and other SPAs with client-side routing. Setting `scanner.skipJavascript: false` enables JavaScript execution during HTML inspection for internal link discovery and SEO metadata extraction. Lighthouse itself always runs Chrome with JavaScript enabled.
 
 ## Enable JavaScript Execution
 
@@ -46,7 +46,7 @@ export default defineUnlighthouseConfig({
     skipJavascript: false,
   },
   lighthouseOptions: {
-    maxWaitForLoad: 45000, // Wait up to 45s for page load
+    maxWaitForLoad: 60000, // Wait up to 60s (default: 45s)
   },
 })
 ```

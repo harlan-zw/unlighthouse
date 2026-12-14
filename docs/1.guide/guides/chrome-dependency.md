@@ -18,13 +18,13 @@ relatedPages:
     title: Docker
 ---
 
-Unlighthouse uses your system Chrome installation to keep package size minimal. When Chrome isn't available, it automatically downloads a compatible Chromium binary.
+Unlighthouse uses your system Chrome installation to keep package size minimal. When Chrome isn't available, it automatically downloads a compatible Chrome for Testing binary.
 
 ## Disabling system Chrome
 
 You can disable the system chrome usage by modifying the `chrome.useSystem` flag.
 
-This will make Unlighthouse download and use the latest Chrome binary instead.
+This will make Unlighthouse download and use the Chrome for Testing version pinned by `puppeteer-core` instead.
 
 ```ts
 import { defineUnlighthouseConfig } from 'unlighthouse/config'
@@ -44,9 +44,9 @@ This fallback will download a chrome binary for your system and use that path.
 
 There are a number of options you can customize on this.
 
-- `chrome.useDownloadFallback` - Disables the fallback installer
-- `chrome.downloadFallbackVersion` - Which Chrome for Testing version to download (default: the version pinned by the installed `puppeteer-core`)
-- `chrome.downloadFallbackCacheDir` - Where the binary should be saved (default `$home/.unlighthouse`)
+- `chrome.useDownloadFallback`: Enable or disable the fallback installer (default `true`; set to `false` to disable)
+- `chrome.downloadFallbackVersion`: Which Chrome for Testing version to download (default: the version pinned by the installed `puppeteer-core`)
+- `chrome.downloadFallbackCacheDir`: Where the binary should be saved (default `$home/.unlighthouse`)
 
 ```ts
 export default defineUnlighthouseConfig({

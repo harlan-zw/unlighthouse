@@ -7,8 +7,6 @@ keywords:
   - unlighthouse cli --desktop flag
   - unlighthouse cli desktop option
   - unlighthouse cli desktop flag
-  - unlighthouse --device desktop
-  - unlighthouse cli device desktop option
   - lighthouse mobile
   - lighthouse desktop
   - lighthouse device emulation
@@ -38,12 +36,12 @@ This overrides the default mobile emulation and scans every page using a desktop
 
 Mobile is the default because Google uses mobile-first indexing. But desktop scans still matter for:
 
-- B2B SaaS dashboards (95%+ desktop traffic)
+- B2B SaaS dashboards
 - Admin panels and internal tools
 - Documentation sites
 - Benchmarking against PageSpeed Insights desktop scores
 
-The `--desktop` flag is equivalent to the `--device desktop` long form and takes precedence over any config file setting.
+Use `--desktop` or `--mobile` on the CLI to override `scanner.device` from your config file.
 
 ## Device Types
 
@@ -71,14 +69,25 @@ export default defineUnlighthouseConfig({
 
 ## Custom Dimensions
 
-Test specific viewport sizes for responsive breakpoints:
+Because Unlighthouse derives `lighthouseOptions.screenEmulation` and `puppeteerOptions.defaultViewport` from `scanner.device` during config resolution, override both inside `hooks['resolved-config']` to test custom viewport dimensions:
 
 ```ts
 export default defineUnlighthouseConfig({
-  lighthouseOptions: {
-    screenEmulation: {
-      width: 1800,
-      height: 1000,
+  hooks: {
+    'resolved-config': (config) => {
+      config.lighthouseOptions.screenEmulation = {
+        mobile: false,
+        width: 1800,
+        height: 1000,
+        deviceScaleFactor: 1,
+        disabled: false,
+      }
+      config.puppeteerOptions.defaultViewport = {
+        width: 1800,
+        height: 1000,
+        deviceScaleFactor: 1,
+        isMobile: false,
+      }
     },
   },
 })
@@ -86,7 +95,7 @@ export default defineUnlighthouseConfig({
 
 ## Network Throttling
 
-Throttling simulates slower network and CPU conditions for more realistic performance testing:
+Throttling simulates a slower network without extra CPU slowdown (`cpuSlowdownMultiplier: 1`). Set `lighthouseOptions.throttling` directly if you also want CPU throttling:
 
 ```ts
 export default defineUnlighthouseConfig({

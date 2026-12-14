@@ -32,7 +32,7 @@ import { defineUnlighthouseConfig } from 'unlighthouse/config'
 export default defineUnlighthouseConfig({
   hooks: {
     'resolved-config': function (config) {
-      config.client.columns.performance[2] = {
+      config.client.columns.performance[0] = {
         cols: 1,
         label: 'Response Time',
         tooltip: 'Time for the server to respond',

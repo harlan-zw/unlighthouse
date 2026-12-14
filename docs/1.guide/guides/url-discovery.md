@@ -23,10 +23,10 @@ Unlighthouse automatically finds all pages on your site using multiple discovery
 Unlighthouse discovers URLs through multiple methods:
 
 1. Add the specified `site` from `--site` or config
-2. Manually providing URLs via the `--urls` flag or `urls` on the provider.
-3. `robotsTxt` - Reading robots.txt, if it exists. Provides sitemap URLs and disallowed paths.
-4. `sitemap` - Reading sitemap.xml, if it exists
-5. `crawler` - Inspecting internal links
+2. Manually providing URLs via the `--urls` flag or `urls` in your config.
+3. `robotsTxt`: Reading robots.txt, if it exists. Provides sitemap URLs and disallowed paths.
+4. `sitemap`: Reading sitemap.xml, if it exists
+5. `crawler`: Inspecting internal links
 6. Using provided static [route definitions](/api-doc/glossary#route-definition)
 
 ## Robots.txt
@@ -53,7 +53,7 @@ export default defineUnlighthouseConfig({
 
 By default, the sitemap config will be read from your `/robots.txt`. Otherwise, it will fall back to using `/sitemap.xml`.
 
-Note: When a sitemap exists with over 50 paths, it will disable the crawler.
+Note: For non-localhost sites, a sitemap with 50 or more paths disables the crawler.
 
 ### Manual sitemap paths
 
@@ -88,7 +88,7 @@ export default defineUnlighthouseConfig({
 When enabled, the crawler will inspect the HTML payload of a page and extract internal links.
 These internal links will be queued up and scanned if they haven't already been scanned.
 
-## Disable crawling
+### Disable crawling
 
 If you have many pages with many internal links, it may be a good idea to disable the crawling.
 
@@ -104,7 +104,7 @@ export default defineUnlighthouseConfig({
 
 While not recommended for most use cases, you may provide relative URLs within your configuration file, or use the `--urls` flag.
 
-This will disable the crawler and sitemap scanning.
+This disables the crawler, sitemap, robots.txt, and dynamic sampling.
 
 Can be provided statically.
 

@@ -19,11 +19,11 @@ relatedPages:
     title: Core Web Vitals Glossary
 ---
 
-Lighthouse scores can vary 5-10 points between runs due to network conditions, CPU load, and browser state. These techniques improve consistency for reliable [Core Web Vitals](/glossary) measurement.
+Lighthouse scores can vary between runs due to network conditions, CPU load, and browser state. These techniques improve consistency for reliable lab performance measurement.
 
 ## Why Scores Vary
 
-Single Lighthouse runs can fluctuate by 5-10 points due to:
+Single Lighthouse runs can fluctuate due to:
 - CPU load from other browser tabs or processes
 - Network latency variations
 - Memory pressure
@@ -33,14 +33,14 @@ For reliable performance monitoring, use multiple samples.
 
 ## Multiple Samples Per URL
 
-Run Lighthouse multiple times and average the results for better accuracy:
+Run Lighthouse multiple times and select the median run for better accuracy:
 
 ```ts
 import { defineUnlighthouseConfig } from 'unlighthouse/config'
 
 export default defineUnlighthouseConfig({
   scanner: {
-    samples: 3, // Run 3 scans per URL and average results
+    samples: 3, // Run 3 scans per URL and pick the median run
   },
 })
 ```

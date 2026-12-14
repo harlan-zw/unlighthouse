@@ -17,7 +17,7 @@ relatedPages:
     title: Configuration
 ---
 
-The following build tool integrations are deprecated and will be removed in v1.0:
+The following build tool integrations are deprecated, no longer maintained in this repository, and removed in v1.0:
 
 - `@unlighthouse/nuxt`
 - `@unlighthouse/vite`
@@ -33,7 +33,7 @@ When Unlighthouse was being developed, the goal was to make it as simple as poss
 
 To allow for this,
 integrations
-where added that set up Unlighthouse automatically for you.
+were added that set up Unlighthouse automatically for you.
 
 This provided the site URL, automatic rescans on page updates and route discovery, which allowed for smarter sampling of dynamic routes.
 
@@ -57,7 +57,7 @@ Instead, you should simply use the CLI.
 npx unlighthouse --site localhost:3000
 ```
 
-The HMR integration be solved by manually rescanning routes using the UI.
+You can replace HMR rescans by manually rescanning routes in the UI.
 
 The route discovery
 will still work when scanned in the root directory or an app with `pages`.

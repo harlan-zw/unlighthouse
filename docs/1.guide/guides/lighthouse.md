@@ -47,7 +47,7 @@ You can always configure lighthouse directly if you are comfortable with the con
 
 By default, Unlighthouse will scan the categories: `'performance', 'accessibility', 'best-practices', 'seo'`.
 
-The performance category measures [Core Web Vitals](/glossary) including [LCP](/glossary/lcp), [CLS](/glossary/cls), and [INP](/glossary/inp).
+The performance category measures lab metrics including [LCP](/glossary/lcp), [CLS](/glossary/cls), and [TBT](/glossary/tbt) (a load-time lab indicator separate from field [INP](/glossary/inp)).
 
 It can be useful to remove certain categories from being scanned to improve scan times. The Unlighthouse UI will adapt
 to any categories you select.
