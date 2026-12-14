@@ -30,13 +30,47 @@ const D1_TRANSIENT_ERRORS = [
   'storage caused object to be reset',
   'reset because its code was updated',
   'Cannot resolve D1 DB due to transient issue on remote node',
+  'database is locked',
 ] as const
 
+const MAX_ERROR_CAUSE_DEPTH = 10
+
+function collectErrorMessages(error: unknown): string[] {
+  const messages: string[] = []
+  const seen = new Set<unknown>()
+  let current: unknown = error
+
+  for (let depth = 0; current !== undefined && current !== null && depth <= MAX_ERROR_CAUSE_DEPTH; depth++) {
+    if (seen.has(current))
+      break
+    seen.add(current)
+
+    if (current instanceof Error) {
+      messages.push(current.message)
+      current = current.cause
+      continue
+    }
+
+    if (typeof current === 'object') {
+      const record = current as { message?: unknown, cause?: unknown }
+      messages.push(typeof record.message === 'string'
+        ? record.message
+        : String(current))
+      current = record.cause
+      continue
+    }
+
+    messages.push(String(current))
+    break
+  }
+
+  return messages
+}
+
 function isTransientD1Error(error: unknown): boolean {
-  const message = error instanceof Error
-    ? error.message
-    : String(error)
-  return D1_TRANSIENT_ERRORS.some(fragment => message.includes(fragment))
+  return collectErrorMessages(error).some(message =>
+    D1_TRANSIENT_ERRORS.some(fragment => message.includes(fragment)),
+  )
 }
 
 /** Retry only repeat-safe D1 writes and only for Cloudflare's documented transient errors. */
@@ -109,7 +143,7 @@ function r2BlobStore(bucket: R2Bucket): BlobStore {
 }
 
 function isIdempotentMigrationError(error: unknown): boolean {
-  return error instanceof Error && /duplicate column name|already exists/i.test(error.message)
+  return collectErrorMessages(error).some(message => /duplicate column name|already exists/i.test(message))
 }
 
 /**

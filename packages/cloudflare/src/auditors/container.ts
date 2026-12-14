@@ -120,7 +120,9 @@ export function createContainerLighthouseAuditor(opts: ContainerLighthouseOption
       }
       const lhr = await res.json()
       try {
-        return assertLighthouseResult(lhr)
+        const validated = assertLighthouseResult(lhr)
+        const { extracted: _extracted, lhrGzip: _lhrGzip, auditor: _auditor, ...cleanLhr } = validated
+        return cleanLhr
       }
       catch (cause) {
         throw new UnlighthouseError({
