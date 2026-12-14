@@ -88,7 +88,7 @@ export default {
         {
           color: 'neutral',
           variant: 'outline',
-          class: 'bg-[var(--ui-control-bg,var(--ui-bg))] ring-default text-highlighted hover:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))] hover:ring-accented active:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))] disabled:bg-[var(--ui-control-bg,var(--ui-bg))] disabled:ring-default disabled:text-muted aria-disabled:bg-[var(--ui-control-bg,var(--ui-bg))] aria-disabled:ring-default aria-disabled:text-muted focus-visible:ring-accented transition-[background-color,box-shadow,color] duration-150',
+          class: 'bg-[var(--ui-control-bg,var(--ui-bg))] ring-default text-highlighted hover:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))] hover:ring-accented active:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))] disabled:bg-default disabled:ring-default disabled:text-muted aria-disabled:bg-default aria-disabled:ring-default aria-disabled:text-muted focus-visible:ring-accented transition-[background-color,box-shadow,color] duration-150',
         },
         {
           color: 'neutral',

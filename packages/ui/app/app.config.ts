@@ -81,6 +81,7 @@ export default defineAppConfig({
     select: {
       slots: {
         base: 'w-full rounded-md bg-(--ui-input-bg) focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
+        content: 'ui-popover-content bg-(--ui-overlay-bg) ring-accented',
       },
       defaultVariants: {
         color: 'neutral',
