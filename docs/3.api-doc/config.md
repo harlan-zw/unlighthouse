@@ -26,9 +26,9 @@ Use `defineUnlighthouseConfig` from `unlighthouse/config` for typed project conf
 | `debug` | Enable debug logging. |
 | `urls` | Explicit URLs or a URL provider function. Disables link following. |
 | `lighthouseOptions` | Lighthouse audit flags. |
-| `extraHeaders` | Headers for fetch helpers and Lighthouse. |
+| `extraHeaders` | Headers for `htmlCrawler`, fetch helpers, and auditors. |
 | `auth` | Basic-auth username and password. |
-| `defaultQueryParams` | Query parameters for fetch helpers. |
+| `defaultQueryParams` | Query parameters for `htmlCrawler` and fetch helpers. |
 
 ## Scanner
 
@@ -68,7 +68,7 @@ Replace legacy `discovery` settings with this option.
 | Option | Purpose |
 | --- | --- |
 | `ci.budget` | Global or category score budget, using percentages. |
-| `ci.reporter` | `json`, `jsonExpanded`, `csv`, `csvExpanded`, `ndjson`, `agentSummary`, `lighthouseServer`, or `false`. |
+| `ci.reporter` | `jsonSimple` (default), `json`, `jsonExpanded`, `csvSimple`, `csv`, `csvExpanded`, `ndjson`, `agentSummary`, `lighthouseServer`, or `false`. |
 | `ci.reporterConfig.columns` | Column arrays for expanded CSV. Takes precedence over `client.columns`. |
 | `ci.buildStatic` | Generate a static dashboard after the scan. |
 | `ci.assertions` | Assertions evaluated by the CI runner. |
@@ -78,9 +78,9 @@ Exports include a device value for each route result.
 
 ## Authentication
 
-`localStorage`, `sessionStorage`, and `indexedDb` seed the local Lighthouse browser.
-`cookies` applies to fetch helpers, but does not seed that browser.
-The HTML crawler does not receive authentication headers.
+The default `riplh` auditor supports `cookies`, `localStorage`, `sessionStorage`, and `indexedDb`.
+With `--auditor local`, `localStorage`, `sessionStorage`, and `indexedDb` seed the Lighthouse browser, while `cookies` is ignored; use `extraHeaders.Cookie` instead.
+The HTML crawler sends configured `auth`, `extraHeaders`, and `cookies` on same-origin requests, but does not read browser storage.
 See [Authentication](/guide/guides/authentication) before scanning protected pages.
 
 ## Removed runtime customization

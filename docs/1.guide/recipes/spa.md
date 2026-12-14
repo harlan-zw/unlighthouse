@@ -12,8 +12,8 @@ relatedPages:
     title: LCP for SPAs
 ---
 
-Lighthouse audits application pages in Chrome.
-The discovery crawler reads server-rendered HTML and does not execute JavaScript.
+Browser-backed audits (`riplh` Layer 2 escalation or `--auditor local`) render application pages in Chrome.
+The discovery crawler reads server-rendered HTML only and does not execute JavaScript.
 
 ## Supply routes
 

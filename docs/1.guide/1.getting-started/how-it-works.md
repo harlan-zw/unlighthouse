@@ -28,7 +28,10 @@ Explicit URLs and single-page mode stop link following.
 
 ## Audit routes
 
-The local auditor launches headless Chrome and runs Lighthouse in worker threads.
+By default, Unlighthouse runs the two-layer `riplh` auditor.
+Layer 1 performs native static analysis of HTML, CSS, JavaScript, images, accessibility, SEO, best practices, and agentic browsing.
+Layer 2 lazily launches a shared headless Chrome instance when runtime signals are needed (pass `--layer static` to stay Chrome-free).
+When you select `--auditor local`, Unlighthouse launches headless Chrome and runs Google Lighthouse in worker threads.
 Performance audits use a serial lane by default.
 Repeated samples retain the median performance run.
 

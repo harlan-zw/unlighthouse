@@ -7,7 +7,7 @@
 [![License][license-src]][license-href]
 
 <p align="center">
-Scan your entire website with Google Lighthouse 13, audit packs, scan comparisons, CI budgets, and a local MCP server.
+Scan your entire website with Google Lighthouse 13, checks, scan comparisons, CI budgets, and a local MCP server.
 </p>
 
 <p align="center"><a href="https://demo.unlighthouse.dev/">View Demo</a> &middot; <a href="https://unlighthouse.dev/v1/guide/getting-started/installation">Documentation</a></p>
@@ -65,9 +65,9 @@ Generate an Agent Skill for this package with [skilld](https://github.com/harlan
 npx skilld add unlighthouse
 ```
 
-## Audit Packs
+## Checks
 
-Unlighthouse includes ten built-in audit packs:
+Unlighthouse includes ten built-in checks:
 
 - `overview`: sub-1KB summary with category averages, score distribution, worst routes, and template groups
 - `cwv`: performance metrics across audited URLs with source and coverage
@@ -80,7 +80,7 @@ Unlighthouse includes ten built-in audit packs:
 - `insights`: Lighthouse performance insights ranked by estimated metric savings
 - `agentic-browsing`: Lighthouse 13 WebMCP, `llms.txt`, and agent accessibility checks
 
-You can also register the opt-in `@unlighthouse/core/packs/nuxt` pack or custom packs.
+You can also register the opt-in `@unlighthouse/core/packs/nuxt` check or custom checks.
 
 ## Storage and `.gitignore`
 

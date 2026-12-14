@@ -62,6 +62,8 @@ to any categories you select.
 ### Only Performance
 
 ```ts
+import { defineUnlighthouseConfig } from 'unlighthouse/config'
+
 export default defineUnlighthouseConfig({
   lighthouseOptions: {
     onlyCategories: ['performance'],
@@ -89,6 +91,8 @@ The category rolls up these audits:
 The built-in [`agentic-browsing` check](/api-doc#checks) reconciles these across every route into a single readiness report (WebMCP coverage, `llms.txt` presence, agent-accessibility pass rate). Drop the category to skip the work:
 
 ```ts
+import { defineUnlighthouseConfig } from 'unlighthouse/config'
+
 export default defineUnlighthouseConfig({
   lighthouseOptions: {
     onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'],
@@ -100,12 +104,12 @@ export default defineUnlighthouseConfig({
 
 | Auditor adapter | Agentic browsing support | Notes |
 | --- | --- | --- |
-| `riplh` (default) | Yes | Static analysis checks agentic-browsing rules directly; browser layer enables `DevToolsWebMCPSupport` when Chrome 150+ runs. |
+| `riplh` (default) | Yes | Static analysis checks `agentic-browsing` rules directly. Pass `CHROME_FLAGS="--enable-features=DevToolsWebMCPSupport"` when running the browser layer with Chrome 150+ for WebMCP origin-trial checks (only `--auditor local` auto-adds that flag). |
 | Local Lighthouse (`local`) | Yes, with compatible Chrome | Unlighthouse launches Chrome with `DevToolsWebMCPSupport` enabled unless you explicitly disable that Chrome feature. Use Chrome 150+ for full category support. |
 | Cloudflare Lighthouse Container | Depends on Browser Run Chrome | The Worker passes Lighthouse flags and device through to the Container; the Container runs Lighthouse over CDP. WebMCP coverage depends on the remote Browser Run CDP surface. |
 | Remote Lighthouse | Configurable | The default Browserless-compatible transport sends `{ url, config }`. Use a custom transport when your remote service accepts Lighthouse flags, and narrow `capabilities.categories` if the vendor is not on Lighthouse 13 or does not expose WebMCP. |
 | PageSpeed Insights | No | PSI does not support `agentic-browsing`; Unlighthouse rejects that category before calling the API. |
-| Cloudflare Browser Rendering direct adapter | No | The Worker binding does not expose Chrome feature flags, so it cannot run WebMCP-dependent agentic audits. |
+| Cloudflare edge `riplh` (`@unlighthouse/cloudflare/auditors/riplh`) | Static only | Static analysis covers `agentic-browsing` rules, while Cloudflare Browser Rendering bindings do not expose Chrome feature flags for WebMCP origin-trial audits. |
 
 ## Insight Audits
 

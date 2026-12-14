@@ -51,9 +51,9 @@ Use `scanner.maxRoutes` to limit a scan that follows links.
 
 ## JavaScript-rendered links
 
-The crawler does not render the application in a browser.
+The crawler reads server-rendered HTML only and does not render the application in a browser.
 Use a sitemap or explicit URLs for routes whose links appear after JavaScript runs.
-Lighthouse still audits each page in Chrome.
+Browser-backed audits (`riplh` Layer 2 escalation or `--auditor local`) still render each page in Chrome.
 
 ## Route names
 

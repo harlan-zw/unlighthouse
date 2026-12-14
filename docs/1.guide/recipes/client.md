@@ -21,7 +21,14 @@ Legacy dashboard column components and `afterBuild` config hooks do not customiz
 pnpm exec unlighthouse-ci --site https://example.com --build-static --reporter json
 ```
 
-For scripts, call `host.generateClient({ static: true })` after the scan completes.
+For scripts, set `host.runtimeSettings.currentScanId` before generating the static client, then close the host:
+
+```ts
+host.runtimeSettings.currentScanId = crawl.scanId
+await host.generateClient({ static: true })
+await host.close?.()
+```
+
 See [API Reference](/api-doc#read-reports-and-export-the-dashboard).
 
 ## Expanded CSV columns

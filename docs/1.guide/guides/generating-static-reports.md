@@ -33,7 +33,9 @@ const host = await createUnlighthouseHost({
 })
 const crawl = await host.start()
 await crawl.done
+host.runtimeSettings.currentScanId = crawl.scanId
 await host.generateClient({ static: true })
+await host.close?.()
 ```
 
 ## CI result files

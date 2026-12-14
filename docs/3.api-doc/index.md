@@ -95,7 +95,9 @@ After initializing the host, read scan records through storage:
 ```ts
 const { items } = await host.handlerCtx.storage.routes.listForScan(crawl.scanId)
 console.log(items)
+host.runtimeSettings.currentScanId = crawl.scanId
 await host.generateClient({ static: true })
+await host.close?.()
 ```
 
 `host.core` and `host.handlerCtx` require initialized adapters.

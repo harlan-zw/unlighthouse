@@ -12,19 +12,19 @@ relatedPages:
     title: Docker
 ---
 
-The local auditor runs Lighthouse through Chrome Launcher.
-It replaces the previous Puppeteer cluster.
+Browser-backed audits use the default `riplh` browser layer (Layer 2) or `--auditor local` (Google Lighthouse through Chrome Launcher).
+Both replace the previous Puppeteer cluster.
 
 ## Chrome arguments
 
-Set `CHROME_FLAGS` for Chrome process arguments:
+Set `CHROME_FLAGS` for Chrome process arguments. It applies to both the default `riplh` browser layer and `--auditor local`:
 
 ```sh
 CHROME_FLAGS="--no-sandbox --disable-setuid-sandbox" pnpm exec unlighthouse --site http://localhost:3000
 ```
 
-The auditor launches Chrome in headless mode.
-Install Chrome where Chrome Launcher can find it.
+Both auditors launch Chrome in headless mode and check `RIPLH_CHROME_PATH` then `CHROME_PATH`.
+Install Chrome where Unlighthouse can find it, or allow automatic Chrome download fallback.
 
 ## Lighthouse options
 
