@@ -13,6 +13,7 @@ import type { CliProjectionOptions } from './project'
 import type { CliOptions } from './types'
 import { defineCommand, parseArgs } from 'citty'
 import { projectCliCommands } from './project'
+import { createSkillSubcommand } from './skill'
 
 // Root flags — descriptions mirror the previous cac `--help` verbatim so the
 // documented surface does not change. Keys are kebab (the CLI flag), mapped to
@@ -139,6 +140,10 @@ export interface BuildCliDeps {
   projection: CliProjectionOptions
   /** Raw argv (without node/script). Defaults to `process.argv.slice(2)`. */
   argv?: string[]
+  /** Machine-readable output mode for non-projected local subcommands (e.g. `skill`). */
+  agentMode?: boolean
+  /** Process environment for local subcommands. */
+  env?: NodeJS.ProcessEnv
 }
 
 /** Long/short flag key from a raw token: `--site` → `site`, `--device=x` → `device`, `-d` → `d`. */
@@ -186,7 +191,16 @@ export function isSubcommandInvocation(argv: string[], argSpec: ArgsDef = ROOT_A
 /** Build the citty main command: root scan entry + projected subcommands. */
 export function buildCli(deps: BuildCliDeps): CommandDef {
   const { subCommands } = projectCliCommands(deps.projection)
+  const allSubCommands: Record<string, CommandDef> = {
+    ...subCommands,
+    skill: createSkillSubcommand({
+      agentMode: deps.agentMode,
+      env: deps.env,
+    }),
+  }
   const argv = deps.argv ?? process.argv.slice(2)
+  const subcommandMode = isSubcommandInvocation(argv)
+  const hasPositionalSubcommand = subcommandMode && argv.some(a => !a.startsWith('-'))
   return defineCommand({
     meta: {
       name: 'unlighthouse',
@@ -194,10 +208,14 @@ export function buildCli(deps: BuildCliDeps): CommandDef {
       description: 'Scan an entire site and run Web Vitals, accessibility, SEO, and agentic audits.',
     },
     args: ROOT_ARGS,
-    subCommands: isSubcommandInvocation(argv)
-      ? subCommands
+    subCommands: subcommandMode
+      ? allSubCommands
       : undefined,
     async run({ args, rawArgs }) {
+      // citty invokes the parent command's `run` after a subcommand completes
+      // unless the subcommand exits the process. Never fall through to root scan.
+      if (hasPositionalSubcommand)
+        return
       await deps.runRoot(rootArgsToOptions(args as Record<string, unknown>, rawArgs), rawArgs)
     },
   })

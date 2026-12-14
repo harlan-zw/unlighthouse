@@ -88,7 +88,7 @@ export interface CruxProxySeries {
 
 /** True when `hostname` is a public domain eligible for hosted CrUX proxy lookup. */
 export function isPublicCruxHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '')
   if (!host || !host.includes('.'))
     return false
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.test') || host.endsWith('.internal'))
@@ -537,9 +537,16 @@ function resolveApiKey(opts: CruxPackOptions, ctx: PackReconcileCtx): string | n
 
 // ── Reconciler ──────────────────────────────────────────────────────────────
 
+function formFactorForRoute(route: ScanRoute, explicit?: CruxFormFactor): CruxFormFactor {
+  if (explicit)
+    return explicit
+  return route.device === 'desktop'
+    ? 'DESKTOP'
+    : 'PHONE'
+}
+
 function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
   async function reconcile(ctx: PackReconcileCtx): Promise<CruxReport> {
-    const formFactor: CruxFormFactor = options.formFactor ?? 'PHONE'
     const apiKey = resolveApiKey(options, ctx)
     const routes = ctx.routes
     const findings: CruxFinding[] = []
@@ -557,6 +564,23 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
       if (options.proxyUrl && routes.length > 0) {
         const originCache = new Map<string, CruxQueryResult | null>()
         for (const route of routes) {
+          const routeFormFactor = formFactorForRoute(route, options.formFactor)
+          // Hosted proxy returns PHONE origin CrUX only; never mislabel non-PHONE rows.
+          if (routeFormFactor !== 'PHONE') {
+            findings.push({
+              url: route.url,
+              formFactor: routeFormFactor,
+              lcp_p75: null,
+              cls_p75: null,
+              inp_p75: null,
+              source: 'none',
+              collectionPeriod: null,
+              scopeUrl: null,
+              severity: 'unknown',
+            })
+            severityCounts.unknown++
+            continue
+          }
           let hostname = ''
           try {
             hostname = new URL(route.url).hostname
@@ -590,7 +614,7 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
             severityCounts[severity]++
             findings.push({
               url: route.url,
-              formFactor,
+              formFactor: routeFormFactor,
               lcp_p75: result.lcp_p75,
               cls_p75: result.cls_p75,
               inp_p75: result.inp_p75,
@@ -603,7 +627,7 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
           else {
             findings.push({
               url: route.url,
-              formFactor,
+              formFactor: routeFormFactor,
               lcp_p75: null,
               cls_p75: null,
               inp_p75: null,
@@ -638,7 +662,7 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
       for (const r of routes) {
         findings.push({
           url: r.url,
-          formFactor,
+          formFactor: formFactorForRoute(r, options.formFactor),
           lcp_p75: null,
           cls_p75: null,
           inp_p75: null,
@@ -666,9 +690,10 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
     // common cases. A future PR can add bounded parallelism via Promise
     // pool once we wire CrUX into compare/run.
     for (const route of routes) {
+      const routeFormFactor = formFactorForRoute(route, options.formFactor)
       totalRoutesQueried++
       try {
-        const result = await queryCrux(route.url, formFactor, apiKey)
+        const result = await queryCrux(route.url, routeFormFactor, apiKey)
         if (result.source === 'origin')
           hasOriginFallback = true
         const severity = result.source === 'none'
@@ -677,7 +702,7 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
         severityCounts[severity]++
         findings.push({
           url: route.url,
-          formFactor,
+          formFactor: routeFormFactor,
           lcp_p75: result.lcp_p75,
           cls_p75: result.cls_p75,
           inp_p75: result.inp_p75,
@@ -694,7 +719,7 @@ function buildPack(options: CruxPackOptions = {}): Pack<CruxReport> {
         ctx.logger?.warn?.(`crux pack: query failed for ${route.url}: ${message}`)
         findings.push({
           url: route.url,
-          formFactor,
+          formFactor: routeFormFactor,
           lcp_p75: null,
           cls_p75: null,
           inp_p75: null,

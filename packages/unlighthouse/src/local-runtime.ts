@@ -20,6 +20,7 @@ import { version } from '../package.json'
 import { resolveAuditor } from './auditor'
 import { initStorage } from './cli/storage-init'
 import { resolveCruxApiKey } from './cli/util'
+import { historySubscriber } from './data/history/tracking'
 
 export interface CreateLocalRuntimeOptions {
   config: UnlighthouseConfig
@@ -229,6 +230,15 @@ export async function createLocalRuntime(opts: CreateLocalRuntimeOptions): Promi
     packs,
     logger: opts.logger,
   }, opts.hooks)
+  if (core.hooks) {
+    historySubscriber({
+      config: opts.config,
+      storage,
+      hooks: core.hooks,
+      logger: opts.logger,
+      env: opts.env,
+    })
+  }
   const handlerCtx: HandlerCtx = {
     core,
     auditor,

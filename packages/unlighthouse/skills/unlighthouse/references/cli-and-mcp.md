@@ -25,6 +25,7 @@ Shared context flags accepted by every subcommand:
 | `assert` | `evaluate` | `--scanId`, `--assertions '<json>'`, `--baselineScanId`. |
 | `query` | `routes`, `sql` | `routes`: `--scanId`, `--device`, `--projection`, filters and sorting. `sql`: `--sql "<SELECT/WITH>"`, `--file <path>`, `--stdin`, or `--schema`, plus `--limit` (1 to 1000, default 100). Read-only SQLite/libSQL across all 8 tables (`sites`, `scans`, `scan_routes`, `pack_runs`, `comparisons`, `comparison_diffs`, `assertions`, `scan_crux`). Prints an ASCII table in TTY mode and NDJSON in `--agent` / non-TTY mode. |
 | `sites` | `list` | Lists persisted sites under `.unlighthouse/`. |
+| `skill` | `install`, `inspect` | Local CLI helper. Installs or checks the bundled Agent Skill (`--client claude\|codex\|all`, `--target <dir>`). |
 | `meta` | `manifest`, `health`, `ready`, `auditors list` | Inspect schemas, runtime health, and available auditors. |
 
 Subcommand flags accept both camelCase (`--scanId`, `--maxRoutes`, `--baseScanId`) and kebab-case (`--scan-id`, `--max-routes`, `--base-scan-id`).

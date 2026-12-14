@@ -26,7 +26,6 @@ import { createHooks } from 'hookable'
 import { joinURL } from 'ufo'
 import { version } from '../package.json'
 import { resolveConfig } from './config/resolve'
-import { historySubscriber } from './data/history/tracking'
 import { createLocalRuntime } from './local-runtime'
 import { mountServer } from './server'
 import {
@@ -272,16 +271,9 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
           ...(opts.packs ?? []),
         ],
       })
-      const { core, storage } = runtime
+      const { core } = runtime
 
       wireWsBroadcast(core, ws, logger)
-
-      historySubscriber({
-        resolvedConfig,
-        storage,
-        hooks: requireCoreHooks(core),
-        logger,
-      })
 
       portsRef = runtime
       return portsRef

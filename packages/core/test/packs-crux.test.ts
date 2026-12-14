@@ -643,10 +643,72 @@ describe('cruxPack gapAnalysis integration', () => {
     const report = await pack.reconciler(ctxFor([
       buildRoute('http://127.0.0.1:4173/'),
       buildRoute('http://localhost:3000/'),
+      buildRoute('http://localhost.:3000/'),
+      buildRoute('http://app.local./'),
     ]))
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(report.totalRoutesQueried).toBe(0)
-    expect(report.severityCounts.unknown).toBe(2)
+    expect(report.severityCounts.unknown).toBe(4)
+  })
+
+  it('keeps proxy PHONE data scoped to mobile routes on multi-device scans', async () => {
+    const fetchSpy = vi.fn(async () =>
+      jsonResponse({
+        dates: [1796083200000],
+        lcp: [
+          { value: 4500, time: 1796083200000 },
+        ],
+        cls: [
+          { value: 0.03, time: 1796083200000 },
+        ],
+      }),
+    )
+    globalThis.fetch = fetchSpy as never
+
+    const pack = createCruxPack({ proxyUrl: 'https://crux.unlighthouse.dev' })
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('https://example.com/', { device: 'mobile', lcp: 1200, cls: 0.01 }),
+      buildRoute('https://example.com/', { device: 'desktop', lcp: 800, cls: 0.01 }),
+    ]))
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(report.findings).toHaveLength(2)
+    expect(report.findings[0]).toMatchObject({
+      url: 'https://example.com/',
+      formFactor: 'PHONE',
+      source: 'origin',
+      severity: 'poor',
+    })
+    expect(report.findings[1]).toMatchObject({
+      url: 'https://example.com/',
+      formFactor: 'DESKTOP',
+      source: 'none',
+      severity: 'unknown',
+    })
+    expect(report.gapAnalysis.goodLabPoorField).toHaveLength(1)
+    expect(report.gapAnalysis.goodLabPoorField[0]?.formFactor).toBe('PHONE')
+  })
+
+  it('queries matching CrUX formFactor per route device when apiKey is set', async () => {
+    const seenFormFactors: string[] = []
+    globalThis.fetch = vi.fn(async (_url, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body as string) as { formFactor?: string, url?: string }
+      if (body.formFactor)
+        seenFormFactors.push(body.formFactor)
+      return jsonResponse(cruxRecord({ lcp: 1400, cls: 0.02, inp: 90 }, {
+        url: body.url,
+        formFactor: body.formFactor,
+      }))
+    }) as never
+
+    const pack = createCruxPack({ apiKey: 'fake' })
+    const report = await pack.reconciler(ctxFor([
+      buildRoute('https://example.com/', { device: 'mobile', lcp: 1200 }),
+      buildRoute('https://example.com/', { device: 'desktop', lcp: 900 }),
+    ]))
+
+    expect(seenFormFactors).toEqual(['PHONE', 'DESKTOP'])
+    expect(report.findings.map(f => f.formFactor)).toEqual(['PHONE', 'DESKTOP'])
   })
 })
