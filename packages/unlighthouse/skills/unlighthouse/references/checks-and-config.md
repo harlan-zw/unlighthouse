@@ -8,7 +8,7 @@ Run any Check with `unlighthouse pack run --scanId <id> --pack <name> --site <ur
 | --- | --- |
 | `overview` | Compact summary: route counts, category averages, score distribution, worst routes, and template groups. |
 | `cwv` | Core Web Vitals (LCP, CLS, INP, FCP, TTFB, TBT) across measured URLs with source and coverage. |
-| `crux` | Chrome UX Report field p75 LCP, CLS, and INP per route (with origin fallback), plus **Lab vs Field gap analysis** (`goodLabPoorField`, `poorLabGoodField`, `aligned`). Requires `CRUX_API_KEY`. |
+| `crux` | Chrome UX Report field p75 LCP, CLS, and INP per route (zero-config origin fallback via `crux.unlighthouse.dev` on public sites, or per-URL with `CRUX_API_KEY` / `GOOGLE_API_KEY`), plus **Lab vs Field gap analysis** (`goodLabPoorField`, `poorLabGoodField`, `aligned`). |
 | `images` | Image compression, modern formats, LCP preloading, explicit dimensions, and missing `alt` attributes. |
 | `a11y-quick-wins` | Accessibility violations grouped by rule with DOM element samples and fix hints. |
 | `js-bundle` | Unused JS and CSS, render-blocking resources, third-party scripts, legacy polyfills, and duplicate modules. |

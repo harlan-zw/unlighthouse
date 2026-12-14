@@ -34,10 +34,10 @@ export function resolveCruxApiKey(
   config?: { googleApiKey?: string } | null,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  return env.CRUX_API_KEY
+  return config?.googleApiKey
+    || env.CRUX_API_KEY
     || env.UNLIGHTHOUSE_GOOGLE_API_KEY
     || env.GOOGLE_API_KEY
-    || config?.googleApiKey
     || undefined
 }
 

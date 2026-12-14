@@ -14,7 +14,7 @@ const DOLLAR_TAG_RE = /^\$(?:[A-Z_\u0080-\uFFFF][\w\u0080-\uFFFF]*)?\$/i
 const IDENT_START_RE = /^[A-Z_\u0080-\uFFFF]/i
 const IDENT_CONT_RE = /^[\w$\u0080-\uFFFF]/
 const ALLOWED_START_RE = /^\s*(?:SELECT|WITH)\b/i
-const DISALLOWED_STATEMENT_KEYWORDS = /\b(?:INSERT|UPDATE|DELETE|REPLACE|DROP|CREATE|ALTER|ATTACH|DETACH|COPY|EXPORT|IMPORT|INSTALL|LOAD|PRAGMA|TRUNCATE|MERGE|GRANT|REVOKE|VACUUM|REINDEX|ANALYZE|CHECKPOINT|CALL|EXECUTE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/i
+const DISALLOWED_STATEMENT_KEYWORDS = /\b(?:INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|ATTACH|DETACH|COPY|EXPORT|IMPORT|INSTALL|LOAD|PRAGMA|TRUNCATE|MERGE|GRANT|REVOKE|VACUUM|REINDEX|ANALYZE|CHECKPOINT|CALL|EXECUTE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b|\bREPLACE\s+INTO\b/i
 // eslint-disable-next-line no-control-regex -- intentionally stripping NUL and ASCII control bytes
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]+/g
 
@@ -476,7 +476,7 @@ export function createLibsqlSqlExecutor(client: LibsqlLikeClient): SqlExecutor {
     engine: 'libsql',
     async query(sql: string, { limit }): Promise<SqlQueryResult> {
       const started = performance.now()
-      const wrapped = `SELECT * FROM (${sql}) LIMIT ${limit + 1}`
+      const wrapped = `SELECT * FROM (${sql}\n) LIMIT ${limit + 1}`
       const res = await client.execute(wrapped)
       const colNames = res.columns ?? []
       const colTypes = res.columnTypes ?? []

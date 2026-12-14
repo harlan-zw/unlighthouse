@@ -23,7 +23,7 @@ Shared context flags accepted by every subcommand:
 | `history` | `list`, `rescan`, `prune` | `list`: `--site`, `--device`, `--branch`. `prune`: `--dryRun`. |
 | `compare` | `run`, `detail`, `markdown`, `findPrevious` | `--baseScanId`, `--currentScanId`. |
 | `assert` | `evaluate` | `--scanId`, `--assertions '<json>'`, `--baselineScanId`. |
-| `query` | `routes`, `sql` | `routes`: `--scanId`, `--device`, `--projection`, filters and sorting. `sql`: `--sql "<SELECT/WITH>"` or `--schema`, `--limit` (1–1000, default 100). Read-only SQLite/libSQL across all 8 tables (`sites`, `scans`, `scan_routes`, `pack_runs`, `comparisons`, `comparison_diffs`, `assertions`, `scan_crux`). |
+| `query` | `routes`, `sql` | `routes`: `--scanId`, `--device`, `--projection`, filters and sorting. `sql`: `--sql "<SELECT/WITH>"`, `--file <path>`, `--stdin`, or `--schema`, plus `--limit` (1 to 1000, default 100). Read-only SQLite/libSQL across all 8 tables (`sites`, `scans`, `scan_routes`, `pack_runs`, `comparisons`, `comparison_diffs`, `assertions`, `scan_crux`). Prints an ASCII table in TTY mode and NDJSON in `--agent` / non-TTY mode. |
 | `sites` | `list` | Lists persisted sites under `.unlighthouse/`. |
 | `meta` | `manifest`, `health`, `ready`, `auditors list` | Inspect schemas, runtime health, and available auditors. |
 
@@ -67,7 +67,7 @@ claude mcp add unlighthouse -- npx -y -p unlighthouse@beta unlighthouse-mcp --si
 Flags: `--site <url>` (`-s`), `--root <path>` (`-r`), `--debug` (`-d`).
 If `--site` is omitted, `unlighthouse-mcp` inspects `.unlighthouse/` and selects the site directory with the most stored scans.
 
-MCP tool names replace `.` with `_` (25 exposed tools):
+MCP tool names replace `.` with `_` (26 exposed tools):
 - Scan: `scan_start`, `scan_status`, `scan_results`, `scan_summary`, `scan_meta`, `scan_categories`
 - Check: `pack_list`, `pack_summaries`, `pack_run`
 - Route: `route_get`, `route_audits`, `route_rescan`

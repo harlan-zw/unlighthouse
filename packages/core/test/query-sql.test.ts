@@ -28,10 +28,11 @@ describe('read-only SQL guardrails (prepareReadOnlySql)', () => {
     )
   })
 
-  it('allows blocked keywords inside string literals and quoted identifiers', () => {
+  it('allows blocked keywords inside string literals, quoted identifiers, and replace() function calls', () => {
     expect(prepareReadOnlySql(`SELECT 'DROP TABLE scans; DELETE FROM sites' AS msg`)).toContain('DROP TABLE')
     expect(prepareReadOnlySql(`SELECT 1 AS "delete", 2 AS \`drop\`, 3 AS [update]`)).toContain('"delete"')
     expect(prepareReadOnlySql(`SELECT 1 FROM scan_routes WHERE path LIKE '%insert%'`)).toContain('%insert%')
+    expect(prepareReadOnlySql(`SELECT replace(path, '/', '') AS slug FROM scan_routes`)).toContain('replace(')
   })
 
   it.each([

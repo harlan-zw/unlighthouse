@@ -17,7 +17,7 @@ Install the `unlighthouse` package (do not install deprecated `@unlighthouse/cli
 
 - **Projected subcommands (`unlighthouse <group> <command>`)**: best for agents and scripts. Each subcommand runs once, outputs JSON (or NDJSON with `$schema` when stdout is not a TTY or `--agent` is set), closes database and browser handles, and exits.
 - **`unlighthouse-ci`**: best for CI gates, score budgets (`--budget`), static HTML dashboards (`--build-static`), scan diffs (`--compare`), and exported report files (`ci-result.json`, `ci-result.csv`, `ci-result.md`). Exits 0 on pass and 1 on failure.
-- **`unlighthouse-mcp`**: local stdio MCP server exposing 25 tools (`scan_start`, `scan_summary`, `pack_list`, `pack_summaries`, `pack_run`, `route_audits`, `route_rescan`, `compare_run`, and more).
+- **`unlighthouse-mcp`**: local stdio MCP server exposing 26 tools (`scan_start`, `scan_summary`, `pack_list`, `pack_summaries`, `pack_run`, `route_audits`, `route_rescan`, `query_sql`, `compare_run`, and more).
 - **Bare `unlighthouse --site <url>`**: starts the interactive dashboard on `http://127.0.0.1:5678` and stays open until killed. Never run it in a non-interactive script or agent shell.
 
 ## Core workflow: combine fast sweeps, full Chrome, and CrUX field data
@@ -28,7 +28,7 @@ No single audit mode sees everything. Use these three layers together:
 | --- | --- | --- |
 | 1. Sitewide fast sweep (default) | `--auditor riplh --layer auto` | Audits 150+ routes in seconds via static Layer 1 plus Chrome Layer 2 escalation. Finds sitewide SEO, contrast tokens, heading order, labels, links, and agentic-browsing gaps. |
 | 2. Template Chrome Lighthouse 13 | `--auditor local --urls "/,/docs/..."` | Runs full local Chrome Lighthouse on 1 to 2 representative URLs per template. Catches rendered syntax-token contrast, full LCP breakdown, unused JS, and network payload weight. |
-| 3. Real-user CrUX field data | `CRUX_API_KEY` or `GOOGLE_API_KEY` + `pack run --pack crux` (or `--auditor crux`) | Joins per-URL p75 LCP, CLS, and INP (with origin fallback) against lab verdicts to expose **Lab vs Field gaps** (`goodLabPoorField`, `poorLabGoodField`, `aligned`), and persists 25-week `scan_crux` history. |
+| 3. Real-user CrUX field data | Built-in origin proxy (zero config), or `CRUX_API_KEY` / `GOOGLE_API_KEY` for per-URL CrUX | Joins field p75 LCP, CLS, and INP against lab verdicts to expose **Lab vs Field gaps** (`goodLabPoorField`, `poorLabGoodField`, `aligned`), and saves 25-week `scan_crux` history. |
 
 Other auditor options:
 - `--auditor riplh --layer static`: Chrome-free static pass (fastest in minimal CI containers).
@@ -75,7 +75,7 @@ npx unlighthouse pack run --scanId <scanId> --pack agentic-browsing --site https
 npx unlighthouse pack run --scanId <scanId> --pack insights --site https://example.com
 ```
 
-If `crux` reports `status: "no-data"`, export `CRUX_API_KEY`, `UNLIGHTHOUSE_GOOGLE_API_KEY`, or `GOOGLE_API_KEY` (or set `googleApiKey` in `unlighthouse.config.ts`). One key powers the `crux` Check, `--auditor crux`, and 25-week `scan_crux` history.
+Public sites get origin-level CrUX field data and 25-week `scan_crux` history automatically through `https://crux.unlighthouse.dev` (disable with `UNLIGHTHOUSE_CRUX_PROXY_URL=false`). Export `CRUX_API_KEY`, `UNLIGHTHOUSE_GOOGLE_API_KEY`, or `GOOGLE_API_KEY` (or set `googleApiKey` in `unlighthouse.config.ts`) to upgrade to per-URL CrUX plus desktop history.
 
 ### 3b. Cross-table analysis with read-only SQL
 
@@ -85,7 +85,7 @@ When built-in Checks do not slice the data the way you need (for example, joinin
 # Inspect all 8 tables, column types, grain, and row counts
 npx unlighthouse query sql --schema --site https://example.com
 
-# Run a read-only SELECT or WITH query (JSON functions supported)
+# Run a read-only SELECT or WITH query (also supports --file query.sql and --stdin)
 npx unlighthouse query sql --site https://example.com --limit 25 \
   --sql "SELECT path, score_performance, lcp, cls FROM scan_routes ORDER BY lcp DESC"
 ```

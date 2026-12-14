@@ -350,13 +350,64 @@ async function waitForScanTerminalResult(
   return finalResult
 }
 
-function buildCommandArgs(_name: CommandName, flags: ArgsDef): ArgsDef {
+function buildCommandArgs(name: CommandName, flags: ArgsDef): ArgsDef {
   const commandArgs: ArgsDef = { ...flags }
+  if (name === 'query.sql') {
+    commandArgs.file = { type: 'string', description: 'Read the SQL query from a UTF-8 file.' }
+    commandArgs.stdin = { type: 'boolean', description: 'Read the SQL query from piped stdin.' }
+  }
   for (const [key, def] of Object.entries(SHARED_CONTEXT_FLAGS)) {
     if (!(key in commandArgs))
       commandArgs[key] = def
   }
   return commandArgs
+}
+
+async function resolveQuerySqlCliInput(
+  raw: Record<string, unknown>,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const filePath = typeof args.file === 'string' && args.file.trim()
+    ? args.file.trim()
+    : undefined
+  const useStdin = args.stdin === true
+  const hasInlineSql = typeof raw.sql === 'string' && raw.sql.trim().length > 0
+  const hasSchema = raw.schema === true
+  const sourceCount = Number(hasInlineSql) + Number(Boolean(filePath)) + Number(useStdin) + Number(hasSchema)
+
+  if (sourceCount > 1) {
+    throw new UnlighthouseError({
+      code: ErrorCodes.INPUT_INVALID,
+      message: 'Specify only one SQL input source: --sql, --file, --stdin, or --schema.',
+    })
+  }
+
+  if (filePath) {
+    const { readFile } = await import('node:fs/promises')
+    const content = await readFile(filePath, 'utf8')
+    return { ...raw, sql: content }
+  }
+
+  if (useStdin) {
+    if (process.stdin.isTTY) {
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: '--stdin requires piped input (stdin is a TTY).',
+      })
+    }
+    const chunks: Buffer[] = []
+    for await (const chunk of process.stdin) {
+      chunks.push(Buffer.isBuffer(chunk)
+        ? chunk
+        : Buffer.from(chunk))
+    }
+    return {
+      ...raw,
+      sql: Buffer.concat(chunks).toString('utf8'),
+    }
+  }
+
+  return raw
 }
 
 function leafCommand(name: CommandName, cmd: Command, flags: ArgsDef, opts: CliProjectionOptions): CommandDef {
@@ -376,7 +427,9 @@ function leafCommand(name: CommandName, cmd: Command, flags: ArgsDef, opts: CliP
           resolvedCtx ??= await opts.createCtx()
           return resolvedCtx
         }
-        const raw = argsToInput(cmd.input, args as Record<string, unknown>)
+        let raw = argsToInput(cmd.input, args as Record<string, unknown>)
+        if (name === 'query.sql')
+          raw = await resolveQuerySqlCliInput(raw, args as Record<string, unknown>)
         const result = await executor.execute(name, raw, getCtx)
 
         if (name === 'scan.start') {
