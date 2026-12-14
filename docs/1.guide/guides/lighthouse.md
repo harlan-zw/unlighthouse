@@ -86,7 +86,7 @@ The category rolls up these audits:
 - `cumulative-layout-shift`: checks whether layout shifts interfere with agent interaction.
 - `llms-txt`: checks whether an optional `llms.txt` file follows Lighthouse recommendations.
 
-The built-in [`agentic-browsing` pack](/api-doc) reconciles these across every route into a single readiness report (WebMCP coverage, `llms.txt` presence, agent-accessibility pass rate). Drop the category to skip the work:
+The built-in [`agentic-browsing` check](/api-doc#checks) reconciles these across every route into a single readiness report (WebMCP coverage, `llms.txt` presence, agent-accessibility pass rate). Drop the category to skip the work:
 
 ```ts
 export default defineUnlighthouseConfig({
@@ -111,7 +111,7 @@ export default defineUnlighthouseConfig({
 
 Lighthouse insight audits retain their native IDs and titles.
 Timing savings use milliseconds. CLS savings are dimensionless.
-The `insights` pack groups affected URLs and estimates for each metric.
+The `insights` check groups affected URLs and estimates for each metric.
 `priorityOrderByMetric` ranks insights within each metric.
 `worstRoutesByMetric` lists the largest estimates for that metric.
 The main insight list follows native ID order. Estimates across metrics are not additive.

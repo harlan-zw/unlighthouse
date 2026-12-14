@@ -407,5 +407,5 @@ export const jsBundlePack: Pack<BundleReport> = {
   ],
   reconciler: reconcile,
   reportSchema: BundleReportSchema,
-  ui: { tab: 'JS Bundle', icon: 'archive' },
+  ui: { tab: 'JS Bundle', icon: 'code' },
 }

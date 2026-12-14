@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { formatScanSwitcherLabel, scanSwitchDestination } from '~/features/navigation/pack-triage'
+import { originOf } from '~/features/sites/site-url'
+import { siteSlug } from '~/utils/site'
 
 const props = defineProps<{
   siteId: string
@@ -15,15 +17,37 @@ const route = useRoute()
 const router = useRouter()
 const { fmtRelTime, fmtTimestamp } = createFormatters()
 
-const { data: historyData } = useApiQuery(
+const { data: globalHistory } = useApiQuery(
+  'history.list',
+  () => ({ page: 1, pageSize: 200 }),
+)
+
+const targetOrigin = computed(() => props.siteUrl
+  ? (originOf(props.siteUrl) ?? props.siteUrl)
+  : '')
+
+const matchedGlobalScans = computed(() =>
+  (globalHistory.value?.items ?? [])
+    .filter(scan =>
+      siteSlug(scan.site) === props.siteId
+      || (targetOrigin.value && (originOf(scan.site) ?? scan.site) === targetOrigin.value),
+    )
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+)
+
+const { data: siteHistory } = useApiQuery(
   'history.list',
   () => ({ site: props.siteUrl, page: 1, pageSize: 20 }),
   {
-    enabled: computed(() => Boolean(props.siteUrl)),
+    enabled: computed(() => Boolean(props.siteUrl && globalHistory.value && matchedGlobalScans.value.length === 0)),
   },
 )
 
-const scans = computed(() => historyData.value?.items ?? [])
+const scans = computed(() =>
+  matchedGlobalScans.value.length > 0
+    ? matchedGlobalScans.value.slice(0, 20)
+    : (siteHistory.value?.items ?? []),
+)
 const currentScan = computed(() => scans.value.find(scan => scan.scanId === props.scanId))
 
 function formatShortDate(iso: string): string {

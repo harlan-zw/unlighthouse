@@ -156,7 +156,7 @@ function hideBrokenImage(event: Event): void {
           </template>
           <template #content="{ item: finding }">
             <div class="text-sm space-y-3">
-              <div class="flex gap-4 items-start">
+              <div class="flex flex-col sm:flex-row gap-4 items-start">
                 <!-- The actual offending image — referrerpolicy=no-referrer
                            so origin servers that block hotlinking still render
                            (we're loading their public asset, not stealing it). -->

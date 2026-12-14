@@ -2,11 +2,13 @@
 // embedded snapshot via the real handlers + a seeded memory storage — no API.
 // This pins the data layer behind `--build-static`.
 
-import type { PackRun } from '@unlighthouse/contracts/packs'
-import type { Scan, ScanRoute } from '@unlighthouse/contracts/types/atoms'
+import type { Pack, PackRun } from '@unlighthouse/contracts/packs'
+import type { ReconciledReport, Scan, ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import { buildStaticSnapshot, createStaticClient } from '@unlighthouse/core/api/static-client'
+import { createPackRegistry } from '@unlighthouse/core/packs'
 import { memoryStorage } from '@unlighthouse/core/storage/memory'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { testConfig, testScanId, testUrl } from '../../../test/helpers/contracts'
 
 const SCAN_ID = testScanId('scan-static-0001')
@@ -314,5 +316,176 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
       issueCount: 0,
       criticalCount: 0,
     })
+  })
+
+  it('pre-runs unscoped and per-device packs for multi-device scans and serves device-scoped pack.run + pack.summaries offline', async () => {
+    const storage = memoryStorage()
+    const multiScan: Scan = {
+      ...makeScan(),
+      summary: {
+        routes: 4,
+        completed: 4,
+        failed: 0,
+        scoreAverage: 0.75,
+        scoresByCategory: { performance: 0.75 },
+        durationMs: 1234,
+        devices: ['mobile', 'desktop'],
+      },
+    }
+    const makeContract = (device: 'mobile' | 'desktop', lcp: number, perf: number): ReconciledReport => ({
+      schemaVersion: 2,
+      scanId: SCAN_ID,
+      url: testUrl('https://example.com/'),
+      device,
+      metrics: {
+        scorePerformance: perf,
+        scoreAccessibility: 0.8,
+        scoreSeo: 1,
+        scoreBestPractices: 0.95,
+        scoreAgenticBrowsing: null,
+        lcp,
+        cls: 0.01,
+        inp: null,
+        fcp: 1000,
+        ttfb: null,
+        tbt: 100,
+        si: 1500,
+      },
+      categories: {},
+      audits: {},
+      provenance: {
+        lighthouseVersion: '13.0.0',
+        userAgent: null,
+        capturedAt: '2025-01-01T00:01:00.000Z',
+        benchmarkIndex: null,
+        timingTotal: null,
+        warnings: [],
+        runtimeError: null,
+        performanceSource: {
+          _tag: 'lab',
+          auditor: 'local',
+          capturedAt: '2025-01-01T00:01:00.000Z',
+        },
+      },
+      stackPacks: null,
+      entities: null,
+    })
+
+    await storage.scans.create(multiScan)
+    await storage.routes.putBatch(SCAN_ID, 'mobile', [
+      {
+        ...makeRoute('/', 0.4),
+        device: 'mobile',
+        lcp: 4800,
+      },
+    ])
+    await storage.routes.putBatch(SCAN_ID, 'desktop', [
+      {
+        ...makeRoute('/', 0.95),
+        device: 'desktop',
+        lcp: 1100,
+        reportBlobKey: `scans/${SCAN_ID}/reports/abc-desktop.json`,
+      },
+    ])
+    await storage.blobs.put(
+      `scans/${SCAN_ID}/reports/abc-mobile.contract.json`,
+      new TextEncoder().encode(JSON.stringify(makeContract('mobile', 4800, 0.4))),
+    )
+    await storage.blobs.put(
+      `scans/${SCAN_ID}/reports/abc-desktop.contract.json`,
+      new TextEncoder().encode(JSON.stringify(makeContract('desktop', 1100, 0.95))),
+    )
+
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packs: ['cwv', 'overview'],
+    })
+
+    const runNames = snapshot.packRuns.map(r => r.packName)
+    expect(runNames).toContain('cwv')
+    expect(runNames).toContain('cwv@mobile')
+    expect(runNames).toContain('cwv@desktop')
+    expect(runNames).toContain('overview')
+    expect(runNames).toContain('overview@mobile')
+    expect(runNames).toContain('overview@desktop')
+
+    const api = createStaticClient(snapshot)
+    const mobileCwv = await api['pack.run']({ scanId: SCAN_ID, pack: 'cwv', device: 'mobile' })
+    expect(mobileCwv.cache).toBe('hit')
+    expect((mobileCwv.report as { metrics: Array<{ p75: number }> }).metrics[0]?.p75).toBe(4800)
+
+    const desktopCwv = await api['pack.run']({ scanId: SCAN_ID, pack: 'cwv', device: 'desktop' })
+    expect(desktopCwv.cache).toBe('hit')
+    expect((desktopCwv.report as { metrics: Array<{ p75: number }> }).metrics[0]?.p75).toBe(1100)
+
+    const mobileSummaries = await api['pack.summaries']({ scanId: SCAN_ID, device: 'mobile' })
+    expect(mobileSummaries.packs.find(p => p.name === 'cwv')).toMatchObject({ status: 'issues' })
+
+    const desktopSummaries = await api['pack.summaries']({ scanId: SCAN_ID, device: 'desktop' })
+    expect(desktopSummaries.packs.find(p => p.name === 'cwv')).toMatchObject({ status: 'clean' })
+  })
+
+  it('threads custom packRegistry into buildStaticSnapshot and serves custom packs offline', async () => {
+    const customPack: Pack<{ routesAnalysed: number, findings: Array<{ severity: string }> }> = {
+      name: 'custom-headers',
+      description: 'Custom headers pack',
+      version: '1.0.0',
+      reportSchema: z.object({
+        routesAnalysed: z.number(),
+        findings: z.array(z.object({
+          severity: z.string(),
+        })),
+      }),
+      reconciler: async ctx => ({
+        routesAnalysed: ctx.routes.length,
+        findings: ctx.routes.map(() => ({ severity: 'critical' })),
+      }),
+      ui: { tab: 'Headers', icon: 'shield-check' },
+    }
+    const registry = createPackRegistry([customPack])
+    const storage = memoryStorage()
+    await storage.scans.create(makeScan())
+    await storage.routes.putBatch(SCAN_ID, 'mobile', [
+      makeRoute('/', 0.9),
+      makeRoute('/about', 0.8),
+    ])
+
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packRegistry: registry,
+    })
+
+    expect(snapshot.packRuns.map(r => r.packName)).toContain('custom-headers')
+
+    // Works both with explicit registry and in the browser with snapshot alone.
+    for (const api of [
+      createStaticClient(snapshot, { packs: registry }),
+      createStaticClient(snapshot),
+    ]) {
+      const listed = await api['pack.list']({})
+      expect(listed.packs.map(p => p.name)).toContain('custom-headers')
+
+      const run = await api['pack.run']({ scanId: SCAN_ID, pack: 'custom-headers' })
+      expect(run.cache).toBe('hit')
+      expect(run.report).toEqual({
+        routesAnalysed: 2,
+        findings: [
+          { severity: 'critical' },
+          { severity: 'critical' },
+        ],
+      })
+
+      const summaries = await api['pack.summaries']({ scanId: SCAN_ID })
+      expect(summaries.packs.find(p => p.name === 'custom-headers')).toEqual({
+        name: 'custom-headers',
+        status: 'issues',
+        issueCount: 2,
+        criticalCount: 2,
+      })
+    }
   })
 })

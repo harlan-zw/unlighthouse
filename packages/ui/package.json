@@ -25,6 +25,7 @@
     "test:publint": "publint"
   },
   "devDependencies": {
+    "@iconify-json/hugeicons": "catalog:",
     "@iconify-json/lucide": "catalog:",
     "@nuxt/icon": "catalog:",
     "@nuxt/ui": "catalog:dependencies",

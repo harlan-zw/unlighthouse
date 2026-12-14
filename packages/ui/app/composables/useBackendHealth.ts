@@ -11,6 +11,9 @@ export function useBackendHealth() {
   const root = ref<string | null>(null)
   const site = ref<string | null>(null)
 
+  if (useIsStatic())
+    return { healthy, root, site }
+
   async function check() {
     try {
       const data = await api.health({})

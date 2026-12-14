@@ -48,7 +48,7 @@ export const packRun: Handler<typeof PackRunCmd> = {
     if (!pack) {
       throw new UnlighthouseError({
         code: 'PACK_NOT_FOUND',
-        message: `Pack \`${input.pack}\` is not registered on this host. Run \`pack.list\` for available packs.`,
+        message: `Check \`${input.pack}\` is not registered on this host. Run \`pack.list\` for available checks.`,
       })
     }
 

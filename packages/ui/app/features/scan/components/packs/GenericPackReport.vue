@@ -106,7 +106,7 @@ function severityStatus(key: string): 'success' | 'warning' | 'error' | 'info' |
 
 <template>
   <div class="space-y-4">
-    <UiEmptyState v-if="!reportObj" icon="inbox" title="Run this check to render report data." compact />
+    <UiEmptyState v-if="!reportObj" icon="layers" title="Run this check to render report data." compact />
 
     <template v-else>
       <div v-if="severityCounts" class="flex flex-wrap gap-2">

@@ -29,7 +29,8 @@ CHROME_PATH=/usr/bin/google-chrome pnpm exec unlighthouse-ci --site https://exam
 
 If Chrome starts but connection fails, check firewall rules and browser permissions.
 If you use WSL, install Chrome inside WSL.
-Legacy `chrome.useSystem` and Puppeteer executable options do not configure the v1 local auditor.
+Use `chrome.useSystem` (true by default) and `chrome.useDownloadFallback` to configure Chrome selection for both `riplh` and `local` auditors.
+`puppeteerOptions.executablePath` has no effect on the v1 local auditor.
 See [Chrome Dependency](/guide/guides/chrome-dependency) for supported settings.
 
 ## Config hooks fail

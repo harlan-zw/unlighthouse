@@ -16,7 +16,9 @@
 import type { HandlerCtx } from '@unlighthouse/core/api/handlers'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { McpError } from '@modelcontextprotocol/sdk/types.js'
 import { commands } from '@unlighthouse/contracts/commands'
+import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createUnlighthouseCore } from '@unlighthouse/core'
 import { createHandlers } from '@unlighthouse/core/api/handlers'
 import { createMockAuditor } from '@unlighthouse/core/auditors/mock'
@@ -113,18 +115,43 @@ describe('mCP tool surface', () => {
     expect(names.has('route_rescan')).toBe(true)
   })
 
-  it('pack tool descriptions spell out the agent calling sequence', async () => {
+  it('pack tool descriptions spell out the agent calling sequence with MCP tool names and Check terminology', async () => {
     // These descriptions are LLM-facing. If someone shortens them back to the
     // pre-PR one-liners ("Execute a registered pack against a scan"), agents
     // lose the workflow hint. Guard with substring assertions on the bits
-    // that carry the workflow signal.
+    // that carry the workflow signal, and verify dotted command names are
+    // projected to MCP underscore tool names.
     const { tools } = await client.listTools()
     const packRun = tools.find(t => t.name === 'pack_run')
-    expect(packRun?.description).toMatch(/pack\.list/i)
-    expect(packRun?.description).toMatch(/history\.list/i)
+    expect(packRun?.description).toMatch(/pack_list/)
+    expect(packRun?.description).toMatch(/history_list/)
+    expect(packRun?.description).toMatch(/available checks/i)
+    expect(packRun?.description).not.toMatch(/audit pack|available packs/i)
+
     const packList = tools.find(t => t.name === 'pack_list')
-    expect(packList?.description).toMatch(/pack\.run/i)
+    expect(packList?.description).toMatch(/pack_run/)
     expect(packList?.description).toMatch(/schema/i)
+    expect(packList?.description).toMatch(/registered checks/i)
+    expect(packList?.description).not.toMatch(/audit pack|pack name/i)
+
+    const packSummaries = tools.find(t => t.name === 'pack_summaries')
+    expect(packSummaries?.description).toMatch(/history_list/)
+    expect(packSummaries?.description).toMatch(/check results/i)
+    expect(packSummaries?.description).not.toMatch(/audit pack/i)
+
+    const scanStart = tools.find(t => t.name === 'scan_start')
+    expect(scanStart?.description).toMatch(/scan_results/)
+    expect(scanStart?.description).toMatch(/pack_run/)
+    expect(scanStart?.description).toMatch(/query_routes/)
+
+    const scanSummary = tools.find(t => t.name === 'scan_summary')
+    expect(scanSummary?.description).toMatch(/pack_run/)
+    expect(scanSummary?.description).toMatch(/scan_results/)
+    expect(scanSummary?.description).toMatch(/query_routes/)
+
+    const dottedCommandPattern = /\b(?:pack\.(?:list|run|summaries)|history\.list|scan\.(?:results|start|summary|meta|status)|query\.routes|route\.(?:get|audits|rescan))\b/
+    for (const tool of tools)
+      expect(tool.description, `${tool.name} description should not advertise dotted command names`).not.toMatch(dottedCommandPattern)
   })
 
   it('tool count equals (visible registry commands)', async () => {
@@ -502,5 +529,103 @@ describe('mCP pack.run caching', () => {
     const p3 = JSON.parse((r3.content as Array<{ text: string }>)[0].text)
     expect(p3.cache).toBe('miss')
     expect(p3.startedAt).not.toBe(p1.startedAt)
+  })
+})
+
+describe('mCP error projection', () => {
+  it('rewrites dotted command refs and uses Check terminology in PACK_NOT_FOUND', async () => {
+    let caught: unknown
+    try {
+      await client.callTool({
+        name: 'pack_run',
+        arguments: { scanId, pack: 'nonexistent-check' },
+      })
+    }
+    catch (err) {
+      caught = err
+    }
+
+    expect(caught).toBeInstanceOf(McpError)
+    const mcpErr = caught as McpError
+    expect(mcpErr.message).toContain('[PACK_NOT_FOUND] Check `nonexistent-check` is not registered on this host. Run `pack_list` for available checks.')
+    expect(mcpErr.message).not.toMatch(/pack\.list|available packs/i)
+    expect(mcpErr.data).toMatchObject({
+      error: {
+        code: 'PACK_NOT_FOUND',
+      },
+    })
+  })
+
+  it('includes suggestion (with underscore tool refs) and docsUrl in error text while preserving data envelope', async () => {
+    const handlers = createHandlers()
+    const baseHandler = handlers['pack.run']
+    const patchedHandlers = {
+      ...handlers,
+      'pack.run': {
+        ...baseHandler,
+        async run() {
+          throw new UnlighthouseError({
+            code: 'PACK_NOT_FOUND',
+            message: 'Check `missing` is not registered. Call `pack.list` first.',
+            suggestion: 'Inspect registered checks via `pack.list`, or inspect routes via `scan.results` and `query.routes`.',
+            docsUrl: 'https://unlighthouse.dev/docs/checks',
+          })
+        },
+      },
+    }
+
+    const storage = memoryStorage()
+    const auditor = createMockAuditor()
+    const core = createUnlighthouseCore({
+      config: { site: 'http://err-test' } as never,
+      auditor,
+      seeds: manualSeeds({
+        urls: ['http://err-test/'],
+      }),
+      crawler: parallelMapCrawler({ concurrency: 1 }),
+      storage,
+    })
+    const server = await createMcpServer({
+      handlers: patchedHandlers,
+      ctx: {
+        core,
+        auditor,
+        storage,
+        config: { site: 'http://err-test' } as never,
+        version: 'test',
+      },
+      identity: { name: 'err-test', version: 'test' },
+    })
+    const [c, s] = InMemoryTransport.createLinkedPair()
+    const errClient = new Client({ name: 'err-client', version: 'test' }, { capabilities: {} })
+    await Promise.all([
+      server.connect(s),
+      errClient.connect(c),
+    ])
+
+    let caught: unknown
+    try {
+      await errClient.callTool({
+        name: 'pack_run',
+        arguments: { scanId, pack: 'missing' },
+      })
+    }
+    catch (err) {
+      caught = err
+    }
+
+    expect(caught).toBeInstanceOf(McpError)
+    const mcpErr = caught as McpError
+    expect(mcpErr.message).toContain('[PACK_NOT_FOUND] Check `missing` is not registered. Call `pack_list` first.')
+    expect(mcpErr.message).toContain('Suggestion: Inspect registered checks via `pack_list`, or inspect routes via `scan_results` and `query_routes`.')
+    expect(mcpErr.message).toContain('Docs: https://unlighthouse.dev/docs/checks')
+    expect(mcpErr.message).not.toMatch(/\b(?:pack\.list|scan\.results|query\.routes)\b/)
+    expect(mcpErr.data).toMatchObject({
+      error: {
+        code: 'PACK_NOT_FOUND',
+        suggestion: 'Inspect registered checks via `pack.list`, or inspect routes via `scan.results` and `query.routes`.',
+        docsUrl: 'https://unlighthouse.dev/docs/checks',
+      },
+    })
   })
 })

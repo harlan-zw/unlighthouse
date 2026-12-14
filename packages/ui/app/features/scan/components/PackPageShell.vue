@@ -4,10 +4,12 @@ import type { UiTabLink } from '#layers/design-system/app/components/element/UiT
 import type { ApiError } from '~/composables/useApiError'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { ICON_ROLES } from '#layers/design-system/shared/icons'
+import CategorySpark from '~/components/CategorySpark.vue'
 import { partitionPackLinks } from '~/features/navigation/pack-triage'
 import { resolvePackCaveat } from '~/features/scan/components/packs/pack-caveat'
 import { routeParamString, useScanBase } from '~/features/scan/route-context'
 import { useScanStore } from '~/stores/scan'
+import { categorySparkForTab } from '~/utils/brand-spark'
 
 interface Props {
   title: string
@@ -232,6 +234,13 @@ const caveatLine = computed(() => ready.value
         aria-label="Checks"
         class="min-w-0 flex-1"
       >
+        <template #leading="{ link }">
+          <CategorySpark
+            v-if="categorySparkForTab(link.label)"
+            :category="categorySparkForTab(link.label)!"
+            :size="14"
+          />
+        </template>
         <template #trailing="{ link }">
           <template v-if="checkMetaByLabel.get(link.label)">
             <UiSeverityDot
@@ -285,7 +294,7 @@ const caveatLine = computed(() => ready.value
 
     <UiLoadingState v-else-if="status === 'pending'" :rows="3" />
 
-    <UiEmptyState v-else-if="!ready" icon="inbox" :title="emptyMessage" compact />
+    <UiEmptyState v-else-if="!ready" icon="layers" :title="emptyMessage" compact />
 
     <template v-else>
       <p v-if="caveatLine" class="text-xs text-muted">

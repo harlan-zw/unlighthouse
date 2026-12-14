@@ -1,4 +1,4 @@
-// Entry point for `unlighthouse-mcp` (bin) and `unlighthouse mcp` (subcommand).
+// Entry point for `unlighthouse-mcp` (bin).
 // Boots a stdio MCP server projecting the command registry.
 //
 // Storage is the same drizzle+unstorage stack the HTTP host uses, pointed at
@@ -11,7 +11,7 @@ import type { ArgsDef } from 'citty'
 import { isAbsolute, resolve } from 'node:path'
 import { createHandlers } from '@unlighthouse/core/api/handlers'
 import { startStdioServer } from '@unlighthouse/mcp'
-import { parseArgs } from 'citty'
+import { defineCommand, parseArgs, renderUsage } from 'citty'
 import { createConsola } from 'consola'
 import { version } from '../../package.json'
 import { resolveConfig } from '../config/resolve'
@@ -20,15 +20,28 @@ import { downloadDependencies } from '../runtime-download'
 import { resolveScanDirectory } from './scan-directory'
 
 const MCP_ARGS = {
-  site: { type: 'string', alias: 's' },
-  root: { type: 'string', alias: 'r' },
-  debug: { type: 'boolean', alias: 'd' },
+  site: { type: 'string', alias: 's', description: 'Default site URL for config resolution and storage.' },
+  root: { type: 'string', alias: 'r', description: 'Working directory for reading config and storing scans.' },
+  debug: { type: 'boolean', alias: 'd', description: 'Enable debug logging to stderr and expose internal MCP tools.' },
+  help: { type: 'boolean', alias: 'h', description: 'Show help.' },
+  version: { type: 'boolean', alias: 'v', description: 'Show version.' },
 } satisfies ArgsDef
+
+const MCP_COMMAND = defineCommand({
+  meta: {
+    name: 'unlighthouse-mcp',
+    version,
+    description: 'Start the Unlighthouse stdio MCP server.',
+  },
+  args: MCP_ARGS,
+})
 
 export interface McpFlags {
   site?: string
   root?: string
   debug: boolean
+  help?: boolean
+  version?: boolean
 }
 
 export class McpUsageError extends Error {
@@ -50,6 +63,12 @@ export function parseMcpFlags(argv: string[]): McpFlags {
     site: stringFlag('site'),
     root: stringFlag('root'),
     debug: parsed.debug === true,
+    ...(parsed.help === true
+      ? { help: true }
+      : {}),
+    ...(parsed.version === true
+      ? { version: true }
+      : {}),
   }
 }
 
@@ -69,6 +88,14 @@ function sanitiseRoot(raw: string): string {
 
 export async function runMcp(argv: string[] = process.argv.slice(2), env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const flags = parseMcpFlags(argv)
+  if (flags.help) {
+    process.stdout.write(`${await renderUsage(MCP_COMMAND)}\n`)
+    return
+  }
+  if (flags.version) {
+    process.stdout.write(`${version}\n`)
+    return
+  }
   const debugMode = flags.debug
   const diag = (message: string): void => {
     if (debugMode)

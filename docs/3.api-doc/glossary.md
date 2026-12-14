@@ -1,6 +1,6 @@
 ---
 title: "API Glossary"
-description: "Definitions for core Unlighthouse runtime, scan, auditor, pack, and storage concepts."
+description: "Definitions for core Unlighthouse runtime, scan, auditor, check, and storage concepts."
 navigation:
   title: "API Glossary"
 relatedPages:
@@ -44,9 +44,10 @@ An auditor produces measurements and reports for one URL and device.
 The `local` auditor runs full Google Lighthouse through Chrome for every route.
 Other supported backends include `cdp-connect`, `remote-lighthouse`, PageSpeed Insights (`psi`), CrUX (`crux`), and DataForSEO (`dataforseo`).
 
-## Pack
+## Check
 
-A pack pairs declared auditor requirements with a reconciler that outputs a typed report across a scan.
+A check pairs declared auditor requirements with a reconciler that outputs a typed report across a scan.
+Internal command, config, and storage identifiers (`pack.*`, `packs`, `packRuns`) retain the `pack` naming.
 
 ## Seed Source
 
@@ -55,7 +56,7 @@ The host combines configured URLs, sitemap URLs, and route definitions.
 
 ## Storage
 
-Storage holds site records, scan records, route records, pack runs, and report blobs.
+Storage holds site records, scan records, route records, `packRuns`, and report blobs.
 A route result belongs to a scan, URL, and device.
 
 ## Reconciled Report

@@ -74,6 +74,8 @@ const { kind = 'page', links, items, ariaLabel = 'Tabs', modelValue } = definePr
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 
 defineSlots<{
+  /** Leading content inside a tab (e.g. a category icon or diamond). Receives the link/item. */
+  leading?: (props: { link: UiTabLink | UiTabItem<T> }) => unknown
   /** Trailing content inside a tab (e.g. a lock icon). Receives the link/item. */
   trailing?: (props: { link: UiTabLink | UiTabItem<T> }) => unknown
 }>()
@@ -389,6 +391,7 @@ const rootClass = computed(() => kind === 'page'
         ]"
         @click="model = item.value"
       >
+        <slot name="leading" :link="item" />
         <span>{{ item.label }}</span>
         <slot name="trailing" :link="item" />
       </button>
@@ -414,6 +417,7 @@ const rootClass = computed(() => kind === 'page'
           link.class,
         ]"
       >
+        <slot name="leading" :link="link" />
         <span>{{ link.label }}</span>
         <slot name="trailing" :link="link" />
       </component>

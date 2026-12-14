@@ -10,7 +10,7 @@ import { defineCommand } from './define'
 // ── pack.run ────────────────────────────────────────────────────────────────
 export const PackRunCmd = defineCommand({
   name: 'pack.run',
-  description: 'Run an audit pack against a completed scan. Call pack.list for available packs and history.list for scanIds. Pass device to scope a matrix scan. Reports are cached; set refresh: true to recompute.',
+  description: 'Run a check against a completed scan. Call pack.list for available checks and history.list for scanIds. Pass device to scope a matrix scan. Reports are cached; set refresh: true to recompute.',
   input: z.object({
     scanId: ScanIdSchema,
     pack: z.string().min(1),
@@ -55,7 +55,7 @@ export const PackRunCmd = defineCommand({
 // ── pack.list ───────────────────────────────────────────────────────────────
 export const PackList = defineCommand({
   name: 'pack.list',
-  description: 'List registered audit packs with each pack name, description, version, requirements, dashboard metadata, and report JSON Schema. Pass a pack name to pack.run.',
+  description: 'List registered checks with each check name, description, version, requirements, dashboard metadata, and report JSON Schema. Pass a check name to pack.run.',
   input: z.object({}),
   output: z.object({
     packs: z.array(z.object({
@@ -89,7 +89,7 @@ export const PackSummaryItemSchema = z.object({
 
 export const PackSummaries = defineCommand({
   name: 'pack.summaries',
-  description: 'Summarize cached audit pack results for a scan without running reconcilers. Pass scanId from history.list and optional device to scope a matrix scan.',
+  description: 'Summarize cached check results for a scan without running reconcilers. Pass scanId from history.list and optional device to scope a matrix scan.',
   input: z.object({
     scanId: ScanIdSchema,
     device: DeviceSchema.optional(),

@@ -21,7 +21,7 @@ It initializes storage and adapters when a scan or server needs them.
 
 ## Discover URLs
 
-Seed sources provide configured URLs, sitemap entries, and static route definitions.
+Seed sources provide configured URLs, sitemap URLs, and static route definitions.
 The HTML crawler can then follow links within the site.
 It reads server-rendered HTML and does not execute JavaScript to discover links.
 Explicit URLs and single-page mode stop link following.

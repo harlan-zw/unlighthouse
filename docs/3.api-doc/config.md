@@ -42,10 +42,11 @@ Use `defineUnlighthouseConfig` from `unlighthouse/config` for typed project conf
 | `scanner.mode` | Site scan or single-page scan. |
 | `scanner.crawler` | Stop following links when false. |
 | `scanner.sitemap` | Enable sitemap discovery, disable it, or supply sitemap URLs. |
+| `scanner.robotsTxt` | Read `/robots.txt` for sitemap discovery when no explicit sitemaps are set (true by default). |
 | `scanner.ignoreI18nPages` | Skip localized duplicates with an x-default alternate URL. |
 | `scanner.throttle` | Control the resolved Lighthouse throttling profile. |
 
-JavaScript link discovery, dynamic sampling, custom sampling, and legacy robots.txt rules do not control the v1 pipeline.
+JavaScript link discovery, `dynamicSampling`, `customSampling`, and `robots.txt` group exclusions do not control the HTML crawler.
 See [URL Discovery](/guide/guides/url-discovery) for supported routes.
 
 ## Route definitions
@@ -67,7 +68,7 @@ Replace legacy `discovery` settings with this option.
 | Option | Purpose |
 | --- | --- |
 | `ci.budget` | Global or category score budget, using percentages. |
-| `ci.reporter` | JSON, expanded JSON, CSV, expanded CSV, or false. |
+| `ci.reporter` | `json`, `jsonExpanded`, `csv`, `csvExpanded`, `ndjson`, `agentSummary`, `lighthouseServer`, or `false`. |
 | `ci.reporterConfig.columns` | Column arrays for expanded CSV. Takes precedence over `client.columns`. |
 | `ci.buildStatic` | Generate a static dashboard after the scan. |
 | `ci.assertions` | Assertions evaluated by the CI runner. |

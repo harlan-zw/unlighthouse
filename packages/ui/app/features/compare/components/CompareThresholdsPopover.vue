@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ThresholdPresetKey } from '~/features/compare/presentation'
+import CategorySpark from '~/components/CategorySpark.vue'
 import {
   ADVANCED_TIMING_THRESHOLD_KEYS,
   THRESHOLD_PLACEHOLDERS,
@@ -141,7 +142,10 @@ function handleReset(close?: () => void) {
             </div>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label v-for="field in CATEGORY_FIELDS" :key="field.key" class="space-y-1">
-                <span class="text-muted">{{ field.label }}</span>
+                <span class="flex items-center gap-1.5 text-muted">
+                  <CategorySpark :category="field.key" :size="13" />
+                  <span>{{ field.label }}</span>
+                </span>
                 <UiInput
                   :model-value="draftThresholds[field.key]"
                   :name="`threshold-${field.key}`"

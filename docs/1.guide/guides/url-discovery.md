@@ -27,8 +27,8 @@ export default defineUnlighthouseConfig({
 ```
 
 Set `scanner.sitemap: false` to disable sitemap discovery.
-The v1 pipeline does not read legacy robots.txt sitemap or exclusion rules.
-Provide sitemap URLs explicitly and configure `scanner.exclude` for excluded paths.
+When no explicit `scanner.sitemap` URLs are set, v1 reads `/robots.txt` to discover sitemap declarations (`scanner.robotsTxt: false` disables this).
+The HTML crawler does not apply `robots.txt` group exclusions or legacy `dynamicSampling`; configure `scanner.exclude` for excluded paths.
 
 ## Explicit URLs
 

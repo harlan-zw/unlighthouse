@@ -23,7 +23,7 @@ export { ICON_ALIASES, ICON_ROLES, ICON_SETS } from './registry'
  * UI via @nuxt/icon aliases, and app.config). Compare sets first in brand-kit /icons.
  * (A runtimeConfig-driven switch can come later alongside the tree-shaking rework.)
  */
-export const ACTIVE_ICON_SET: IconSet = 'lucide'
+export const ACTIVE_ICON_SET: IconSet = 'hugeicons'
 
 /** A curated role name (autocompleted) or a raw `i-*` id (escape hatch). */
 export type UiIcon = IconRole | (string & {})

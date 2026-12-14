@@ -1,16 +1,6 @@
+import type { CommandOutput, PackList, PackSummaries } from '@unlighthouse/contracts/commands'
 import type { UiIcon as UiIconName } from '#layers/design-system/app/shared/ui-icons'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
-import {
-  A11yReportSchema,
-  AgenticBrowsingReportSchema,
-  BestPracticesReportSchema,
-  BundleReportSchema,
-  CruxReportSchema,
-  CwvReportSchema,
-  ImagesReportSchema,
-  InsightsReportSchema,
-  SeoReportSchema,
-} from '@unlighthouse/contracts/packs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ICON_ROLES } from '#layers/design-system/shared/icons'
@@ -84,158 +74,6 @@ const CATEGORY_DEFS = [
   },
 ] as const
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function severityIssueSummary(
-  findingsCount: number,
-  severityCounts: { critical: number, serious: number },
-): { issueCount: number, status: 'error' | 'warning' } | null {
-  if (findingsCount <= 0)
-    return null
-  return {
-    issueCount: findingsCount,
-    status: severityCounts.critical + severityCounts.serious > 0
-      ? 'error'
-      : 'warning',
-  }
-}
-
-export function summarizePackIssues(
-  packName: string,
-  report: unknown,
-): { issueCount: number, status: 'error' | 'warning' } | null {
-  if (report == null)
-    return null
-
-  switch (packName) {
-    case 'cwv': {
-      const parsed = CwvReportSchema.safeParse(report)
-      if (!parsed.success)
-        return null
-      const poor = parsed.data.metrics.filter(m => m.verdict === 'poor' || m.distribution.poor > 0).length
-      const warn = parsed.data.metrics.filter(m => m.verdict === 'needsImprovement').length
-      const issueCount = parsed.data.topFixes.length > 0
-        ? parsed.data.topFixes.length
-        : poor + warn
-      return issueCount > 0
-        ? {
-            issueCount,
-            status: poor > 0
-              ? 'error'
-              : 'warning',
-          }
-        : null
-    }
-    case 'insights': {
-      const parsed = InsightsReportSchema.safeParse(report)
-      if (!parsed.success || parsed.data.insights.length === 0)
-        return null
-      const hasSevere = parsed.data.insights.some((insight) => {
-        const s = insight.maxSingleRouteSavings
-        return (s.LCP ?? 0) >= 500 || (s.INP ?? 0) >= 200 || (s.TBT ?? 0) >= 200 || (s.CLS ?? 0) >= 0.1
-      })
-      return {
-        issueCount: parsed.data.insights.length,
-        status: hasSevere ? 'error' : 'warning',
-      }
-    }
-    case 'images': {
-      const parsed = ImagesReportSchema.safeParse(report)
-      return parsed.success
-        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
-        : null
-    }
-    case 'js-bundle': {
-      const parsed = BundleReportSchema.safeParse(report)
-      return parsed.success
-        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
-        : null
-    }
-    case 'a11y-quick-wins': {
-      const parsed = A11yReportSchema.safeParse(report)
-      return parsed.success
-        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
-        : null
-    }
-    case 'seo-basics': {
-      const parsed = SeoReportSchema.safeParse(report)
-      return parsed.success
-        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
-        : null
-    }
-    case 'best-practices': {
-      const parsed = BestPracticesReportSchema.safeParse(report)
-      return parsed.success
-        ? severityIssueSummary(parsed.data.findings.length, parsed.data.severityCounts)
-        : null
-    }
-    case 'crux': {
-      const parsed = CruxReportSchema.safeParse(report)
-      if (!parsed.success)
-        return null
-      const poor = parsed.data.severityCounts.poor
-      const warn = parsed.data.severityCounts.needsImprovement
-      const issueCount = poor + warn
-      return issueCount > 0
-        ? {
-            issueCount,
-            status: poor > 0
-              ? 'error'
-              : 'warning',
-          }
-        : null
-    }
-    case 'agentic-browsing': {
-      const parsed = AgenticBrowsingReportSchema.safeParse(report)
-      if (!parsed.success)
-        return null
-      const applicable = parsed.data.findings.filter(f => f.routeCount > 0 && f.severity !== 'pass')
-      if (applicable.length === 0)
-        return null
-      return {
-        issueCount: applicable.length,
-        status: applicable.some(f => f.severity === 'fail')
-          ? 'error'
-          : 'warning',
-      }
-    }
-    default: {
-      if (!isRecord(report) || !Array.isArray(report.findings))
-        return null
-      const issues = report.findings.filter((item): item is Record<string, unknown> => {
-        if (!isRecord(item))
-          return false
-        if (typeof item.routeCount === 'number' && item.routeCount === 0)
-          return false
-        const sev = typeof item.severity === 'string'
-          ? item.severity.toLowerCase()
-          : ''
-        return sev !== 'pass' && sev !== 'good'
-      })
-      if (issues.length === 0)
-        return null
-      const hasError = issues.some((item) => {
-        const sev = typeof item.severity === 'string'
-          ? item.severity.toLowerCase()
-          : ''
-        return [
-          'critical',
-          'serious',
-          'fail',
-          'poor',
-          'error',
-        ].includes(sev)
-      })
-      return {
-        issueCount: issues.length,
-        status: hasError ? 'error' : 'warning',
-      }
-    }
-  }
-}
-
 function packSortIndex(name: string): number {
   const index = PACK_ORDER.indexOf(name)
   return index === -1
@@ -247,6 +85,39 @@ function resolvePackIcon(icon: string | undefined): UiIconName {
   if (icon && icon in ICON_ROLES)
     return icon as UiIconName
   return 'archive'
+}
+
+export function buildPackIssueSummaries(params: {
+  summaries: ReadonlyArray<CommandOutput<typeof PackSummaries>['packs'][number]> | undefined
+  packs: ReadonlyArray<CommandOutput<typeof PackList>['packs'][number]> | undefined
+  scanBase: string
+  deviceFilter?: string
+}): PackIssueSummary[] {
+  if (!params.summaries?.length)
+    return []
+  const metaByName = new Map((params.packs ?? []).map(pack => [pack.name, pack]))
+  const query = params.deviceFilter
+    ? { device: params.deviceFilter }
+    : undefined
+
+  return params.summaries
+    .filter(item => item.name !== 'overview' && item.status === 'issues' && item.issueCount > 0)
+    .sort((a, b) => packSortIndex(a.name) - packSortIndex(b.name) || a.name.localeCompare(b.name))
+    .map((item) => {
+      const meta = metaByName.get(item.name)
+      return {
+        name: item.name,
+        label: meta?.ui.tab || item.name,
+        icon: resolvePackIcon(meta?.ui.icon),
+        issueCount: item.issueCount,
+        status: item.criticalCount > 0
+          ? 'error'
+          : 'warning',
+        to: query
+          ? { path: `${params.scanBase}/packs/${item.name}`, query }
+          : `${params.scanBase}/packs/${item.name}`,
+      }
+    })
 }
 
 async function optionalApiRead<T>(command: string, promise: Promise<T>): Promise<T | null> {
@@ -436,53 +307,20 @@ export function useScanOverview() {
     },
   )
 
-  const summaryPacks = computed(() =>
-    [
-      ...(packListData.value?.packs ?? []),
-    ]
-      .filter(pack => pack.name !== 'overview')
-      .sort((a, b) => packSortIndex(a.name) - packSortIndex(b.name) || a.name.localeCompare(b.name)),
-  )
-
-  const { data: rawPackIssueSummaries } = useNuxtAsyncQuery<Array<{ name: string, label: string, icon: UiIconName, issueCount: number, status: 'error' | 'warning' }>>(
-    async () => {
-      const packs = summaryPacks.value
-      const device = deviceFilter.value || undefined
-      const settled = await Promise.all(packs.map(async (pack) => {
-        const result = await optionalApiRead(
-          `pack.run:${pack.name}`,
-          api['pack.run']({ scanId: scanId.value, pack: pack.name, device }),
-        )
-        const summary = summarizePackIssues(pack.name, result?.report)
-        if (!summary || summary.issueCount <= 0)
-          return null
-        return {
-          name: pack.name,
-          label: pack.ui.tab || pack.name,
-          icon: resolvePackIcon(pack.ui.icon),
-          issueCount: summary.issueCount,
-          status: summary.status,
-        }
-      }))
-      return settled.filter((item): item is NonNullable<typeof item> => item !== null)
-    },
+  const { data: packSummariesData } = useApiQuery(
+    'pack.summaries',
+    () => ({ scanId: scanId.value, device: deviceFilter.value || undefined }),
     {
-      key: () => `pack.summaries:${scanId.value}:${deviceFilter.value || 'all'}`,
-      enabled: computed(() => scanHasResults.value && !showLiveView.value && summaryPacks.value.length > 0),
+      enabled: computed(() => scanHasResults.value && !showLiveView.value),
     },
   )
 
-  const packIssueSummaries = computed<PackIssueSummary[]>(() => {
-    const query = deviceFilter.value
-      ? { device: deviceFilter.value }
-      : undefined
-    return (rawPackIssueSummaries.value ?? []).map(item => ({
-      ...item,
-      to: query
-        ? { path: `${scanBase.value}/packs/${item.name}`, query }
-        : `${scanBase.value}/packs/${item.name}`,
-    }))
-  })
+  const packIssueSummaries = computed<PackIssueSummary[]>(() => buildPackIssueSummaries({
+    summaries: packSummariesData.value?.packs,
+    packs: packListData.value?.packs,
+    scanBase: scanBase.value,
+    deviceFilter: deviceFilter.value || undefined,
+  }))
 
   const rescan = useApiMutation('scan.rescanAll')
   const rescanningAll = rescan.isPending
