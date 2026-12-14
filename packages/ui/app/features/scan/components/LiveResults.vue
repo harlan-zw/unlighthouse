@@ -98,7 +98,7 @@ function dotColor(route: RecentRoute): string {
       >
         <button
           type="button"
-          class="flex min-h-11 sm:min-h-0 w-full items-center gap-2 px-3 py-2 sm:px-4 text-left transition-colors hover:bg-elevated/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
+          class="flex min-h-11 sm:min-h-0 w-full items-center gap-2 px-3 py-2 sm:px-4 text-left cursor-pointer transition-colors hover:bg-(--ui-hover-bg) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
           :aria-label="`Open ${r.url}`"
           @click="openRoute(r)"
         >

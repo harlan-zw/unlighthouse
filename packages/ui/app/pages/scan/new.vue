@@ -4,7 +4,7 @@ import NewScanForm from '~/features/scan/components/NewScanForm.vue'
 const route = useRoute()
 const initialUrl = (route.query.url as string) || ''
 
-usePageTitle('Run Scan')
+usePageTitle('Run scan')
 </script>
 
 <template>

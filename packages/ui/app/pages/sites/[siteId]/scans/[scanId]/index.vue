@@ -123,7 +123,7 @@ const showSummaryBar = computed(() => Boolean(
                 <span v-if="idx > 0" class="text-dimmed" aria-hidden="true">|</span>
                 <button
                   type="button"
-                  class="inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-muted transition-colors hover:bg-elevated hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer lg:min-h-6"
+                  class="inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-muted transition-colors hover:bg-(--ui-hover-bg) hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer lg:min-h-6"
                   @click="onSelectDistributionBand(seg.key)"
                 >
                   <span class="size-1.5 shrink-0 rounded-full" :style="{ backgroundColor: seg.color }" aria-hidden="true" />
@@ -199,14 +199,14 @@ const showSummaryBar = computed(() => Boolean(
       <nav
         v-if="visibleCategories.length"
         aria-label="Category scores"
-        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-(--ui-card-bg)"
+        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-(--ui-card-radius) shadow-(--ui-card-shadow) divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-(--ui-card-bg)"
         :class="visibleCategories.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'"
       >
         <NuxtLink
           v-for="cat in visibleCategories"
           :key="cat.key"
           :to="deviceFilter ? { path: `${scanBase}/${cat.path}`, query: { device: deviceFilter } } : `${scanBase}/${cat.path}`"
-          class="flex flex-col justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3 hover:bg-elevated/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
+          class="flex flex-col justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3 hover:bg-(--ui-hover-bg) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
         >
           <div class="flex items-center justify-between gap-1.5 min-w-0">
             <span class="flex items-center gap-1.5 text-xs font-medium text-muted min-w-0">
@@ -257,7 +257,7 @@ const showSummaryBar = computed(() => Boolean(
             purpose="count"
             size="sm"
             tabular
-            class="hover:bg-elevated transition-colors"
+            class="hover:bg-(--ui-hover-bg) transition-colors"
           >
             <UiHealthDot :health="pack.status === 'error' ? 'issues' : 'attention'" size="xs" />
             {{ pack.label }} · {{ pack.issueCount }}

@@ -202,7 +202,8 @@ Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient b
 - **L0 canvas (`--ui-bg`):** Warm Chalk (`#F2EFE8`) in light, Warm Obsidian (`#07080A`) in dark.
 - **L1 cards (`--ui-card-bg`):** Warm Paper (`#FAF8F4`) in light, `#11141B` in dark. Use default `<UiCard>`; avoid `variant="surface"` or gray boxes (`bg-muted`, `bg-default/60`) nested inside lifted cards. Separate grouped fields with hairline dividers (`border-t border-default`) instead of boxed sub-containers.
 - **L2 emphasis (`--ui-card-bg-emphasis`):** `#FFFFFF` in light, lifted obsidian in dark. Max one per page.
-- **Controls (`--ui-input-bg`, `--ui-segmented-*`):** Inputs render `#FFFFFF` with a hairline ring in light mode and sunken obsidian in dark mode. Segmented controls recess the track (`--ui-segmented-track-bg`) and lift the active tile (`--ui-segmented-active-bg`).
+- **L3 overlays (`--ui-overlay-bg`):** `#FFFFFF` in light, lifted obsidian in dark for floating tooltips, popovers, dropdowns, and chart tooltips. Modals use `--ui-card-bg`; slideovers that host cards stay on `--ui-bg`.
+- **Controls & hover (`--ui-input-bg`, `--ui-control-bg`, `--ui-hover-bg`, `--ui-segmented-*`):** Inputs and secondary buttons render `#FFFFFF` in light mode and sunken/elevated obsidian in dark mode. Interactive rows and buttons inside cards use `hover:bg-(--ui-hover-bg)` (never `hover:bg-elevated`, which matches L1 cards, or `hover:bg-muted`, which darkens in dark mode). Segmented controls recess the track (`--ui-segmented-track-bg`) and lift the active tile (`--ui-segmented-active-bg`).
 
 Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build and break the runtime remap). Components reference **only** the presets:
 

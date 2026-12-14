@@ -60,7 +60,7 @@ function topElementsOf(finding: Record<string, unknown>): TopElement[] {
 
 <template>
   <div class="space-y-4">
-    <UiStats variant="card" :data="stats" />
+    <UiStats variant="card" class="bg-(--ui-card-bg)" :data="stats" />
 
     <FindingsAccordion :findings="report.findings">
       <template #finding-body="{ finding }">

@@ -272,7 +272,7 @@ const showToolbar = computed(() => Boolean(props.title) || severityOptions.value
                 <NuxtLink
                   v-if="affectedRouteLink(r)"
                   :to="affectedRouteLink(r)"
-                  class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-muted/50 hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
+                  class="flex min-h-11 items-center rounded-md px-2 py-1 break-all hover:bg-(--ui-hover-bg) hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-7"
                   @click="onRouteClick($event, r, finding.routes)"
                 >
                   {{ r }}
