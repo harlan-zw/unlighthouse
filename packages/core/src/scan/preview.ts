@@ -1,9 +1,9 @@
 import type { CommandOutput, ScanPreview } from '@unlighthouse/contracts/commands'
-import type { FetchConfig } from '../util/fetch'
+import type { FetchConfig, FetchUrlClient } from '../util/fetch'
 import type { HttpProtection } from '../util/http-protection'
 import { parseRobotsTxt } from '../policies/robots/parser'
 import { discoverSitemapPaths } from '../seeds/sitemap'
-import { fetchUrlRaw } from '../util/fetch'
+import { createFetchClient, fetchUrlRaw } from '../util/fetch'
 import { extractPageDiscovery } from '../util/html-discovery'
 import { detectHttpProtection } from '../util/http-protection'
 import { normaliseUrl } from '../util/i18n'
@@ -117,6 +117,47 @@ export async function resolveScanPreview(
   }
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+function createSameOriginPreviewClient(config: FetchConfig, origin: string): FetchUrlClient {
+  const client = createFetchClient(config)
+  const redirectClient = createFetchClient({ ...config, defaultQueryParams: false })
+  return {
+    async get(url, options) {
+      const deadline = AbortSignal.timeout(options?.timeout ?? 8_000)
+      const signal = options?.signal
+        ? AbortSignal.any([options.signal, deadline])
+        : deadline
+      const requestOptions = {
+        ...options,
+        signal,
+        timeout: 0,
+        redirect: 'manual' as const,
+      }
+      let response = await client.get(url, requestOptions)
+      for (let redirects = 0; redirects < 5; redirects++) {
+        if (!REDIRECT_STATUSES.has(response.status))
+          return response
+        const location = response.headers.get('location')
+        if (!location)
+          return response
+        let resolved: URL
+        try {
+          resolved = new URL(location, response.url || url)
+        }
+        catch {
+          return response
+        }
+        if (resolved.origin !== origin)
+          return response
+        url = resolved.toString()
+        response = await redirectClient.get(url, { ...requestOptions, params: undefined, query: undefined })
+      }
+      return response
+    },
+  }
+}
+
 export function createScanPreviewIo(config: FetchConfig): ScanPreviewIo {
   const timeoutMs = 8_000
   const maxRetries = 1
@@ -124,7 +165,8 @@ export function createScanPreviewIo(config: FetchConfig): ScanPreviewIo {
   return {
     async inspectSitemap(site) {
       const siteUrl = new URL(site)
-      const robots = await attempt(fetchUrlRaw(`${siteUrl.origin}/robots.txt`, config, { timeoutMs, maxRetries }))
+      const client = createSameOriginPreviewClient(config, siteUrl.origin)
+      const robots = await attempt(fetchUrlRaw(`${siteUrl.origin}/robots.txt`, config, { client, timeoutMs, maxRetries }))
       if (robots._tag === 'Ok' && robots.value.response) {
         const protection = detectHttpProtection({
           status: robots.value.response.status,
@@ -182,7 +224,9 @@ export function createScanPreviewIo(config: FetchConfig): ScanPreviewIo {
       return { _tag: 'Urls', urls: paths, cloudflareTrapLinks: 0 }
     },
     async inspectHomepage(site) {
-      const fetched = await fetchUrlRaw(site, config, { timeoutMs, maxRetries })
+      const siteUrl = new URL(site)
+      const client = createSameOriginPreviewClient(config, siteUrl.origin)
+      const fetched = await fetchUrlRaw(site, config, { client, timeoutMs, maxRetries })
       if (fetched.response) {
         const protection = detectHttpProtection({
           status: fetched.response.status,

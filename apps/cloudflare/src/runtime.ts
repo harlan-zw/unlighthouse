@@ -21,6 +21,7 @@ import { UnlighthouseConfigSchema } from '@unlighthouse/contracts/config'
 import { createErrorEnvelope, ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { isDevice, normaliseDeviceMatrix, parseScanId } from '@unlighthouse/contracts/types/atoms'
+import { createDashboardApi } from '@unlighthouse/core/api/dashboard'
 import { createHandlers } from '@unlighthouse/core/api/handlers'
 import { createHttpRouter } from '@unlighthouse/core/api/http'
 // Explicit Worker-safe core entrypoints keep Node-only adapters out of the
@@ -28,7 +29,7 @@ import { createHttpRouter } from '@unlighthouse/core/api/http'
 import { parallelMapCrawler } from '@unlighthouse/core/crawlers/parallel-map'
 import { auditRoute, createScanLifecycle, createUnlighthouseCore, pruneScans } from '@unlighthouse/core/runtime'
 import { manualSeeds } from '@unlighthouse/core/seeds'
-import { createApp, toWebHandler } from 'h3'
+import { createApp, toWebHandler, withBase } from 'h3'
 
 export interface CloudflareEnv {
   DB: D1Database
@@ -332,9 +333,10 @@ const API_EXCLUSIVE_ROOTS = new Set([
   'dashboard',
 ])
 function isApiPath(pathname: string): boolean {
-  if (pathname === '/health' || pathname === '/manifest')
+  const normalized = pathname.replace(/\/+$/, '') || '/'
+  if (normalized === '/health' || normalized === '/manifest')
     return true
-  const root = pathname.split('/')[1] ?? ''
+  const root = normalized.split('/')[1] ?? ''
   return API_EXCLUSIVE_ROOTS.has(root)
 }
 
@@ -359,6 +361,8 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
   })
 
   const app = createApp()
+  const dashboardRouter = createDashboardApi(ctx.storage, logger)
+  app.use('/dashboard/**', withBase('/dashboard', dashboardRouter.handler))
   app.use(router)
   const webHandler = toWebHandler(app)
 
@@ -525,18 +529,18 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
       if (runtimeEnv.ASSETS && (req.method === 'GET' || req.method === 'HEAD') && !isApiPath(url.pathname))
         return fetchStaticAsset(runtimeEnv.ASSETS, req)
 
-      // The HTTP command router mounts routes WITHOUT a prefix (`/scan/start`),
-      // but the dashboard client (and the WS path above) speak the conventional
-      // `/api/*` surface. Strip a leading `/api` so both the bundled panel and
-      // raw `/api/...` callers reach the same routes — and the prefix-less
-      // `/scan/start` form keeps working too.
+      // Normalize both the `/api` prefix and trailing slashes so policy checks
+      // and H3 route matching always evaluate the exact same canonical path.
       let apiReq = req
-      if (url.pathname.startsWith('/api/') || url.pathname === '/api') {
-        const stripped = url.pathname.replace(/^\/api(?=\/|$)/, '') || '/'
+      const strippedApi = url.pathname.startsWith('/api/') || url.pathname === '/api'
+        ? url.pathname.replace(/^\/api(?=\/|$)/, '') || '/'
+        : url.pathname
+      const normalizedPath = strippedApi.replace(/\/+$/, '') || '/'
+      if (normalizedPath !== url.pathname) {
         const rewritten = new URL(req.url)
-        rewritten.pathname = stripped
+        rewritten.pathname = normalizedPath
         apiReq = new Request(rewritten, req)
-        url.pathname = stripped
+        url.pathname = normalizedPath
       }
 
       // Transport-level rate-limit + SSRF gate for scan.start.

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { resolveScanPreview } from '../src/scan/preview'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createScanPreviewIo, resolveScanPreview } from '../src/scan/preview'
 
 const site = 'https://example.com/'
 const urls = (values: string[], cloudflareTrapLinks = 0) => ({ _tag: 'Urls' as const, urls: values, cloudflareTrapLinks })
@@ -84,5 +84,64 @@ describe('resolveScanPreview', () => {
       mode: 'site',
       reason: 'discovery-unavailable',
     })
+  })
+})
+
+describe('createScanPreviewIo — same-origin redirect boundary', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('refuses to follow cross-origin redirects on robots.txt and homepage probes', async () => {
+    const requestedUrls: string[] = []
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
+      requestedUrls.push(url)
+      if (url === 'https://example.com/' || url === 'https://example.com/robots.txt') {
+        const location = 'http://169.254.169.254/latest/meta-data'
+        if (init?.redirect !== 'manual')
+          return fetchMock(location, init)
+        return new Response(null, {
+          status: 302,
+          headers: { location },
+        })
+      }
+      if (url === 'https://example.com/same-origin-start') {
+        const location = 'https://example.com/same-origin-final'
+        if (init?.redirect !== 'manual')
+          return fetchMock(location, init)
+        return new Response(null, {
+          status: 302,
+          headers: { location },
+        })
+      }
+      if (url === 'https://example.com/same-origin-final') {
+        return new Response('<html><body><a href="/about">about</a></body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        })
+      }
+      return new Response('<html><body><a href="/leaked">leaked</a></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const io = createScanPreviewIo({})
+    await expect(io.inspectHomepage('https://example.com/')).rejects.toThrow()
+    expect(requestedUrls.some(u => u.includes('169.254.169.254'))).toBe(false)
+
+    requestedUrls.length = 0
+    await io.inspectSitemap('https://example.com/')
+    expect(requestedUrls.some(u => u.includes('169.254.169.254'))).toBe(false)
+
+    // Same-origin redirect still works cleanly.
+    const sameOrigin = await io.inspectHomepage('https://example.com/same-origin-start')
+    expect(sameOrigin._tag).toBe('Urls')
   })
 })

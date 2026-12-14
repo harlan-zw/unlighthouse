@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migrate } from '../../../packages/cloudflare/src/storage/d1-r2'
 import { createTestD1, createTestR2 } from '../../../packages/cloudflare/test/helpers/d1-better-sqlite3'
 import { createCloudflareApp } from '../src/runtime'
+import { createAllowedTargetPolicy } from '../src/target-policy'
 
 // Minimal Workers-runtime shim; the upstream interface includes platform-only
 // members that this request-policy test never exercises.
@@ -307,5 +308,73 @@ describe('createCloudflareApp — allowedTargets SSRF hook', () => {
       }),
     }), env, execCtx)
     expect(unsupported.status).toBe(501)
+  })
+
+  it('enforces SSRF, rate-limit, and Workflow gates when request paths carry trailing slashes', async () => {
+    const allowedTargets = vi.fn((url: string) => !url.includes('169.254.169.254'))
+    const env = buildEnv(rateLimiterStub({ ok: false, resetAt: Date.now() + 60_000 }))
+    const app = createCloudflareApp(env, appOptions(allowedTargets))
+
+    const startBlocked = await app.fetch(new Request('https://worker.example/api/scan/start/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ site: 'http://169.254.169.254/latest' }),
+    }), env, execCtx)
+    expect(startBlocked.status).toBe(403)
+
+    const previewBlocked = await app.fetch(
+      new Request('https://worker.example/api/scan/preview/?site=http%3A%2F%2F169.254.169.254%2Flatest'),
+      env,
+      execCtx,
+    )
+    expect(previewBlocked.status).toBe(403)
+
+    const routeRescanBlocked = await app.fetch(new Request('https://worker.example/api/route/rescan/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        scanId: '11111111-1111-4111-8111-111111111111',
+        url: 'http://169.254.169.254/latest',
+      }),
+    }), env, execCtx)
+    expect(routeRescanBlocked.status).toBe(403)
+  })
+
+  it('mounts the dashboard binary router under /api/dashboard/**', async () => {
+    const env = buildEnv(rateLimiterStub({ ok: true, resetAt: 0 }))
+    await migrate(env.DB)
+    const app = createCloudflareApp(env, appOptions(() => true))
+
+    const res = await app.fetch(
+      new Request('https://worker.example/api/dashboard/screenshot/11111111-1111-4111-8111-111111111111/index'),
+      env,
+      execCtx,
+    )
+    expect(res.status).toBe(404)
+    const body = await res.json() as { error?: string }
+    expect(body.error).toBe('Route not found')
+  })
+})
+
+describe('createAllowedTargetPolicy — IPv4-mapped IPv6', () => {
+  it('rejects hex-canonicalized and dotted IPv4-mapped private IPv6 origins', () => {
+    const privateOrigins = [
+      'http://[::ffff:127.0.0.1]',
+      'http://[::ffff:7f00:1]',
+      'http://[::ffff:169.254.169.254]',
+      'http://[::ffff:a9fe:a9fe]',
+      'http://[::ffff:10.0.0.1]',
+      'http://[::ffff:0a00:0001]',
+      'http://[::ffff:192.168.1.1]',
+      'http://[::ffff:c0a8:0101]',
+      'http://[::ffff:172.16.0.1]',
+      'http://[::ffff:ac10:0001]',
+    ]
+    for (const origin of privateOrigins) {
+      expect(() => createAllowedTargetPolicy(origin), origin).toThrow()
+    }
+    const policy = createAllowedTargetPolicy('https://example.com')
+    expect(policy('http://[::ffff:a9fe:a9fe]/latest/meta-data')).toBe(false)
+    expect(policy('https://example.com/about')).toBe(true)
   })
 })

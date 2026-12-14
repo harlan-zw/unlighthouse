@@ -20,10 +20,7 @@ function parseIpv4(hostname: string): number | null {
   return values.reduce((address, value) => (address << 8) + value, 0) >>> 0
 }
 
-function isPrivateIpv4(hostname: string): boolean {
-  const address = parseIpv4(hostname)
-  if (address === null)
-    return false
+function isPrivateIpv4Address(address: number): boolean {
   return PRIVATE_IPV4_RANGES.some(([network, prefix]) => {
     const mask = prefix === 0
       ? 0
@@ -32,14 +29,40 @@ function isPrivateIpv4(hostname: string): boolean {
   })
 }
 
+function isPrivateIpv4(hostname: string): boolean {
+  const address = parseIpv4(hostname)
+  if (address === null)
+    return false
+  return isPrivateIpv4Address(address)
+}
+
+function parseMappedIpv4(ipv6: string): number | null {
+  const mappedPrefix = /^(?:::ffff:|0:0:0:0:0:ffff:)(.+)$/.exec(ipv6)
+  if (!mappedPrefix?.[1])
+    return null
+  const tail = mappedPrefix[1]
+  // Dotted-quad form (e.g. ::ffff:127.0.0.1)
+  const dotted = parseIpv4(tail)
+  if (dotted !== null)
+    return dotted
+  // WHATWG URL canonical hex form (e.g. ::ffff:7f00:1, ::ffff:a9fe:a9fe)
+  const hexGroups = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail)
+  if (!hexGroups?.[1] || !hexGroups[2])
+    return null
+  const hi = Number.parseInt(hexGroups[1], 16)
+  const lo = Number.parseInt(hexGroups[2], 16)
+  return ((hi << 16) | lo) >>> 0
+}
+
 function isPrivateIpv6(hostname: string): boolean {
   const value = hostname.replace(/^\[|\]$/g, '').toLowerCase()
   if (!value.includes(':'))
     return false
+  const mappedIpv4 = parseMappedIpv4(value)
+  if (mappedIpv4 !== null)
+    return isPrivateIpv4Address(mappedIpv4)
   return value === '::' || value === '::1' || value.startsWith('fc')
     || value.startsWith('fd') || /^fe[89ab]/.test(value)
-    || value.startsWith('::ffff:127.') || value.startsWith('::ffff:10.')
-    || value.startsWith('::ffff:192.168.') || /^::ffff:172\.(?:1[6-9]|2\d|3[01])\./.test(value)
 }
 
 function isPrivateHostname(hostname: string): boolean {
