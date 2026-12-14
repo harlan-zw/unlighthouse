@@ -52,7 +52,7 @@ const dsComponentBanSelectors = [
     message: 'Avoid <UiCard variant="surface">: default <UiCard> lifts to L1 (--ui-card-bg) on Warm Chalk and Warm Obsidian.',
   },
   {
-    selector: `VElement[rawName='UiCard'] > VStartTag:has(VAttribute[key.name='aria-label']):not(:has(VAttribute[key.name='role']))`,
+    selector: `VElement[rawName='UiCard'] > VStartTag:has(VAttribute[key.name='aria-label'], VAttribute[directive=true][key.name.name='bind'][key.argument.name='aria-label']):not(:has(VAttribute[key.name='role'], VAttribute[directive=true][key.name.name='bind'][key.argument.name='role']))`,
     message: '<UiCard> renders a <div>; add role="region" alongside aria-label to preserve the landmark.',
   },
   {
