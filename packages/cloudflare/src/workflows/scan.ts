@@ -6,6 +6,7 @@ import { ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { parseScanId } from '@unlighthouse/contracts/types/atoms'
 import { createScanLifecycle } from '@unlighthouse/core/runtime'
+import { normaliseUrl } from '@unlighthouse/core/util/i18n'
 import { WorkflowEntrypoint } from 'cloudflare:workers'
 import { d1R2Storage } from '../storage/d1-r2'
 import {
@@ -157,8 +158,15 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
         LINK_STEP_CONFIG,
         () => discoverCloudflareScanUrls(params),
       )
-      const urls = [...initial.urls]
-      const known = new Set(urls)
+      const urls: string[] = []
+      const known = new Set<string>()
+      for (const rawUrl of initial.urls) {
+        const canonical = normaliseUrl(rawUrl) ?? rawUrl
+        if (known.has(canonical))
+          continue
+        known.add(canonical)
+        urls.push(canonical)
+      }
       let scanned = 0
       let failed = 0
 
@@ -229,9 +237,10 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
             })
           }
 
-          for (const link of links) {
+          for (const rawLink of links) {
             if (urls.length >= MAX_CLOUDFLARE_SCAN_QUEUE)
               break
+            const link = normaliseUrl(rawLink) ?? rawLink
             if (known.has(link))
               continue
             known.add(link)

@@ -307,4 +307,156 @@ describe('storage filter push-down', () => {
         .toEqual(['http://example.com/b', 'http://example.com/a'])
     }
   })
+
+  it('escapes SQL LIKE wildcards (%, _, \\) for literal urlPattern in Drizzle SQLite and memory storage', async () => {
+    const { drizzleStorage, INIT_SQL_STATEMENTS } = await import('@unlighthouse/core/storage/drizzle')
+    const Database = (await import('better-sqlite3')).default
+    const { drizzle } = await import('drizzle-orm/better-sqlite3')
+
+    const sqlite = new Database(':memory:')
+    for (const statement of INIT_SQL_STATEMENTS) {
+      try {
+        sqlite.exec(statement)
+      }
+      catch (err) {
+        if (!(err instanceof Error && /duplicate column name/i.test(err.message)))
+          throw err
+      }
+    }
+    const db = drizzle(sqlite)
+    const drizzleRows = drizzleStorage({ driver: db })
+    const drizzleStore: Storage = {
+      ...memoryStorage(),
+      scans: drizzleRows.scans,
+      routes: drizzleRows.routes,
+    }
+    const memStore = memoryStorage()
+
+    const rows: ExtractedMetrics[] = [
+      makeMetric('http://example.com/foo_bar'),
+      makeMetric('http://example.com/fooXbar'),
+      makeMetric('http://example.com/sale-50%25'),
+      makeMetric('http://example.com/sale-50-off'),
+    ]
+
+    for (const store of [drizzleStore, memStore]) {
+      await store.scans.create({
+        scanId: SCAN,
+        site: testUrl('http://example.com'),
+        mode: 'site',
+        device: 'mobile',
+        status: 'complete',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        completedAt: null,
+        ciBranch: null,
+        ciCommit: null,
+        ciCommitMessage: null,
+      })
+      await store.routes.putBatch(SCAN, 'mobile', rows)
+
+      const underscoreRes = await queryRoutes.run(
+        {
+          scanId: SCAN,
+          urlPattern: '/foo_bar',
+          page: 1,
+          pageSize: 50,
+        },
+        testHandlerCtx(store),
+      )
+      expect(underscoreRes.items.map(r => r.url)).toEqual(['http://example.com/foo_bar'])
+      expect(underscoreRes.total).toBe(1)
+
+      const percentRes = await queryRoutes.run(
+        {
+          scanId: SCAN,
+          urlPattern: '50%25',
+          page: 1,
+          pageSize: 50,
+        },
+        testHandlerCtx(store),
+      )
+      expect(percentRes.items.map(r => r.url)).toEqual(['http://example.com/sale-50%25'])
+      expect(percentRes.total).toBe(1)
+
+      const barePercentRes = await queryRoutes.run(
+        {
+          scanId: SCAN,
+          urlPattern: '50%',
+          page: 1,
+          pageSize: 50,
+        },
+        testHandlerCtx(store),
+      )
+      expect(barePercentRes.items.map(r => r.url)).toEqual(['http://example.com/sale-50%25'])
+      expect(barePercentRes.total).toBe(1)
+    }
+  })
+
+  it('applies pagination after regex urlPattern filtering in query.routes and scan.results', async () => {
+    const pattern = '^http://example\\.com/(fast|slow)$'
+
+    const page1 = await queryRoutes.run(
+      {
+        scanId: SCAN,
+        urlPattern: pattern,
+        sort: 'url-asc',
+        page: 1,
+        pageSize: 1,
+      },
+      testHandlerCtx(storage),
+    )
+    expect(page1.total).toBe(2)
+    expect(page1.items.map(r => r.url)).toEqual(['http://example.com/fast'])
+
+    const page2 = await queryRoutes.run(
+      {
+        scanId: SCAN,
+        urlPattern: pattern,
+        sort: 'url-asc',
+        page: 2,
+        pageSize: 1,
+      },
+      testHandlerCtx(storage),
+    )
+    expect(page2.total).toBe(2)
+    expect(page2.items.map(r => r.url)).toEqual(['http://example.com/slow'])
+
+    const scanPage1 = await scanResults.run(
+      {
+        scanId: SCAN,
+        filter: { urlPattern: pattern },
+        sort: 'url-asc',
+        page: 1,
+        pageSize: 1,
+      },
+      testHandlerCtx(storage),
+    )
+    expect(scanPage1.total).toBe(2)
+    expect(scanPage1.items.map(r => r.url)).toEqual(['http://example.com/fast'])
+
+    const scanPage2 = await scanResults.run(
+      {
+        scanId: SCAN,
+        filter: { urlPattern: pattern },
+        sort: 'url-asc',
+        page: 2,
+        pageSize: 1,
+      },
+      testHandlerCtx(storage),
+    )
+    expect(scanPage2.total).toBe(2)
+    expect(scanPage2.items.map(r => r.url)).toEqual(['http://example.com/slow'])
+  })
+
+  it('scan.results rejects invalid urlPattern regex with INPUT_INVALID', async () => {
+    await expect(scanResults.run(
+      {
+        scanId: SCAN,
+        filter: { urlPattern: '[invalid' },
+        page: 1,
+        pageSize: 50,
+      },
+      testHandlerCtx(storage),
+    )).rejects.toMatchObject({ code: 'INPUT_INVALID' })
+  })
 })

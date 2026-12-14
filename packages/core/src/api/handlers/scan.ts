@@ -31,7 +31,7 @@ import { overviewPack } from '../../packs/overview'
 import { loadRouteContract } from '../../report/route-contracts'
 import { createScanPreviewIo, resolveScanPreview } from '../../scan/preview'
 import { readGitMeta } from '../../util/git-meta'
-import { applyRouteRegexFallback, routeFilterForStorage } from './route-results'
+import { listScanRoutes } from './route-results'
 
 function notFound(scanId: string): never {
   throw new UnlighthouseError({
@@ -222,6 +222,9 @@ export const scanDelete: Handler<typeof ScanDelete> = {
         message: 'Cancel the active scan before deleting it.',
       })
     }
+    const blobKeys = await ctx.storage.blobs.list(`scans/${input.scanId}/`)
+    for (const key of blobKeys)
+      await ctx.storage.blobs.delete(key)
     await ctx.storage.scans.delete(input.scanId)
     return ScanDelete.output.parse({ scanId: input.scanId, deleted: true })
   },
@@ -380,27 +383,18 @@ export const scanResults: Handler<typeof ScanResults> = {
     // — not 10k rows over the wire followed by a JS filter.
     //
     // The wire field `filter.urlPattern` is documented as a regex source;
-    // storage push-down only handles literal substring (LIKE %pattern%).
-    // We still apply the RegExp on the returned page for non-literal
-    // patterns — see filterRouteRegex below. Same with sorts the adapter
-    // doesn't recognise.
-    const filterForStorage = routeFilterForStorage(input.filter)
-
-    const page = await ctx.storage.routes.listForScan(input.scanId, {
+    // storage push-down handles literal substrings, while regex patterns
+    // validate syntax, filter in JS, and paginate after filtering.
+    const page = await listScanRoutes(ctx.storage.routes, input.scanId, {
       page: input.page,
       pageSize: input.pageSize,
       device: input.device,
-      filter: filterForStorage,
+      filter: input.filter,
       sort: input.sort,
     })
 
-    // Apply the regex filter (if any) on the returned page. This still
-    // pages correctly because the storage LIMIT/OFFSET respects the
-    // substring filter that came with it.
-    const items = applyRouteRegexFallback(page.items, input.filter?.urlPattern, filterForStorage)
-
     return ScanResults.output.parse({
-      items,
+      items: page.items,
       total: page.total,
       page: input.page,
       pageSize: input.pageSize,

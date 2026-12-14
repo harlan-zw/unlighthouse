@@ -55,6 +55,7 @@ const aliasEntries = [
   ['@unlighthouse/core/util/fetch', './packages/core/src/util/fetch.ts'],
   ['@unlighthouse/core/util/filter', './packages/core/src/util/filter.ts'],
   ['@unlighthouse/core/util/html-discovery', './packages/core/src/util/html-discovery.ts'],
+  ['@unlighthouse/core/util/i18n', './packages/core/src/util/i18n.ts'],
   ['@unlighthouse/core/storage', './packages/core/src/storage/index.ts'],
   ['@unlighthouse/core/storage/drizzle', './packages/core/src/storage/drizzle/index.ts'],
   ['@unlighthouse/core/storage/memory', './packages/core/src/storage/memory/index.ts'],

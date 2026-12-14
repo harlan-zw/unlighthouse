@@ -165,4 +165,38 @@ describe('scan Workflow', () => {
       total: 2,
     })
   })
+
+  it('normalizes URLs before deduplicating initial seeds and discovered page links', async () => {
+    const fetchMock = vi.fn(async () => new Response(`
+      <a href="https://example.com/">Home</a>
+      <a href="/about/">About slash</a>
+      <a href="/about">About plain</a>
+    `, {
+      headers: { 'content-type': 'text/html' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const audit = vi.fn(async () => ({ scanned: 1, failed: 0 }))
+      const workflow = createWorkflow(audit)
+      const step = new FakeWorkflowStep()
+
+      const res = await workflow.run(event({
+        ...params(),
+        site: 'https://example.com',
+        mode: 'site',
+        config: {
+          scanner: { sitemap: false },
+        },
+      }), step as never)
+
+      expect(res.discovered).toBe(2)
+      expect(audit.mock.calls.map(c => c[0].url)).toEqual([
+        'https://example.com/',
+        'https://example.com/about',
+      ])
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

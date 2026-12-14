@@ -45,6 +45,7 @@ export default defineConfig([
       './src/util/fetch.ts',
       './src/util/filter.ts',
       './src/util/html-discovery.ts',
+      './src/util/i18n.ts',
       './src/util/misc.ts',
       './src/util/path.ts',
       './src/persist-events.ts',

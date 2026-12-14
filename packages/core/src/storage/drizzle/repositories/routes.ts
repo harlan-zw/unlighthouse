@@ -9,7 +9,7 @@ import type {
 import type { DrizzleBatchExecutor, DrizzleDatabase, IdempotentWriteExecutor } from '../types'
 import { scanRoutes } from '@unlighthouse/contracts/drizzle'
 import { ScanRouteSchema } from '@unlighthouse/contracts/types/atoms'
-import { and, asc, desc, eq, gte, isNotNull, like, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, isNotNull, sql } from 'drizzle-orm'
 import { routeArtifactKeys } from '../../artifact-keys'
 
 const DEFAULT_PAGE_SIZE = 100
@@ -148,11 +148,10 @@ export function createScanRouteRepository(
         }
       }
       if (q?.filter?.urlPattern) {
-        // Literal-substring fast path. The wire field on `scan.results`
-        // is documented as a regex source — application-side fallback in
-        // the API handler still re-runs the full RegExp on the result
-        // page for callers that pass a real regex.
-        conditions.push(like(scanRoutes.url, `%${q.filter.urlPattern}%`))
+        // Literal-substring fast path. Escape SQL LIKE wildcards so literal
+        // `%`, `_`, and `\` match themselves rather than acting as wildcards.
+        const escaped = q.filter.urlPattern.replace(/[\\%_]/g, '\\$&')
+        conditions.push(sql`${scanRoutes.url} LIKE ${`%${escaped}%`} ESCAPE '\\'`)
       }
       const where = conditions.length > 1
         ? and(...conditions)

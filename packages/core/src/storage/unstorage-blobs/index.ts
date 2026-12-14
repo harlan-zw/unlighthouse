@@ -12,6 +12,14 @@ export interface UnstorageBlobsOptions {
   ttlEnabled?: boolean
 }
 
+function normalizeKey(key: string): string {
+  return key
+    .replaceAll('\\', '/')
+    .replaceAll(':', '/')
+    .replace(/^\/+/, '')
+    .replace(/\/+/g, '/')
+}
+
 /**
  * Wrap an unstorage driver as a `BlobStore`. All bytes are stored via the
  * underlying driver's raw-item API (`getItemRaw` / `setItemRaw`), preserving
@@ -20,31 +28,29 @@ export interface UnstorageBlobsOptions {
 export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
   const store: UnstorageInstance = createUnstorage({ driver: opts.driver })
   const ttlEnabled = opts.ttlEnabled !== false
-  const keysWithMeta = new Set<string>()
 
-  async function isExpired(key: string): Promise<boolean> {
+  async function isExpired(normalizedKey: string): Promise<boolean> {
     if (!ttlEnabled)
       return false
-    const meta = await store.getMeta(key)
+    const meta = await store.getMeta(normalizedKey)
     const expiresAt = typeof meta.expiresAt === 'number'
       ? meta.expiresAt
       : null
     if (expiresAt == null)
       return false
-    keysWithMeta.add(key)
     if (expiresAt > Date.now())
       return false
-    await store.removeItem(key, { removeMeta: true })
-    keysWithMeta.delete(key)
+    await store.removeItem(normalizedKey, { removeMeta: true })
     return true
   }
 
   return {
     async put(key: string, data: Uint8Array, putOptions?: BlobPutOptions): Promise<void> {
+      const normalizedKey = normalizeKey(key)
       // unstorage accepts Buffer/Uint8Array via setItemRaw on binary-capable drivers.
-      await store.setItemRaw(key, data)
+      await store.setItemRaw(normalizedKey, data)
       if (putOptions?.ttl !== undefined || putOptions?.contentType !== undefined) {
-        await store.setMeta(key, {
+        await store.setMeta(normalizedKey, {
           ...(putOptions.ttl !== undefined
             ? { ttl: putOptions.ttl, expiresAt: Date.now() + putOptions.ttl * 1000 }
             : {}),
@@ -55,24 +61,23 @@ export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
           // Do not leave an object whose requested retention/metadata contract
           // was silently dropped.
           let cleanupError: unknown
-          await store.removeItem(key, { removeMeta: true }).catch((cause) => { cleanupError = cause })
-          keysWithMeta.delete(key)
+          await store.removeItem(normalizedKey, { removeMeta: true }).catch((cause) => { cleanupError = cause })
           if (cleanupError !== undefined)
-            throw new AggregateError([error, cleanupError], `Blob metadata write and rollback both failed for ${key}`)
+            throw new AggregateError([error, cleanupError], `Blob metadata write and rollback both failed for ${normalizedKey}`)
           throw error
         })
-        keysWithMeta.add(key)
       }
-      else if (ttlEnabled && keysWithMeta.has(key)) {
-        // Clear any prior TTL/contentType sidecar without writing an empty `{}` sidecar for fresh keys.
-        await store.removeMeta(key)
-        keysWithMeta.delete(key)
+      else if (ttlEnabled) {
+        // Unconditionally clear any prior TTL/contentType sidecar (including one
+        // written by another process or isolate) without creating an empty sidecar.
+        await store.removeMeta(normalizedKey)
       }
     },
     async get(key: string): Promise<Uint8Array | null> {
-      if (await isExpired(key))
+      const normalizedKey = normalizeKey(key)
+      if (await isExpired(normalizedKey))
         return null
-      const raw = await store.getItemRaw(key)
+      const raw = await store.getItemRaw(normalizedKey)
       if (raw == null)
         return null
       // A Node Buffer is a Uint8Array subclass, so this branch also handles it.
@@ -88,27 +93,30 @@ export function unstorageBlobs(opts: UnstorageBlobsOptions): BlobStore {
       return new TextEncoder().encode(JSON.stringify(raw))
     },
     async has(key: string): Promise<boolean> {
-      if (await isExpired(key))
+      const normalizedKey = normalizeKey(key)
+      if (await isExpired(normalizedKey))
         return false
-      return store.hasItem(key)
+      return store.hasItem(normalizedKey)
     },
     async delete(key: string): Promise<void> {
-      const hadMeta = keysWithMeta.delete(key)
-      await store.removeItem(key, hadMeta
+      const normalizedKey = normalizeKey(key)
+      await store.removeItem(normalizedKey, ttlEnabled
         ? { removeMeta: true }
         : undefined)
     },
     async list(prefix: string): Promise<string[]> {
+      const normalizedPrefix = normalizeKey(prefix)
       // getKeys returns keys under the base; pass the prefix so drivers that
       // support it (fs, r2) scope the walk natively.
-      const keys = (await store.getKeys(prefix)).filter(key => !key.endsWith('$'))
+      const keys = (await store.getKeys(normalizedPrefix)).filter(key => !key.endsWith('$'))
       const live: string[] = []
       for (const key of keys) {
-        if (!await isExpired(key))
+        const normalizedKey = normalizeKey(key)
+        if (!await isExpired(normalizedKey))
           // unstorage normalises path separators to `:` internally. BlobStore
           // callers own slash-delimited namespaces and must see their keys in
           // the same form they passed to put().
-          live.push(key.replaceAll(':', '/'))
+          live.push(normalizedKey)
       }
       return live
     },

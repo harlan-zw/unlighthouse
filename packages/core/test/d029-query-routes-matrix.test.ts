@@ -159,4 +159,42 @@ describe('query.routes honours input.device', () => {
       cls: null,
     })
   })
+
+  it('cross-scan: device=desktop returns desktop rows from multi-device scans whose primary scan.device is mobile', async () => {
+    const out = await queryRoutes.run(
+      {
+        site: 'http://example.com' as never,
+        device: 'desktop',
+        page: 1,
+        pageSize: 50,
+      },
+      testHandlerCtx(storage),
+    )
+    expect(out.total).toBe(1)
+    expect(out.items).toHaveLength(1)
+    expect(out.items[0].device).toBe('desktop')
+    expect(out.items[0].scanId).toBe(scanId)
+  })
+
+  it('throws INPUT_INVALID on invalid urlPattern regex in both single-scan and cross-scan paths', async () => {
+    await expect(queryRoutes.run(
+      {
+        scanId,
+        urlPattern: '[unclosed',
+        page: 1,
+        pageSize: 50,
+      },
+      testHandlerCtx(storage),
+    )).rejects.toMatchObject({ code: 'INPUT_INVALID' })
+
+    await expect(queryRoutes.run(
+      {
+        site: 'http://example.com' as never,
+        urlPattern: '(unclosed',
+        page: 1,
+        pageSize: 50,
+      },
+      testHandlerCtx(storage),
+    )).rejects.toMatchObject({ code: 'INPUT_INVALID' })
+  })
 })

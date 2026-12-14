@@ -103,6 +103,10 @@
       "types": "./dist/util/html-discovery.d.mts",
       "import": "./dist/util/html-discovery.mjs"
     },
+    "./util/i18n": {
+      "types": "./dist/util/i18n.d.mts",
+      "import": "./dist/util/i18n.mjs"
+    },
     "./storage": {
       "types": "./dist/storage/index.d.mts",
       "import": "./dist/storage/index.mjs"
