@@ -83,7 +83,7 @@ function retry() {
   <div v-if="packUnknown" class="space-y-3">
     <UiPageHeader :title="packName" flush />
     <UiEmptyState
-      icon="inbox"
+      icon="layers"
       :title="`Check ${packName} is not registered for this scan`"
       description="Confirm this check name is registered in unlighthouse.config.ts."
       compact

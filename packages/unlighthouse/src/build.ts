@@ -1,4 +1,6 @@
 import type { ClientRuntimePayload, Logger, Storage } from '@unlighthouse/contracts'
+import type { Pack } from '@unlighthouse/contracts/packs'
+import type { PackRegistry } from '@unlighthouse/core/packs'
 import type {
   GenerateClientOptions,
   ResolvedUserConfig,
@@ -13,6 +15,7 @@ import { parseScanId } from '@unlighthouse/contracts'
 import { UnlighthouseConfigSchema } from '@unlighthouse/contracts/config'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { buildStaticSnapshot } from '@unlighthouse/core/api/static-client'
+import { createPackRegistry } from '@unlighthouse/core/packs'
 import { decompressLhr } from '@unlighthouse/core/report'
 import { withLeadingSlash, withTrailingSlash } from 'ufo'
 
@@ -21,6 +24,7 @@ export interface GenerateClientDeps {
   runtimeSettings: Pick<RuntimeSettings, 'apiUrl' | 'currentScanId' | 'generatedClientPath' | 'resolvedClientPath' | 'websocketUrl'>
   storage: Storage
   logger?: Logger
+  packs?: Pack[] | PackRegistry
 }
 
 async function findHtmlFiles(root: string): Promise<string[]> {
@@ -114,11 +118,17 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
   let snapshot: Awaited<ReturnType<typeof buildStaticSnapshot>> | undefined
   if (options.static && parsedScanId) {
     try {
+      const packRegistry = deps.packs
+        ? (Array.isArray(deps.packs)
+            ? createPackRegistry(deps.packs)
+            : deps.packs)
+        : undefined
       snapshot = await buildStaticSnapshot({
         storage,
         scanId: parsedScanId,
         config: UnlighthouseConfigSchema.parse(resolvedConfig),
         logger,
+        packRegistry,
       })
     }
     catch (err) {
@@ -168,14 +178,24 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
           bytes = blob
       }
       if (!bytes && r.lhrBlobKey) {
+        const derivedKey = r.lhrBlobKey.replace(/([/:])lhr\1/, '$1screenshots$1').replace(/\.json\.gz$/, '.webp')
+        const derivedBlob = await storage.blobs.get(derivedKey)
+        if (derivedBlob)
+          bytes = derivedBlob
+      }
+      if (!bytes && r.lhrBlobKey) {
         const gz = await storage.blobs.get(r.lhrBlobKey)
         if (gz) {
           try {
             const lhr = decompressLhr(gz)
             const data: string | undefined = lhr.fullPageScreenshot?.screenshot?.data
             if (data) {
-              bytes = Buffer.from(data.replace(/^data:image\/\w+;base64,/, ''), 'base64')
-              ext = 'jpeg'
+              const mimeMatch = /^data:image\/([\w+.-]+);base64,/i.exec(data)
+              const rawExt = mimeMatch?.[1]?.toLowerCase()
+              ext = rawExt === 'png' || rawExt === 'webp'
+                ? rawExt
+                : 'jpeg'
+              bytes = Buffer.from(data.replace(/^data:image\/[\w+.-]+;base64,/i, ''), 'base64')
             }
           }
           catch (err) {

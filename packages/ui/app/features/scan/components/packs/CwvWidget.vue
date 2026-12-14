@@ -185,7 +185,7 @@ function metricSegments(m: ReturnType<typeof CwvReportSchema.parse>['metrics'][n
             :label="`${m.metric?.toUpperCase()} distribution`"
             empty-title="No data"
           />
-          <div v-if="m.coverage.analysed > 0" class="flex items-center justify-between text-xs text-muted tabular-nums">
+          <div v-if="m.coverage.analysed > 0" class="flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted tabular-nums">
             <span>{{ m.distribution?.good ?? 0 }} good</span>
             <span v-if="(m.distribution?.needsImprovement ?? 0) > 0" class="text-warning">{{ m.distribution?.needsImprovement }} warn</span>
             <span v-if="(m.distribution?.poor ?? 0) > 0" class="text-error">{{ m.distribution?.poor }} poor</span>

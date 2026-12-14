@@ -354,7 +354,7 @@ export const ScanCategories = defineCommand({
 // memory / D1) writes them verbatim — no recomputation.
 export const ScanImport = defineCommand({
   name: 'scan.import',
-  description: 'Import a pre-computed scan payload (scan metadata, route metrics, and optional pack runs) into storage. Fails with SCAN_ALREADY_EXISTS if scanId exists; call scan.delete first to replace.',
+  description: 'Import a pre-computed scan payload (scan metadata, route metrics, and optional check runs) into storage. Fails with SCAN_ALREADY_EXISTS if scanId exists; call scan.delete first to replace.',
   input: z.object({
     scan: ScanSchema,
     routes: z.array(ExtractedMetricsSchema.extend({ device: DeviceSchema })),

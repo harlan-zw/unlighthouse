@@ -219,7 +219,7 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
             :class="loading && 'opacity-60 transition-opacity'"
             @row-click="inspectWorstRoute"
           />
-          <UiEmptyState v-else icon="inbox" title="No scored routes in this view." compact />
+          <UiEmptyState v-else icon="search-x" title="No scored routes in this view." compact />
         </div>
       </UiCard>
 

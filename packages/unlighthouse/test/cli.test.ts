@@ -1,8 +1,9 @@
+import { ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCiCli } from '../src/cli/ci'
 import { parseRootArgs } from '../src/cli/createCli'
 import { resolveScanLandingUrl } from '../src/cli/root-runtime'
-import { parseDevices, pickOptions, resolveCiReporter, validateHost } from '../src/cli/util'
+import { parseAuditorOverride, parseDevices, pickOptions, resolveCiReporter, validateHost, validateOptions } from '../src/cli/util'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -162,29 +163,22 @@ describe('cli args', () => {
       expect(parseDevices(args([]))).toBeUndefined()
     })
 
-    it('exits with a clear error for an invalid device', () => {
+    it('throws INPUT_INVALID for an invalid device', () => {
       const options = args(['--device', 'tablet'])
-
-      const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
-        throw new Error('__exit__')
-      }) as never)
-      const stderrChunks: string[] = []
-      const stderrSpy = vi
-        .spyOn(process.stderr, 'write')
-        .mockImplementation(((chunk: unknown) => {
-          stderrChunks.push(String(chunk))
-          return true
-        }) as never)
-
-      expect(() => parseDevices(options)).toThrow('__exit__')
-      expect(exitSpy).toHaveBeenCalledWith(1)
-      const errOutput = stderrChunks.join('')
-      expect(errOutput).toContain('tablet')
-      expect(errOutput).toContain('mobile')
-      expect(errOutput).toContain('desktop')
-
-      exitSpy.mockRestore()
-      stderrSpy.mockRestore()
+      let caught: unknown
+      try {
+        parseDevices(options)
+      }
+      catch (err) {
+        caught = err
+      }
+      expect(caught).toBeInstanceOf(UnlighthouseError)
+      const err = caught as UnlighthouseError
+      expect(err.code).toBe(ErrorCodes.INPUT_INVALID)
+      expect(err.category).toBe('validation')
+      expect(err.message).toContain('tablet')
+      expect(err.message).toContain('mobile')
+      expect(err.message).toContain('desktop')
     })
 
     it('--device wins over --mobile / --desktop for scanner.device', () => {
@@ -200,6 +194,59 @@ describe('cli args', () => {
     it('legacy --mobile still resolves scanner.device when --device is absent', () => {
       const picked = pickOptions(args(['--mobile']))
       expect(picked.scanner?.device).toBe('mobile')
+    })
+  })
+
+  describe('validation errors (INPUT_INVALID)', () => {
+    it('throws INPUT_INVALID for invalid --auditor and --layer combinations', () => {
+      for (const invoke of [
+        () => parseAuditorOverride('bogus', undefined, {}),
+        () => parseAuditorOverride('riplh', 'bogus', {}),
+        () => parseAuditorOverride('local', 'static', {}),
+        () => parseAuditorOverride('psi', undefined, {}),
+      ]) {
+        let caught: unknown
+        try {
+          invoke()
+        }
+        catch (err) {
+          caught = err
+        }
+        expect(caught).toBeInstanceOf(UnlighthouseError)
+        expect((caught as UnlighthouseError).code).toBe(ErrorCodes.INPUT_INVALID)
+        expect((caught as UnlighthouseError).category).toBe('validation')
+      }
+    })
+
+    it('throws INPUT_INVALID for missing or invalid site and LHCI options', () => {
+      for (const config of [
+        {},
+        { site: 'not a valid url' },
+        {
+          site: 'https://example.com',
+          ci: {
+            reporter: 'lighthouseServer' as const,
+            reporterConfig: { lhciHost: 'https://lhci.example.com' },
+          },
+        },
+        {
+          site: 'https://example.com',
+          ci: {
+            reporter: 'lighthouseServer' as const,
+            reporterConfig: { lhciBuildToken: 'token' },
+          },
+        },
+      ]) {
+        let caught: unknown
+        try {
+          validateOptions(config)
+        }
+        catch (err) {
+          caught = err
+        }
+        expect(caught).toBeInstanceOf(UnlighthouseError)
+        expect((caught as UnlighthouseError).code).toBe(ErrorCodes.INPUT_INVALID)
+      }
     })
   })
 })

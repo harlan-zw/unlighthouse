@@ -10,6 +10,10 @@
    - Segmented:   recessed track (--ui-segmented-track-bg) + lifted active tile (--ui-segmented-active-bg) */
 :root {
   --ul-spark-anchor: #111316;
+  --ul-spark-cyan: #0EA5E9;
+  --ul-spark-emerald: #10B981;
+  --ul-spark-amber: #F59E0B;
+  --ul-spark-coral: #F43F5E;
   --ul-spark-blend: multiply;
   --ui-color-primary-50: var(--color-emerald-50);
   --ui-color-primary-100: var(--color-emerald-100);
@@ -55,6 +59,10 @@
 
 .dark {
   --ul-spark-anchor: #F2EFE8;
+  --ul-spark-cyan: #38BDF8;
+  --ul-spark-emerald: #34D399;
+  --ul-spark-amber: #FBBF24;
+  --ul-spark-coral: #FB7185;
   --ul-spark-blend: screen;
   --ui-primary: var(--color-emerald-400);
   --selection-hl: oklch(64% 0.15 160);

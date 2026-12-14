@@ -190,7 +190,7 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
           </div>
         </li>
       </ol>
-      <UiEmptyState v-else icon="inbox" title="No estimated fixes in this report." compact />
+      <UiEmptyState v-else icon="success" title="No performance issues flagged." compact />
     </div>
     <div v-else class="p-3 sm:p-4">
       <UiAlert status="info" title="Performance metrics report unavailable" />

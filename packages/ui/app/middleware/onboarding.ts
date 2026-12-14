@@ -1,5 +1,14 @@
+import type { CommandOutput, CommandRegistry } from '@unlighthouse/contracts/commands'
 import { findActiveHistoryScan, resolveRootLanding } from '~/features/sites/landing'
 import { useScanStore } from '~/stores/scan'
+
+type SitesListOutput = CommandOutput<CommandRegistry['sites.list']>
+type HistoryListOutput = CommandOutput<CommandRegistry['history.list']>
+type CachedQuery<T> = { _tag: 'ok', data: T } | { _tag: 'err', error: unknown }
+
+const SITES_QUERY_KEY = 'sites.list:[]'
+const HISTORY_QUERY_KEY = 'history.list:[["page",1],["pageSize",200]]'
+const QUERY_STALE_MS = 30_000
 
 // Handles root `/` auto-landing:
 // - `?all=1` stays on `/`
@@ -30,10 +39,29 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   const api = useApi()
+  const cache = useQueryCache()
+  const now = Date.now()
+  const cachedSites = (cache.lastFetched.get(SITES_QUERY_KEY) ?? 0) > now - QUERY_STALE_MS
+    ? getQueryData<CachedQuery<SitesListOutput>>(SITES_QUERY_KEY)
+    : undefined
+  const cachedHistory = (cache.lastFetched.get(HISTORY_QUERY_KEY) ?? 0) > now - QUERY_STALE_MS
+    ? getQueryData<CachedQuery<HistoryListOutput>>(HISTORY_QUERY_KEY)
+    : undefined
+
   try {
     const [sitesRes, historyRes] = await Promise.all([
-      api['sites.list']({}),
-      api['history.list']({ page: 1, pageSize: 200 }),
+      cachedSites?._tag === 'ok'
+        ? Promise.resolve(cachedSites.data)
+        : api['sites.list']({}).then((data) => {
+            setQueryData<CachedQuery<SitesListOutput>>(SITES_QUERY_KEY, { _tag: 'ok', data })
+            return data
+          }),
+      cachedHistory?._tag === 'ok'
+        ? Promise.resolve(cachedHistory.data)
+        : api['history.list']({ page: 1, pageSize: 200 }).then((data) => {
+            setQueryData<CachedQuery<HistoryListOutput>>(HISTORY_QUERY_KEY, { _tag: 'ok', data })
+            return data
+          }),
     ])
     const activeScan = (store.isActive && store.scanId && store.site)
       ? { scanId: store.scanId, site: store.site }

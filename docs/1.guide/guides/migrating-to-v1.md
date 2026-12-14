@@ -93,10 +93,9 @@ Dynamic route sampling and `scanner.customSampling` do not control the v1 scan p
 Use explicit `urls` to select representative routes, and `scanner.maxRoutes` to bound the scan.
 `scanner.samples` still controls repeated audits for each route.
 
-The v1 pipeline does not apply legacy robots.txt discovery and exclusion rules.
-Supply sitemap URLs explicitly with `scanner.sitemap`.
-Use `scanner.exclude` for paths you must exclude.
-Review crawl policy before scanning a production site.
+When `scanner.robotsTxt` is enabled (the default), v1 still reads `/robots.txt` to discover sitemap declarations.
+The HTML crawler does not apply `robots.txt` group exclusion rules; use `scanner.exclude` for paths you must exclude.
+Supply sitemap URLs explicitly with `scanner.sitemap` when needed, and review crawl policy before scanning a production site.
 
 The `cookies` option applies to fetch helpers, but does not seed the local Lighthouse browser.
 For cookie headers, use `extraHeaders.Cookie`.
@@ -289,7 +288,7 @@ Real redirects still return `redirected` and `redirectUrl`.
 
 ## Performance and audit result contracts
 
-The `cwv` pack reports Performance metrics across measured URLs.
+The `cwv` check reports Performance metrics across measured URLs.
 It includes measurement source, device scope, collection periods, and coverage.
 The cross-URL percentile is not a real-user Core Web Vitals assessment.
 The `passesCoreWebVitals` field has been removed.
@@ -300,7 +299,7 @@ Unscored results have `severity: null`. Manual, informative, and not applicable 
 Read helpers recover older projections when their raw Lighthouse report is available.
 They preserve stored reports. Offline exports include the recovered projection.
 
-Accessibility, SEO, and Best Practices reports include `coverage` with eligible, analysed, and missing entries.
+Accessibility, SEO, and Best Practices reports include `coverage` with `eligible`, `analysed`, and `missing` counts.
 An empty findings list does not establish that unavailable checks passed.
 
 SEO reports use `crawlabilityPercent`, `passingCrawlabilityRoutes`, `failingCrawlabilityRoutes`, and `unknownCrawlabilityRoutes`.
@@ -313,6 +312,6 @@ Use `priorityOrderByMetric` and `worstRoutesByMetric` for comparisons within one
 The main insight list follows native ID order.
 There is no combined priority score across timing and CLS estimates.
 
-Affected built-in pack reports use version `2.0.0`.
-The pack handler recomputes reports rather than using older cached outputs.
+Affected built-in check reports use version `2.0.0`.
+The check handler recomputes reports rather than using older cached outputs.
 No database migration or history reset is required.

@@ -46,7 +46,7 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | CWV action | View performance metrics | Scan Overview |
 | Fix loading | Loading performance metrics | Scan Overview |
 | Fix refresh | Refreshing performance metrics | Scan Overview |
-| Empty fixes | No estimated fixes in this report. | Scan Overview |
+| Empty fixes | No performance issues flagged. | Scan Overview |
 | Unavailable fixes | Performance metrics report unavailable | Scan Overview |
 | Measurement disclosure | Measurement details | Route detail |
 | Affected links loading | Loading affected route links | Check findings |

@@ -206,7 +206,6 @@ export function useCompareWorkflow() {
     'history.list',
     () => ({ page: 1, pageSize: 200 }),
     {
-      key: () => `compare-discovery:${siteId.value}`,
       enabled: () => !knownSiteFromMetaOrRegistry.value && (Boolean(sitesData.value) || Boolean(sitesError.value)) && !registeredSite.value,
     },
   )
@@ -232,7 +231,6 @@ export function useCompareWorkflow() {
       pageSize: 200,
     }),
     {
-      key: () => `compare-history:${resolvedSiteUrl.value ?? ''}`,
       enabled: () => Boolean(resolvedSiteUrl.value),
     },
   )

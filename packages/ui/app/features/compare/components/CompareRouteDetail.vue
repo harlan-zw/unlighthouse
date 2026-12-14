@@ -435,7 +435,7 @@ const diagnosticRows = computed(() =>
       </div>
       <div
         class="grid gap-3"
-        :class="showBaseScreenshot && showCurrentScreenshot ? 'grid-cols-2' : 'grid-cols-1'"
+        :class="showBaseScreenshot && showCurrentScreenshot ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'"
       >
         <button
           v-if="showBaseScreenshot"

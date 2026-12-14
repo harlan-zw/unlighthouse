@@ -336,25 +336,43 @@ export function useScanRoutesTable() {
     () => ({ scanId: scanId.value, page: 1, pageSize: ROUTES_PAGE_SIZE }),
   )
 
+  const isStatic = useIsStatic()
+  const { data: scanMeta } = useApiQuery(
+    'scan.meta',
+    () => ({ scanId: scanId.value }),
+    {
+      enabled: computed(() => !isStatic),
+    },
+  )
+  const { data: historyData } = useApiQuery(
+    'history.list',
+    () => ({ site: scanMeta.value?.site, page: 1, pageSize: 50 }),
+    {
+      enabled: computed(() => !isStatic && Boolean(scanMeta.value?.site)),
+    },
+  )
+
+  const prevComparison = computed(() => {
+    if (isStatic || !scanMeta.value || !historyData.value)
+      return null
+    const current = historyData.value.items.find(scan => scan.scanId === scanId.value)
+    if (!current)
+      return null
+    const requestedDevice = deviceFilter.value
+    const selectedDevice = requestedDevice === 'all'
+      ? scanMeta.value.device as Device
+      : requestedDevice
+    return comparisonForLoadedScan(current, historyData.value.items, selectedDevice)
+  })
+
   const { data: prevData } = useNuxtAsyncQuery<{ scores: Map<string, number>, device: Device } | null>(
     async () => {
-      const requestedDevice = deviceFilter.value
-      const meta = await optionalApiRead('scan.meta', api['scan.meta']({ scanId: scanId.value }))
-      if (!meta)
-        return null
-      const history = await optionalApiRead('history.list', api['history.list']({ site: meta.site, page: 1, pageSize: 200 }))
-      const current = history?.items.find(scan => scan.scanId === scanId.value)
-      const selectedDevice = requestedDevice === 'all'
-        ? meta.device as Device
-        : requestedDevice
-      const comparison = current && history
-        ? comparisonForLoadedScan(current, history.items, selectedDevice)
-        : null
+      const comparison = prevComparison.value
       if (!comparison)
         return null
       const res = await optionalApiRead('scan.results', api['scan.results']({
         scanId: comparison.base.scanId,
-        device: selectedDevice,
+        device: comparison.device,
         page: 1,
         pageSize: ROUTES_PAGE_SIZE,
       }))
@@ -366,10 +384,11 @@ export function useScanRoutesTable() {
         if (score != null)
           map.set(`${row.device}:${row.path || row.url}`, score)
       }
-      return { scores: map, device: selectedDevice }
+      return { scores: map, device: comparison.device }
     },
     {
-      key: () => `routes-prev:${scanId.value}:${deviceFilter.value}`,
+      key: () => `routes-prev:${scanId.value}:${prevComparison.value?.base.scanId ?? ''}:${prevComparison.value?.device ?? ''}`,
+      enabled: computed(() => !isStatic && Boolean(prevComparison.value)),
     },
   )
 

@@ -400,12 +400,12 @@ const gapSections = computed(() => [
                   <NuxtLink
                     v-if="linkForCruxUrl(g.url, g.formFactor)"
                     :to="linkForCruxUrl(g.url, g.formFactor)"
-                    class="font-mono flex min-h-11 lg:min-h-0 items-center max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md"
+                    class="font-mono flex min-w-0 min-h-11 lg:min-h-0 items-center max-w-[14rem] text-default hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented rounded-md"
                     @click="onGapRouteClick($event, g, section.entries)"
                   >
                     <span class="truncate">{{ formatDisplayUrl(g.url) }}</span>
                   </NuxtLink>
-                  <span v-else class="font-mono truncate block max-w-[14rem] text-default">{{ formatDisplayUrl(g.url) }}</span>
+                  <span v-else class="font-mono min-w-0 truncate block max-w-[14rem] text-default">{{ formatDisplayUrl(g.url) }}</span>
                 </UiTooltip>
                 <span class="tabular-nums text-muted shrink-0">
                   <span class="uppercase font-medium text-default">{{ g.metric }}</span>

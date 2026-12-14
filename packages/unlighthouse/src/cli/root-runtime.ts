@@ -86,6 +86,70 @@ function killLighthouseChromes(runtime: CliRuntime): void {
   }
 }
 
+async function closeServerAndResources(
+  server: { server: { close: (cb?: (err?: Error) => void) => void } },
+  unlighthouse: Awaited<ReturnType<typeof createUnlighthouseHost>>,
+  runtime: CliRuntime,
+  options: { cancelActiveScan?: boolean } = {},
+): Promise<void> {
+  const { log } = runtime
+
+  // Stop accepting new connections first so callers fail fast.
+  await new Promise<void>((resolve) => {
+    try {
+      server.server.close((err) => {
+        if (err)
+          logOperationalWarn('cli.shutdown_server_close_failed', err, { phase: 'callback' }, log)
+        resolve()
+      })
+    }
+    catch (err) {
+      logOperationalWarn('cli.shutdown_server_close_failed', err, { phase: 'throw' }, log)
+      resolve()
+    }
+  })
+
+  if (options.cancelActiveScan) {
+    // Cancel the active scan. The proxy `unlighthouse.core` triggers
+    // initPortsAsync lazily — if no scan ever started, .session()
+    // returns null and there's nothing to do.
+    try {
+      const session = unlighthouse.core?.session?.()
+      if (session?.scanId) {
+        log.info(`[shutdown] cancelling active scan ${session.scanId}`)
+        await session.cancel?.('shutdown')
+      }
+    }
+    catch (err) {
+      logOperationalWarn('cli.shutdown_scan_cancel_failed', err, {}, log)
+    }
+  }
+
+  // Release any long-lived auditor resources (e.g. riplh Layer 2 Chrome).
+  try {
+    await unlighthouse.close?.()
+  }
+  catch (err) {
+    logOperationalWarn('cli.shutdown_auditor_close_failed', err, {}, log)
+  }
+
+  // Best-effort DB close. drizzle adapters expose .close on the
+  // wrapped client (libsql Client and better-sqlite3 Database both
+  // have it). Catch errors — already-closed is fine.
+  try {
+    const db = unlighthouse.handlerCtx?.storage.db
+    if (db && typeof db === 'object' && 'close' in db && typeof db.close === 'function')
+      await db.close()
+  }
+  catch (err) {
+    logOperationalWarn('cli.shutdown_db_close_failed', err, {}, log)
+  }
+
+  // Reap leaked Lighthouse Chromes before we go — the worker threads that
+  // spawned them won't get a chance to once we exit.
+  killLighthouseChromes(runtime)
+}
+
 // matches the convention used by nuxt / next / vite dev servers.
 function setupGracefulShutdown(
   server: { server: { close: (cb?: (err?: Error) => void) => void } },
@@ -96,7 +160,7 @@ function setupGracefulShutdown(
   // 10s — long enough to let an audit currently in lighthouse() finish
   // emitting, short enough that platform timeouts (k8s grace=30s,
   // systemd TimeoutStopSec=90s) don't escalate to SIGKILL.
-  const { env, log } = runtime
+  const { env } = runtime
   const timeoutMs = Math.max(1, Number.parseInt(env.UNLIGHTHOUSE_SHUTDOWN_TIMEOUT ?? '10', 10)) * 1000
 
   let shuttingDown = false
@@ -119,58 +183,7 @@ function setupGracefulShutdown(
     }, timeoutMs)
     forceTimer.unref()
 
-    // Stop accepting new connections first so callers fail fast.
-    await new Promise<void>((resolve) => {
-      try {
-        server.server.close((err) => {
-          if (err)
-            logOperationalWarn('cli.shutdown_server_close_failed', err, { phase: 'callback' }, log)
-          resolve()
-        })
-      }
-      catch (err) {
-        logOperationalWarn('cli.shutdown_server_close_failed', err, { phase: 'throw' }, log)
-        resolve()
-      }
-    })
-
-    // Cancel the active scan. The proxy `unlighthouse.core` triggers
-    // initPortsAsync lazily — if no scan ever started, .session()
-    // returns null and there's nothing to do.
-    try {
-      const session = unlighthouse.core?.session?.()
-      if (session?.scanId) {
-        log.info(`[shutdown] cancelling active scan ${session.scanId}`)
-        await session.cancel?.('shutdown')
-      }
-    }
-    catch (err) {
-      logOperationalWarn('cli.shutdown_scan_cancel_failed', err, {}, log)
-    }
-
-    // Release any long-lived auditor resources (e.g. riplh Layer 2 Chrome).
-    try {
-      await unlighthouse.close?.()
-    }
-    catch (err) {
-      logOperationalWarn('cli.shutdown_auditor_close_failed', err, {}, log)
-    }
-
-    // Best-effort DB close. drizzle adapters expose .close on the
-    // wrapped client (libsql Client and better-sqlite3 Database both
-    // have it). Catch errors — already-closed is fine.
-    try {
-      const db = unlighthouse.handlerCtx?.storage.db
-      if (db && typeof db === 'object' && 'close' in db && typeof db.close === 'function')
-        await db.close()
-    }
-    catch (err) {
-      logOperationalWarn('cli.shutdown_db_close_failed', err, {}, log)
-    }
-
-    // Reap leaked Lighthouse Chromes before we go — the worker threads that
-    // spawned them won't get a chance to once we exit.
-    killLighthouseChromes(runtime)
+    await closeServerAndResources(server, unlighthouse, runtime, { cancelActiveScan: true })
 
     process.stderr.write(`[unlighthouse] drained cleanly.\n`)
     process.exit(0)
@@ -269,22 +282,61 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
   const deviceOverride = parseDevices(options)
   log.debug(`Device override: ${JSON.stringify(deviceOverride)}`)
 
+  let assertSettled = false
+  const exitAfterAssert = async (exitCode: number) => {
+    if (assertSettled)
+      return
+    assertSettled = true
+    await closeServerAndResources(server, unlighthouse, runtime)
+    process.exit(exitCode)
+  }
+
   unlighthouse.hooks.hook('scan:complete', async (payload) => {
     const end = new Date()
     const seconds = Math.round((end.getTime() - start.getTime()) / 1000)
 
     log.success(`Scan finished: ${payload.summary.completed} routes in ${seconds}s (${unlighthouse.resolvedConfig.site})`)
 
+    if (!options.assert)
+      return
+
     const assertionConfigs = unlighthouse.resolvedConfig.ci?.assertions
-    if (options.assert && assertionConfigs?.length) {
-      const db = unlighthouse.handlerCtx.storage.db
-      if (db) {
-        const { passed } = await runAssertions(db, payload.scanId, assertionConfigs, log)
-        if (!passed)
-          process.exit(1)
+    let exitCode = 0
+    try {
+      if (!assertionConfigs?.length) {
+        log.warn('--assert was passed, but ci.assertions is empty. Add ci.assertions to your unlighthouse.config.ts or omit --assert.')
+      }
+      else {
+        const db = unlighthouse.handlerCtx?.storage?.db
+        if (!db) {
+          log.error('Cannot evaluate assertions: storage database is unavailable.')
+          exitCode = 1
+        }
+        else {
+          const { passed } = await runAssertions(db, payload.scanId, assertionConfigs, log)
+          exitCode = passed ? 0 : 1
+        }
       }
     }
+    catch (err) {
+      log.error('Assertion evaluation failed.', err)
+      exitCode = 1
+    }
+    await exitAfterAssert(exitCode)
   })
+
+  if (options.assert) {
+    unlighthouse.hooks.hook('scan:error', async (payload) => {
+      log.error(`Scan failed before assertions could run: ${payload.error}`)
+      await exitAfterAssert(1)
+    })
+    unlighthouse.hooks.hook('scan:cancelled', async (payload) => {
+      log.error(`Scan cancelled before assertions could run${payload.reason
+        ? `: ${payload.reason}`
+        : '.'}`)
+      await exitAfterAssert(1)
+    })
+  }
 
   const { scanId } = await unlighthouse.start(
     deviceOverride && deviceOverride.length > 0
@@ -312,6 +364,7 @@ export async function runCliRoot(options: CliOptions, entry: CliEntryOptions = {
     })
   }
   const scanLandingUrl = resolveScanLandingUrl(unlighthouse.runtimeSettings.clientUrl, siteUrl, scanId)
+  log.success(`Dashboard available at: ${scanLandingUrl}`)
 
   if (unlighthouse.resolvedConfig.server.open)
     await open(scanLandingUrl)

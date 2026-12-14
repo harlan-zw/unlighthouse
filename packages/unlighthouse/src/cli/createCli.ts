@@ -21,7 +21,11 @@ export const ROOT_ARGS: ArgsDef = {
   'root': { type: 'string', description: 'Working directory for reading config and sampling routes.' },
   'config-file': { type: 'string', description: 'Path to config file.' },
   'output-path': { type: 'string', description: 'Directory to save dashboard files and reports.' },
-  'cache': { type: 'boolean', description: 'Enable result caching. Use --no-cache to disable.' },
+  'cache': {
+    type: 'boolean',
+    description: 'Enable result caching (default).',
+    negativeDescription: 'Disable result caching.',
+  },
   'desktop': { type: 'boolean', description: 'Simulate desktop device.' },
   'mobile': { type: 'boolean', description: 'Simulate mobile device.' },
   'device': { type: 'string', description: 'Devices to audit (comma-separated): mobile, desktop, or mobile,desktop.' },
@@ -34,8 +38,8 @@ export const ROOT_ARGS: ArgsDef = {
   'sitemaps': { type: 'string', description: 'Comma-separated sitemap URLs to scan. Overrides sitemaps in robots.txt.' },
   'samples': { type: 'string', description: 'Number of audit samples to run per route.' },
   'throttle': { type: 'boolean', description: 'Enable network and CPU throttling.' },
-  'enable-javascript': { type: 'boolean', description: 'Wait for JavaScript execution when inspecting HTML (useful for SPAs).' },
-  'disable-javascript': { type: 'boolean', description: 'Skip waiting for JavaScript execution when inspecting HTML.' },
+  'enable-javascript': { type: 'boolean', description: 'Wait for JavaScript execution when inspecting HTML (useful for SPAs; off by default).' },
+  'disable-javascript': { type: 'boolean', description: 'Skip waiting for JavaScript execution when inspecting HTML (default).' },
   'enable-i18n-pages': { type: 'boolean', description: 'Include localized (i18n) duplicate pages in the scan.' },
   'disable-i18n-pages': { type: 'boolean', description: 'Skip localized duplicate pages whose x-default link points elsewhere (default).' },
   'urls': { type: 'string', description: 'Comma-separated relative paths to scan. Disables link crawling.' },
@@ -51,6 +55,11 @@ export const ROOT_ARGS: ArgsDef = {
   'debug': { type: 'boolean', alias: 'd', description: 'Enable debug logging.' },
   'history': { type: 'boolean', description: 'Start the dashboard in history-only mode without running a scan.' },
   'assert': { type: 'boolean', description: 'Evaluate CI assertions after the scan. Exits with code 1 on failure.' },
+  'agent': {
+    type: 'boolean',
+    description: 'Emit machine-readable NDJSON output and error envelopes.',
+    negativeDescription: 'Disable machine-readable NDJSON output even when stdout is not a TTY.',
+  },
 }
 
 /**
@@ -182,7 +191,7 @@ export function buildCli(deps: BuildCliDeps): CommandDef {
     meta: {
       name: 'unlighthouse',
       version: deps.version,
-      description: 'Scan an entire site with Google Lighthouse.',
+      description: 'Scan an entire site and run Web Vitals, accessibility, SEO, and agentic audits.',
     },
     args: ROOT_ARGS,
     subCommands: isSubcommandInvocation(argv)

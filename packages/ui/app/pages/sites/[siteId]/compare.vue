@@ -4,6 +4,7 @@ import type { UiStatProps } from '#layers/design-system/app/shared/stat'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import type { CompareDeviceFilter } from '~/features/compare/workflow'
 import { useMediaQuery } from '@vueuse/core'
+import CategorySpark from '~/components/CategorySpark.vue'
 import CompareRouteDetail from '~/features/compare/components/CompareRouteDetail.vue'
 import CompareThresholdsPopover from '~/features/compare/components/CompareThresholdsPopover.vue'
 import {
@@ -916,6 +917,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
                 :key="cd.category"
                 class="flex items-center gap-1.5"
               >
+                <CategorySpark :category="cd.category" :size="13" />
                 <span class="text-muted">{{ cd.label }}</span>
                 <span class="tabular-nums text-muted">{{ cd.baseText }}</span>
                 <UiIcon name="next" class="size-2.5 text-dimmed" aria-hidden="true" />

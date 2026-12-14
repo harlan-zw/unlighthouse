@@ -102,6 +102,16 @@ await host.generateClient({ static: true })
 Call `start()`, `setServerContext()`, or `generateClient()` before accessing them.
 Hook registration does not require storage initialization.
 
+## Command registry
+
+`@unlighthouse/contracts/commands` exports the `commands` registry shared across HTTP, CLI, UI, and MCP transports.
+Inspect all registered command schemas and routes at runtime with `manifest`, or read the [MCP tool mapping](/integrations/mcp#exposed-tools).
+
+## Checks
+
+Built-in checks reconcile scan results into typed reports, including `overview`, `cwv`, `crux`, `images`, `js-bundle`, `a11y-quick-wins`, `seo-basics`, `best-practices`, `insights`, and `agentic-browsing`.
+Run checks via `pack.list`, `pack.summaries`, and `pack.run`, or register custom checks through `packs` in config or `createUnlighthouseHost({ packs })`.
+
 ## Low-level adapters
 
 `@unlighthouse/core` exports the core factory and adapters.

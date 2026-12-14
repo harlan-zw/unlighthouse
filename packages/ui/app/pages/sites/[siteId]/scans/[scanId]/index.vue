@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { roundedShareLabel, roundedShares } from '#layers/design-system/app/utils/number'
+import CategorySpark from '~/components/CategorySpark.vue'
 import LiveResults from '~/features/scan/components/LiveResults.vue'
 import OverviewCwvFixes from '~/features/scan/components/OverviewCwvFixes.vue'
 import OverviewRankings from '~/features/scan/components/OverviewRankings.vue'
@@ -80,6 +81,30 @@ const showSummaryBar = computed(() => Boolean(
   || (!isStatic && scanIsComplete.value && !currentScanIsActive.value)
   || (hasMultipleDevices.value && scanHasResults.value && !currentScanIsActive.value),
 ))
+
+const categoryFillerClasses = computed(() => {
+  const n = visibleCategories.value.length
+  if (!n)
+    return []
+  const mobileFill = (2 - (n % 2)) % 2
+  const smFill = (4 - (n % 4)) % 4
+  const lgCols = n >= 5
+    ? 5
+    : 4
+  const lgFill = (lgCols - (n % lgCols)) % lgCols
+  const maxFill = Math.max(mobileFill, smFill, lgFill)
+  return Array.from({ length: maxFill }, (_, i) => [
+    i < mobileFill
+      ? 'block'
+      : 'hidden',
+    i < smFill
+      ? 'sm:block'
+      : 'sm:hidden',
+    i < lgFill
+      ? 'lg:block'
+      : 'lg:hidden',
+  ].join(' '))
+})
 </script>
 
 <template>
@@ -199,18 +224,18 @@ const showSummaryBar = computed(() => Boolean(
       <nav
         v-if="visibleCategories.length"
         aria-label="Category scores"
-        class="grid grid-cols-2 sm:grid-cols-4 border border-default rounded-(--ui-card-radius) shadow-(--ui-card-shadow) divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden bg-(--ui-card-bg)"
+        class="grid grid-cols-2 sm:grid-cols-4 gap-px bg-(--ui-border) border border-default rounded-(--ui-card-radius) shadow-(--ui-card-shadow) overflow-hidden"
         :class="visibleCategories.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'"
       >
         <NuxtLink
           v-for="cat in visibleCategories"
           :key="cat.key"
           :to="deviceFilter ? { path: `${scanBase}/${cat.path}`, query: { device: deviceFilter } } : `${scanBase}/${cat.path}`"
-          class="flex flex-col justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3 hover:bg-(--ui-hover-bg) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
+          class="flex flex-col justify-between gap-2 bg-(--ui-card-bg) px-3 py-2 sm:px-4 sm:py-3 hover:bg-(--ui-hover-bg) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
         >
           <div class="flex items-center justify-between gap-1.5 min-w-0">
             <span class="flex items-center gap-1.5 text-xs font-medium text-muted min-w-0">
-              <UiIcon :name="cat.icon" class="size-3.5 shrink-0" />
+              <CategorySpark :category="cat.key" :size="14" />
               <span class="truncate">{{ cat.label }}</span>
             </span>
             <span class="numerals-display text-base font-bold shrink-0" :class="scoreToColor(cat.score)">
@@ -226,6 +251,13 @@ const showSummaryBar = computed(() => Boolean(
             :value-text="`${categoryScoreLabel(cat)} out of 100`"
           />
         </NuxtLink>
+        <div
+          v-for="(fillerClass, i) in categoryFillerClasses"
+          :key="`cat-filler-${i}`"
+          aria-hidden="true"
+          class="bg-(--ui-card-bg)"
+          :class="fillerClass"
+        />
       </nav>
       <UiSummaryStrip v-else status="neutral" title="Run routes to calculate category scores." />
     </template>

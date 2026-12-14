@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { FactItem } from '#layers/design-system/app/components/data/UiFactsGrid.vue'
 import { formatGroupedNumber, useHumanFriendlyNumber } from '#layers/design-system/app/composables/formatting'
+import CategorySpark from '~/components/CategorySpark.vue'
 import ScoreRing from '~/features/scan/components/ScoreRing.vue'
 import { formatInsightSavings } from '~/features/scan/pack-presentation'
 import { executionLayerChipProps } from '~/features/scan/riplh'
@@ -146,6 +147,30 @@ const measurementFacts = computed<FactItem[]>(() => {
     })
   }
   return items
+})
+
+const scoreFillerClasses = computed(() => {
+  const n = scores.value.length
+  if (!n)
+    return []
+  const mobileFill = (2 - (n % 2)) % 2
+  const smFill = (4 - (n % 4)) % 4
+  const lgCols = n >= 5 && !props.inSlideover
+    ? 5
+    : 4
+  const lgFill = (lgCols - (n % lgCols)) % lgCols
+  const maxFill = Math.max(mobileFill, smFill, lgFill)
+  return Array.from({ length: maxFill }, (_, i) => [
+    i < mobileFill
+      ? 'block'
+      : 'hidden',
+    i < smFill
+      ? 'sm:block'
+      : 'sm:hidden',
+    i < lgFill
+      ? 'lg:block'
+      : 'lg:hidden',
+  ].join(' '))
 })
 </script>
 
@@ -319,23 +344,31 @@ const measurementFacts = computed<FactItem[]>(() => {
       <!-- Unified Category Scores horizontal strip -->
       <UiCard v-if="scores.length" size="sm" flush>
         <div
-          class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-default"
+          class="grid grid-cols-2 sm:grid-cols-4 gap-px bg-(--ui-border)"
           :class="scores.length >= 5 && !inSlideover ? 'lg:grid-cols-5' : ''"
         >
-          <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 px-3 py-2 sm:px-4 min-w-0">
+          <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 bg-(--ui-card-bg) px-3 py-2 sm:px-4 min-w-0">
             <ScoreRing v-if="s.categoryScoreDisplayMode === 'gauge'" :score="s.score" size="sm" class="shrink-0" />
             <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default">
-              <UiIcon name="bot" class="size-4 text-muted" />
+              <CategorySpark :category="s.id" :size="18" />
             </div>
             <div class="min-w-0">
-              <div class="text-xs font-medium text-default truncate">
-                {{ s.label }}
+              <div class="flex items-center gap-1.5 text-xs font-medium text-default min-w-0">
+                <CategorySpark v-if="s.categoryScoreDisplayMode === 'gauge'" :category="s.id" :size="13" />
+                <span class="truncate">{{ s.id === 'agentic-browsing' ? 'Agentic' : s.label }}</span>
               </div>
               <div v-if="s.categoryScoreDisplayMode === 'fraction'" class="numerals-display text-sm font-bold" :class="scoreToColor(s.score)">
                 {{ categoryScoreLabel(s) }}
               </div>
             </div>
           </div>
+          <div
+            v-for="(fillerClass, i) in scoreFillerClasses"
+            :key="`score-filler-${i}`"
+            aria-hidden="true"
+            class="bg-(--ui-card-bg)"
+            :class="fillerClass"
+          />
         </div>
       </UiCard>
 
@@ -566,7 +599,7 @@ const measurementFacts = computed<FactItem[]>(() => {
           <template #header>
             <div class="flex items-center justify-between">
               <h2 class="text-heading text-default flex items-center gap-2">
-                <UiIcon :name="cat.icon" class="size-4" />
+                <CategorySpark :category="cat.id" :size="15" />
                 {{ cat.label }}
               </h2>
               <div class="flex items-center gap-2">

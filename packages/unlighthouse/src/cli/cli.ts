@@ -38,17 +38,28 @@ export function createCliCommand(options: CliEntryOptions = {}) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
   }
 
-  let activeCtx: { auditor?: { close?: () => Promise<void> | void } } | undefined
+  let activeCtx: {
+    auditor?: { close?: () => Promise<void> | void }
+    storage?: { db?: unknown }
+  } | undefined
 
-  function onError(cmd: Command, err: unknown): never {
+  async function closeActiveCtx(): Promise<void> {
+    await activeCtx?.auditor?.close?.()
+    const db = activeCtx?.storage?.db
+    if (db && typeof db === 'object' && 'close' in db && typeof db.close === 'function')
+      await db.close()
+  }
+
+  async function onError(cmd: Command, err: unknown): Promise<never> {
     emitError(err, agent, env)
+    await closeActiveCtx()
     process.exit(exitCodeForError(err, cmd))
   }
 
   // Projected subcommands are one-shot; the ctx holds a DB handle (and optional
   // riplh Layer 2 browser) that keeps the loop alive, so close cleanly and exit.
   async function onComplete(): Promise<void> {
-    await activeCtx?.auditor?.close?.()
+    await closeActiveCtx()
     await new Promise<void>(resolve => process.stdout.write('', () => resolve()))
     process.exit(0)
   }
@@ -57,8 +68,14 @@ export function createCliCommand(options: CliEntryOptions = {}) {
     version,
     argv,
     runRoot: async (rootOptions) => {
-      const { runCliRoot } = await import('./root-runtime')
-      await runCliRoot(rootOptions, { argv, env })
+      try {
+        const { runCliRoot } = await import('./root-runtime')
+        await runCliRoot(rootOptions, { argv, env })
+      }
+      catch (err) {
+        emitError(err, agent, env)
+        process.exit(exitCodeForError(err))
+      }
     },
     projection: {
       handlers: async () => {

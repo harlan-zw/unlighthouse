@@ -4,8 +4,9 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { McpError } from '@modelcontextprotocol/sdk/types.js'
 import type { Command, CommandName } from '@unlighthouse/contracts/commands'
+import type { UnlighthouseErrorEnvelopeError } from '@unlighthouse/contracts/errors'
 import type { HandlerCtx, HandlerMap } from '@unlighthouse/core/api/handlers'
-import { commandEntries, isAsyncIterable } from '@unlighthouse/contracts/commands'
+import { commandEntries } from '@unlighthouse/contracts/commands'
 import { createErrorEnvelope } from '@unlighthouse/contracts/errors'
 import { createCommandExecutor } from '@unlighthouse/core/api/handlers'
 import { z } from 'zod'
@@ -38,20 +39,55 @@ function mcpErrorCodeForCode(code: string, ErrorCode: typeof import('@modelconte
   return ErrorCode.InternalError
 }
 
+function formatMcpErrorMessage(e: UnlighthouseErrorEnvelopeError): string {
+  const parts = [`[${e.code}] ${rewriteMcpCommandRefs(e.message)}`]
+  if (e.suggestion)
+    parts.push(`Suggestion: ${rewriteMcpCommandRefs(e.suggestion)}`)
+  if (e.docsUrl)
+    parts.push(`Docs: ${e.docsUrl}`)
+  return parts.join('\n')
+}
+
 function toMcpError(err: unknown, sdk: typeof import('@modelcontextprotocol/sdk/types.js'), exposeInternal = false): McpError {
   const envelope = createErrorEnvelope(err, {
     exposeInternal,
   })
-  const e = envelope.error
   return new sdk.McpError(
-    mcpErrorCodeForCode(e.code, sdk.ErrorCode),
-    `[${e.code}] ${e.message}`,
+    mcpErrorCodeForCode(envelope.error.code, sdk.ErrorCode),
+    formatMcpErrorMessage(envelope.error),
     envelope,
   )
 }
 
 function toolNameFor(cmd: Command): string {
   return cmd.mcp?.name ?? cmd.name.replaceAll('.', '_')
+}
+
+const commandRefPairs = commandEntries()
+  .filter(([, cmd]) => !cmd.mcp?.hidden)
+  .map(([name, cmd]) => [
+    name,
+    toolNameFor(cmd),
+  ] as const)
+  .filter(([name, toolName]) => name !== toolName)
+
+const COMMAND_TO_TOOL = new Map<string, string>(commandRefPairs)
+
+const commandRefAlternation = [
+  ...COMMAND_TO_TOOL.keys(),
+]
+  .sort((a, b) => b.length - a.length)
+  .map(n => n.replaceAll('.', '\\.'))
+  .join('|')
+
+const COMMAND_REF_PATTERN = commandRefAlternation.length > 0
+  ? new RegExp(`(?<![A-Za-z0-9_./-])(${commandRefAlternation})(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_])`, 'g')
+  : null
+
+function rewriteMcpCommandRefs(text: string): string {
+  if (!COMMAND_REF_PATTERN)
+    return text
+  return text.replace(COMMAND_REF_PATTERN, match => COMMAND_TO_TOOL.get(match) ?? match)
 }
 
 function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
@@ -98,7 +134,7 @@ export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Ser
     toolToCommand.set(toolName, name)
     tools.push({
       name: toolName,
-      description: cmd.description,
+      description: rewriteMcpCommandRefs(cmd.description),
       inputSchema: toJsonSchema(cmd.input),
     })
   }
@@ -123,43 +159,6 @@ export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Ser
         req.params.arguments ?? {},
         () => ctxFactory({ name: req.params.name, arguments: req.params.arguments }, extra),
       )
-
-      // Streaming: if client opted-in via _meta.progressToken, emit each chunk
-      // as a notifications/progress message (payload is passed in the
-      // passthrough params). Otherwise fall back to collecting into an array.
-      if (isAsyncIterable(result)) {
-        const progressToken = req.params._meta?.progressToken
-        if (progressToken !== undefined) {
-          let progress = 0
-          for await (const chunk of result) {
-            progress += 1
-            await extra.sendNotification({
-              method: 'notifications/progress',
-              params: {
-                progressToken,
-                progress,
-                payload: chunk,
-              },
-            })
-          }
-          return {
-            content: [
-              { type: 'text', text: 'stream-complete' },
-            ],
-          }
-        }
-        const out: unknown[] = []
-        for await (const chunk of result)
-          out.push(chunk)
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify(out),
-            },
-          ],
-        }
-      }
 
       return {
         content: [

@@ -33,7 +33,7 @@ const {
   error: historyError,
   status: historyStatus,
   refresh: refreshHistory,
-} = useApiQuery('history.list', () => ({ page: 1, pageSize: 100 }))
+} = useApiQuery('history.list', () => ({ page: 1, pageSize: 200 }))
 
 watch(
   () => [store.scanId, store.status, store.isFinished] as const,

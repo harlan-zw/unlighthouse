@@ -30,7 +30,7 @@ const registeredSite = computed(() =>
 
 const { data: historyData, refresh: refreshHistory } = useApiQuery(
   'history.list',
-  () => ({ page: 1, pageSize: 100 }),
+  () => ({ page: 1, pageSize: 200 }),
 )
 
 const hasGlobalSiteMatch = computed(() =>
@@ -39,9 +39,8 @@ const hasGlobalSiteMatch = computed(() =>
 
 const { data: fallbackSiteHistory, refresh: refreshFallbackHistory } = useApiQuery(
   'history.list',
-  () => ({ site: registeredSite.value?.url, page: 1, pageSize: 5 }),
+  () => ({ site: registeredSite.value?.url, page: 1, pageSize: 20 }),
   {
-    key: () => `workspace-header:history:${slug.value}:${registeredSite.value?.url ?? ''}`,
     enabled: computed(() =>
       Boolean(slug.value && registeredSite.value?.url && historyData.value && !hasGlobalSiteMatch.value),
     ),

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { UiTabLink } from '#layers/design-system/app/components/element/UiTabs.vue'
 import type { ApiError } from '~/composables/useApiError'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
+import { useEdgeFade } from '#layers/design-system/app/composables/useEdgeFade'
 import { ICON_ROLES } from '#layers/design-system/shared/icons'
+import CategorySpark from '~/components/CategorySpark.vue'
 import { partitionPackLinks } from '~/features/navigation/pack-triage'
 import { resolvePackCaveat } from '~/features/scan/components/packs/pack-caveat'
 import { routeParamString, useScanBase } from '~/features/scan/route-context'
 import { useScanStore } from '~/stores/scan'
+import { categorySparkForTab } from '~/utils/brand-spark'
 
 interface Props {
   title: string
@@ -186,17 +188,8 @@ const primaryCheckLinks = computed(() => partitionedChecks.value.primary.map((li
   }
 }))
 
-const checkTabLinks = computed<UiTabLink[]>(() =>
-  primaryCheckLinks.value.map(check => ({
-    label: check.label,
-    to: check.to,
-    active: check.active,
-  })),
-)
-
-const checkMetaByLabel = computed(() =>
-  new Map(primaryCheckLinks.value.map(check => [check.label, check])),
-)
+const checkNavEl = ref<HTMLElement | null>(null)
+const { fadeStart: subnavFadeStart, fadeEnd: subnavFadeEnd } = useEdgeFade(checkNavEl)
 
 const otherCheckLinks = computed(() => partitionedChecks.value.other)
 
@@ -225,26 +218,42 @@ const caveatLine = computed(() => ready.value
       v-if="primaryCheckLinks.length || otherCheckLinks.length"
       class="flex items-center justify-between gap-2"
     >
-      <UiTabs
-        v-if="checkTabLinks.length"
-        kind="subnav"
-        :links="checkTabLinks"
-        aria-label="Checks"
-        class="min-w-0 flex-1"
-      >
-        <template #trailing="{ link }">
-          <template v-if="checkMetaByLabel.get(link.label)">
+      <div v-if="primaryCheckLinks.length" class="min-w-0 flex-1">
+        <nav
+          ref="checkNavEl"
+          aria-label="Checks"
+          :data-fade-start="subnavFadeStart || undefined"
+          :data-fade-end="subnavFadeEnd || undefined"
+          class="ui-tabs ui-edge-fade flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-lg p-[3px] bg-[var(--ui-segmented-track-bg)] ring-1 ring-inset ring-default/80 dark:ring-default shadow-[inset_0_1px_1px_rgba(15,14,24,0.04)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]"
+        >
+          <NuxtLink
+            v-for="check in primaryCheckLinks"
+            :key="check.label"
+            :to="check.to"
+            :prefetch="false"
+            :aria-current="check.active?.(route.path) ? 'true' : undefined"
+            class="group/uitab relative inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 px-2.5 py-1 rounded-md text-sm font-medium transition-[color,background-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+            :class="check.active?.(route.path)
+              ? 'bg-[var(--ui-segmented-active-bg)] text-highlighted ring-1 ring-inset ring-default/70 dark:ring-accented/75 shadow-[0_1px_2px_rgba(15,14,24,0.08)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.07)]'
+              : 'text-muted hover:text-highlighted'"
+          >
+            <CategorySpark
+              v-if="categorySparkForTab(check.label)"
+              :category="categorySparkForTab(check.label)!"
+              :size="14"
+            />
+            <span>{{ check.label }}</span>
             <UiSeverityDot
-              v-if="checkMetaByLabel.get(link.label)!.criticalCount > 0"
+              v-if="check.criticalCount > 0"
               severity="error"
             />
             <span
-              v-if="checkMetaByLabel.get(link.label)!.badge"
+              v-if="check.badge"
               class="tabular-nums text-muted"
-            >{{ (checkMetaByLabel.get(link.label)!.criticalCount > 0 ? '' : '· ') + checkMetaByLabel.get(link.label)!.badge }}</span>
-          </template>
-        </template>
-      </UiTabs>
+            >{{ (check.criticalCount > 0 ? '' : '· ') + check.badge }}</span>
+          </NuxtLink>
+        </nav>
+      </div>
 
       <UDropdownMenu
         v-if="otherDropdownItems.length"
@@ -285,7 +294,7 @@ const caveatLine = computed(() => ready.value
 
     <UiLoadingState v-else-if="status === 'pending'" :rows="3" />
 
-    <UiEmptyState v-else-if="!ready" icon="inbox" :title="emptyMessage" compact />
+    <UiEmptyState v-else-if="!ready" icon="layers" :title="emptyMessage" compact />
 
     <template v-else>
       <p v-if="caveatLine" class="text-xs text-muted">

@@ -54,7 +54,7 @@ export default defineNuxtConfig({
     },
     provider: 'iconify',
     serverBundle: false,
-    collections: ['heroicons', 'lucide'],
+    collections: ['hugeicons', 'lucide'],
   },
   imports: {
     dirs: ['composables', 'lib'],

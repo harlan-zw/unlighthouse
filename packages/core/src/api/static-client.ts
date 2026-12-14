@@ -21,13 +21,17 @@ import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
 import type { CommandName } from '@unlighthouse/contracts/commands'
 import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { HookMap } from '@unlighthouse/contracts/hooks'
+import type { Pack } from '@unlighthouse/contracts/packs'
 import type { SiteRecord, Storage } from '@unlighthouse/contracts/ports'
-import type { ScanRoute } from '@unlighthouse/contracts/types/atoms'
+import type { Device, ScanRoute } from '@unlighthouse/contracts/types/atoms'
+import type { PackRegistry } from '../packs/index'
 import type { HandlerCtx } from './handlers'
 import { commandEntries } from '@unlighthouse/contracts/commands'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { parseScanId } from '@unlighthouse/contracts/types/atoms'
 import { createHooks } from 'hookable'
+import { z } from 'zod'
+import { createPackRegistry, getPack } from '../packs/index'
 import { loadRouteContract, routeContractBlobKey } from '../report/route-contracts'
 import { memoryStorage } from '../storage/memory'
 import { createCommandExecutor, createHandlers } from './handlers'
@@ -80,27 +84,51 @@ export async function buildStaticSnapshot(opts: {
   config: UnlighthouseConfig
   version?: string
   logger?: Logger
-  /** Pre-run these packs into the cache before collecting (default: the dashboard set). Pass [] to only collect already-cached runs. */
+  /** Pre-run these packs into the cache before collecting (default: the dashboard set + registered custom packs). Pass [] to only collect already-cached runs. */
   packs?: readonly string[]
+  /** Pack registry (built-ins + host-supplied custom packs) so custom packs pre-run into the snapshot. */
+  packRegistry?: PackRegistry
 }): Promise<StaticSnapshot> {
   const { storage, config } = opts
   const scanId = parseScanId(opts.scanId)
   const scan = await storage.scans.get(scanId)
   const { items: routes } = await storage.routes.listForScan(scanId, { pageSize: 10_000 })
 
-  // Pre-run the dashboard packs so pack.run hits the cache offline. Runs in
-  // Node at build time where zlib/crypto are available; failures are non-fatal
-  // (that pack page just shows empty offline).
-  const packs = opts.packs ?? STATIC_SNAPSHOT_PACKS
+  // Pre-run the dashboard packs so pack.run and pack.summaries hit the cache
+  // offline. Runs in Node at build time where zlib/crypto are available;
+  // failures are non-fatal (that pack page just shows empty offline).
+  const defaultPacks = opts.packRegistry
+    ? Array.from(new Set([
+        ...STATIC_SNAPSHOT_PACKS,
+        ...opts.packRegistry.list().map(p => p.name),
+      ]))
+    : STATIC_SNAPSHOT_PACKS
+  const packs = opts.packs ?? defaultPacks
   if (packs.length) {
     const handlers = createHandlers()
-    const ctx = createStaticHandlerCtx(storage, config, opts.version)
+    const ctx = createStaticHandlerCtx(storage, config, opts.version, opts.packRegistry)
+    const scanDevices = Array.from(new Set<Device>([
+      ...(scan?.summary?.devices ?? []),
+      ...routes.map(r => r.device),
+    ]))
+    const perDeviceTargets = scanDevices.length > 1
+      ? scanDevices
+      : []
+
     for (const pack of packs) {
       try {
         await handlers['pack.run'].run({ scanId, pack }, ctx)
       }
       catch (err) {
         logOperationalWarn('host.static_snapshot_pack_failed', err, { scanId, pack }, opts.logger)
+      }
+      for (const device of perDeviceTargets) {
+        try {
+          await handlers['pack.run'].run({ scanId, pack, device }, ctx)
+        }
+        catch (err) {
+          logOperationalWarn('host.static_snapshot_pack_failed', err, { scanId, pack, device }, opts.logger)
+        }
       }
     }
   }
@@ -224,7 +252,12 @@ function seedStorage(snapshot: StaticSnapshot): Storage {
   return storage
 }
 
-function createStaticHandlerCtx(storage: Storage, config: UnlighthouseConfig, version?: string): HandlerCtx {
+function createStaticHandlerCtx(
+  storage: Storage,
+  config: UnlighthouseConfig,
+  version?: string,
+  packs?: PackRegistry,
+): HandlerCtx {
   const core: UnlighthouseCore = {
     run: () => {
       throw new Error(WRITE_REJECT_MESSAGE)
@@ -255,7 +288,40 @@ function createStaticHandlerCtx(storage: Storage, config: UnlighthouseConfig, ve
     storage,
     config,
     version: version ?? 'static',
+    ...(packs
+      ? { packs }
+      : {}),
   }
+}
+
+function buildStaticPackRegistry(snapshot: StaticSnapshot, provided?: PackRegistry): PackRegistry | undefined {
+  const extraPacks: Pack<unknown>[] = []
+  const seen = new Set<string>()
+  for (const run of snapshot.packRuns) {
+    const baseName = run.packName.replace(/@(?:mobile|desktop)$/, '')
+    if (!baseName || seen.has(baseName))
+      continue
+    if (provided?.get(baseName) || (!provided && getPack(baseName)))
+      continue
+    seen.add(baseName)
+    extraPacks.push({
+      name: baseName,
+      description: `Custom pack (${baseName})`,
+      version: run.packVersion,
+      reportSchema: z.unknown(),
+      reconciler: async () => {
+        throw new Error(`${baseName}: report was not pre-computed in this static report`)
+      },
+      ui: { tab: baseName },
+    })
+  }
+  if (extraPacks.length === 0)
+    return provided
+  const basePacks = provided?.list() ?? []
+  return createPackRegistry([
+    ...basePacks,
+    ...extraPacks,
+  ])
 }
 
 /**
@@ -263,11 +329,15 @@ function createStaticHandlerCtx(storage: Storage, config: UnlighthouseConfig, ve
  * Drop-in for the live client — same method shape — so the UI's `useApi()`
  * doesn't change.
  */
-export function createStaticClient(snapshot: StaticSnapshot): UnlighthouseClient {
+export function createStaticClient(
+  snapshot: StaticSnapshot,
+  opts?: { packs?: PackRegistry },
+): UnlighthouseClient {
   const storage = seedStorage(snapshot)
   const handlers = createHandlers()
   const executor = createCommandExecutor({ handlers })
-  const ctx = createStaticHandlerCtx(storage, snapshot.config, snapshot.version)
+  const packRegistry = buildStaticPackRegistry(snapshot, opts?.packs)
+  const ctx = createStaticHandlerCtx(storage, snapshot.config, snapshot.version, packRegistry)
 
   const client = {} as Record<string, unknown>
   for (const [name, cmd] of commandEntries()) {

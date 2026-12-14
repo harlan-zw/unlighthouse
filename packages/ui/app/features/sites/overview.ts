@@ -17,11 +17,11 @@ import { siteSlug } from '~/utils/site'
 type SiteDevice = 'mobile' | 'desktop'
 
 const SCORE_SERIES = [
-  { key: 'performance', label: 'Performance', color: presetVizColors.orange.color },
-  { key: 'accessibility', label: 'Accessibility', color: semanticColors.info.color },
-  { key: 'seo', label: 'SEO', color: presetVizColors.purple.color },
-  { key: 'best-practices', label: 'Best Practices', color: semanticColors.success.color },
-  { key: 'agentic-browsing', label: 'Agentic', color: presetVizColors.cyan.color },
+  { key: 'performance', label: 'Performance', color: 'var(--ul-spark-emerald)' },
+  { key: 'accessibility', label: 'Accessibility', color: 'var(--ul-spark-cyan)' },
+  { key: 'seo', label: 'SEO', color: 'var(--ul-spark-coral)' },
+  { key: 'best-practices', label: 'Best Practices', color: 'var(--ul-spark-amber)' },
+  { key: 'agentic-browsing', label: 'Agentic', color: 'var(--ul-spark-anchor)' },
 ] as const
 
 const VITALS = [

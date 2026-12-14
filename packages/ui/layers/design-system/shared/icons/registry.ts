@@ -901,7 +901,12 @@ export const ICON_ROLES = {
     solar: 'cart-large-2-linear',
     hugeicons: 'shopping-cart-01',
   },
-  'hourglass': { lucide: 'hourglass', carbon: 'hourglass', solar: 'hourglass-linear' },
+  'hourglass': {
+    lucide: 'hourglass',
+    carbon: 'hourglass',
+    solar: 'hourglass-linear',
+    hugeicons: 'hourglass',
+  },
   'cable': {
     lucide: 'cable',
     carbon: 'connect',
@@ -909,14 +914,24 @@ export const ICON_ROLES = {
     hugeicons: 'cable',
   },
   'crown': { lucide: 'crown', solar: 'crown-linear', hugeicons: 'crown' },
-  'cloud-off': { lucide: 'cloud-off', carbon: 'cloud-offline', solar: 'cloud-cross-linear' },
+  'cloud-off': {
+    lucide: 'cloud-off',
+    carbon: 'cloud-offline',
+    solar: 'cloud-cross-linear',
+    hugeicons: 'cloud-off',
+  },
   'braces': {
     lucide: 'braces',
     carbon: 'code',
     solar: 'code-square-linear',
     hugeicons: 'source-code-square',
   },
-  'accessibility': { lucide: 'accessibility', carbon: 'accessibility', solar: 'accessibility-linear' },
+  'accessibility': {
+    lucide: 'accessibility',
+    carbon: 'accessibility',
+    solar: 'accessibility-linear',
+    hugeicons: 'accessibility',
+  },
   'video': {
     lucide: 'video',
     carbon: 'video',

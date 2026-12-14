@@ -68,6 +68,7 @@ catalog:
   '@cloudflare/containers': ^0.3.7
   '@cloudflare/vitest-plugin': ^1.9.0
   '@cloudflare/workers-types': ^5.20261123.1
+  '@iconify-json/hugeicons': ^1.2.36
   '@iconify-json/lucide': ^1.2.158
   '@iconify/utils': ^3.1.7
   '@lhci/utils': ^0.16.1

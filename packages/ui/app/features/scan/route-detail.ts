@@ -1,4 +1,4 @@
-import type { Device, ScanId } from '@unlighthouse/contracts'
+import type { Device, ScanId, StaticScreenshotMap } from '@unlighthouse/contracts'
 import type { CommandOutput, RouteGet } from '@unlighthouse/contracts/commands'
 import type { MaybeRefOrGetter } from 'vue'
 import type { RecentRoute } from '~/features/scan/progress-state'
@@ -96,6 +96,20 @@ function pathFromUrl(url: string): string {
   catch {
     return url
   }
+}
+
+export function hasStaticPayloadScreenshot(
+  screenshots: StaticScreenshotMap | undefined,
+  scanId: string,
+  path: string,
+  device?: string,
+): boolean {
+  const entry = screenshots?.[scanId]?.[path]
+  if (!entry)
+    return false
+  return Boolean(device
+    ? entry[device as 'mobile' | 'desktop']
+    : entry.desktop ?? entry.mobile)
 }
 
 export function findFailedLiveRoute(
@@ -446,8 +460,19 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
     routeData.value?.route?.device || deviceFilter.value || undefined,
   ))
 
+  const hasStaticScreenshot = computed(() => {
+    if (!import.meta.client)
+      return false
+    return hasStaticPayloadScreenshot(
+      window.__unlighthouse_payload?.screenshots,
+      scanId.value,
+      routeData.value?.route?.path || routePath.value,
+      routeData.value?.route?.device || deviceFilter.value || undefined,
+    )
+  })
+
   const hasScreenshot = computed(() => Boolean(
-    (routeData.value?.route?.screenshotBlobKey || routeData.value?.screenshotUrl)
+    (routeData.value?.route?.screenshotBlobKey || routeData.value?.screenshotUrl || hasStaticScreenshot.value)
     && screenshotVisible.value,
   ))
 

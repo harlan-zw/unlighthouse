@@ -717,7 +717,7 @@ const columnToggleItems = computed(() => [
         </UiEmptyState>
         <UiEmptyState
           v-else
-          icon="inbox"
+          icon="search-x"
           title="No routes found."
           compact
         />

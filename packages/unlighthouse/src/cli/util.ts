@@ -2,11 +2,11 @@ import type { Device, DeviceMatrix, Logger } from '@unlighthouse/contracts'
 import type { ResolvedUserConfig, UserConfig } from '../index.ts'
 import type { CiOptions, CliOptions } from './types'
 import { URL } from 'node:url'
+import { ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { isDevice, normaliseDeviceMatrix } from '@unlighthouse/contracts/types/atoms'
 import { defu } from 'defu'
 import { fetchUrlRaw, normaliseHost } from '../index.ts'
-import { handleError } from './errors'
 
 const VALID_DEVICES: readonly Device[] = ['mobile', 'desktop']
 const VALID_AUDITORS = [
@@ -36,8 +36,10 @@ export function parseAuditorOverride(
   let name: CliAuditorName = 'riplh'
   if (auditor !== undefined) {
     if (!(VALID_AUDITORS as readonly string[]).includes(auditor)) {
-      handleError(`Invalid --auditor value "${auditor}". Expected one of: ${VALID_AUDITORS.join(', ')}.`)
-      return undefined
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: `Invalid --auditor value "${auditor}". Expected one of: ${VALID_AUDITORS.join(', ')}.`,
+      })
     }
     name = auditor as CliAuditorName
   }
@@ -45,12 +47,16 @@ export function parseAuditorOverride(
   let parsedLayer: CliRiplhLayer | undefined
   if (layer !== undefined) {
     if (!(VALID_RIPLH_LAYERS as readonly string[]).includes(layer)) {
-      handleError(`Invalid --layer value "${layer}". Expected one of: ${VALID_RIPLH_LAYERS.join(', ')}.`)
-      return undefined
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: `Invalid --layer value "${layer}". Expected one of: ${VALID_RIPLH_LAYERS.join(', ')}.`,
+      })
     }
     if (name !== 'riplh') {
-      handleError(`--layer is only supported with --auditor riplh (got --auditor ${name}).`)
-      return undefined
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: `--layer is only supported with --auditor riplh (got --auditor ${name}).`,
+      })
     }
     parsedLayer = layer as CliRiplhLayer
   }
@@ -74,8 +80,10 @@ export function parseAuditorOverride(
     case 'psi': {
       const apiKey = env.UNLIGHTHOUSE_GOOGLE_API_KEY || env.GOOGLE_API_KEY
       if (!apiKey) {
-        handleError('Using --auditor psi requires GOOGLE_API_KEY or UNLIGHTHOUSE_GOOGLE_API_KEY.')
-        return undefined
+        throw new UnlighthouseError({
+          code: ErrorCodes.INPUT_INVALID,
+          message: 'Using --auditor psi requires GOOGLE_API_KEY or UNLIGHTHOUSE_GOOGLE_API_KEY.',
+        })
       }
       return { name: 'psi', apiKey }
     }
@@ -103,8 +111,8 @@ function pickKeys<K extends string>(source: object, keys: readonly K[]): Partial
 /**
  * Parse the `--device` CLI flag into a deduplicated ordered list. Accepts a
  * single value (`mobile`) or a comma-separated list (`mobile,desktop`).
- * When the flag is absent returns `undefined`. Exits via `handleError` on
- * an invalid value so the caller doesn't have to.
+ * When the flag is absent returns `undefined`. Throws `UnlighthouseError`
+ * (`INPUT_INVALID`) on an invalid value so callers can format and exit cleanly.
  *
  * When both `--device` and one of `--mobile`/`--desktop` are supplied,
  * `--device` wins. When `--device` is absent the legacy `--mobile`/`--desktop`
@@ -120,10 +128,10 @@ export function parseDevices(options: CiOptions | CliOptions): DeviceMatrix | un
   const out: Device[] = []
   for (const part of parts) {
     if (!isDevice(part)) {
-      handleError(
-        `Invalid --device value "${part}". Expected one of: ${VALID_DEVICES.join(', ')}, or a comma-separated list (e.g. "mobile,desktop").`,
-      )
-      return undefined
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: `Invalid --device value "${part}". Expected one of: ${VALID_DEVICES.join(', ')}, or a comma-separated list (e.g. "mobile,desktop").`,
+      })
     }
     if (!seen.has(part)) {
       seen.add(part)
@@ -175,22 +183,32 @@ export function isValidUrl(s: string) {
 export function validateOptions(resolvedOptions: UserConfig) {
   if (!resolvedOptions.site && Array.isArray(resolvedOptions.urls) && resolvedOptions.urls.length)
     resolvedOptions.site = resolvedOptions.urls[0]
-  if (!resolvedOptions.configFile && !resolvedOptions.site)
-    return handleError('Missing site URL. Pass --site <url> or set site in your config file.')
+  if (!resolvedOptions.configFile && !resolvedOptions.site) {
+    throw new UnlighthouseError({
+      code: ErrorCodes.INPUT_INVALID,
+      message: 'Missing site URL. Pass --site <url> or set site in your config file.',
+    })
+  }
 
-  if (resolvedOptions.site && !isValidUrl(resolvedOptions.site))
-    return handleError('Invalid site URL. Pass a valid URL with --site <url>.')
+  if (resolvedOptions.site && !isValidUrl(resolvedOptions.site)) {
+    throw new UnlighthouseError({
+      code: ErrorCodes.INPUT_INVALID,
+      message: 'Invalid site URL. Pass a valid URL with --site <url>.',
+    })
+  }
 
   if (resolvedOptions?.ci?.reporter === 'lighthouseServer') {
     if (!resolvedOptions?.ci?.reporterConfig?.lhciBuildToken) {
-      handleError(
-        'Missing Lighthouse CI build token. Pass --lhci-build-token <token>.',
-      )
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: 'Missing Lighthouse CI build token. Pass --lhci-build-token <token>.',
+      })
     }
     if (!resolvedOptions?.ci?.reporterConfig?.lhciHost) {
-      handleError(
-        'Missing Lighthouse CI host URL. Pass --lhci-host <url>.',
-      )
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: 'Missing Lighthouse CI host URL. Pass --lhci-host <url>.',
+      })
     }
   }
 }

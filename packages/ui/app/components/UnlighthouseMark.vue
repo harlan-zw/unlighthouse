@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { sparkPath } from '~/utils/brand-spark'
+
 const {
   size = 24,
   mono = false,
@@ -7,49 +9,43 @@ const {
   mono?: boolean
 }>()
 
-function spark(cx: number, rx: number, ry: number): string {
-  const dx = Math.round(rx * 0.14)
-  const dy = Math.round(ry * 0.15)
-  return `M ${cx} ${128 - ry} Q ${cx + dx} ${128 - dy} ${cx + rx} 128 Q ${cx + dx} ${128 + dy} ${cx} ${128 + ry} Q ${cx - dx} ${128 + dy} ${cx - rx} 128 Q ${cx - dx} ${128 - dy} ${cx} ${128 - ry} Z`
-}
-
 // 1F-A Square-Balanced Chromatic Spark Strobe:
 // Standard cut (> 20px): 5 overlapping chromatic sparks
 // Small cut (<= 20px): 3 bold sparks so 16px icons stay open
 const standardSparks = [
   {
-    d: spark(76, 54, 98),
+    d: sparkPath(76, 128, 54, 98),
     role: 'anchor',
   },
   {
-    d: spark(102, 54, 98),
+    d: sparkPath(102, 128, 54, 98),
     role: 'cyan',
   },
   {
-    d: spark(128, 54, 98),
+    d: sparkPath(128, 128, 54, 98),
     role: 'emerald',
   },
   {
-    d: spark(154, 54, 98),
+    d: sparkPath(154, 128, 54, 98),
     role: 'amber',
   },
   {
-    d: spark(180, 54, 98),
+    d: sparkPath(180, 128, 54, 98),
     role: 'coral',
   },
 ] as const
 
 const smallSparks = [
   {
-    d: spark(78, 60, 98),
+    d: sparkPath(78, 128, 60, 98),
     role: 'cyan',
   },
   {
-    d: spark(128, 60, 98),
+    d: sparkPath(128, 128, 60, 98),
     role: 'emerald',
   },
   {
-    d: spark(178, 60, 98),
+    d: sparkPath(178, 128, 60, 98),
     role: 'coral',
   },
 ] as const
@@ -93,19 +89,19 @@ const activeSparks = computed(() => size <= 20
 }
 
 .ul-spark--cyan {
-  fill: #0EA5E9;
+  fill: var(--ul-spark-cyan, #0EA5E9);
 }
 
 .ul-spark--emerald {
-  fill: #10B981;
+  fill: var(--ul-spark-emerald, #10B981);
 }
 
 .ul-spark--amber {
-  fill: #F59E0B;
+  fill: var(--ul-spark-amber, #F59E0B);
 }
 
 .ul-spark--coral {
-  fill: #F43F5E;
+  fill: var(--ul-spark-coral, #F43F5E);
 }
 
 .ul-mark--mono .ul-spark {
