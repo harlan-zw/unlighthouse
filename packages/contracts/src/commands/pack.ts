@@ -4,7 +4,7 @@
 
 import { z } from 'zod'
 import { PackReportSchema } from '../packs/reports'
-import { DeviceSchema, ScanIdSchema } from '../types/atoms'
+import { CategorySchema, DeviceSchema, ScanIdSchema } from '../types/atoms'
 import { defineCommand } from './define'
 
 // ── pack.run ────────────────────────────────────────────────────────────────
@@ -87,6 +87,27 @@ export const PackSummaryItemSchema = z.object({
   criticalCount: z.number().int().nonnegative(),
 })
 
+export const TopIssueSeveritySchema = z.enum([
+  'critical',
+  'serious',
+  'moderate',
+  'minor',
+])
+
+export const TopIssueItemSchema = z.object({
+  pack: z.string(),
+  category: CategorySchema.optional(),
+  id: z.string(),
+  title: z.string(),
+  severity: TopIssueSeveritySchema,
+  routeCount: z.number().int().nonnegative(),
+  routes: z.array(z.string()).max(5),
+  metric: z.string().optional(),
+  impactMs: z.number().optional(),
+})
+
+export type TopIssueItem = z.infer<typeof TopIssueItemSchema>
+
 export const PackSummaries = defineCommand({
   name: 'pack.summaries',
   description: 'Summarize cached check results for a scan without running reconcilers. Pass scanId from history.list and optional device to scope a matrix scan.',
@@ -96,6 +117,7 @@ export const PackSummaries = defineCommand({
   }),
   output: z.object({
     packs: z.array(PackSummaryItemSchema),
+    topIssues: z.array(TopIssueItemSchema).optional(),
   }),
   exitCodes: { SCAN_NOT_FOUND: 64 },
 })

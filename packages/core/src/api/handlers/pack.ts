@@ -17,7 +17,7 @@ import { PackList, PackRunCmd, PackSummaries } from '@unlighthouse/contracts/com
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { z } from 'zod'
-import { builtInPacks, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
+import { builtInPacks, extractTopIssuesFromReports, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
 import { createPackReconcileCtx } from '../../packs/reconcile-context'
 
 // Inline-vs-spill threshold for cached reports. SQLite handles big JSON
@@ -269,7 +269,8 @@ export const packSummaries: Handler<typeof PackSummaries> = {
     const packs = registeredPacks.map(pack =>
       summarizePackReport(pack.name, hydrated.get(pack.name) ?? null, { cwvUnavailable }),
     )
+    const topIssues = extractTopIssuesFromReports(hydrated)
 
-    return PackSummaries.output.parse({ packs })
+    return PackSummaries.output.parse({ packs, topIssues })
   },
 }

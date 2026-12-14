@@ -27,10 +27,12 @@ const {
   scanSummaryStatus,
   layerBreakdown,
   failedCount,
-  cwvFixes,
-  cwvError,
-  cwvStatus,
-  refreshCwv,
+  topIssues,
+  topIssuesUnavailable,
+  topIssuesError,
+  topIssuesStatus,
+  refreshTopIssues,
+  packLabels,
   packIssueSummaries,
   scanMetaError,
   scanSummaryError,
@@ -298,13 +300,16 @@ const categoryFillerClasses = computed(() => {
       </nav>
 
       <OverviewCwvFixes
-        :fixes="cwvFixes"
-        :error="cwvError"
-        :status="cwvStatus"
+        :issues="topIssues"
+        :unavailable="topIssuesUnavailable"
+        :has-flagged-checks="packIssueSummaries.length > 0"
+        :pack-labels="packLabels"
+        :error="topIssuesError"
+        :status="topIssuesStatus"
         :scan-id="scanId"
         :scan-base="scanBase"
         :device="deviceFilter || undefined"
-        :on-retry="refreshCwv"
+        :on-retry="refreshTopIssues"
       />
     </template>
 

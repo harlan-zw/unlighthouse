@@ -41,13 +41,11 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Combined fixes scope | For combined results, fixes use mobile when both devices exist. | Scan Overview |
 | Insights check link | View Insights | Scan Overview |
 | Issue summary heading | Issues by check | Scan Overview |
+| Top issues heading | Top issues | Scan Overview |
 | Check changes heading | Check changes | Compare page |
 | Selected check scope | Check totals summarize audited URLs for {device}. | Check page |
-| CWV action | View performance metrics | Scan Overview |
-| Fix loading | Loading performance metrics | Scan Overview |
-| Fix refresh | Refreshing performance metrics | Scan Overview |
-| Empty fixes | No performance issues flagged. | Scan Overview |
-| Unavailable fixes | Performance metrics report unavailable | Scan Overview |
+| Empty top issues | All checks passing. | Scan Overview |
+| Unavailable top issues | Check summaries unavailable | Scan Overview |
 | Measurement disclosure | Measurement details | Route detail |
 | Affected links loading | Loading affected route links | Check findings |
 | Measurement fields | Captured at; Lighthouse version; Benchmark index; User agent; Audit duration; Lighthouse warnings; Recorded device | Route detail |

@@ -17,7 +17,7 @@ import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createDashboardApi } from '@unlighthouse/core/api/dashboard'
 import { createHandlers } from '@unlighthouse/core/api/handlers'
 import { createMockAuditor } from '@unlighthouse/core/auditors/mock'
-import { builtInPacks, createPackRegistry } from '@unlighthouse/core/packs'
+import { builtInPacks, createPackRegistry, extractTopIssuesFromReports } from '@unlighthouse/core/packs'
 import { memoryStorage } from '@unlighthouse/core/storage/memory'
 import { unstorageBlobs } from '@unlighthouse/core/storage/unstorage-blobs'
 import { createApp, toWebHandler } from 'h3'
@@ -1403,6 +1403,237 @@ describe('handlers — pack.summaries', () => {
       issueCount: 1,
       criticalCount: 1,
     })
+  })
+
+  it('aggregates and deduplicates topIssues across cached check reports', async () => {
+    const ctx = makeCtx()
+    await seed(ctx)
+    const now = '2025-01-01T00:02:00.000Z'
+
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'cwv',
+      packVersion: builtInPacks.cwv!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        metrics: [],
+        topFixes: [
+          {
+            insight: 'render-blocking-insight',
+            title: 'Render-blocking requests',
+            maxImpactMs: 320,
+            metric: 'fcp',
+            routes: ['https://example.com/', 'https://example.com/about'],
+            routeCount: 2,
+          },
+        ],
+      },
+      reportBlobKey: null,
+    })
+
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'insights',
+      packVersion: builtInPacks.insights!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        insights: [
+          {
+            id: 'render-blocking-insight',
+            title: 'Render-blocking requests',
+            routeCount: 2,
+            totalSavings: { FCP: 400 },
+            maxSingleRouteSavings: { FCP: 200 },
+            worstRoutesByMetric: {
+              FCP: [
+                { url: 'https://example.com/', savings: 200 },
+              ],
+            },
+          },
+        ],
+        priorityOrderByMetric: {},
+      },
+      reportBlobKey: null,
+    })
+
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'a11y-quick-wins',
+      packVersion: builtInPacks['a11y-quick-wins']!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        coverage: { eligible: 2, analysed: 2, missing: 0 },
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        totalViolations: 2,
+        severityCounts: {
+          critical: 1,
+          serious: 0,
+          moderate: 0,
+          minor: 0,
+        },
+        findings: [
+          {
+            auditId: 'image-alt',
+            title: 'Image elements have `[alt]` attributes',
+            description: null,
+            severity: 'critical',
+            weight: 10,
+            elementCount: 2,
+            routeCount: 2,
+            routes: ['https://example.com/'],
+            topElements: [],
+            fixHint: null,
+          },
+        ],
+      },
+      reportBlobKey: null,
+    })
+
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'agentic-browsing',
+      packVersion: builtInPacks['agentic-browsing']!.version,
+      startedAt: now,
+      completedAt: now,
+      report: {
+        scanId: SCAN_ID,
+        routesAnalysed: 2,
+        avgScore: 0.67,
+        findings: [
+          {
+            auditId: 'llms-txt',
+            title: 'llms.txt present',
+            severity: 'warn',
+            routeCount: 2,
+            passingRouteCount: 0,
+            failingRoutes: ['https://example.com/'],
+          },
+        ],
+        webmcp: {
+          hasRegisteredTools: false,
+          formCoverage: null,
+          schemaValid: null,
+          routesWithTools: 0,
+        },
+        hasLlmsTxt: false,
+        agentA11yTree: { routeCount: 2, passingCount: 2 },
+      },
+      reportBlobKey: null,
+    })
+
+    const out = await handlers['pack.summaries'].run({ scanId: SCAN_ID }, ctx)
+    expect(out.topIssues?.map(i => ({ pack: i.pack, id: i.id, impactMs: i.impactMs }))).toEqual([
+      { pack: 'a11y-quick-wins', id: 'image-alt', impactMs: undefined },
+      { pack: 'cwv', id: 'render-blocking-insight', impactMs: 320 },
+      { pack: 'agentic-browsing', id: 'llms-txt', impactMs: undefined },
+    ])
+  })
+
+  it('breaks cwv/insights dedupe ties deterministically, scales cls impact, and clamps custom routeCount', () => {
+    const insightsFirst = new Map<string, unknown>([
+      [
+        'insights',
+        {
+          scanId: SCAN_ID,
+          routesAnalysed: 2,
+          insights: [
+            {
+              id: 'shared-lcp',
+              title: 'LCP breakdown',
+              routeCount: 2,
+              totalSavings: { LCP: 640 },
+              maxSingleRouteSavings: { LCP: 320 },
+              worstRoutesByMetric: {
+                LCP: [
+                  { url: 'https://example.com/', savings: 320 },
+                ],
+              },
+            },
+            {
+              id: 'cls-culprits',
+              title: 'Layout shift culprits',
+              routeCount: 1,
+              totalSavings: { FCP: 80, CLS: 0.35 },
+              maxSingleRouteSavings: { FCP: 80, CLS: 0.35 },
+              worstRoutesByMetric: {
+                CLS: [
+                  { url: 'https://example.com/about', savings: 0.35 },
+                ],
+              },
+            },
+          ],
+          priorityOrderByMetric: {},
+        },
+      ],
+      [
+        'cwv',
+        {
+          scanId: SCAN_ID,
+          routesAnalysed: 2,
+          metrics: [],
+          topFixes: [
+            {
+              insight: 'shared-lcp',
+              title: 'LCP breakdown',
+              maxImpactMs: 320,
+              metric: 'lcp',
+              routes: ['https://example.com/', 'https://example.com/about'],
+              routeCount: 2,
+            },
+          ],
+        },
+      ],
+      [
+        'custom-plugin',
+        {
+          findings: [
+            {
+              auditId: 'bad-count',
+              title: 'Custom check warning',
+              severity: 'warn',
+              routeCount: -2.7,
+              routes: ['https://example.com/a', 'https://example.com/b'],
+            },
+          ],
+        },
+      ],
+    ])
+
+    const parsed = commands['pack.summaries'].output.parse({
+      packs: [],
+      topIssues: extractTopIssuesFromReports(insightsFirst),
+    })
+
+    expect(parsed.topIssues).toEqual([
+      expect.objectContaining({
+        pack: 'insights',
+        id: 'cls-culprits',
+        metric: 'cls',
+        impactMs: 0.35,
+        severity: 'critical',
+      }),
+      expect.objectContaining({
+        pack: 'cwv',
+        id: 'shared-lcp',
+        metric: 'lcp',
+        impactMs: 320,
+        severity: 'serious',
+      }),
+      expect.objectContaining({
+        pack: 'custom-plugin',
+        id: 'bad-count',
+        routeCount: 2,
+        severity: 'moderate',
+      }),
+    ])
   })
 })
 

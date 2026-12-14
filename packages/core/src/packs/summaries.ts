@@ -1,5 +1,6 @@
+import type { TopIssueItem } from '@unlighthouse/contracts/commands'
 import type { PackRun } from '@unlighthouse/contracts/packs'
-import type { Device } from '@unlighthouse/contracts/types/atoms'
+import type { Category, Device } from '@unlighthouse/contracts/types/atoms'
 import {
   A11yReportSchema,
   AgenticBrowsingReportSchema,
@@ -254,4 +255,284 @@ export function summarizePackReport(
       return fromCounts(packName, 0, 0)
     }
   }
+}
+
+const SEVERITY_RANK: Record<TopIssueItem['severity'], number> = {
+  critical: 0,
+  serious: 1,
+  moderate: 2,
+  minor: 3,
+}
+
+const INSIGHT_METRICS = ['LCP', 'FCP', 'TBT', 'INP', 'CLS'] as const
+
+/** Scale unitless CLS to ms-equivalent (0.25 CLS == 500ms critical bar) for ranking. */
+function normalizedImpact(metric: string | undefined, value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+    return 0
+  return metric === 'cls'
+    ? value * 2000
+    : value
+}
+
+function compareTopIssues(a: TopIssueItem, b: TopIssueItem): number {
+  const bySev = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
+  if (bySev !== 0)
+    return bySev
+  const byRoutes = b.routeCount - a.routeCount
+  if (byRoutes !== 0)
+    return byRoutes
+  const byImpact = normalizedImpact(b.metric, b.impactMs) - normalizedImpact(a.metric, a.impactMs)
+  if (byImpact !== 0)
+    return byImpact
+  if (a.pack !== b.pack) {
+    if (a.pack === 'cwv')
+      return -1
+    if (b.pack === 'cwv')
+      return 1
+  }
+  return a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
+}
+
+function shortAssetName(raw: string): string {
+  try {
+    const parsed = new URL(raw)
+    const segment = parsed.pathname.split('/').filter(Boolean).pop()
+    return segment || parsed.host || raw
+  }
+  catch {
+    return raw
+  }
+}
+
+function normalizeFindingSeverity(value: unknown): TopIssueItem['severity'] {
+  if (value === 'critical' || value === 'fail')
+    return 'critical'
+  if (value === 'serious')
+    return 'serious'
+  if (value === 'moderate' || value === 'warn')
+    return 'moderate'
+  return 'minor'
+}
+
+function extractAuditFindingPack(
+  pack: string,
+  category: Category,
+  findings: ReadonlyArray<{ auditId: string, title: string, severity: TopIssueItem['severity'], routeCount: number, routes: string[] }>,
+): TopIssueItem[] {
+  return findings.map(f => ({
+    pack,
+    category,
+    id: f.auditId,
+    title: f.title,
+    severity: f.severity,
+    routeCount: f.routeCount,
+    routes: f.routes.slice(0, 5),
+  }))
+}
+
+function extractIssuesForPack(packName: string, report: unknown): TopIssueItem[] {
+  if (!isRecord(report))
+    return []
+
+  switch (packName) {
+    case 'cwv': {
+      const parsed = CwvReportSchema.safeParse(report)
+      if (!parsed.success)
+        return []
+      return parsed.data.topFixes.map(fix => ({
+        pack: 'cwv',
+        category: 'performance',
+        id: fix.insight,
+        title: fix.title || fix.insight,
+        severity: (fix.metric === 'cls'
+          ? fix.maxImpactMs >= 0.25
+          : fix.maxImpactMs >= 500)
+          ? 'critical'
+          : 'serious',
+        routeCount: fix.routeCount,
+        routes: fix.routes.slice(0, 5),
+        metric: fix.metric,
+        impactMs: fix.maxImpactMs,
+      }))
+    }
+
+    case 'insights': {
+      const parsed = InsightsReportSchema.safeParse(report)
+      if (!parsed.success)
+        return []
+      return parsed.data.insights.map((insight) => {
+        let topMetric: (typeof INSIGHT_METRICS)[number] | undefined
+        let topValue = 0
+        let topScore = 0
+        for (const metric of INSIGHT_METRICS) {
+          const val = insight.maxSingleRouteSavings[metric]
+          const score = normalizedImpact(metric.toLowerCase(), val)
+          if (typeof val === 'number' && score > topScore) {
+            topValue = val
+            topScore = score
+            topMetric = metric
+          }
+        }
+        const routes = (topMetric
+          ? insight.worstRoutesByMetric[topMetric]?.map(r => r.url)
+          : Object.values(insight.worstRoutesByMetric).flatMap(list => (list ?? []).map(r => r.url))) ?? []
+        const isCritical = topMetric === 'CLS'
+          ? topValue >= 0.25
+          : topValue >= 500
+        return {
+          pack: 'insights',
+          category: 'performance',
+          id: insight.id,
+          title: insight.title ?? insight.id,
+          severity: isCritical
+            ? 'critical'
+            : topValue > 0
+              ? 'serious'
+              : 'moderate',
+          routeCount: insight.routeCount,
+          routes: [
+            ...new Set(routes),
+          ].slice(0, 5),
+          ...(topMetric && topValue > 0
+            ? {
+                metric: topMetric.toLowerCase(),
+                impactMs: topValue,
+              }
+            : {}),
+        }
+      })
+    }
+
+    case 'a11y-quick-wins': {
+      const parsed = A11yReportSchema.safeParse(report)
+      return parsed.success
+        ? extractAuditFindingPack('a11y-quick-wins', 'accessibility', parsed.data.findings)
+        : []
+    }
+
+    case 'seo-basics': {
+      const parsed = SeoReportSchema.safeParse(report)
+      return parsed.success
+        ? extractAuditFindingPack('seo-basics', 'seo', parsed.data.findings)
+        : []
+    }
+
+    case 'best-practices': {
+      const parsed = BestPracticesReportSchema.safeParse(report)
+      return parsed.success
+        ? extractAuditFindingPack('best-practices', 'best-practices', parsed.data.findings)
+        : []
+    }
+
+    case 'agentic-browsing': {
+      const parsed = AgenticBrowsingReportSchema.safeParse(report)
+      if (!parsed.success)
+        return []
+      return parsed.data.findings
+        .filter(f => f.severity !== 'pass')
+        .map(f => ({
+          pack: 'agentic-browsing',
+          category: 'agentic-browsing',
+          id: f.auditId,
+          title: f.title ?? f.auditId,
+          severity: f.severity === 'fail'
+            ? 'critical'
+            : 'moderate',
+          routeCount: Math.max(f.failingRoutes.length, f.routeCount - f.passingRouteCount, 1),
+          routes: f.failingRoutes.slice(0, 5),
+        }))
+    }
+
+    case 'images': {
+      const parsed = ImagesReportSchema.safeParse(report)
+      if (!parsed.success)
+        return []
+      return parsed.data.findings.map(f => ({
+        pack: 'images',
+        category: 'performance',
+        id: `${f.kind}:${f.imageUrl}`,
+        title: f.reason
+          ? `${f.reason} (${shortAssetName(f.imageUrl)})`
+          : shortAssetName(f.imageUrl),
+        severity: f.severity,
+        routeCount: f.routeCount,
+        routes: f.routes.slice(0, 5),
+        ...(f.lcpImpactMs != null && f.lcpImpactMs > 0
+          ? { metric: 'lcp', impactMs: f.lcpImpactMs }
+          : {}),
+      }))
+    }
+
+    case 'js-bundle': {
+      const parsed = BundleReportSchema.safeParse(report)
+      if (!parsed.success)
+        return []
+      return parsed.data.findings.map(f => ({
+        pack: 'js-bundle',
+        category: 'performance',
+        id: `${f.kind}:${f.resource}`,
+        title: `${shortAssetName(f.resource)}: ${f.fixHint}`,
+        severity: f.severity,
+        routeCount: f.routeCount,
+        routes: f.routes.slice(0, 5),
+        ...(f.wastedMs != null && f.wastedMs > 0
+          ? { metric: 'fcp', impactMs: f.wastedMs }
+          : {}),
+      }))
+    }
+
+    case 'overview':
+    case 'crux':
+      return []
+
+    default: {
+      if (!Array.isArray(report.findings))
+        return []
+      const items: TopIssueItem[] = []
+      for (const f of report.findings) {
+        if (!isRecord(f) || typeof f.title !== 'string')
+          continue
+        const routes = Array.isArray(f.routes)
+          ? f.routes.filter((r): r is string => typeof r === 'string').slice(0, 5)
+          : []
+        const routeCount = typeof f.routeCount === 'number' && Number.isFinite(f.routeCount) && f.routeCount >= 0
+          ? Math.trunc(f.routeCount)
+          : routes.length
+        items.push({
+          pack: packName,
+          id: typeof f.auditId === 'string'
+            ? f.auditId
+            : f.title,
+          title: f.title,
+          severity: normalizeFindingSeverity(f.severity),
+          routeCount,
+          routes,
+        })
+      }
+      return items
+    }
+  }
+}
+
+/** Collect and rank top issues across all cached check reports for one scan. */
+export function extractTopIssuesFromReports(
+  reports: ReadonlyMap<string, unknown>,
+  limit = 6,
+): TopIssueItem[] {
+  const byKey = new Map<string, TopIssueItem>()
+  for (const [packName, report] of reports) {
+    for (const item of extractIssuesForPack(packName, report)) {
+      const dedupeKey = item.pack === 'cwv' || item.pack === 'insights'
+        ? `perf:${item.id}`
+        : `${item.pack}:${item.id}`
+      const existing = byKey.get(dedupeKey)
+      if (!existing || compareTopIssues(item, existing) < 0)
+        byKey.set(dedupeKey, item)
+    }
+  }
+
+  return Array.from(byKey.values())
+    .sort(compareTopIssues)
+    .slice(0, limit)
 }
