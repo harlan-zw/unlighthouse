@@ -567,11 +567,8 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
   })
 
   function categoryScoreLabel(category: RouteScoreSummary): string | number {
-    if (category.categoryScoreDisplayMode === 'fraction') {
-      return category.auditCount > 0
-        ? `${category.passingCount}/${category.auditCount}`
-        : 'Unavailable'
-    }
+    if (category.categoryScoreDisplayMode === 'fraction' && category.auditCount > 0)
+      return `${category.passingCount}/${category.auditCount}`
     return scoreToLabel(category.score)
   }
 

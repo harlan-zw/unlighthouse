@@ -395,11 +395,8 @@ export function useScanOverview() {
   }
 
   function categoryScoreLabel(category: { score: number | null, categoryScoreDisplayMode: CategoryScoreDisplayMode, fraction: { passing: number, total: number } | null }): string | number {
-    if (category.categoryScoreDisplayMode === 'fraction') {
-      return category.fraction && category.fraction.total > 0
-        ? `${category.fraction.passing}/${category.fraction.total}`
-        : 'Unavailable'
-    }
+    if (category.categoryScoreDisplayMode === 'fraction' && category.fraction && category.fraction.total > 0)
+      return `${category.fraction.passing}/${category.fraction.total}`
     return scoreToLabel(category.score)
   }
 

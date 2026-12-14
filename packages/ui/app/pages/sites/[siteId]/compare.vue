@@ -711,7 +711,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
     <!-- Empty state: 0 completed scans -->
     <div v-else-if="pairCompatibility._tag === 'missing-current' && !historyError" class="mx-auto max-w-2xl py-8">
       <UiEmptyState
-        icon="radar"
+        icon="activity"
         title="Run a scan to create the current result"
         description="Compare needs at least two completed scans with audited routes."
         compact
