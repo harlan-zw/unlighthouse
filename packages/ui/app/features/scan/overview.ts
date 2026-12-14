@@ -4,7 +4,7 @@ import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ICON_ROLES } from '#layers/design-system/shared/icons'
-import { overviewDistributionRows } from '~/features/scan/overview-diagnostics'
+import { isTopIssuesUnavailable, overviewDistributionRows } from '~/features/scan/overview-diagnostics'
 import { summarizeExecutionLayers } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
 import { scanLinkPath } from '~/features/scan/scan-links'
@@ -312,10 +312,7 @@ export function useScanOverview() {
   )
 
   const topIssues = computed<TopIssueItem[]>(() => packSummariesData.value?.topIssues ?? [])
-  const topIssuesUnavailable = computed(() => packSummariesStatus.value === 'success' && (
-    packSummariesData.value?.topIssues === undefined
-    || !packSummariesData.value?.packs?.length
-  ))
+  const topIssuesUnavailable = computed(() => isTopIssuesUnavailable(packSummariesData.value, packSummariesStatus.value))
   const packLabels = computed(() => new Map((packListData.value?.packs ?? []).map(p => [p.name, p.ui.tab])))
 
   const packIssueSummaries = computed<PackIssueSummary[]>(() => buildPackIssueSummaries({

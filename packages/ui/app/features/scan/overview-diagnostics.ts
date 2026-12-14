@@ -1,4 +1,16 @@
+import type { CommandOutput, PackSummaries } from '@unlighthouse/contracts/commands'
 import type { OverviewReport } from '@unlighthouse/contracts/packs'
+
+export function isTopIssuesUnavailable(
+  data: CommandOutput<typeof PackSummaries> | null | undefined,
+  status: 'idle' | 'pending' | 'success' | 'error',
+): boolean {
+  if (status !== 'success')
+    return false
+  if (!data || data.topIssues === undefined)
+    return true
+  return !data.packs.some(p => p.name !== 'overview' && p.status !== 'no-data')
+}
 
 export function overviewDistributionRows(total: number, distribution: OverviewReport['distribution']) {
   const denominator = Math.max(1, total)
