@@ -196,4 +196,115 @@ describe('storage filter push-down', () => {
     ])
     expect(out.total).toBe(2)
   })
+
+  it('supports agentic-browsing minScore filter and all 18 RouteSort values in both Drizzle SQLite and memory storage', async () => {
+    const { drizzleStorage, INIT_SQL_STATEMENTS } = await import('@unlighthouse/core/storage/drizzle')
+    const Database = (await import('better-sqlite3')).default
+    const { drizzle } = await import('drizzle-orm/better-sqlite3')
+
+    const sqlite = new Database(':memory:')
+    for (const statement of INIT_SQL_STATEMENTS) {
+      try {
+        sqlite.exec(statement)
+      }
+      catch (err) {
+        if (!(err instanceof Error && /duplicate column name/i.test(err.message)))
+          throw err
+      }
+    }
+    const db = drizzle(sqlite)
+    const drizzleRows = drizzleStorage({ driver: db })
+    const drizzleStore: Storage = { scans: drizzleRows.scans, routes: drizzleRows.routes, blobs: memoryStorage().blobs }
+    const memStore = memoryStorage()
+
+    const rows: ExtractedMetrics[] = [
+      {
+        ...makeMetric('http://example.com/a', { scorePerformance: 0.9, lcp: 1000, cls: 0.02 }),
+        scoreAgenticBrowsing: 0.95,
+        fcp: 500,
+        tbt: 20,
+        ttfb: 100,
+        si: 900,
+        inp: 50,
+        capturedAt: '2026-01-01T00:00:01.000Z',
+      },
+      {
+        ...makeMetric('http://example.com/b', { scorePerformance: 0.4, lcp: 3000, cls: 0.25 }),
+        scoreAgenticBrowsing: 0.4,
+        fcp: 1500,
+        tbt: 400,
+        ttfb: 600,
+        si: 3000,
+        inp: 350,
+        capturedAt: '2026-01-01T00:00:02.000Z',
+      },
+    ]
+
+    for (const store of [drizzleStore, memStore]) {
+      await store.scans.create({
+        scanId: SCAN,
+        site: testUrl('http://example.com'),
+        mode: 'site',
+        device: 'mobile',
+        status: 'complete',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        completedAt: null,
+        ciBranch: null,
+        ciCommit: null,
+        ciCommitMessage: null,
+      })
+      await store.routes.putBatch(SCAN, 'mobile', rows)
+
+      // agentic-browsing minScore filter
+      const filtered = await store.routes.listForScan(SCAN, {
+        filter: {
+          minScore: { 'agentic-browsing': 0.8 },
+        },
+      })
+      expect(filtered.items.map(r => r.url)).toEqual(['http://example.com/a'])
+      expect(filtered.total).toBe(1)
+
+      // All 18 RouteSort values
+      const ascSorts = [
+        'score-asc',
+        'lcp-asc',
+        'cls-asc',
+        'fcp-asc',
+        'tbt-asc',
+        'ttfb-asc',
+        'si-asc',
+        'inp-asc',
+      ] as const
+      const descSorts = [
+        'score-desc',
+        'lcp-desc',
+        'cls-desc',
+        'fcp-desc',
+        'tbt-desc',
+        'ttfb-desc',
+        'si-desc',
+        'inp-desc',
+      ] as const
+
+      for (const sort of ascSorts) {
+        const res = await store.routes.listForScan(SCAN, { sort })
+        const expected = sort === 'score-asc'
+          ? ['http://example.com/b', 'http://example.com/a']
+          : ['http://example.com/a', 'http://example.com/b']
+        expect(res.items.map(r => r.url), `${sort}`).toEqual(expected)
+      }
+      for (const sort of descSorts) {
+        const res = await store.routes.listForScan(SCAN, { sort })
+        const expected = sort === 'score-desc'
+          ? ['http://example.com/a', 'http://example.com/b']
+          : ['http://example.com/b', 'http://example.com/a']
+        expect(res.items.map(r => r.url), `${sort}`).toEqual(expected)
+      }
+
+      expect((await store.routes.listForScan(SCAN, { sort: 'url-asc' })).items.map(r => r.url))
+        .toEqual(['http://example.com/a', 'http://example.com/b'])
+      expect((await store.routes.listForScan(SCAN, { sort: 'capturedAt-desc' })).items.map(r => r.url))
+        .toEqual(['http://example.com/b', 'http://example.com/a'])
+    }
+  })
 })

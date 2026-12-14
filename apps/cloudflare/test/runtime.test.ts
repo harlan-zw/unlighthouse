@@ -11,6 +11,7 @@
 import type { CloudflareEnv, CreateCloudflareAppOptions } from '../src/runtime'
 import { createMockAuditor } from '@unlighthouse/core/auditors/mock'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { migrate } from '../../../packages/cloudflare/src/storage/d1-r2'
 import { createTestD1, createTestR2 } from '../../../packages/cloudflare/test/helpers/d1-better-sqlite3'
 import { createCloudflareApp } from '../src/runtime'
 
@@ -132,5 +133,179 @@ describe('createCloudflareApp — allowedTargets SSRF hook', () => {
 
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('private, no-store')
+  })
+
+  it('enforces allowedTargets and rate limiting on GET /api/scan/preview', async () => {
+    const allowedTargets = vi.fn((url: string) => !url.includes('169.254.169.254'))
+    const env = buildEnv(rateLimiterStub({ ok: false, resetAt: Date.now() + 60_000 }))
+    const app = createCloudflareApp(env, appOptions(allowedTargets))
+
+    const blocked = await app.fetch(
+      new Request('https://worker.example/api/scan/preview?site=http%3A%2F%2F169.254.169.254%2Flatest'),
+      env,
+      execCtx,
+    )
+    expect(blocked.status).toBe(403)
+    expect(allowedTargets).toHaveBeenCalledWith('http://169.254.169.254/latest')
+
+    const limited = await app.fetch(
+      new Request('https://worker.example/api/scan/preview?site=https%3A%2F%2Fexample.com'),
+      env,
+      execCtx,
+    )
+    expect(limited.status).toBe(429)
+  })
+
+  it('enforces allowedTargets on scan.site and route URLs plus rate limiting on POST /api/scan/import', async () => {
+    const allowedTargets = vi.fn((url: string) => !url.includes('169.254.169.254'))
+    const env = buildEnv(rateLimiterStub({ ok: false, resetAt: Date.now() + 60_000 }))
+    const app = createCloudflareApp(env, appOptions(allowedTargets))
+
+    const payload = (site: string, routeUrl: string) => ({
+      scan: {
+        scanId: '11111111-1111-4111-8111-111111111111',
+        siteId: null,
+        site,
+        mode: 'site',
+        device: 'mobile',
+        status: 'complete',
+        startedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
+        ciBranch: null,
+        ciCommit: null,
+        ciCommitMessage: null,
+        summary: null,
+      },
+      routes: [
+        {
+          url: routeUrl,
+          path: '/',
+          routeName: null,
+          device: 'mobile',
+          scorePerformance: 0.9,
+          scoreAccessibility: 0.9,
+          scoreSeo: 0.9,
+          scoreBestPractices: 0.9,
+          lcp: 1200,
+          cls: 0.01,
+          inp: 80,
+          fcp: 800,
+          ttfb: 150,
+          tbt: 40,
+          si: 1000,
+          lighthouseVersion: '13.0.0',
+          capturedAt: new Date().toISOString(),
+        },
+      ],
+    })
+
+    const badRoute = await app.fetch(new Request('https://worker.example/api/scan/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload('https://example.com', 'http://169.254.169.254/secret')),
+    }), env, execCtx)
+    expect(badRoute.status).toBe(403)
+
+    const limited = await app.fetch(new Request('https://worker.example/api/scan/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload('https://example.com', 'https://example.com/')),
+    }), env, execCtx)
+    expect(limited.status).toBe(429)
+  })
+
+  it('enforces allowedTargets, rate limiting, and SCAN_WORKFLOW dispatch on history.rescan and scan.rescanAll', async () => {
+    const allowedTargets = vi.fn((url: string) => !url.includes('169.254.169.254'))
+    const createWorkflow = vi.fn(async () => ({ id: 'wf' }))
+    const env = buildEnv(rateLimiterStub({ ok: true, resetAt: 0 }))
+    await migrate(env.DB)
+    env.SCAN_WORKFLOW = {
+      create: createWorkflow,
+      get: vi.fn(),
+    } as unknown as CloudflareEnv['SCAN_WORKFLOW']
+    const app = createCloudflareApp(env, appOptions(allowedTargets))
+
+    // Seed an existing scan via scan.start (dispatched via workflow).
+    const startRes = await app.fetch(scanStartReq('https://example.com'), env, execCtx)
+    expect(startRes.status).toBe(200)
+    const { scanId } = await startRes.json() as { scanId: string }
+    createWorkflow.mockClear()
+
+    // Disallowed overrideSite on history.rescan → 403.
+    const blockedHistory = await app.fetch(new Request('https://worker.example/api/history/rescan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scanId, overrideSite: 'http://169.254.169.254/meta' }),
+    }), env, execCtx)
+    expect(blockedHistory.status).toBe(403)
+    expect(createWorkflow).not.toHaveBeenCalled()
+
+    // Allowed history.rescan → dispatches via SCAN_WORKFLOW (200).
+    const okHistory = await app.fetch(new Request('https://worker.example/api/history/rescan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scanId }),
+    }), env, execCtx)
+    expect(okHistory.status).toBe(200)
+    expect(createWorkflow).toHaveBeenCalledTimes(1)
+
+    // Allowed scan.rescanAll → dispatches via SCAN_WORKFLOW (200).
+    createWorkflow.mockClear()
+    const okRescanAll = await app.fetch(new Request('https://worker.example/api/scan/rescanAll', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scanId }),
+    }), env, execCtx)
+    expect(okRescanAll.status).toBe(200)
+    expect(createWorkflow).toHaveBeenCalledTimes(1)
+
+    // Rate-limited scan.rescanAll → 429.
+    const limitedEnv = {
+      ...env,
+      RATE_LIMITER_DO: rateLimiterStub({ ok: false, resetAt: Date.now() + 60_000 }),
+    }
+    const limitedRescanAll = await app.fetch(new Request('https://worker.example/api/scan/rescanAll', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scanId }),
+    }), limitedEnv, execCtx)
+    expect(limitedRescanAll.status).toBe(429)
+  })
+
+  it('enforces allowedTargets, rate limiting, and rejects in-isolate POST /api/route/rescan with 501', async () => {
+    const allowedTargets = vi.fn((url: string) => !url.includes('169.254.169.254'))
+    const env = buildEnv(rateLimiterStub({ ok: true, resetAt: 0 }))
+    const app = createCloudflareApp(env, appOptions(allowedTargets))
+
+    const blocked = await app.fetch(new Request('https://worker.example/api/route/rescan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        scanId: '11111111-1111-4111-8111-111111111111',
+        url: 'http://169.254.169.254/latest',
+      }),
+    }), env, execCtx)
+    expect(blocked.status).toBe(403)
+
+    const limitedEnv = buildEnv(rateLimiterStub({ ok: false, resetAt: Date.now() + 60_000 }))
+    const limited = await app.fetch(new Request('https://worker.example/api/route/rescan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        scanId: '11111111-1111-4111-8111-111111111111',
+        url: 'https://example.com/',
+      }),
+    }), limitedEnv, execCtx)
+    expect(limited.status).toBe(429)
+
+    const unsupported = await app.fetch(new Request('https://worker.example/api/route/rescan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        scanId: '11111111-1111-4111-8111-111111111111',
+        url: 'https://example.com/',
+      }),
+    }), env, execCtx)
+    expect(unsupported.status).toBe(501)
   })
 })

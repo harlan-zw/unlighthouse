@@ -463,3 +463,63 @@ describe('/__launch — traversal regression (required)', () => {
     expect((await res.json()).launched).toBe('/home/user/project/pages/index.vue')
   })
 })
+
+describe('static client asset containment', () => {
+  it('blocks database, blobs, dotfiles, and traversal paths while allowing client assets', async () => {
+    const { resolveStaticClientPath } = await import('../src/server-guards')
+    const root = '/tmp/unlighthouse-out'
+
+    expect(resolveStaticClientPath(root, '/db.sqlite')._tag).toBe('reject')
+    expect(resolveStaticClientPath(root, '/db.sqlite-wal')._tag).toBe('reject')
+    expect(resolveStaticClientPath(root, '/db.sqlite-shm')._tag).toBe('reject')
+    expect(resolveStaticClientPath(root, '/blobs/scan-1/lhr.json.gz')._tag).toBe('reject')
+    expect(resolveStaticClientPath(root, '/.unlighthouse-output/secret.json')._tag).toBe('reject')
+    expect(resolveStaticClientPath(root, '/../../etc/passwd')._tag).toBe('reject')
+    expect(resolveStaticClientPath(root, '/%2e%2e/secret.txt')._tag).toBe('reject')
+
+    const okIndex = resolveStaticClientPath(root, '/index.html')
+    expect(okIndex._tag).toBe('ok')
+    const okAsset = resolveStaticClientPath(root, '/_nuxt/entry.js')
+    expect(okAsset._tag).toBe('ok')
+    const okPayload = resolveStaticClientPath(root, '/assets/payload.js')
+    expect(okPayload._tag).toBe('ok')
+  })
+})
+
+describe('checkBearerAuth — shared HTTP/WS token guard', () => {
+  it('enforces Bearer token and loopback bypass consistently for WS upgrades', async () => {
+    const { checkBearerAuth } = await import('../src/server-guards')
+    const token = 'secret-token-32chars-xxxxxxxxxxx'
+
+    expect(checkBearerAuth({
+      authorization: null,
+      apiToken: token,
+      clientIp: '10.0.0.5',
+      localBypass: false,
+    })._tag).toBe('reject')
+    expect(checkBearerAuth({
+      authorization: 'Bearer wrong',
+      apiToken: token,
+      clientIp: '10.0.0.5',
+      localBypass: false,
+    })._tag).toBe('reject')
+    expect(checkBearerAuth({
+      authorization: `Bearer ${token}`,
+      apiToken: token,
+      clientIp: '10.0.0.5',
+      localBypass: false,
+    })._tag).toBe('allow')
+    expect(checkBearerAuth({
+      authorization: null,
+      apiToken: token,
+      clientIp: '127.0.0.1',
+      localBypass: true,
+    })._tag).toBe('allow')
+    expect(checkBearerAuth({
+      authorization: null,
+      apiToken: token,
+      clientIp: '10.0.0.5',
+      localBypass: true,
+    })._tag).toBe('reject')
+  })
+})

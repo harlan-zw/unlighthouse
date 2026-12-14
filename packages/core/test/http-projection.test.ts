@@ -195,4 +195,20 @@ describe('http projection — request handling', () => {
     expect(body.error?.suggestion).toBe('Use a supported transport.')
     expect(body.error?.docsUrl).toBe('https://unlighthouse.dev/')
   })
+
+  it('rejects prototype-polluting query keys (__proto__, constructor, prototype) with 400', async () => {
+    const handler = makeWebHandler(makeCtx())
+    const probes = [
+      'http://x/scan/current?__proto__.polluted=1',
+      'http://x/scan/current?constructor.prototype.polluted=1',
+      'http://x/scan/current?filter.prototype.polluted=1',
+    ]
+    for (const url of probes) {
+      const res = await handler(new Request(url))
+      expect(res.status).toBe(400)
+      const body = await res.json()
+      expect(body.error?.code).toBe('INPUT_INVALID')
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    }
+  })
 })

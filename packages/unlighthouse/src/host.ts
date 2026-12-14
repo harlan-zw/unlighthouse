@@ -29,7 +29,7 @@ import { resolveConfig } from './config/resolve'
 import { historySubscriber } from './data/history/tracking'
 import { createLocalRuntime } from './local-runtime'
 import { mountServer } from './server'
-import { checkWsUpgrade, isExposedHost, normaliseOrigin } from './server-guards'
+import { checkBearerAuth, checkWsUpgrade, isExposedHost, normaliseOrigin } from './server-guards'
 import { createServerHooks } from './server-hooks'
 import { resolveUiClient } from './ui-download'
 import { computeConfigCacheKey, normaliseHost } from './util'
@@ -370,7 +370,10 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
         ? resolvedConfig.server.hostname
         : undefined
       const wsExposed = isExposedHost(serverHostname)
-      const wsTrustLoopbackOrigin = !env.UNLIGHTHOUSE_CORS_ORIGINS && !env.UNLIGHTHOUSE_API_TOKEN
+      const wsApiToken = env.UNLIGHTHOUSE_API_TOKEN
+      const wsLocalBypass = env.UNLIGHTHOUSE_LOCAL_BYPASS === '1'
+      const wsTrustProxy = env.UNLIGHTHOUSE_TRUST_PROXY === '1'
+      const wsTrustLoopbackOrigin = !env.UNLIGHTHOUSE_CORS_ORIGINS && !wsApiToken
       server.on('upgrade', (request: IncomingMessage, socket: Socket) => {
         const decision = checkWsUpgrade({
           reqPath: (request.url ?? '').split('?')[0] ?? '',
@@ -387,6 +390,32 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
           socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
           socket.destroy()
           return
+        }
+        if (wsApiToken) {
+          const xff = request.headers['x-forwarded-for']
+          const xffFirst = typeof xff === 'string'
+            ? xff.split(',')[0]?.trim() || null
+            : Array.isArray(xff)
+              ? xff[0]?.split(',')[0]?.trim() || null
+              : null
+          const clientIp = wsTrustProxy
+            ? (xffFirst ?? request.socket.remoteAddress ?? null)
+            : (request.socket.remoteAddress ?? null)
+          const authHeader = typeof request.headers.authorization === 'string'
+            ? request.headers.authorization
+            : null
+          const authDecision = checkBearerAuth({
+            authorization: authHeader,
+            apiToken: wsApiToken,
+            clientIp,
+            localBypass: wsLocalBypass,
+          })
+          if (authDecision._tag === 'reject') {
+            logger.warn?.(`ws: upgrade unauthorized: ${authDecision.reason}`)
+            socket.write('HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer realm="unlighthouse"\r\nConnection: close\r\n\r\n')
+            socket.destroy()
+            return
+          }
         }
         ws.handleUpgrade(request, socket)
       })

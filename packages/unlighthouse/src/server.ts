@@ -4,8 +4,7 @@ import type { HandlerCtx } from '@unlighthouse/core/api/handlers'
 import type { H3Event } from 'h3'
 import type { Hookable } from 'hookable'
 import type { ServerHookMap } from './server-hooks'
-import { Buffer } from 'node:buffer'
-import { timingSafeEqual } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { IncomingMessage } from 'node:http'
 import { join } from 'node:path'
@@ -16,7 +15,7 @@ import { createHttpRouter } from '@unlighthouse/core/api/http'
 import { defineEventHandler, getHeader, getQuery, getRequestIP, H3, sendRedirect, serveStatic, setResponseHeader, setResponseStatus, withBase } from 'h3'
 import launch from 'launch-editor'
 import { joinURL } from 'ufo'
-import { checkApiOrigin, isExposedHost, normaliseOrigin, resolveLaunchPath } from './server-guards'
+import { checkApiOrigin, checkBearerAuth, isExposedHost, normaliseOrigin, parseBearerHeader, resolveLaunchPath, resolveStaticClientPath } from './server-guards'
 
 async function statFileOrNull(path: string, logger?: Logger) {
   try {
@@ -144,22 +143,35 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
     const ext = path.substring(path.lastIndexOf('.'))
     const mimeType = mimeTypes[ext]
 
-    const filePath = join(runtimeSettings.generatedClientPath, path)
-    const stats = await statFileOrNull(filePath, log)
-
-    if (stats?.isFile()) {
-      if (mimeType)
-        setResponseHeader(event, 'Content-Type', mimeType)
-      return serveStatic(event, {
-        getContents: id => readFile(join(runtimeSettings.generatedClientPath, id)),
-        getMeta: async (id) => {
-          const fp = join(runtimeSettings.generatedClientPath, id)
-          const s = await statFileOrNull(fp, log)
-          if (!s?.isFile())
-            return
-          return { size: s.size, mtime: s.mtimeMs }
-        },
-      })
+    const resolvedStatic = resolveStaticClientPath(runtimeSettings.generatedClientPath, path)
+    if (resolvedStatic._tag === 'ok') {
+      const stats = await statFileOrNull(resolvedStatic.target, log)
+      if (stats?.isFile()) {
+        if (mimeType)
+          setResponseHeader(event, 'Content-Type', mimeType)
+        return serveStatic(event, {
+          getContents: (id) => {
+            const safe = resolveStaticClientPath(runtimeSettings.generatedClientPath, id)
+            if (safe._tag === 'reject')
+              throw new Error(safe.reason)
+            return readFile(safe.target)
+          },
+          getMeta: async (id) => {
+            const safe = resolveStaticClientPath(runtimeSettings.generatedClientPath, id)
+            if (safe._tag === 'reject')
+              return
+            const s = await statFileOrNull(safe.target, log)
+            if (!s?.isFile())
+              return
+            return { size: s.size, mtime: s.mtimeMs }
+          },
+        })
+      }
+    }
+    else if (path !== '/' && !isKnownDashboardPath(path)) {
+      log?.warn(`static: rejected ${path}: ${resolvedStatic.reason}`)
+      setResponseStatus(event, 404)
+      return 'Not Found'
     }
 
     // SPA fallback: 200.html if present, else index.html.
@@ -288,73 +300,6 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
   if (trustProxy)
     log?.info(`network: trust-proxy enabled (X-Forwarded-For honoured)`)
 
-  // Rate limit on the /api/* surface. 0 disables; default 600 req/min
-  // per bucket keeps interactive tab navigation happy while blocking
-  // abusive loops. In-memory token bucket — single-process
-  // only, so behind a horizontal-scale deployment you'd want to swap
-  // this for redis-backed; document.
-  const rateLimitRpm = Number.parseInt(env.UNLIGHTHOUSE_RATE_LIMIT ?? '600', 10)
-  if (rateLimitRpm > 0) {
-    const buckets = new Map<string, { tokens: number, last: number }>()
-    const refillPerMs = rateLimitRpm / 60_000
-    const capacity = rateLimitRpm
-    log?.info(`rate-limit: ${rateLimitRpm} req/min per bucket (token+IP fallback)`)
-
-    app.use(defineEventHandler((event) => {
-      const path = event.url.pathname
-      // Don't rate-limit health / ready / OPTIONS — monitoring
-      // shouldn't trip the limit and preflight is paired with a
-      // request that will hit the limit anyway.
-      if (event.req.method === 'OPTIONS')
-        return
-      const apiBase = joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix)
-      const apiPathPrefix = apiBase.endsWith('/')
-        ? apiBase
-        : `${apiBase}/`
-      if (!path.startsWith(apiPathPrefix))
-        return
-      const sub = path.slice(apiPathPrefix.length)
-      if (sub === 'health' || sub === 'ready')
-        return
-
-      // Bucket key: prefer the token (each tenant gets their own
-      // budget) and fall back to client IP for unauthenticated callers
-      // / the LOCAL_BYPASS path. Don't blend the two — a token's
-      // budget shouldn't be drained by a noisy IP that doesn't use
-      // that token.
-      const got = parseBearer(event)
-      const ip = getClientIp(event, trustProxy)
-      const key = got
-        ? `t:${got}`
-        : `i:${ip ?? 'unknown'}`
-
-      const now = Date.now()
-      let b = buckets.get(key)
-      if (!b) {
-        b = { tokens: capacity, last: now }
-        buckets.set(key, b)
-      }
-      // Lazy refill: each tick adds tokens proportional to elapsed
-      // ms, capped at capacity. Cheaper than a setInterval, and
-      // perfectly fair under bursts.
-      const elapsed = now - b.last
-      b.tokens = Math.min(capacity, b.tokens + elapsed * refillPerMs)
-      b.last = now
-      if (b.tokens < 1) {
-        const retryMs = Math.ceil((1 - b.tokens) / refillPerMs)
-        const retrySec = Math.ceil(retryMs / 1000)
-        setResponseStatus(event, 429)
-        setResponseHeader(event, 'Retry-After', String(retrySec))
-        setResponseHeader(event, 'X-RateLimit-Limit', String(rateLimitRpm))
-        setResponseHeader(event, 'X-RateLimit-Remaining', '0')
-        return { error: 'rate_limited', message: `Try again in ${retrySec}s.` }
-      }
-      b.tokens -= 1
-      setResponseHeader(event, 'X-RateLimit-Limit', String(rateLimitRpm))
-      setResponseHeader(event, 'X-RateLimit-Remaining', String(Math.floor(b.tokens)))
-    }))
-  }
-
   if (apiToken) {
     if (apiToken.length < 16) {
       // Don't refuse to start — operator may be experimenting — but log
@@ -369,11 +314,29 @@ export async function mountServer(deps: MountServerDeps, app: H3, opts: MountSer
       logger?.warn?.('[cors] UNLIGHTHOUSE_CORS_ORIGINS=* while UNLIGHTHOUSE_API_TOKEN is set. Pin specific origins instead.')
     }
     log?.info(`auth: Bearer-token gate enabled on ${joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix)}/* (local-bypass=${localBypass})`)
+    // Run Bearer auth BEFORE the rate limiter so unauthenticated callers
+    // cannot allocate rate-limit buckets with arbitrary tokens.
     app.use(createBearerAuthGate({
       apiToken,
       apiBase: joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix),
       localBypass,
       trustProxy,
+    }))
+  }
+
+  // Rate limit on the /api/* surface. 0 disables; default 600 req/min
+  // per bucket keeps interactive tab navigation happy while blocking
+  // abusive loops. In-memory token bucket — single-process
+  // only, so behind a horizontal-scale deployment you'd want to swap
+  // this for redis-backed; document.
+  const rateLimitRpm = Number.parseInt(env.UNLIGHTHOUSE_RATE_LIMIT ?? '600', 10)
+  if (rateLimitRpm > 0) {
+    log?.info(`rate-limit: ${rateLimitRpm} req/min per bucket (token+IP fallback)`)
+    app.use(createRateLimitGate({
+      rateLimitRpm,
+      apiBase: joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix),
+      trustProxy,
+      hasApiToken: Boolean(apiToken),
     }))
   }
 
@@ -439,6 +402,91 @@ export function createApiOriginGate(opts: ApiOriginGateOptions) {
   })
 }
 
+export interface RateLimitGateOptions {
+  rateLimitRpm: number
+  apiBase: string
+  trustProxy: boolean
+  /** True only when createBearerAuthGate runs ahead of this middleware. */
+  hasApiToken: boolean
+  /** Maximum tracked buckets before evicting stale / oldest entries. */
+  maxBuckets?: number
+  /** Optional observer for tests. */
+  onBucketInsert?: (key: string) => void
+}
+
+const DEFAULT_MAX_RATE_LIMIT_BUCKETS = 10_000
+const RATE_LIMIT_STALE_MS = 60_000
+
+export function createRateLimitGate(opts: RateLimitGateOptions) {
+  const buckets = new Map<string, { tokens: number, last: number }>()
+  const refillPerMs = opts.rateLimitRpm / 60_000
+  const capacity = opts.rateLimitRpm
+  const maxBuckets = opts.maxBuckets ?? DEFAULT_MAX_RATE_LIMIT_BUCKETS
+  const apiPathPrefix = opts.apiBase.endsWith('/')
+    ? opts.apiBase
+    : `${opts.apiBase}/`
+
+  return defineEventHandler((event) => {
+    const path = event.url.pathname
+    if (event.req.method === 'OPTIONS')
+      return
+    if (!path.startsWith(apiPathPrefix))
+      return
+    const sub = path.slice(apiPathPrefix.length)
+    if (sub === 'health' || sub === 'ready')
+      return
+
+    // Only key on Bearer tokens when auth middleware verified them ahead of
+    // this handler; hash the token so raw secrets never live in bucket keys.
+    // Without auth, bucket strictly by client IP so rotating fake Authorization
+    // headers cannot bypass rate limiting or grow the map.
+    const got = opts.hasApiToken
+      ? parseBearer(event)
+      : null
+    const ip = getClientIp(event, opts.trustProxy)
+    const key = got
+      ? `t:${createHash('sha256').update(got).digest('hex').slice(0, 16)}`
+      : `i:${ip ?? 'unknown'}`
+
+    const now = Date.now()
+    let b = buckets.get(key)
+    if (!b) {
+      if (buckets.size >= maxBuckets) {
+        for (const [existingKey, existing] of buckets) {
+          if (now - existing.last >= RATE_LIMIT_STALE_MS)
+            buckets.delete(existingKey)
+          if (buckets.size < maxBuckets)
+            break
+        }
+        if (buckets.size >= maxBuckets) {
+          const oldest = buckets.keys().next().value
+          if (oldest !== undefined)
+            buckets.delete(oldest)
+        }
+      }
+      b = { tokens: capacity, last: now }
+      buckets.set(key, b)
+      opts.onBucketInsert?.(key)
+    }
+
+    const elapsed = now - b.last
+    b.tokens = Math.min(capacity, b.tokens + elapsed * refillPerMs)
+    b.last = now
+    if (b.tokens < 1) {
+      const retryMs = Math.ceil((1 - b.tokens) / refillPerMs)
+      const retrySec = Math.ceil(retryMs / 1000)
+      setResponseStatus(event, 429)
+      setResponseHeader(event, 'Retry-After', String(retrySec))
+      setResponseHeader(event, 'X-RateLimit-Limit', String(opts.rateLimitRpm))
+      setResponseHeader(event, 'X-RateLimit-Remaining', '0')
+      return { error: 'rate_limited', message: `Try again in ${retrySec}s.` }
+    }
+    b.tokens -= 1
+    setResponseHeader(event, 'X-RateLimit-Limit', String(opts.rateLimitRpm))
+    setResponseHeader(event, 'X-RateLimit-Remaining', String(Math.floor(b.tokens)))
+  })
+}
+
 export interface BearerAuthGateOptions {
   apiToken: string
   apiBase: string
@@ -447,7 +495,6 @@ export interface BearerAuthGateOptions {
 }
 
 export function createBearerAuthGate(opts: BearerAuthGateOptions) {
-  const expected = Buffer.from(opts.apiToken, 'utf8')
   // Anchored with trailing slash so a `/apidocs` request doesn't
   // accidentally match a `/api` prefix.
   const apiPathPrefix = opts.apiBase.endsWith('/')
@@ -463,18 +510,15 @@ export function createBearerAuthGate(opts: BearerAuthGateOptions) {
     const sub = path.slice(apiPathPrefix.length)
     if (sub === 'health' || sub === 'ready' || sub === 'favicon')
       return
-    if (opts.localBypass && isLoopback(getClientIp(event, opts.trustProxy)))
-      return
 
-    const got = parseBearer(event)
-    if (got) {
-      const gotBuf = Buffer.from(got, 'utf8')
-      // timingSafeEqual requires equal lengths — fast-pass a length
-      // mismatch as "wrong" without doing the compare so timing
-      // doesn't leak the expected length.
-      if (gotBuf.length === expected.length && timingSafeEqual(gotBuf, expected))
-        return
-    }
+    const decision = checkBearerAuth({
+      authorization: getHeader(event, 'authorization'),
+      apiToken: opts.apiToken,
+      clientIp: getClientIp(event, opts.trustProxy),
+      localBypass: opts.localBypass,
+    })
+    if (decision._tag === 'allow')
+      return
 
     setResponseStatus(event, 401)
     setResponseHeader(event, 'WWW-Authenticate', 'Bearer realm="unlighthouse"')
@@ -482,15 +526,8 @@ export function createBearerAuthGate(opts: BearerAuthGateOptions) {
   })
 }
 
-// Pull the bearer token from the Authorization header. Returns null if
-// missing, malformed, or some other scheme. Whitespace around the token
-// is trimmed.
 function parseBearer(event: H3Event): string | null {
-  const header = getHeader(event, 'authorization')
-  if (!header)
-    return null
-  const m = /^Bearer\s+(\S+)\s*$/i.exec(header)
-  return m?.[1] ?? null
+  return parseBearerHeader(getHeader(event, 'authorization'))
 }
 
 // Resolve the client IP for auth-bypass and rate-limiting bucketing.
@@ -499,13 +536,4 @@ function parseBearer(event: H3Event): string | null {
 // directly so a misconfigured deploy can't spoof identity via headers.
 export function getClientIp(event: H3Event, trustProxy: boolean): string | null {
   return getRequestIP(event, { xForwardedFor: trustProxy }) ?? null
-}
-
-// Loopback check used by the LOCAL_BYPASS escape hatch. Operates on a
-// raw IP string so the same helper works for both socket peer and
-// X-Forwarded-For-resolved address.
-function isLoopback(ip: string | null): boolean {
-  if (!ip)
-    return false
-  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
 }

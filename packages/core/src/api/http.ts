@@ -41,18 +41,26 @@ export interface CreateHttpRouterOptions {
   logger?: Logger
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function unflatten(obj: Record<string, unknown>): Record<string, unknown> {
-  const result: Record<string, unknown> = {}
+  const result: Record<string, unknown> = Object.create(null)
   for (const [key, value] of Object.entries(obj)) {
     const parts = key.split('.')
+    if (parts.some(part => FORBIDDEN_KEYS.has(part))) {
+      throw new UnlighthouseError({
+        code: ErrorCodes.INPUT_INVALID,
+        message: 'Invalid query parameter key.',
+      })
+    }
     let target = result
     for (const part of parts.slice(0, -1)) {
-      if (!isRecord(target[part])) {
-        target[part] = {}
+      if (!Object.hasOwn(target, part) || !isRecord(target[part])) {
+        target[part] = Object.create(null)
       }
       target = target[part] as Record<string, unknown>
     }
@@ -66,7 +74,7 @@ function unflatten(obj: Record<string, unknown>): Record<string, unknown> {
 async function readInput(event: H3Event, method: HttpMethod, logger?: Logger): Promise<unknown> {
   const params = getRouterParams(event) as Record<string, unknown>
   if (method === 'GET') {
-    return unflatten(Object.assign({}, getQuery(event) as Record<string, unknown>, params))
+    return unflatten(Object.assign(Object.create(null), getQuery(event) as Record<string, unknown>, params))
   }
   // POST / PUT / DELETE → body, fall back to empty object.
   const body = await readBody(event).catch((err) => {
@@ -74,8 +82,8 @@ async function readInput(event: H3Event, method: HttpMethod, logger?: Logger): P
     return undefined
   })
   if (isRecord(body))
-    return Object.assign({}, body, params)
-  return Object.assign({}, params)
+    return Object.assign(Object.create(null), body, params)
+  return Object.assign(Object.create(null), params)
 }
 
 // Contract-drift detector: the server validates command input but nothing
@@ -127,11 +135,10 @@ export function createHttpRouter(opts: CreateHttpRouterOptions): H3 {
     const { method, path } = commandToRoute(cmd)
 
     const eventHandler = defineEventHandler(async (event) => {
-      const raw = await readInput(event, method, log)
-      log?.debug(`${method} ${path}: input=${JSON.stringify(raw)}`)
-
       let phase: 'input' | 'ctx' | 'handler' = 'input'
       try {
+        const raw = await readInput(event, method, log)
+        log?.debug(`${method} ${path}: input=${JSON.stringify(raw)}`)
         const result = await executor.execute(name, raw, async () => {
           phase = 'ctx'
           const ctx = await ctxFactory(event)

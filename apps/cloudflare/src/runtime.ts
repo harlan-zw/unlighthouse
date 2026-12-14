@@ -16,7 +16,7 @@ import type { HandlerCtx } from '@unlighthouse/core/api/handlers'
 import type { EmitFn } from '@unlighthouse/core/runtime'
 import { fuseSeedsDedup, workerSitemapSeeds } from '@unlighthouse/cloudflare/seeds'
 import { d1R2Storage } from '@unlighthouse/cloudflare/storage'
-import { ScanCancel, ScanPause, ScanResume, ScanStart } from '@unlighthouse/contracts/commands'
+import { HistoryRescan, RouteRescan, ScanCancel, ScanImport, ScanPause, ScanPreview, ScanRescanAll, ScanResume, ScanStart } from '@unlighthouse/contracts/commands'
 import { UnlighthouseConfigSchema } from '@unlighthouse/contracts/config'
 import { createErrorEnvelope, ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
@@ -203,6 +203,7 @@ function noStoreResponse(response: Response): Response {
 }
 
 const MAX_JSON_BODY_BYTES = 64 * 1024
+const MAX_IMPORT_BODY_BYTES = 10 * 1024 * 1024
 const NOOP_EMIT: EmitFn = async () => {}
 
 interface JsonBodyRequest {
@@ -429,6 +430,74 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
     })
   }
 
+  const enforceAllowedTargets = async (targets: Array<string | null | undefined>): Promise<Response | null> => {
+    const seen = new Set<string>()
+    for (const target of targets) {
+      if (!target || seen.has(target))
+        continue
+      seen.add(target)
+      if (!(await opts.allowedTargets(target))) {
+        logOperationalWarn('cloudflare.scan_target_rejected', null, { target }, logger)
+        return new Response(
+          JSON.stringify({ error: 'forbidden', message: 'Scan target not allowed by host policy.' }),
+          {
+            status: 403,
+            headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+          },
+        )
+      }
+    }
+    return null
+  }
+
+  const enforceRateLimit = async (runtimeEnv: CloudflareEnv, key: string): Promise<Response | null> => {
+    const stub = runtimeEnv.RATE_LIMITER_DO.getByName(key)
+    const limiterBody = await stub.consume(key, 1)
+    if (!limiterBody.ok) {
+      const retryAfter = Math.max(0, Math.ceil((limiterBody.resetAt - Date.now()) / 1000))
+      return new Response(
+        JSON.stringify(createErrorEnvelope(new UnlighthouseError({
+          code: ErrorCodes.RATE_LIMITED,
+          message: 'Rate limit exceeded',
+          details: { resetAt: limiterBody.resetAt },
+          retryable: true,
+        }))),
+        {
+          status: 429,
+          headers: {
+            'cache-control': 'no-store',
+            'content-type': 'application/json',
+            'retry-after': String(retryAfter),
+          },
+        },
+      )
+    }
+    return null
+  }
+
+  const dispatchScanWorkflow = async (
+    runtimeEnv: CloudflareEnv,
+    params: ScanWorkflowParams,
+  ): Promise<Response | null> => {
+    const lifecycle = lifecycleForParams(params)
+    try {
+      // Workflows may remain queued briefly. Create the idempotent row
+      // first so status polling and immediate cancellation are reliable.
+      await lifecycle.create()
+      await runtimeEnv.SCAN_WORKFLOW.create({ id: params.scanId, params })
+      return null
+    }
+    catch (err) {
+      await lifecycle.fail(err)
+      return errorResponse(new UnlighthouseError({
+        code: ErrorCodes.INFRA_RETRYABLE,
+        message: 'failed to start scan workflow',
+        cause: err,
+        retryable: true,
+      }))
+    }
+  }
+
   return {
     audit,
     async fetch(req: Request, runtimeEnv: CloudflareEnv, _execCtx: ExecutionContext): Promise<Response> {
@@ -470,12 +539,7 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
         url.pathname = stripped
       }
 
-      // Transport-level rate-limit gate for scan.start + body peek to
-      // capture `site` for the seed-source (so a single deploy can scan
-      // many hosts without redeploying). Read the clone of `apiReq` — the
-      // request that's actually handed downstream — so the body isn't consumed
-      // out from under the h3 handler (the `/api` rewrite above already moved
-      // the body onto `apiReq`).
+      // Transport-level rate-limit + SSRF gate for scan.start.
       let startBody: ScanStartInput | null = null
       let startBodyParseError: unknown = null
       if (apiReq.method === 'POST' && url.pathname === '/scan/start') {
@@ -496,42 +560,14 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
           }))
         }
 
-        // SSRF policy gate (D-043). Vet the resolved target before any scan
-        // work starts. Core stays policy-free; the host policy is required.
         const target = pendingSeed.site ?? ctx.config.site ?? null
-        if (target && !(await opts.allowedTargets(target))) {
-          logOperationalWarn('cloudflare.scan_target_rejected', null, { target }, logger)
-          return new Response(
-            JSON.stringify({ error: 'forbidden', message: 'Scan target not allowed by host policy.' }),
-            {
-              status: 403,
-              headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
-            },
-          )
-        }
+        const targetBlocked = await enforceAllowedTargets([target])
+        if (targetBlocked)
+          return targetBlocked
 
-        const key = auth.principal
-        const stub = runtimeEnv.RATE_LIMITER_DO.getByName(key)
-        const limiterBody = await stub.consume(key, 1)
-        if (!limiterBody.ok) {
-          const retryAfter = Math.max(0, Math.ceil((limiterBody.resetAt - Date.now()) / 1000))
-          return new Response(
-            JSON.stringify(createErrorEnvelope(new UnlighthouseError({
-              code: ErrorCodes.RATE_LIMITED,
-              message: 'Rate limit exceeded',
-              details: { resetAt: limiterBody.resetAt },
-              retryable: true,
-            }))),
-            {
-              status: 429,
-              headers: {
-                'cache-control': 'no-store',
-                'content-type': 'application/json',
-                'retry-after': String(retryAfter),
-              },
-            },
-          )
-        }
+        const limited = await enforceRateLimit(runtimeEnv, auth.principal)
+        if (limited)
+          return limited
 
         const site = pendingSeed.site ?? ctx.config.site ?? null
         if (!site) {
@@ -553,22 +589,9 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
           startedAt: new Date(startedAtMs).toISOString(),
           startedAtMs,
         }
-        const lifecycle = lifecycleForParams(params)
-        try {
-          // Workflows may remain queued briefly. Create the idempotent row
-          // first so status polling and immediate cancellation are reliable.
-          await lifecycle.create()
-          await runtimeEnv.SCAN_WORKFLOW.create({ id: params.scanId, params })
-        }
-        catch (err) {
-          await lifecycle.fail(err)
-          return errorResponse(new UnlighthouseError({
-            code: ErrorCodes.INFRA_RETRYABLE,
-            message: 'failed to start scan workflow',
-            cause: err,
-            retryable: true,
-          }))
-        }
+        const dispatchError = await dispatchScanWorkflow(runtimeEnv, params)
+        if (dispatchError)
+          return dispatchError
         return new Response(
           JSON.stringify({
             scanId: params.scanId,
@@ -581,6 +604,186 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
             headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
           },
         )
+      }
+
+      // SSRF + rate-limit gate for GET /scan/preview (fetches remote site/sitemap).
+      if (apiReq.method === 'GET' && url.pathname === '/scan/preview') {
+        const parsedPreview = ScanPreview.input.safeParse({
+          site: url.searchParams.get('site'),
+          mode: url.searchParams.get('mode') ?? undefined,
+        })
+        if (!parsedPreview.success) {
+          return errorResponse(new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: 'Invalid scan.preview query parameters.',
+            cause: parsedPreview.error,
+          }))
+        }
+        const targetBlocked = await enforceAllowedTargets([parsedPreview.data.site])
+        if (targetBlocked)
+          return targetBlocked
+        const limited = await enforceRateLimit(runtimeEnv, auth.principal)
+        if (limited)
+          return limited
+      }
+
+      // SSRF + rate-limit gate for POST /scan/import (vets scan.site + every route URL).
+      if (apiReq.method === 'POST' && url.pathname === '/scan/import') {
+        let rawBody: unknown
+        try {
+          rawBody = await readJsonBody(apiReq.clone(), MAX_IMPORT_BODY_BYTES)
+        }
+        catch (err) {
+          logOperationalWarn('api.request_body_parse_failed', err, { path: url.pathname }, logger)
+          return errorResponse(new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: 'Invalid scan.import request body.',
+            cause: err,
+          }))
+        }
+        const parsedImport = ScanImport.input.safeParse(rawBody)
+        if (!parsedImport.success) {
+          return errorResponse(new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: 'Invalid scan.import request body.',
+            cause: parsedImport.error,
+          }))
+        }
+        const targetBlocked = await enforceAllowedTargets([
+          parsedImport.data.scan.site,
+          ...parsedImport.data.routes.map(route => route.url),
+        ])
+        if (targetBlocked)
+          return targetBlocked
+        const limited = await enforceRateLimit(runtimeEnv, auth.principal)
+        if (limited)
+          return limited
+      }
+
+      // Durable Workflow dispatch + SSRF + rate-limit gate for history.rescan and scan.rescanAll.
+      if (apiReq.method === 'POST' && (url.pathname === '/history/rescan' || url.pathname === '/scan/rescanAll')) {
+        let rawBody: unknown
+        try {
+          rawBody = await readJsonBody(apiReq.clone())
+        }
+        catch (err) {
+          logOperationalWarn('api.request_body_parse_failed', err, { path: url.pathname }, logger)
+          return errorResponse(new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: `Invalid ${url.pathname} request body.`,
+            cause: err,
+          }))
+        }
+        const isHistory = url.pathname === '/history/rescan'
+        let rescanScanId: string
+        let overrideSite: string | undefined
+        if (isHistory) {
+          const parsed = HistoryRescan.input.safeParse(rawBody)
+          if (!parsed.success) {
+            return errorResponse(new UnlighthouseError({
+              code: ErrorCodes.INPUT_INVALID,
+              message: `Invalid ${url.pathname} request body.`,
+              cause: parsed.error,
+            }))
+          }
+          rescanScanId = parsed.data.scanId
+          overrideSite = parsed.data.overrideSite
+        }
+        else {
+          const parsed = ScanRescanAll.input.safeParse(rawBody)
+          if (!parsed.success) {
+            return errorResponse(new UnlighthouseError({
+              code: ErrorCodes.INPUT_INVALID,
+              message: `Invalid ${url.pathname} request body.`,
+              cause: parsed.error,
+            }))
+          }
+          rescanScanId = parsed.data.scanId
+        }
+        const source = await ctx.storage.scans.get(parseScanId(rescanScanId))
+        if (!source) {
+          return errorResponse(new UnlighthouseError({
+            code: ErrorCodes.SCAN_NOT_FOUND,
+            message: `scanId=${rescanScanId}`,
+          }))
+        }
+        const site: string = overrideSite ?? source.site
+        const targetBlocked = await enforceAllowedTargets([site])
+        if (targetBlocked)
+          return targetBlocked
+        const limited = await enforceRateLimit(runtimeEnv, auth.principal)
+        if (limited)
+          return limited
+
+        const startedAtMs = Date.now()
+        const params: ScanWorkflowParams = {
+          scanId: crypto.randomUUID(),
+          site,
+          devices: normaliseDeviceMatrix(source.summary?.devices ?? [source.device]),
+          mode: source.mode === 'page'
+            ? 'page'
+            : 'site',
+          config: ctx.config,
+          startedAt: new Date(startedAtMs).toISOString(),
+          startedAtMs,
+        }
+        const dispatchError = await dispatchScanWorkflow(runtimeEnv, params)
+        if (dispatchError)
+          return dispatchError
+
+        const payload = isHistory
+          ? {
+              scanId: params.scanId,
+              site: params.site,
+              startedAt: params.startedAt,
+              sourceScanId: source.scanId,
+            }
+          : {
+              scanId: params.scanId,
+              queued: source.summary?.routes ?? 0,
+            }
+        return new Response(
+          JSON.stringify(payload),
+          {
+            status: 200,
+            headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+          },
+        )
+      }
+
+      // Single-route in-isolate rescan is unsupported on Workers (Workflow owns
+      // durable execution); enforce target policy + rate limit first, then 501.
+      if (apiReq.method === 'POST' && url.pathname === '/route/rescan') {
+        let rawBody: unknown
+        try {
+          rawBody = await readJsonBody(apiReq.clone())
+        }
+        catch (err) {
+          logOperationalWarn('api.request_body_parse_failed', err, { path: url.pathname }, logger)
+          return errorResponse(new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: 'Invalid route.rescan request body.',
+            cause: err,
+          }))
+        }
+        const parsedRouteRescan = RouteRescan.input.safeParse(rawBody)
+        if (!parsedRouteRescan.success) {
+          return errorResponse(new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: 'Invalid route.rescan request body.',
+            cause: parsedRouteRescan.error,
+          }))
+        }
+        const targetBlocked = await enforceAllowedTargets([parsedRouteRescan.data.url])
+        if (targetBlocked)
+          return targetBlocked
+        const limited = await enforceRateLimit(runtimeEnv, auth.principal)
+        if (limited)
+          return limited
+        return errorResponse(new UnlighthouseError({
+          code: ErrorCodes.NOT_SUPPORTED,
+          message: 'route.rescan is not supported on Cloudflare Workers; start a scan workflow instead.',
+        }))
       }
 
       // Native Workflow controls own durable execution; the core lifecycle

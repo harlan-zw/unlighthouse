@@ -119,6 +119,7 @@ export function createScanRouteRepository(
           'accessibility': scanRoutes.scoreAccessibility,
           'seo': scanRoutes.scoreSeo,
           'best-practices': scanRoutes.scoreBestPractices,
+          'agentic-browsing': scanRoutes.scoreAgenticBrowsing,
         } as const
         for (const [cat, min] of Object.entries(q.filter.minScore)) {
           const col = map[cat as keyof typeof map]
@@ -157,10 +158,10 @@ export function createScanRouteRepository(
         ? and(...conditions)
         : conditions[0]
 
-      // ORDER BY push-down. The fallback in api/handlers/scan.ts uses the
-      // same column choices so behaviour matches.
+      // ORDER BY push-down. Covers every RouteSort value exhaustively.
       let orderBy
-      switch (q?.sort) {
+      const sort = q?.sort
+      switch (sort) {
         case 'score-asc': orderBy = asc(scanRoutes.scorePerformance)
           break
         case 'score-desc': orderBy = desc(scanRoutes.scorePerformance)
@@ -169,11 +170,40 @@ export function createScanRouteRepository(
           break
         case 'lcp-desc': orderBy = desc(scanRoutes.lcp)
           break
+        case 'cls-asc': orderBy = asc(scanRoutes.cls)
+          break
+        case 'cls-desc': orderBy = desc(scanRoutes.cls)
+          break
+        case 'fcp-asc': orderBy = asc(scanRoutes.fcp)
+          break
+        case 'fcp-desc': orderBy = desc(scanRoutes.fcp)
+          break
+        case 'tbt-asc': orderBy = asc(scanRoutes.tbt)
+          break
+        case 'tbt-desc': orderBy = desc(scanRoutes.tbt)
+          break
+        case 'ttfb-asc': orderBy = asc(scanRoutes.ttfb)
+          break
+        case 'ttfb-desc': orderBy = desc(scanRoutes.ttfb)
+          break
+        case 'si-asc': orderBy = asc(scanRoutes.si)
+          break
+        case 'si-desc': orderBy = desc(scanRoutes.si)
+          break
+        case 'inp-asc': orderBy = asc(scanRoutes.inp)
+          break
+        case 'inp-desc': orderBy = desc(scanRoutes.inp)
+          break
         case 'url-asc': orderBy = asc(scanRoutes.url)
           break
         case 'capturedAt-desc': orderBy = desc(scanRoutes.capturedAt)
           break
-        default: orderBy = undefined
+        case undefined: orderBy = undefined
+          break
+        default: {
+          const _exhaustive: never = sort
+          orderBy = _exhaustive
+        }
       }
 
       const baseSelect = db.select<ScanRouteRow>().from(scanRoutes).where(where)

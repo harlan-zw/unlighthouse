@@ -182,3 +182,82 @@ describe('auth gate — local bypass (trust-proxy=true)', () => {
     expect(res.status).toBe(401)
   })
 })
+
+describe('rate limit gate — bounded buckets, hashed keys, auth ordering', () => {
+  it('bounds the buckets map under rotating keys and ignores fake Bearer headers when unauthenticated', async () => {
+    const { createRateLimitGate } = await import('../src/server')
+    const app = createApp()
+    const bucketKeys: string[] = []
+    app.use(createRateLimitGate({
+      rateLimitRpm: 2,
+      apiBase: '/api',
+      trustProxy: true,
+      hasApiToken: false,
+      maxBuckets: 3,
+      onBucketInsert: key => bucketKeys.push(key),
+    }))
+    app.use(defineEventHandler(() => ({ ok: true })))
+    const h = toWebHandler(app)
+
+    // Without API token configured, rotating Bearer headers from the same IP share one IP bucket.
+    const r1 = await h(new Request('http://test.local/api/scan/current', {
+      headers: { 'x-forwarded-for': '203.0.113.10', 'authorization': 'Bearer fake-1' },
+    }))
+    const r2 = await h(new Request('http://test.local/api/scan/current', {
+      headers: { 'x-forwarded-for': '203.0.113.10', 'authorization': 'Bearer fake-2' },
+    }))
+    const r3 = await h(new Request('http://test.local/api/scan/current', {
+      headers: { 'x-forwarded-for': '203.0.113.10', 'authorization': 'Bearer fake-3' },
+    }))
+    expect(r1.status).toBe(200)
+    expect(r2.status).toBe(200)
+    expect(r3.status).toBe(429)
+    expect(bucketKeys).toEqual(['i:203.0.113.10'])
+
+    // Distinct IPs beyond maxBuckets do not grow unboundedly.
+    for (let i = 1; i <= 5; i++) {
+      await h(new Request('http://test.local/api/scan/current', {
+        headers: { 'x-forwarded-for': `203.0.113.${20 + i}` },
+      }))
+    }
+    expect(bucketKeys.some(k => k.includes('fake-'))).toBe(false)
+  })
+
+  it('hashes authenticated Bearer token keys so raw tokens are never stored in bucket keys', async () => {
+    const { createRateLimitGate } = await import('../src/server')
+    const app = createApp()
+    const bucketKeys: string[] = []
+    app.use(createBearerAuthGate({
+      apiToken: TOKEN,
+      apiBase: '/api',
+      localBypass: false,
+      trustProxy: false,
+    }))
+    app.use(createRateLimitGate({
+      rateLimitRpm: 5,
+      apiBase: '/api',
+      trustProxy: false,
+      hasApiToken: true,
+      maxBuckets: 10,
+      onBucketInsert: key => bucketKeys.push(key),
+    }))
+    app.use(defineEventHandler(() => ({ ok: true })))
+    const h = toWebHandler(app)
+
+    // Unauthenticated request with forged Bearer token fails at auth gate before touching rate limiter.
+    const unauth = await h(new Request('http://test.local/api/scan/current', {
+      headers: { authorization: 'Bearer attacker-random-token' },
+    }))
+    expect(unauth.status).toBe(401)
+    expect(bucketKeys).toHaveLength(0)
+
+    // Valid token creates a hashed key without exposing raw TOKEN.
+    const authed = await h(new Request('http://test.local/api/scan/current', {
+      headers: { authorization: `Bearer ${TOKEN}` },
+    }))
+    expect(authed.status).toBe(200)
+    expect(bucketKeys).toHaveLength(1)
+    expect(bucketKeys[0]?.startsWith('t:')).toBe(true)
+    expect(bucketKeys[0]).not.toContain(TOKEN)
+  })
+})

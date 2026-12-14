@@ -3,7 +3,9 @@
 // booting the h3 host (Chrome + storage + a real listener). server.ts wires the
 // h3 middleware; every decision lands here as data-in / data-out.
 
-import { isAbsolute, relative, resolve } from 'node:path'
+import { Buffer } from 'node:buffer'
+import { timingSafeEqual } from 'node:crypto'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 
 // ── Host / origin classification ────────────────────────────────────────────
 
@@ -230,4 +232,91 @@ export function resolveLaunchPath(root: string, file: string): LaunchPathResult 
     return { _tag: 'reject', reason: `path escapes root: ${file}` }
 
   return { _tag: 'ok', target: candidate + suffix }
+}
+
+// ── Static client containment ────────────────────────────────────────────────
+
+const BLOCKED_STATIC_ROOT_SEGMENTS = new Set(['blobs', '.unlighthouse-output'])
+const BLOCKED_DB_FILE_RE = /^(?:db\.sqlite(?:-wal|-shm|-journal)?|.*\.(?:sqlite|sqlite3|db|db-wal|db-shm))$/i
+
+/**
+ * Resolve a static client request path inside `clientRoot` and reject any
+ * traversal, dotfile, database file (`db.sqlite*`), or internal storage
+ * directory (`blobs/`, `.unlighthouse-output/`).
+ */
+export function resolveStaticClientPath(clientRoot: string, reqPath: string): LaunchPathResult {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(reqPath.split('?', 1)[0] ?? '')
+  }
+  catch {
+    return { _tag: 'reject', reason: 'malformed URI encoding' }
+  }
+  if (decoded.includes('\0'))
+    return { _tag: 'reject', reason: 'null byte in path' }
+
+  const stripped = decoded.replace(/^\/+/, '')
+  const rootResolved = resolve(clientRoot)
+  const candidate = resolve(rootResolved, stripped)
+  const rel = relative(rootResolved, candidate)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel))
+    return { _tag: 'reject', reason: `path escapes client root: ${reqPath}` }
+
+  const segments = rel.split(sep).filter(Boolean)
+  const first = segments[0]
+  if (first && BLOCKED_STATIC_ROOT_SEGMENTS.has(first.toLowerCase()))
+    return { _tag: 'reject', reason: `blocked storage directory: ${first}` }
+
+  for (const segment of segments) {
+    if (segment.startsWith('.'))
+      return { _tag: 'reject', reason: `hidden segment blocked: ${segment}` }
+    if (BLOCKED_DB_FILE_RE.test(segment))
+      return { _tag: 'reject', reason: `database file blocked: ${segment}` }
+  }
+
+  return { _tag: 'ok', target: candidate }
+}
+
+// ── Shared Bearer-token auth decision (HTTP + WS) ────────────────────────────
+
+export interface BearerAuthCheckInput {
+  authorization: string | null | undefined
+  apiToken: string
+  clientIp: string | null
+  localBypass: boolean
+}
+
+export function parseBearerHeader(header: string | null | undefined): string | null {
+  if (!header)
+    return null
+  const m = /^Bearer\s+(\S+)\s*$/i.exec(header)
+  return m?.[1] ?? null
+}
+
+function isLoopbackIp(ip: string | null | undefined): boolean {
+  if (!ip)
+    return false
+  const s = stripBrackets(ip.trim()).toLowerCase()
+  return s === '::1'
+    || s === '::ffff:127.0.0.1'
+    || isLoopbackIpv4(s)
+}
+
+/**
+ * Shared constant-time Bearer token check for both HTTP middleware and raw
+ * Node WebSocket `upgrade` handlers.
+ */
+export function checkBearerAuth(input: BearerAuthCheckInput): GuardDecision {
+  if (input.localBypass && isLoopbackIp(input.clientIp))
+    return { _tag: 'allow', reason: 'local loopback bypass' }
+
+  const got = parseBearerHeader(input.authorization)
+  if (got) {
+    const gotBuf = Buffer.from(got, 'utf8')
+    const expected = Buffer.from(input.apiToken, 'utf8')
+    if (gotBuf.length === expected.length && timingSafeEqual(gotBuf, expected))
+      return { _tag: 'allow', reason: 'valid bearer token' }
+  }
+
+  return { _tag: 'reject', reason: 'missing or invalid bearer token' }
 }
