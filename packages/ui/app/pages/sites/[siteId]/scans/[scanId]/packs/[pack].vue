@@ -100,7 +100,7 @@ function retry() {
     :on-retry="retry"
     :report="report"
     :empty-message="`No ${title} data available. Run a scan first.`"
-    loading-message="Loading check report..."
+    loading-message="Loading check report…"
   >
     <component :is="Widget" :report="report" :scan-base="scanBase" />
   </PackPageShell>
