@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Per-site scan-history table — TanStack-powered, dual-device score columns.
+// Per-site scan-history table, TanStack-powered, dual-device score columns.
 // Each instance owns its own sort state so groups don't interfere.
 
 import type { SortingState } from '@tanstack/vue-table'
@@ -26,6 +26,7 @@ const { scoreToColor } = createScoreColorHelpers()
 const { fmtRelTime, fmtTimestamp, fmtDuration } = createFormatters()
 const UiStatusBadgeC = resolveComponent('UiStatusBadge')
 const UiTooltipC = resolveComponent('UiTooltip')
+const UiTableDashC = resolveComponent('UiTableDash')
 
 function categoryPct(scan: ScanRow | null, device: 'mobile' | 'desktop', key: string): number | null {
   // The typed contract narrows scoresByCategory to a Partial<Record<Category, number>>;
@@ -64,9 +65,9 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
     visibleFrom: 'sm',
     cell: ({ row }) => {
       const dur = durationForPair(row.original)
-      return h('span', { class: 'text-xs text-muted tabular-nums whitespace-nowrap' }, dur != null
-        ? fmtDuration(dur)
-        : '—')
+      return dur != null
+        ? h('span', { class: 'text-xs text-muted tabular-nums whitespace-nowrap' }, fmtDuration(dur))
+        : h(UiTableDashC, { class: 'text-xs' })
     },
     sortFn: (a, b) => (durationForPair(a.original) ?? -1) - (durationForPair(b.original) ?? -1),
   }
@@ -147,17 +148,17 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
         const m = categoryPct(row.original.mobile, 'mobile', key)
         const d = categoryPct(row.original.desktop, 'desktop', key)
         return h('div', { class: 'flex items-center justify-center gap-1 tabular-nums text-sm font-medium' }, [
-          h('span', {
-            class: m == null
-              ? 'text-muted/50'
-              : scoreToColor(m / 100),
-          }, m ?? '—'),
+          m == null
+            ? h(UiTableDashC, { class: 'text-muted/50' })
+            : h('span', {
+                class: scoreToColor(m / 100),
+              }, m),
           h('span', { class: 'text-muted/30 text-xs' }, '|'),
-          h('span', {
-            class: d == null
-              ? 'text-muted/50'
-              : scoreToColor(d / 100),
-          }, d ?? '—'),
+          d == null
+            ? h(UiTableDashC, { class: 'text-muted/50' })
+            : h('span', {
+                class: scoreToColor(d / 100),
+              }, d),
         ])
       },
       sortFn: (a, b) => {
@@ -232,13 +233,14 @@ function primaryScanId(pair: DevicePair): ScanId {
       :open="deleteTarget !== null"
       title="Delete scan?"
       description="This will permanently delete this scan and all its data. This cannot be undone."
+      :ui="{ content: 'sm:max-w-md', body: 'p-4 sm:p-4' }"
       @update:open="(open: boolean) => { if (!open) deleteTarget = null }"
     >
       <template #footer="{ close }">
-        <UiButton purpose="quiet" @click="close">
+        <UiButton purpose="quiet" size="md" class="min-h-11 sm:min-h-8" @click="close">
           Keep scan
         </UiButton>
-        <UiButton purpose="danger" @click="confirmDelete">
+        <UiButton purpose="danger" size="md" class="min-h-11 sm:min-h-8" @click="confirmDelete">
           Delete scan
         </UiButton>
       </template>

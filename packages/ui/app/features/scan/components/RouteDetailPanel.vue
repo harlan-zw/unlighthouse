@@ -102,7 +102,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                 :href="failedLiveRoute.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 font-mono hover:underline"
+                class="inline-flex items-center gap-1 rounded-md font-mono hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
               >
                 <span class="truncate">{{ failedLiveRoute.url }}</span>
                 <UiIcon name="external" class="size-3 shrink-0" />
@@ -347,7 +347,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       <UModal v-if="hasScreenshot" v-model:open="screenshotExpanded" :title="`Screenshot: ${routeData.route?.path}`" :ui="{ content: 'sm:max-w-4xl' }">
         <template #body>
           <div class="space-y-3">
-            <div class="max-h-[75dvh] overflow-y-auto rounded border border-default bg-elevated">
+            <div class="max-h-[75dvh] overflow-y-auto rounded-md border border-default bg-elevated">
               <img
                 :src="screenshotImageUrl"
                 :width="routeData.route?.device === 'desktop' ? 1440 : 390"
@@ -361,7 +361,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
                 :href="screenshotFullUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 text-xs text-muted hover:text-default"
+                class="inline-flex items-center gap-1 rounded-md text-xs text-muted hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
               >Open original image <UiIcon name="external" class="size-3" /></a>
             </div>
           </div>
@@ -721,7 +721,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       <!-- Stack Packs -->
       <UiCard v-if="routeData.stackPacks?.length" size="sm" variant="surface">
         <template #header>
-          <h2 class="text-label text-dimmed">
+          <h2 class="text-label text-muted">
             Framework Recommendations
           </h2>
         </template>
@@ -738,7 +738,7 @@ const failedLayerChip = computed(() => executionLayerChipProps(failedLiveRoute.v
       <!-- Entities -->
       <UiCard v-if="routeData.entities?.length" size="sm" variant="surface">
         <template #header>
-          <h2 class="text-label text-dimmed">
+          <h2 class="text-label text-muted">
             Third-Party Entities
           </h2>
         </template>

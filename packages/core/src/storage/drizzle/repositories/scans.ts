@@ -13,7 +13,7 @@ import type {
 import type { DrizzleDatabase, IdempotentWriteExecutor } from '../types'
 import { scans } from '@unlighthouse/contracts/drizzle'
 import { ScanSchema } from '@unlighthouse/contracts/types/atoms'
-import { and, desc, eq, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, lt, ne, sql } from 'drizzle-orm'
 
 const DEFAULT_PAGE_SIZE = 50
 
@@ -104,12 +104,15 @@ export function createScanRepository(db: DrizzleDatabase, retryIdempotentWrite?:
         conditions.push(eq(scans.ciBranch, q.branch))
       if (q.excludeScanId !== undefined)
         conditions.push(ne(scans.scanId, q.excludeScanId))
+      if (q.beforeStartedAt !== undefined)
+        conditions.push(lt(scans.startedAt, q.beforeStartedAt))
 
       const rows = await db
         .select<ScanRow>()
         .from(scans)
         .where(and(...conditions))
         .orderBy(desc(scans.startedAt), desc(scans.createdAtMs))
+        .limit(100)
 
       const eligible = rows
         .filter((row) => {

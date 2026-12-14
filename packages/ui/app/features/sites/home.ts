@@ -3,6 +3,7 @@ import type { Site } from '~/features/sites/registry'
 import type { ScanRow } from '~/features/sites/scan-pairs'
 import { computed } from 'vue'
 import { scanLinkPath } from '~/features/scan/scan-links'
+import { originOf as parseOrigin } from '~/features/sites/site-url'
 import { useScanStore } from '~/stores/scan'
 import { siteSlug } from '~/utils/site'
 
@@ -39,13 +40,7 @@ type SiteHomeInput
     | { registered: false, site: null, name: string, url: string, group: string | null }
 
 function originOf(url: string): string {
-  try {
-    return new URL(url).origin
-  }
-  catch (_err) {
-    // Rows can carry legacy non-URL site labels.
-    return url
-  }
+  return parseOrigin(url) ?? url
 }
 
 function completedScans(scans: ScanRow[]): ScanRow[] {

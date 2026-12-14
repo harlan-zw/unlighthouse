@@ -1,4 +1,3 @@
-import type { Device } from '@unlighthouse/contracts'
 import type { UiIcon as UiIconName } from '#layers/design-system/app/shared/ui-icons'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import {
@@ -21,7 +20,6 @@ import { useScanBase } from '~/features/scan/route-context'
 import { scanLinkPath } from '~/features/scan/scan-links'
 import { restrainedScoreColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
 import { resolveScanOverviewStatus } from '~/features/scan/status-presentation'
-import { comparisonForLoadedScan } from '~/features/sites/history-baselines'
 import { useScanStore } from '~/stores/scan'
 
 type DeviceFilter = '' | 'mobile' | 'desktop'
@@ -274,7 +272,6 @@ export function useScanOverview() {
   const router = useRouter()
   const api = useApi()
   const store = useScanStore()
-  const isStatic = useIsStatic()
   const { scanId, scanBase } = useScanBase()
   const exportBaseUrl = getRuntimeApiUrl()
   const { scoreToLabel } = createScoreColorHelpers()
@@ -287,7 +284,6 @@ export function useScanOverview() {
   const isCurrentScan = computed(() => store.scanId === scanId.value)
   const currentScanIsActive = computed(() => isCurrentScan.value && store.isActive)
   const showLiveView = computed(() => currentScanIsActive.value || (isCurrentScan.value && store.status === 'paused'))
-  const showScanActions = computed(() => currentScanIsActive.value || store.status === 'paused')
 
   const wsEnabled = Boolean(getRuntimeWebsocketUrl())
 
@@ -488,25 +484,6 @@ export function useScanOverview() {
     }))
   })
 
-  const { data: historyData } = useApiQuery(
-    'history.list',
-    () => ({ page: 1, pageSize: 200 }),
-    {
-      enabled: computed(() => !isStatic && scanIsComplete.value && !currentScanIsActive.value),
-    },
-  )
-
-  const previousComparison = computed(() => {
-    const items = historyData.value?.items
-    if (!items?.length)
-      return null
-    const current = items.find(item => item.scanId === scanId.value)
-    if (!current)
-      return null
-    const targetDevice = (deviceFilter.value || current.device || 'mobile') as Device
-    return comparisonForLoadedScan(current, items, targetDevice)
-  })
-
   const rescan = useApiMutation('scan.rescanAll')
   const rescanningAll = rescan.isPending
   async function handleRescanAll() {
@@ -588,7 +565,6 @@ export function useScanOverview() {
     return scoreToLabel(category.score)
   }
 
-  const siteTitle = computed(() => scanMeta.value?.site || store.site || 'Scan')
   const jsonExportUrl = computed(() => `${exportBaseUrl}/dashboard/export/${scanId.value}`)
   const csvExportUrl = computed(() => `${exportBaseUrl}/dashboard/export/${scanId.value}?format=csv`)
   const jsonExportName = computed(() => `${scanId.value}-export.json`)
@@ -613,9 +589,7 @@ export function useScanOverview() {
     scanId,
     scanBase,
     scanMeta,
-    siteTitle,
     currentScanIsActive,
-    showScanActions,
     showLiveView,
     resolvedStatus,
     scanIsComplete,
@@ -632,7 +606,6 @@ export function useScanOverview() {
     cwvStatus,
     refreshCwv,
     packIssueSummaries,
-    previousComparison,
     scanMetaError,
     scanSummaryError,
     refreshScanMeta,

@@ -21,6 +21,7 @@ const FaviconC = resolveComponent('UiFavicon')
 const SparklineC = resolveComponent('UiSparkline')
 const ChipC = resolveComponent('UiChip')
 const TooltipC = resolveComponent('UiTooltip')
+const TableDashC = resolveComponent('UiTableDash')
 
 const {
   historyStatus,
@@ -101,7 +102,7 @@ function score100Color(v: number | null): string | undefined {
     : undefined
 }
 
-// ── Sites table ──────────────────────────────────────────────────────────────
+// Sites table
 const baseCatCols: Array<{ key: Category, label: string }> = [
   { key: 'performance', label: 'Perf' },
   { key: 'accessibility', label: 'A11y' },
@@ -127,7 +128,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
         ? h(ChipC, { purpose: 'count' }, {
             default: () => group,
           })
-        : h('span', { class: 'text-xs text-dimmed' }, '—')
+        : h(TableDashC, { class: 'text-xs' })
     },
   }
   const trendColumn: UiTableColumn<SiteHomeRow> = {
@@ -145,7 +146,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
           height: 20,
           preserveAspectRatio: 'none',
         })
-      : h('span', { class: 'text-xs text-muted whitespace-nowrap' }, '—'),
+      : h(TableDashC, { class: 'text-xs' }),
   }
   return [
     {
@@ -184,7 +185,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
       header: 'Score',
       sortUndefined: 'last',
       align: 'center',
-      cell: ({ row }) => h('span', { class: `text-sm font-bold tabular-nums ${scoreToColor(row.original.avg)}` }, scoreToLabel(row.original.avg)),
+      cell: ({ row }) => h('span', { class: `numerals-display text-sm font-semibold ${scoreToColor(row.original.avg)}` }, scoreToLabel(row.original.avg)),
     },
     ...activeCatCols.map((c): UiTableColumn<SiteHomeRow> => ({
       id: c.key,
@@ -205,9 +206,9 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
       accessorFn: (r: SiteHomeRow) => r.lastAt ?? '',
       header: 'Last scan',
       align: 'right',
-      cell: ({ row }) => h('span', { class: 'text-xs text-muted tabular-nums' }, row.original.lastAt
-        ? fmtRelTime(row.original.lastAt)
-        : '—'),
+      cell: ({ row }) => row.original.lastAt
+        ? h('span', { class: 'text-xs text-muted tabular-nums' }, fmtRelTime(row.original.lastAt))
+        : h(TableDashC, { class: 'text-xs' }),
     },
   ]
 })
@@ -215,7 +216,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
 
 <template>
   <div class="space-y-4">
-    <UModal v-if="!isStatic" v-model:open="formOpen" :title="editing ? 'Edit site' : 'Add site'" :ui="{ content: 'sm:max-w-md' }">
+    <UModal v-if="!isStatic" v-model:open="formOpen" :title="editing ? 'Edit site' : 'Add site'" :ui="{ content: 'sm:max-w-md', body: 'p-4 sm:p-4' }">
       <template #body>
         <form id="site-form" class="space-y-4" @submit.prevent="saveSite">
           <UFormField name="site-url" label="URL" required :error="formUrlError || undefined">
@@ -234,7 +235,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
                 v-for="g in groupSuggestions"
                 :key="g"
                 type="button"
-                class="inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                class="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
                 :class="formGroup.trim() === g
                   ? 'border-accented bg-elevated text-highlighted font-medium'
                   : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -247,16 +248,21 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
         </form>
       </template>
       <template #footer>
-        <UiButton purpose="cta" type="submit" form="site-form" :loading="saving" :disabled="saving" :aria-busy="saving">
-          {{ saving ? 'Saving…' : editing ? 'Save site' : 'Add site' }}
-        </UiButton>
+        <div class="flex w-full justify-end gap-2">
+          <UiButton purpose="secondary" size="md" class="min-h-11 sm:min-h-8" @click="formOpen = false">
+            Cancel
+          </UiButton>
+          <UiButton purpose="cta" size="md" type="submit" form="site-form" class="min-h-11 sm:min-h-8" :loading="saving" :disabled="saving" :aria-busy="saving">
+            {{ saving ? 'Saving…' : editing ? 'Save site' : 'Add site' }}
+          </UiButton>
+        </div>
       </template>
     </UModal>
 
     <UiPageHeader title="Sites" flush>
       <template v-if="!isStatic && !isEmpty" #actions>
-        <UiButton purpose="secondary" icon="add" label="Add site" @click="openAdd" />
-        <UiButton purpose="cta" icon="radar" @click="openRunScan()">
+        <UiButton purpose="secondary" size="sm" icon="add" label="Add site" class="min-h-11 sm:min-h-8" @click="openAdd" />
+        <UiButton purpose="cta" size="sm" icon="radar" class="min-h-11 sm:min-h-8" @click="openRunScan()">
           Run scan
         </UiButton>
       </template>
@@ -304,19 +310,33 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
           v-if="showSearchFilter"
           v-model="searchQuery"
           name="site-search"
-          type="search"
+          type="text"
           icon="search"
           placeholder="Filter sites…"
           autocomplete="off"
           aria-label="Filter sites"
           size="sm"
           class="w-full sm:w-64"
-          :ui="{ base: 'min-h-11 lg:min-h-8' }"
-        />
+          :ui="{
+            base: ['min-h-11 lg:min-h-8', searchQuery ? 'pe-8' : ''],
+            trailing: 'pe-2',
+          }"
+        >
+          <template v-if="searchQuery" #trailing>
+            <button
+              type="button"
+              aria-label="Clear filter"
+              class="relative inline-flex size-6 items-center justify-center rounded-md text-dimmed transition-colors hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented after:absolute after:-inset-2 after:content-['']"
+              @click="searchQuery = ''"
+            >
+              <UiIcon name="close" class="size-3.5" aria-hidden="true" />
+            </button>
+          </template>
+        </UiInput>
         <div v-if="showGroupFilter" class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by group">
           <button
             type="button"
-            class="inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+            class="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             :class="selectedGroup === 'all'
               ? 'border-accented bg-elevated text-highlighted font-medium'
               : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -328,7 +348,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
             v-for="group in groupFilterOptions"
             :key="group"
             type="button"
-            class="inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+            class="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
             :class="selectedGroup === group
               ? 'border-accented bg-elevated text-highlighted font-medium'
               : 'border-default text-muted hover:bg-elevated/50 hover:text-default'"
@@ -353,34 +373,36 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
       <UiTable v-else size="sm" class="site-results min-w-0 max-w-full overflow-x-auto! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented" tabindex="0" role="region" aria-label="Sites" label="Sites" :columns="columns" :data="filteredRows" :loading="historyStatus === 'pending'" enable-sorting row-clickable row-hover row-id="key" @row-click="openSite">
         <template #actions="{ row }">
           <div class="flex items-center justify-end gap-1">
-            <UiTooltip text="History & trends">
+            <UiTooltip text="Scan history">
               <UiButton
                 purpose="quiet"
                 size="xs"
                 icon="history"
                 :to="`/sites/${encodeURIComponent(row.slug)}`"
-                :aria-label="`History and trends for ${row.name}`"
+                :aria-label="`Scan history for ${row.name}`"
+                class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
                 @click.stop
               />
             </UiTooltip>
-            <UiButton v-if="isStatic" purpose="quiet" size="xs" icon="external" :aria-label="`Open ${row.name}`" @click.stop="openSite(row)" />
+            <UiButton v-if="isStatic" purpose="quiet" size="xs" icon="external" :aria-label="`Open ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openSite(row)" />
             <template v-else-if="row.registered">
               <UiTooltip text="Run scan">
-                <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" @click.stop="openRunScan(row.url)" />
+                <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
               </UiTooltip>
               <UiTooltip text="Edit site">
-                <UiButton purpose="quiet" size="xs" icon="edit" :aria-label="`Edit ${row.name}`" @click.stop="openEdit(row.site)" />
+                <UiButton purpose="quiet" size="xs" icon="edit" :aria-label="`Edit ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openEdit(row.site)" />
               </UiTooltip>
               <UModal
                 title="Remove site?"
                 :description="`This removes ${row.name} from the registry. Scan history will be preserved.`"
+                :ui="{ content: 'sm:max-w-md', body: 'p-4 sm:p-4' }"
               >
-                <UiButton purpose="quiet" size="xs" icon="delete" :aria-label="`Delete ${row.name}`" @click.stop />
+                <UiButton purpose="quiet" size="xs" icon="delete" :aria-label="`Delete ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop />
                 <template #footer="{ close }">
-                  <UiButton purpose="quiet" @click="close">
+                  <UiButton purpose="quiet" size="md" class="min-h-11 sm:min-h-8" @click="close">
                     Keep site
                   </UiButton>
-                  <UiButton purpose="danger" @click="() => { deleteSite(row.site.id); close() }">
+                  <UiButton purpose="danger" size="md" class="min-h-11 sm:min-h-8" @click="() => { deleteSite(row.site.id); close() }">
                     Remove site
                   </UiButton>
                 </template>
@@ -388,7 +410,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
             </template>
             <template v-else>
               <UiTooltip text="Run scan">
-                <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" @click.stop="openRunScan(row.url)" />
+                <UiButton purpose="quiet" size="xs" icon="radar" :aria-label="`Run scan for ${row.name}`" class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0" @click.stop="openRunScan(row.url)" />
               </UiTooltip>
               <UiTooltip text="Register site">
                 <UiButton
@@ -397,6 +419,7 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
                   icon="add"
                   :loading="registeringKey === row.key"
                   :aria-label="`Register ${row.name}`"
+                  class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
                   @click.stop="registerDirect(row)"
                 />
               </UiTooltip>

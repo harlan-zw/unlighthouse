@@ -73,15 +73,15 @@ function toggleColorMode() {
       <Footer />
     </template>
     <template #mobile="{ closeNav }">
-      <div class="flex h-full min-h-0 flex-col">
+      <div class="-mt-2 flex h-full min-h-0 flex-col">
         <div class="flex shrink-0 items-center justify-between gap-2 pb-2">
           <BrandLink />
           <UiButton purpose="quiet" icon="close" aria-label="Close navigation menu" class="min-h-11 min-w-11 shrink-0 justify-center" @click="closeNav" />
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto scroll-overlay pt-2 pb-3">
+        <div class="min-h-0 flex-1 overflow-hidden pt-1">
           <AppSidebar @navigate="closeNav" />
         </div>
-        <div class="-mx-5 -mb-3 shrink-0 border-t border-default px-5 py-3">
+        <div class="-mx-5 -mb-3 shrink-0 border-t border-default px-4 py-2">
           <Footer />
         </div>
       </div>
@@ -90,7 +90,7 @@ function toggleColorMode() {
       <ShellHeader />
     </template>
     <div ref="content" class="h-full overflow-auto">
-      <div class="px-3 py-3 sm:px-4" :class="fluid ? 'w-full' : 'mx-auto max-w-7xl'">
+      <div class="px-3 py-2 sm:px-4 sm:py-3" :class="fluid ? 'w-full' : 'mx-auto max-w-7xl'">
         <slot />
       </div>
     </div>

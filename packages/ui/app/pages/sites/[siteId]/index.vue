@@ -34,51 +34,20 @@ const {
   refreshHistory,
 } = useSiteOverview()
 
-usePageTitle(computed(() => `Site Overview - ${formatTitleSite(siteName.value)}`))
+usePageTitle(computed(() => {
+  const siteTitle = formatTitleSite(siteName.value)
+  return siteTitle
+    ? `History - ${siteTitle}`
+    : 'History'
+}))
 const isStatic = useIsStatic()
 const { openRunScan } = useRunScanModal()
 const compareHref = computed(() => latestComparison.value?.to ?? `/sites/${encodeURIComponent(slug)}/compare`)
+const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
 </script>
 
 <template>
   <div class="site-overview space-y-4">
-    <!-- Header -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <UiFavicon :domain="slug" :size="24" :alt="`${siteName} favicon`" class="shrink-0" />
-        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0">
-          <h1 class="text-title truncate">
-            {{ siteName }}
-          </h1>
-          <a :href="siteUrl" target="_blank" rel="noopener noreferrer" class="text-xs font-mono text-muted hover:text-default inline-flex items-center gap-1 truncate">
-            {{ siteUrl }}
-            <UiIcon name="external" class="size-3 shrink-0" />
-          </a>
-        </div>
-      </div>
-      <div v-if="hasBoth || !isStatic" class="flex flex-wrap items-center gap-2">
-        <UTabs
-          v-if="hasBoth"
-          v-model="deviceFilter"
-          :content="false"
-          size="xs"
-          :ui="{ trigger: 'min-h-11 min-w-11 sm:min-h-0 sm:min-w-0' }"
-          :items="[
-            { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
-            { value: 'desktop', label: 'Desktop', icon: 'monitor' },
-          ]"
-        />
-        <template v-if="!isStatic">
-          <UiButton v-if="canCompare" purpose="secondary" size="sm" icon="compare" class="min-h-11 sm:min-h-0" @click="compareLatest">
-            Compare latest two
-          </UiButton>
-          <UiButton purpose="cta" size="sm" icon="radar" class="min-h-11 sm:min-h-0" @click="openRunScan(siteUrl)">
-            Run scan
-          </UiButton>
-        </template>
-      </div>
-    </div>
-
     <QueryError v-if="histError" :error="histError" :on-retry="refreshHistory" />
 
     <UiLoadingState v-else-if="loading" :rows="3" />
@@ -90,8 +59,42 @@ const compareHref = computed(() => latestComparison.value?.to ?? `/sites/${encod
     </UiEmptyState>
 
     <template v-else>
+      <!-- Single-row section toolbar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 class="text-heading text-default">
+            {{ hasTrends ? 'Performance trends' : 'Scans' }}
+          </h1>
+          <UiChip v-if="!hasTrends" purpose="count" size="xs" tabular>
+            {{ pairs.length }}
+          </UiChip>
+        </div>
+
+        <div v-if="hasBoth || !isStatic" class="flex flex-wrap items-center gap-2">
+          <UTabs
+            v-if="hasBoth"
+            v-model="deviceFilter"
+            :content="false"
+            size="xs"
+            :ui="{ trigger: 'min-h-11 min-w-11 sm:min-h-0 sm:min-w-0' }"
+            :items="[
+              { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
+              { value: 'desktop', label: 'Desktop', icon: 'monitor' },
+            ]"
+          />
+          <template v-if="!isStatic">
+            <UiButton v-if="canCompare" purpose="secondary" size="sm" icon="compare" class="min-h-11 sm:min-h-8" @click="compareLatest">
+              Compare latest two
+            </UiButton>
+            <UiButton purpose="cta" size="sm" icon="radar" class="min-h-11 sm:min-h-8" @click="openRunScan(siteUrl)">
+              Run scan
+            </UiButton>
+          </template>
+        </div>
+      </div>
+
       <UiSummaryStrip
-        v-if="!hasScoreTrend && !hasVitalsTrend"
+        v-if="!hasTrends"
         status="neutral"
         title="Trend charts appear after 2 completed scans for this device."
       />
@@ -143,11 +146,16 @@ const compareHref = computed(() => latestComparison.value?.to ?? `/sites/${encod
       </template>
 
       <!-- Scans -->
-      <div>
-        <div class="flex items-center justify-between gap-2 mb-2">
-          <h2 class="text-sm font-medium text-muted">
-            Scans
-          </h2>
+      <section class="space-y-2" :aria-label="hasTrends ? 'Scans' : undefined">
+        <div v-if="hasTrends" class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-heading text-default">
+              Scans
+            </h2>
+            <UiChip purpose="count" size="xs" tabular>
+              {{ pairs.length }}
+            </UiChip>
+          </div>
           <UiButton
             v-if="!isStatic && pairs.length >= 2"
             purpose="link"
@@ -166,7 +174,7 @@ const compareHref = computed(() => latestComparison.value?.to ?? `/sites/${encod
           @rescan="rescan"
           @delete="deleteScan"
         />
-      </div>
+      </section>
     </template>
   </div>
 </template>

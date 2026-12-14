@@ -77,10 +77,23 @@ export function scanSwitchDestination(
   targetScanId: string,
 ): RouteLocationRaw {
   const encodedSite = encodeURIComponent(siteId)
-  const base = `/sites/${encodedSite}/scans/${encodeURIComponent(targetScanId)}`
   const device = route.query?.device === 'mobile' || route.query?.device === 'desktop'
     ? route.query.device
     : undefined
+
+  if (/^\/sites\/[^/]+\/compare\/?$/.test(route.path)) {
+    return {
+      path: `/sites/${encodedSite}/compare`,
+      query: {
+        current: targetScanId,
+        ...(device
+          ? { device }
+          : {}),
+      },
+    }
+  }
+
+  const base = `/sites/${encodedSite}/scans/${encodeURIComponent(targetScanId)}`
   const query = device
     ? { device }
     : undefined
@@ -112,7 +125,7 @@ export function formatScanSwitcherLabel(
   const score = scan.summary?.scoreAverage != null
     ? String(Math.round(scan.summary.scoreAverage * 100))
     : scan.status === 'complete'
-      ? '—'
+      ? '-'
       : scan.status
   parts.push(score)
   return parts.join(' · ')

@@ -6,6 +6,7 @@ const props = defineProps<{
   siteId: string
   siteUrl: string
   scanId: string
+  startedAt?: string | null
 }>()
 
 const emit = defineEmits<{ navigate: [] }>()
@@ -32,13 +33,17 @@ function formatShortDate(iso: string): string {
   return fmtTimestamp(iso, 'short')
 }
 
-const triggerLabel = computed(() => currentScan.value
-  ? formatShortDate(currentScan.value.startedAt)
+const resolvedStartedAt = computed(() => currentScan.value?.startedAt || props.startedAt || null)
+
+const triggerLabel = computed(() => resolvedStartedAt.value
+  ? formatShortDate(resolvedStartedAt.value)
   : props.scanId.slice(0, 8))
 
 const triggerTooltip = computed(() => currentScan.value
   ? formatScanSwitcherLabel(currentScan.value, formatShortDate)
-  : props.scanId)
+  : resolvedStartedAt.value
+    ? fmtTimestamp(resolvedStartedAt.value)
+    : props.scanId)
 
 const dropdownItems = computed<DropdownMenuItem[][]>(() => [
   scans.value.map(scan => ({
@@ -61,17 +66,17 @@ function isActiveItem(item: unknown): boolean {
   <UDropdownMenu
     v-if="scans.length"
     :items="dropdownItems"
-    :content="{ align: 'end', sideOffset: 6 }"
+    :content="{ align: 'start', sideOffset: 6 }"
     :ui="{ content: 'w-72 max-h-80' }"
     :modal="false"
   >
     <UiTooltip :text="triggerTooltip" side="bottom" trigger-as="child">
       <button
         type="button"
-        class="inline-flex min-h-8 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px] text-muted transition-colors hover:bg-elevated hover:text-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented lg:min-h-0"
+        class="inline-flex min-h-11 lg:min-h-7 items-center gap-1 rounded-md px-2 py-1 font-mono text-xs text-muted transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
         aria-label="Switch scan"
       >
-        <span class="truncate max-w-28">{{ triggerLabel }}</span>
+        <span class="truncate max-w-36">{{ triggerLabel }}</span>
         <UiIcon name="chevron-down" class="size-3 shrink-0" aria-hidden="true" />
       </button>
     </UiTooltip>
@@ -80,5 +85,5 @@ function isActiveItem(item: unknown): boolean {
       <UiIcon v-if="isActiveItem(item)" name="check" class="size-3.5 text-highlighted shrink-0" aria-hidden="true" />
     </template>
   </UDropdownMenu>
-  <span v-else class="font-mono text-[11px] text-dimmed">{{ scanId.slice(0, 8) }}</span>
+  <span v-else class="px-1 font-mono text-xs text-muted">{{ triggerLabel }}</span>
 </template>

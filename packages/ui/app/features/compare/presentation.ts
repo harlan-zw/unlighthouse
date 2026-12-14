@@ -1,5 +1,5 @@
 import type { SortingState } from '@tanstack/vue-table'
-import type { Category, CompareRouteRow, Device, ScanSummary } from '@unlighthouse/contracts'
+import type { Category, CompareRouteRow, Device, PackDiff, ScanSummary } from '@unlighthouse/contracts'
 import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
 import type { SemanticStatus } from '#layers/design-system/app/composables/semanticColors'
 import type { CompareDeviceFilter } from './state'
@@ -785,7 +785,7 @@ export function resolveSummaryStats(
     ? scoreSummaryForDevice(currentMeta as Parameters<typeof scoreSummaryForDevice>[0], activeDevice)
     : null
 
-  if (!baseDeviceSummary && !currentDeviceSummary) {
+  if (!baseDeviceSummary || !currentDeviceSummary) {
     return {
       avgScoreDelta: report.summary.avgScoreDelta,
       categoryDeltas: report.summary.categoryDeltas,
@@ -899,4 +899,70 @@ export function formatCheckDelta(
 
 export function compareRowKey(row: { url: string, device: string }): string {
   return `${row.url}|${row.device}`
+}
+
+export function filterSummaryCategoryDeltas<T extends { base: number | null, current: number | null }>(rows: readonly T[]): T[] {
+  return rows.filter(row => row.base != null || row.current != null)
+}
+
+export function filterComparableCwvP75Rows<T extends { baseP75: number | null, currentP75: number | null }>(rows: readonly T[]): T[] {
+  const populated = rows.filter(row => row.baseP75 != null || row.currentP75 != null)
+  return populated.some(row => row.baseP75 != null && row.currentP75 != null)
+    ? populated
+    : []
+}
+
+const CHECK_DISPLAY_LABELS: Record<string, string> = {
+  'cwv': 'Performance metrics',
+  'insights': 'Insights',
+  'images': 'Images',
+  'js-bundle': 'JS Bundle',
+  'a11y-quick-wins': 'Accessibility',
+  'seo-basics': 'SEO',
+  'best-practices': 'Best Practices',
+  'crux': 'CrUX',
+  'agentic-browsing': 'Agentic Browsing',
+  'nuxt': 'Nuxt',
+}
+
+export function formatCheckDisplayName(packName: string): string {
+  return CHECK_DISPLAY_LABELS[packName] ?? packName.replace(/-/g, ' ')
+}
+
+export function hasRealCheckDelta(delta: FormattedCheckDelta): boolean {
+  return delta.hasData && delta.deltaText !== null && delta.deltaText !== '0'
+}
+
+export interface CheckChangeRow<TPack extends PackDiff = PackDiff> {
+  pack: TPack
+  label: string
+  findings: FormattedCheckDelta
+  critical: FormattedCheckDelta
+  wasted: FormattedCheckDelta
+}
+
+export function buildCheckChangeRows<TPack extends PackDiff>(
+  packDiffs: readonly TPack[],
+  fmtBytes: (bytes: number | null | undefined) => string,
+): Array<CheckChangeRow<TPack>> {
+  const rows: Array<CheckChangeRow<TPack>> = []
+  for (const pack of packDiffs) {
+    if (pack.packName === 'cwv' || pack.packName === 'overview' || !pack.hasChanges)
+      continue
+    if (!pack.baseSummary || !pack.currentSummary)
+      continue
+    const findings = formatCheckDelta(pack.baseSummary.findings, pack.currentSummary.findings)
+    const critical = formatCheckDelta(pack.baseSummary.critical, pack.currentSummary.critical, val => String(val), true)
+    const wasted = formatCheckDelta(pack.baseSummary.totalBytesSavable, pack.currentSummary.totalBytesSavable, val => fmtBytes(val), true)
+    if (!hasRealCheckDelta(findings) && !hasRealCheckDelta(critical) && !hasRealCheckDelta(wasted))
+      continue
+    rows.push({
+      pack,
+      label: formatCheckDisplayName(pack.packName),
+      findings,
+      critical,
+      wasted,
+    })
+  }
+  return rows
 }

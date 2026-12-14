@@ -6,14 +6,15 @@ import { useMediaQuery } from '@vueuse/core'
 import CompareRouteDetail from '~/features/compare/components/CompareRouteDetail.vue'
 import CompareThresholdsPopover from '~/features/compare/components/CompareThresholdsPopover.vue'
 import {
+  buildCheckChangeRows,
   CATEGORY_METRICS,
   columnSortingState,
   compareStatusSemantic,
   consistentScoreDeltaPoints,
   createComparePresentation,
   cwvVerdictColor,
+  filterSummaryCategoryDeltas,
   fmtCwvP75,
-  formatCheckDelta,
   formatCompareScanOption,
   formatMetricDelta,
   formatScorePointsDelta,
@@ -220,7 +221,7 @@ const summaryStats = computed(() => report.value
   : null)
 
 const categoryDeltaRows = computed(() =>
-  (summaryStats.value?.categoryDeltas ?? []).map((cd) => {
+  filterSummaryCategoryDeltas(summaryStats.value?.categoryDeltas ?? []).map((cd) => {
     const deltaPts = consistentScoreDeltaPoints(cd.base, cd.current, cd.delta)
     const deltaKlass = deltaPts == null || deltaPts === 0
       ? 'text-muted'
@@ -236,13 +237,9 @@ const categoryDeltaRows = computed(() =>
 )
 
 const checkChangeRows = computed(() =>
-  otherPackChanges.value.map(pack => ({
-    pack,
-    label: pack.packName.replace(/-/g, ' '),
-    to: checkPackTo(pack),
-    findings: formatCheckDelta(pack.baseSummary?.findings, pack.currentSummary?.findings),
-    critical: formatCheckDelta(pack.baseSummary?.critical, pack.currentSummary?.critical, val => String(val), true),
-    wasted: formatCheckDelta(pack.baseSummary?.totalBytesSavable, pack.currentSummary?.totalBytesSavable, val => fmtBytes(val), true),
+  buildCheckChangeRows(otherPackChanges.value, fmtBytes).map(row => ({
+    ...row,
+    to: checkPackTo(row.pack),
   })),
 )
 
@@ -457,10 +454,135 @@ const singleScanCategories = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <UiPageHeader title="Compare scans" flush stack-actions-on-mobile>
-      <template #actions>
-        <div class="flex flex-wrap items-center gap-2">
+  <div class="space-y-3">
+    <!-- Errors surface before empty or comparison states -->
+    <QueryError v-if="currentMetaError" :error="currentMetaError" :on-retry="refreshCurrentMeta" retry-label="Retry current scan" />
+    <QueryError v-if="baseMetaError" :error="baseMetaError" :on-retry="refreshBaseMeta" retry-label="Retry base scan" />
+    <QueryError v-if="historyError" :error="historyError" :on-retry="refreshHistory" retry-label="Retry scan history" />
+
+    <!-- Single-row toolbar: Base [picker] <-> Current [picker] + Device on left, Actions on right -->
+    <section aria-label="Scan pair selection" class="rounded-lg border border-default bg-default p-3">
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-52 sm:max-w-72">
+            <label for="compare-base-scan" class="shrink-0 text-xs font-medium text-muted">Base</label>
+            <UiSelect
+              id="compare-base-scan"
+              :model-value="baseScanId"
+              searchable
+              search-placeholder="Search scans..."
+              value-key="value"
+              :items="baseSelectItems"
+              :filter-fields="['label', 'branch', 'device', 'shortId']"
+              placeholder="Select base scan"
+              aria-label="Base scan"
+              size="sm"
+              class="min-h-11 min-w-0 flex-1 sm:min-h-8"
+              :ui="{ content: 'w-96 max-w-[calc(100vw-2rem)]' }"
+              @update:model-value="onSelectBaseScan"
+            >
+              <template #item="{ item }">
+                <div class="flex min-w-0 flex-1 items-center gap-2 text-xs">
+                  <span class="truncate text-default">{{ item.parts.timestamp }}</span>
+                  <span class="tabular-nums font-medium text-default shrink-0">{{ item.parts.scoreLabel }}</span>
+                  <span class="text-muted shrink-0">{{ item.parts.routeCountLabel }}</span>
+                  <UiChip v-if="item.parts.branch" purpose="tag" size="xs" icon="git" mono>
+                    {{ item.parts.branch }}
+                  </UiChip>
+                  <UiChip purpose="count" size="xs">
+                    {{ item.parts.device }}
+                  </UiChip>
+                  <span class="ml-auto font-mono text-dimmed shrink-0">{{ item.shortId }}</span>
+                </div>
+              </template>
+            </UiSelect>
+
+            <UiTooltip v-if="baseScanId" :text="baseMeta ? `View Base report (${fmtTimestamp(baseMeta.startedAt, 'short')})` : 'View Base report'" trigger-as="child">
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                icon="external"
+                :to="scanLinkPath(encodeURIComponent(siteId), baseScanId)"
+                :aria-label="`Open Base scan ${shortId(baseScanId)}`"
+                class="min-h-11 min-w-11 shrink-0 justify-center sm:min-h-8 sm:min-w-8"
+              />
+            </UiTooltip>
+          </div>
+
+          <div class="flex shrink-0 items-center justify-center">
+            <UiTooltip text="Swap Base and Current" trigger-as="child">
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                icon="compare"
+                :disabled="!baseScanId || !currentScanId"
+                aria-label="Swap Base and Current scans"
+                class="min-h-11 min-w-11 shrink-0 justify-center sm:min-h-8 sm:min-w-8"
+                @click="swapDirection"
+              />
+            </UiTooltip>
+          </div>
+
+          <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-52 sm:max-w-72">
+            <label for="compare-current-scan" class="shrink-0 text-xs font-medium text-muted">Current</label>
+            <UiSelect
+              id="compare-current-scan"
+              :model-value="currentScanId"
+              searchable
+              search-placeholder="Search scans..."
+              value-key="value"
+              :items="currentSelectItems"
+              :filter-fields="['label', 'branch', 'device', 'shortId']"
+              placeholder="Select current scan"
+              aria-label="Current scan"
+              size="sm"
+              class="min-h-11 min-w-0 flex-1 sm:min-h-8"
+              :ui="{ content: 'w-96 max-w-[calc(100vw-2rem)]' }"
+              @update:model-value="onSelectCurrentScan"
+            >
+              <template #item="{ item }">
+                <div class="flex min-w-0 flex-1 items-center gap-2 text-xs">
+                  <span class="truncate text-default">{{ item.parts.timestamp }}</span>
+                  <span class="tabular-nums font-medium text-default shrink-0">{{ item.parts.scoreLabel }}</span>
+                  <span class="text-muted shrink-0">{{ item.parts.routeCountLabel }}</span>
+                  <UiChip v-if="item.parts.branch" purpose="tag" size="xs" icon="git" mono>
+                    {{ item.parts.branch }}
+                  </UiChip>
+                  <UiChip purpose="count" size="xs">
+                    {{ item.parts.device }}
+                  </UiChip>
+                  <span class="ml-auto font-mono text-dimmed shrink-0">{{ item.shortId }}</span>
+                </div>
+              </template>
+            </UiSelect>
+
+            <UiTooltip v-if="currentScanId" :text="currentMeta ? `View Current report (${fmtTimestamp(currentMeta.startedAt, 'short')})` : 'View Current report'" trigger-as="child">
+              <UiButton
+                purpose="quiet"
+                size="xs"
+                icon="external"
+                :to="scanLinkPath(encodeURIComponent(siteId), currentScanId)"
+                :aria-label="`Open Current scan ${shortId(currentScanId)}`"
+                class="min-h-11 min-w-11 shrink-0 justify-center sm:min-h-8 sm:min-w-8"
+              />
+            </UiTooltip>
+          </div>
+
+          <UiTogglePill
+            v-if="hasMultipleDevices"
+            v-model="deviceFilterModel"
+            size="sm"
+            label="Filter comparison by device"
+            class="shrink-0"
+            :options="[
+              { value: '', label: 'All' },
+              { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
+              { value: 'desktop', label: 'Desktop', icon: 'monitor' },
+            ]"
+          />
+        </div>
+
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
           <CompareThresholdsPopover
             :draft-thresholds="draftThresholds"
             :active-threshold-count="activeThresholdCount"
@@ -497,138 +619,6 @@ const singleScanCategories = computed(() => {
             Copy markdown
           </UiButton>
         </div>
-      </template>
-    </UiPageHeader>
-
-    <!-- Errors surface before empty or comparison states -->
-    <QueryError v-if="currentMetaError" :error="currentMetaError" :on-retry="refreshCurrentMeta" retry-label="Retry current scan" />
-    <QueryError v-if="baseMetaError" :error="baseMetaError" :on-retry="refreshBaseMeta" retry-label="Retry base scan" />
-    <QueryError v-if="historyError" :error="historyError" :on-retry="refreshHistory" retry-label="Retry scan history" />
-
-    <!-- Top comparison bar: Base (Before) <-> Current (After) + Device scope -->
-    <section aria-label="Scan pair selection" class="rounded-lg border border-default bg-default p-3">
-      <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
-        <div class="min-w-0 flex-1 space-y-1">
-          <label for="compare-base-scan" class="text-label text-muted block">Base (Before)</label>
-          <div class="flex items-center gap-1.5">
-            <UiSelect
-              id="compare-base-scan"
-              :model-value="baseScanId"
-              searchable
-              search-placeholder="Search scans..."
-              value-key="value"
-              :items="baseSelectItems"
-              :filter-fields="['label', 'branch', 'device', 'shortId']"
-              placeholder="Select base scan"
-              aria-label="Base (Before) scan"
-              size="sm"
-              class="min-h-11 w-full min-w-0 sm:min-h-8"
-              :ui="{ content: 'w-96 max-w-[calc(100vw-2rem)]' }"
-              @update:model-value="onSelectBaseScan"
-            >
-              <template #item="{ item }">
-                <div class="flex min-w-0 flex-1 items-center gap-2 text-xs">
-                  <span class="truncate text-default">{{ item.parts.timestamp }}</span>
-                  <span class="tabular-nums font-medium text-default shrink-0">{{ item.parts.scoreLabel }}</span>
-                  <span class="text-muted shrink-0">{{ item.parts.routeCountLabel }}</span>
-                  <UiChip v-if="item.parts.branch" purpose="tag" size="xs" icon="git" mono>
-                    {{ item.parts.branch }}
-                  </UiChip>
-                  <UiChip purpose="count" size="xs">
-                    {{ item.parts.device }}
-                  </UiChip>
-                  <span class="ml-auto font-mono text-dimmed shrink-0">{{ item.shortId }}</span>
-                </div>
-              </template>
-            </UiSelect>
-
-            <UiTooltip v-if="baseScanId" :text="baseMeta ? `View Base report (${fmtTimestamp(baseMeta.startedAt, 'short')})` : 'View Base report'" trigger-as="child">
-              <UiButton
-                purpose="quiet"
-                size="xs"
-                icon="external"
-                :to="scanLinkPath(encodeURIComponent(siteId), baseScanId)"
-                :aria-label="`Open Base scan ${shortId(baseScanId)}`"
-                class="min-h-11 min-w-11 shrink-0 justify-center sm:min-h-8 sm:min-w-8"
-              />
-            </UiTooltip>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-center lg:pb-0.5">
-          <UiTooltip text="Swap Base and Current" trigger-as="child">
-            <UiButton
-              purpose="quiet"
-              size="xs"
-              icon="i-lucide-arrow-left-right"
-              :disabled="!baseScanId || !currentScanId"
-              aria-label="Swap Base and Current scans"
-              class="min-h-11 min-w-11 shrink-0 justify-center sm:min-h-8 sm:min-w-8"
-              @click="swapDirection"
-            />
-          </UiTooltip>
-        </div>
-
-        <div class="min-w-0 flex-1 space-y-1">
-          <label for="compare-current-scan" class="text-label text-muted block">Current (After)</label>
-          <div class="flex items-center gap-1.5">
-            <UiSelect
-              id="compare-current-scan"
-              :model-value="currentScanId"
-              searchable
-              search-placeholder="Search scans..."
-              value-key="value"
-              :items="currentSelectItems"
-              :filter-fields="['label', 'branch', 'device', 'shortId']"
-              placeholder="Select current scan"
-              aria-label="Current (After) scan"
-              size="sm"
-              class="min-h-11 w-full min-w-0 sm:min-h-8"
-              :ui="{ content: 'w-96 max-w-[calc(100vw-2rem)]' }"
-              @update:model-value="onSelectCurrentScan"
-            >
-              <template #item="{ item }">
-                <div class="flex min-w-0 flex-1 items-center gap-2 text-xs">
-                  <span class="truncate text-default">{{ item.parts.timestamp }}</span>
-                  <span class="tabular-nums font-medium text-default shrink-0">{{ item.parts.scoreLabel }}</span>
-                  <span class="text-muted shrink-0">{{ item.parts.routeCountLabel }}</span>
-                  <UiChip v-if="item.parts.branch" purpose="tag" size="xs" icon="git" mono>
-                    {{ item.parts.branch }}
-                  </UiChip>
-                  <UiChip purpose="count" size="xs">
-                    {{ item.parts.device }}
-                  </UiChip>
-                  <span class="ml-auto font-mono text-dimmed shrink-0">{{ item.shortId }}</span>
-                </div>
-              </template>
-            </UiSelect>
-
-            <UiTooltip v-if="currentScanId" :text="currentMeta ? `View Current report (${fmtTimestamp(currentMeta.startedAt, 'short')})` : 'View Current report'" trigger-as="child">
-              <UiButton
-                purpose="quiet"
-                size="xs"
-                icon="external"
-                :to="scanLinkPath(encodeURIComponent(siteId), currentScanId)"
-                :aria-label="`Open Current scan ${shortId(currentScanId)}`"
-                class="min-h-11 min-w-11 shrink-0 justify-center sm:min-h-8 sm:min-w-8"
-              />
-            </UiTooltip>
-          </div>
-        </div>
-
-        <div v-if="hasMultipleDevices" class="space-y-1 shrink-0">
-          <span class="text-label text-muted block">Device</span>
-          <UiTogglePill
-            v-model="deviceFilterModel"
-            size="sm"
-            label="Filter comparison by device"
-            :options="[
-              { value: '', label: 'All' },
-              { value: 'mobile', label: 'Mobile', icon: 'smartphone' },
-              { value: 'desktop', label: 'Desktop', icon: 'monitor' },
-            ]"
-          />
-        </div>
       </div>
     </section>
 
@@ -659,9 +649,9 @@ const singleScanCategories = computed(() => {
     <!-- Empty state: missing Base (either 1 scan total or viewing oldest scan) -->
     <div v-else-if="pairCompatibility._tag === 'missing-base' && !historyError && !currentMetaError" class="mx-auto max-w-2xl space-y-4 py-8">
       <UiEmptyState
-        icon="i-lucide-arrow-left-right"
+        icon="compare"
         :title="otherScans.length ? 'Choose a Base scan' : 'Run one more scan to create a baseline'"
-        :description="otherScans.length ? 'No older completed scan exists before this run. Pick any scan in Base (Before) above.' : 'This site has one completed scan. Run another scan to compare changes.'"
+        :description="otherScans.length ? 'No older completed scan exists before this run. Pick any scan in Base above.' : 'This site has one completed scan. Run another scan to compare changes.'"
         compact
       >
         <UiButton v-if="!otherScans.length && !isStatic" purpose="cta" icon="radar" @click="openRunScan(runScanPrefill)">
@@ -766,7 +756,7 @@ const singleScanCategories = computed(() => {
         :animated="false"
       >
         <template #action>
-          <UiButton purpose="secondary" size="xs" icon="i-lucide-arrow-left-right" @click="swapDirection">
+          <UiButton purpose="secondary" size="xs" icon="compare" @click="swapDirection">
             Swap scans
           </UiButton>
         </template>
@@ -814,8 +804,8 @@ const singleScanCategories = computed(() => {
       <!-- 2-Tier Summary -->
       <section aria-label="Comparison summary" class="rounded-lg border border-default bg-default divide-y divide-default">
         <!-- Tier 1: Verdict, status filter pills, and category deltas -->
-        <div class="p-3 space-y-3">
-          <div class="flex flex-wrap items-center gap-3">
+        <div class="space-y-2 p-3">
+          <div class="flex flex-wrap items-center gap-2">
             <UiStatusBadge v-if="verdict" prominent :status="verdict.semantic" :label="verdict.text" />
 
             <div class="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter routes by change status">
@@ -933,10 +923,10 @@ const singleScanCategories = computed(() => {
         <!-- Tier 2: Performance metrics (CWV p75) -->
         <div
           v-if="cwvP75Rows.length"
-          class="px-3 py-2 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs bg-muted/20"
+          class="flex flex-wrap items-center gap-x-4 gap-y-1.5 bg-muted/20 px-3 py-2 text-xs"
         >
           <span class="text-label text-muted shrink-0">
-            Performance metrics (CWV p75)
+            Performance metrics (p75)
           </span>
           <div v-for="row in cwvP75Rows" :key="row.metric" class="flex items-center gap-1.5">
             <span class="font-medium uppercase">{{ row.label }}</span>
@@ -960,14 +950,11 @@ const singleScanCategories = computed(() => {
               <UiIcon name="info" class="size-3 text-dimmed" />
             </UiTooltip>
           </div>
-          <span class="ml-auto text-muted">
-            p75 across measured URLs
-          </span>
         </div>
       </section>
 
       <!-- Check changes (collapsible) -->
-      <section v-if="otherPackChanges.length" aria-label="Check changes" class="rounded-lg border border-default bg-default overflow-hidden">
+      <section v-if="checkChangeRows.length" aria-label="Check changes" class="rounded-lg border border-default bg-default overflow-hidden">
         <button
           type="button"
           class="px-3 py-2 w-full min-h-11 sm:min-h-8 flex items-center gap-2 hover:bg-elevated/40 transition-colors text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
@@ -976,9 +963,9 @@ const singleScanCategories = computed(() => {
           @click="showPackDetails = !showPackDetails"
         >
           <UiIcon name="chevron-right" class="size-3.5 shrink-0 text-muted transition-transform" :class="{ 'rotate-90': showPackDetails }" />
-          <span class="shrink-0 whitespace-nowrap font-medium text-default">{{ otherPackChanges.length }} check{{ otherPackChanges.length === 1 ? '' : 's' }} changed</span>
+          <span class="shrink-0 whitespace-nowrap font-medium text-default">{{ checkChangeRows.length }} check{{ checkChangeRows.length === 1 ? '' : 's' }} changed</span>
           <span class="text-muted truncate">
-            {{ otherPackChanges.map(p => p.packName.replace(/-/g, ' ')).join(', ') }}
+            {{ checkChangeRows.map(row => row.label).join(', ') }}
           </span>
         </button>
 
@@ -1007,7 +994,7 @@ const singleScanCategories = computed(() => {
             </template>
 
             <tr v-for="item in checkChangeRows" :key="item.pack.packName" class="border-b border-default last:border-0">
-              <UiTableTd size="xs" class="font-medium capitalize">
+              <UiTableTd size="xs" class="font-medium">
                 <NuxtLink
                   v-if="item.to"
                   :to="item.to"
@@ -1017,9 +1004,6 @@ const singleScanCategories = computed(() => {
                   <UiIcon name="arrow-up-right" class="size-3 text-muted" aria-hidden="true" />
                 </NuxtLink>
                 <span v-else>{{ item.label }}</span>
-                <UiChip v-if="!item.pack.base" purpose="tag" size="xs" class="ml-1.5">
-                  New
-                </UiChip>
               </UiTableTd>
 
               <UiTableTd

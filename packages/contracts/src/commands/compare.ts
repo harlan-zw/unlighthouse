@@ -201,6 +201,7 @@ export const CompareDetail = defineCommand({
   output: z.object({
     baseScanId: ScanIdSchema,
     currentScanId: ScanIdSchema,
+    device: DeviceSchema.optional(),
     summary: z.object({
       totalRoutes: z.number().int().nonnegative(),
       changedRoutes: z.number().int().nonnegative(),
