@@ -77,7 +77,7 @@ const section = computed(() => {
       <UiButton
         v-if="!isStatic"
         purpose="quiet"
-        icon="radar"
+        icon="play"
         aria-label="Run scan"
         class="min-h-11 min-w-11 justify-center"
         @click="openRunScan(currentSiteUrl)"

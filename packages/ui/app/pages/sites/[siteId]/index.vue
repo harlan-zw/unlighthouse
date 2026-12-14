@@ -85,7 +85,7 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
             <UiButton v-if="canCompare" purpose="secondary" size="sm" icon="compare" class="min-h-11 sm:min-h-8" @click="compareLatest">
               Compare latest two
             </UiButton>
-            <UiButton purpose="cta" size="sm" icon="radar" class="min-h-11 sm:min-h-8" @click="openRunScan(siteUrl)">
+            <UiButton purpose="cta" size="sm" class="min-h-11 sm:min-h-8" @click="openRunScan(siteUrl)">
               Run scan
             </UiButton>
           </template>

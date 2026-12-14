@@ -716,7 +716,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
         description="Compare needs at least two completed scans with audited routes."
         compact
       >
-        <UiButton v-if="!isStatic" purpose="cta" icon="radar" @click="openRunScan(runScanPrefill)">
+        <UiButton v-if="!isStatic" purpose="cta" @click="openRunScan(runScanPrefill)">
           Run first scan
         </UiButton>
       </UiEmptyState>
@@ -730,7 +730,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
         :description="otherScans.length ? 'No older completed scan exists before this run. Pick any scan in Base above.' : 'This site has one completed scan. Run another scan to compare changes.'"
         compact
       >
-        <UiButton v-if="!otherScans.length && !isStatic" purpose="cta" icon="radar" @click="openRunScan(runScanPrefill)">
+        <UiButton v-if="!otherScans.length && !isStatic" purpose="cta" @click="openRunScan(runScanPrefill)">
           Run another scan
         </UiButton>
       </UiEmptyState>
