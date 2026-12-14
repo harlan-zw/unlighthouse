@@ -298,7 +298,7 @@ function buildStaticPackRegistry(snapshot: StaticSnapshot, provided?: PackRegist
   const extraPacks: Pack<unknown>[] = []
   const seen = new Set<string>()
   for (const run of snapshot.packRuns) {
-    const baseName = run.packName.split('@')[0]
+    const baseName = run.packName.replace(/@(?:mobile|desktop)$/, '')
     if (!baseName || seen.has(baseName))
       continue
     if (provided?.get(baseName) || (!provided && getPack(baseName)))

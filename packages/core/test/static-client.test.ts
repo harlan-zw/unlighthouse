@@ -488,4 +488,56 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
       })
     }
   })
+
+  it('registers scoped third-party custom packs offline when built from snapshot packRuns', async () => {
+    const scopedName = '@unlighthouse-pack/security-headers'
+    const scopedPack: Pack<unknown> = {
+      name: scopedName,
+      description: 'Scoped custom check',
+      version: '1.0.0',
+      reportSchema: z.object({
+        routesAnalysed: z.number(),
+        findings: z.array(z.object({
+          severity: z.string(),
+        })),
+      }),
+      reconciler: async ctx => ({
+        routesAnalysed: ctx.routes.length,
+        findings: [],
+      }),
+      ui: { tab: 'Security', icon: 'shield-check' },
+    }
+    const registry = createPackRegistry([scopedPack])
+    const storage = memoryStorage()
+    await storage.scans.create(makeScan({
+      device: 'matrix',
+      summary: {
+        total: 2,
+        completed: 2,
+        errored: 0,
+        devices: ['mobile', 'desktop'],
+      },
+    }))
+    await storage.routes.putBatch(SCAN_ID, 'mobile', [
+      makeRoute('/', 0.9),
+    ])
+    await storage.routes.putBatch(SCAN_ID, 'desktop', [
+      makeRoute('/', 0.95),
+    ])
+
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config,
+      packRegistry: registry,
+    })
+
+    const api = createStaticClient(snapshot)
+    const listed = await api['pack.list']({})
+    expect(listed.packs.map(p => p.name)).toContain(scopedName)
+
+    const run = await api['pack.run']({ scanId: SCAN_ID, pack: scopedName, device: 'desktop' })
+    expect(run.cache).toBe('hit')
+    expect(run.report).toEqual({ routesAnalysed: 1, findings: [] })
+  })
 })

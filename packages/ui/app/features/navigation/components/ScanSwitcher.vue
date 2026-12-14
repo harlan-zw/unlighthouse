@@ -39,15 +39,20 @@ const { data: siteHistory } = useApiQuery(
   'history.list',
   () => ({ site: props.siteUrl, page: 1, pageSize: 20 }),
   {
-    enabled: computed(() => Boolean(props.siteUrl && globalHistory.value && matchedGlobalScans.value.length === 0)),
+    enabled: computed(() => Boolean(props.siteUrl)),
   },
 )
 
-const scans = computed(() =>
-  matchedGlobalScans.value.length > 0
-    ? matchedGlobalScans.value.slice(0, 20)
-    : (siteHistory.value?.items ?? []),
-)
+const scans = computed(() => {
+  const byId = new Map<string, (typeof matchedGlobalScans.value)[number]>()
+  for (const scan of siteHistory.value?.items ?? [])
+    byId.set(scan.scanId, scan)
+  for (const scan of matchedGlobalScans.value)
+    byId.set(scan.scanId, scan)
+  return Array.from(byId.values())
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    .slice(0, 20)
+})
 const currentScan = computed(() => scans.value.find(scan => scan.scanId === props.scanId))
 
 function formatShortDate(iso: string): string {

@@ -350,17 +350,11 @@ async function waitForScanTerminalResult(
   return finalResult
 }
 
-function buildCommandArgs(name: CommandName, flags: ArgsDef): ArgsDef {
+function buildCommandArgs(_name: CommandName, flags: ArgsDef): ArgsDef {
   const commandArgs: ArgsDef = { ...flags }
   for (const [key, def] of Object.entries(SHARED_CONTEXT_FLAGS)) {
     if (!(key in commandArgs))
       commandArgs[key] = def
-  }
-  if (name === 'scan.start' && !('detach' in commandArgs)) {
-    commandArgs.detach = {
-      type: 'boolean',
-      description: 'Return immediately with scanId without waiting for scan completion.',
-    }
   }
   return commandArgs
 }
@@ -385,7 +379,7 @@ function leafCommand(name: CommandName, cmd: Command, flags: ArgsDef, opts: CliP
         const raw = argsToInput(cmd.input, args as Record<string, unknown>)
         const result = await executor.execute(name, raw, getCtx)
 
-        if (name === 'scan.start' && (args as Record<string, unknown>).detach !== true) {
+        if (name === 'scan.start') {
           const finalWithErr = await waitForScanTerminalResult(
             result as Record<string, unknown> & { scanId: string },
             resolvedCtx,

@@ -122,7 +122,7 @@ describe('cli help, ROOT_ARGS, and subcommand context flags', () => {
     expect(usage).toContain('off by default')
   })
 
-  it('documents shared context flags and --detach on projected subcommands', async () => {
+  it('documents shared context flags on projected subcommands', async () => {
     const { subCommands } = projectCliCommands({
       handlers: {} as HandlerMap,
       createCtx: () => ({} as HandlerCtx),
@@ -130,7 +130,7 @@ describe('cli help, ROOT_ARGS, and subcommand context flags', () => {
     })
     const scan = subCommands.scan as { subCommands: Record<string, CommandDef> }
     const startUsage = await renderUsage(scan.subCommands.start!)
-    expect(startUsage).toContain('--detach')
+    expect(startUsage).not.toContain('--detach')
     expect(startUsage).toContain('--root')
     expect(startUsage).toContain('--agent')
     expect(startUsage).toContain('--no-agent')
@@ -314,29 +314,6 @@ describe('projected scan start lifecycle', () => {
         scanId: 'scan-123',
         status: 'complete',
       }),
-    ])
-  })
-
-  it('returns immediately with scanId when --detach is passed', async () => {
-    const onComplete = vi.fn()
-    const { startCmd, emitted, getStatusChecks } = makeScanProjection({
-      terminalStatus: 'complete',
-      onComplete,
-    })
-
-    await runCommand(startCmd, {
-      rawArgs: ['--site', 'https://example.com', '--detach'],
-    })
-
-    expect(getStatusChecks()).toBe(0)
-    expect(onComplete).toHaveBeenCalledOnce()
-    expect(emitted).toEqual([
-      {
-        scanId: 'scan-123',
-        site: 'https://example.com',
-        mode: 'site',
-        startedAt: '2026-12-14T00:00:00.000Z',
-      },
     ])
   })
 
