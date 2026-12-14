@@ -162,7 +162,7 @@ const itemSizeClass = computed(() => {
     : 'shrink-0 whitespace-nowrap h-[38px] min-w-[38px] sm:h-[26px] sm:min-w-auto px-2.5 gap-1.5 text-xs rounded-[6px]'
 })
 
-const activeTileSurface = 'bg-default dark:bg-elevated ring-1 ring-default/80 dark:ring-accented/75 shadow-[0_1px_2px_rgba(15,14,24,0.08)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.07)]'
+const activeTileSurface = 'bg-[var(--ui-segmented-active-bg,var(--ui-bg))] dark:bg-[var(--ui-segmented-active-bg,var(--ui-bg-elevated))] ring-1 ring-default/80 dark:ring-accented/75 shadow-[0_1px_2px_rgba(15,14,24,0.08)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.07)]'
 </script>
 
 <template>
@@ -171,7 +171,7 @@ const activeTileSurface = 'bg-default dark:bg-elevated ring-1 ring-default/80 da
     :model-value="String(modelValue)"
     type="single"
     :aria-label="label"
-    class="ui-toggle-pill relative isolate bg-elevated/85 dark:bg-[color-mix(in_oklab,var(--ui-bg)_82%,black)] ring-1 ring-inset ring-default/80 dark:ring-default shadow-[inset_0_1px_1px_rgba(15,14,24,0.04)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]"
+    class="ui-toggle-pill relative isolate bg-[var(--ui-segmented-track-bg,color-mix(in_oklab,var(--ui-bg-elevated)_85%,transparent))] dark:bg-[var(--ui-segmented-track-bg,color-mix(in_oklab,var(--ui-bg)_82%,black))] ring-1 ring-inset ring-default/80 dark:ring-default shadow-[inset_0_1px_1px_rgba(15,14,24,0.04)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]"
     :class="rootClass"
     @update:model-value="onUpdate"
   >

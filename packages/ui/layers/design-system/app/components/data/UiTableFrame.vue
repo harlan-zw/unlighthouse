@@ -69,7 +69,7 @@ onMounted(measure)
     class="w-full overscroll-x-contain"
     :class="[
       contained ? 'overflow-auto' : overflowing ? 'overflow-x-auto' : 'overflow-x-visible',
-      bordered ? 'rounded-xl border border-default bg-default' : '',
+      bordered ? 'rounded-xl border border-default bg-[var(--ui-table-bg,var(--ui-bg))]' : '',
     ]"
   >
     <slot />
@@ -99,12 +99,12 @@ onMounted(measure)
   position: sticky;
   inset-block-start: var(--ui-table-sticky-top, 0px);
   z-index: 10;
-  background: var(--ui-bg);
+  background: var(--ui-table-head-bg, var(--ui-bg));
 }
 
 :deep(thead th) {
   border-block-end: 1px solid var(--ui-border);
-  background: var(--ui-bg);
+  background: var(--ui-table-head-bg, var(--ui-bg));
 }
 
 /*
@@ -131,7 +131,7 @@ onMounted(measure)
 }
 
 [data-compact] :deep(thead th) {
-  background: var(--ui-bg-muted);
+  background: var(--ui-table-compact-head-bg, var(--ui-bg-muted));
   text-transform: none;
   letter-spacing: 0;
   font-size: 11px;
@@ -166,7 +166,7 @@ onMounted(measure)
 
 [data-row-hover] :deep(tbody > tr:not(.spacer):not(.expanded-row):not([data-state='selected']):hover > :is(th, td)),
 [data-row-hover] :deep(tbody > tr:not(.spacer):not(.expanded-row):not([data-state='selected']):focus-visible > :is(th, td)) {
-  background: var(--ui-bg-muted);
+  background: var(--ui-table-row-hover-bg, var(--ui-hover-bg, var(--ui-bg-muted)));
 }
 
 [data-row-hover] :deep(tbody > tr:not(.spacer):not(.expanded-row):not([data-state='selected']):hover > :is(th, td):first-child),

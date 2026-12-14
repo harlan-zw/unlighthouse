@@ -47,6 +47,7 @@
   --ui-hover-bg: color-mix(in oklab, var(--ui-bg-accented) 55%, transparent);
   --ui-segmented-track-bg: var(--ui-bg-muted);
   --ui-segmented-active-bg: #FFFFFF;
+  --ui-table-bg: var(--ui-card-bg);
   --ui-light-text: #27272A;
   --ui-light-text-highlighted: #111316;
   --ui-light-text-dimmed: #52525B;
@@ -79,44 +80,15 @@
   --ui-hover-bg: color-mix(in oklab, var(--ui-bg-accented) 75%, transparent);
   --ui-segmented-track-bg: var(--ui-bg-sunken);
   --ui-segmented-active-bg: var(--ui-bg-accented);
+  --ui-table-bg: var(--ui-card-bg);
 }
 
-/* Route UiTogglePill track and active thumb through the segmented surface tokens
-   in both modes so light Warm Chalk doesn't invert and dark mode lifts above L1 cards. */
-.ui-toggle-pill {
-  background-color: var(--ui-segmented-track-bg);
-}
-.ui-toggle-pill [data-toggle-thumb],
-.ui-toggle-pill [data-toggle-active].bg-default {
-  background-color: var(--ui-segmented-active-bg);
-}
-
-/* Secondary (`neutral/outline`) and quiet (`neutral/ghost`) UiButtons inherit
-   bg-default + hover:bg-elevated from the DS layer's white-canvas app.config.
-   Route them through --ui-control-bg / --ui-hover-bg so secondary buttons lift
-   above cards in Warm Chalk and hover stays visible inside L1/L2 cards. */
-.ui-motion-button__btn.bg-default.ring-default:not(:disabled):not([aria-disabled="true"]) {
-  background-color: var(--ui-control-bg);
-}
-.ui-motion-button__btn.bg-default.ring-default:not(:disabled):not([aria-disabled="true"]):is(:hover, :active),
-.ui-motion-button__btn:not(.bg-default):not(.bg-inverted)[class*="hover:bg-elevated"]:not(:disabled):not([aria-disabled="true"]):hover {
-  background-color: var(--ui-hover-bg);
-}
-
-/* Keep bordered tables on L1 card surface, match sticky table headers to their
-   enclosing card/bordered surface instead of cutting a darker L0 stripe across
-   the top, and use --ui-hover-bg so dark-mode row hover lifts instead of sinking. */
+/* Match sticky table headers to their enclosing card or bordered frame so
+   headers inside L1 cards do not paint an L0 canvas stripe across the top. */
+[data-ui-card],
 :is([data-ui="UiTable"], [data-ui="UiTableShell"])[data-bordered] {
-  background-color: var(--ui-card-bg);
-}
-:is([data-ui-card] :is([data-ui="UiTable"], [data-ui="UiTableShell"]), :is([data-ui="UiTable"], [data-ui="UiTableShell"])[data-bordered]) :is(thead, thead th) {
-  background-color: var(--ui-card-bg);
-}
-:is([data-ui-card] :is([data-ui="UiTable"], [data-ui="UiTableShell"])[data-compact], :is([data-ui="UiTable"], [data-ui="UiTableShell"])[data-bordered][data-compact]) thead th {
-  background-color: var(--ui-card-bg-subtle);
-}
-:is([data-ui="UiTable"], [data-ui="UiTableShell"])[data-row-hover] tbody > tr:not(.spacer):not(.expanded-row):not([data-state='selected']):is(:hover, :focus-visible) > :is(th, td) {
-  background-color: var(--ui-hover-bg);
+  --ui-table-head-bg: var(--ui-card-bg);
+  --ui-table-compact-head-bg: var(--ui-card-bg-subtle);
 }
 
 /* Render expanded rows inside bordered tables flush against the card surface
@@ -139,23 +111,4 @@
    Dark mode keeps bg-default so chips stay distinct from the L1 card fill. */
 :root:not(.dark) [data-ui-card] span.inline-flex.items-center.font-medium.whitespace-nowrap.rounded-md.border.bg-default {
   background-color: var(--ui-control-bg);
-}
-
-/* Match floating overlays (UiTooltip, UiPopover, UiChartTooltip, dropdown/select
-   menus, Unovis) to L3 overlay surface and browser autofill to --ui-input-bg.
-   Attribute selector lifts specificity above UiTooltip.vue's later component CSS. */
-.ui-tooltip-content[role="tooltip"],
-.ui-popover-content {
-  background-color: var(--ui-overlay-bg);
-}
-:is(.unovis-xy-container, .unovis-single-container, .unovis-tooltip, .vis-tooltip) {
-  --vis-tooltip-background-color: var(--ui-overlay-bg);
-}
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus,
-textarea:-webkit-autofill,
-select:-webkit-autofill {
-  -webkit-box-shadow: 0 0 0 1000px var(--ui-input-bg) inset;
-  box-shadow: 0 0 0 1000px var(--ui-input-bg) inset;
 }

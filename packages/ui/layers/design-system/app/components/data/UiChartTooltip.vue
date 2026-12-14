@@ -131,7 +131,7 @@ onBeforeUnmount(() => {
         :data-visible="visible || undefined"
       >
         <div
-          class="ui-popover-content min-w-[120px] max-w-[280px] rounded-md bg-default text-default ring ring-default transition-transform duration-150 ease-out motion-reduce:transition-none"
+          class="ui-popover-content min-w-[120px] max-w-[280px] rounded-md bg-[var(--ui-overlay-bg,var(--ui-bg))] text-default ring ring-default transition-transform duration-150 ease-out motion-reduce:transition-none"
           :class="PLACEMENT_CLASS[placement ?? 'above']"
         >
           <div

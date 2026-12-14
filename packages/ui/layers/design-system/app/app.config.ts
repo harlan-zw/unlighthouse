@@ -57,8 +57,8 @@ export default {
         },
         variant: {
           solid: '',
-          outline: 'ring-default hover:bg-elevated',
-          ghost: 'hover:bg-elevated',
+          outline: 'ring-default hover:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))]',
+          ghost: 'hover:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))]',
           link: '',
         },
       },
@@ -88,12 +88,12 @@ export default {
         {
           color: 'neutral',
           variant: 'outline',
-          class: 'bg-default ring-default text-highlighted hover:bg-elevated hover:ring-accented active:bg-elevated disabled:bg-default disabled:ring-default disabled:text-muted aria-disabled:bg-default aria-disabled:ring-default aria-disabled:text-muted focus-visible:ring-accented transition-[background-color,box-shadow,color] duration-150',
+          class: 'bg-[var(--ui-control-bg,var(--ui-bg))] ring-default text-highlighted hover:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))] hover:ring-accented active:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))] disabled:bg-[var(--ui-control-bg,var(--ui-bg))] disabled:ring-default disabled:text-muted aria-disabled:bg-[var(--ui-control-bg,var(--ui-bg))] aria-disabled:ring-default aria-disabled:text-muted focus-visible:ring-accented transition-[background-color,box-shadow,color] duration-150',
         },
         {
           color: 'neutral',
           variant: 'ghost',
-          class: 'text-muted hover:text-highlighted hover:bg-elevated disabled:text-muted disabled:bg-transparent aria-disabled:text-muted aria-disabled:bg-transparent transition-colors duration-150',
+          class: 'text-muted hover:text-highlighted hover:bg-[var(--ui-hover-bg,var(--ui-bg-elevated))] disabled:text-muted disabled:bg-transparent aria-disabled:text-muted aria-disabled:bg-transparent transition-colors duration-150',
         },
         // Primary subtle/soft — keep monochrome. Nuxt UI's defaults pull
         // bg-primary-50 + text-primary-700 (violet); we redirect to the
@@ -208,12 +208,12 @@ export default {
     input: {
       slots: {
         root: 'w-full',
-        base: 'w-full rounded-md bg-muted placeholder:text-dimmed',
+        base: 'w-full rounded-md bg-[var(--ui-input-bg,var(--ui-bg-muted))] placeholder:text-dimmed',
       },
       variants: {
         variant: {
-          outline: 'ring-default focus-visible:ring-accented',
-          subtle: 'bg-muted ring-default',
+          outline: 'bg-[var(--ui-input-bg,var(--ui-bg))] ring-default focus-visible:ring-accented',
+          subtle: 'bg-[var(--ui-input-bg,var(--ui-bg-muted))] ring-default',
         },
       },
       compoundVariants: [
@@ -231,11 +231,11 @@ export default {
     textarea: {
       slots: {
         root: 'w-full',
-        base: 'w-full rounded-md bg-muted placeholder:text-dimmed',
+        base: 'w-full rounded-md bg-[var(--ui-input-bg,var(--ui-bg-muted))] placeholder:text-dimmed',
       },
       variants: {
         variant: {
-          outline: 'ring-default focus-visible:ring-accented',
+          outline: 'bg-[var(--ui-input-bg,var(--ui-bg))] ring-default focus-visible:ring-accented',
         },
       },
     },
@@ -245,10 +245,12 @@ export default {
     select: {
       slots: {
         base: 'w-full rounded-md',
+        content: 'bg-[var(--ui-overlay-bg,var(--ui-bg))]',
+        arrow: 'fill-[var(--ui-overlay-bg,var(--ui-bg))]',
       },
       variants: {
         variant: {
-          outline: 'ring-default focus-visible:ring-accented',
+          outline: 'bg-[var(--ui-input-bg,var(--ui-bg))] ring-default focus-visible:ring-accented',
         },
       },
     },
@@ -332,8 +334,8 @@ export default {
     // Tooltip - Subtle border, adapts to light/dark
     tooltip: {
       slots: {
-        content: 'bg-muted text-highlighted ring-default rounded-lg',
-        arrow: 'fill-[var(--ui-bg-muted)]',
+        content: 'bg-[var(--ui-overlay-bg,var(--ui-bg-muted))] text-highlighted ring-default rounded-lg',
+        arrow: 'fill-[var(--ui-overlay-bg,var(--ui-bg-muted))]',
       },
     },
 
@@ -342,7 +344,8 @@ export default {
     // Style only; behaviour stays default Nuxt UI v4 / Reka.
     dropdownMenu: {
       slots: {
-        content: 'ui-popover-content ring-accented dark:bg-muted',
+        content: 'ui-popover-content ring-accented bg-[var(--ui-overlay-bg,var(--ui-bg))] dark:bg-[var(--ui-overlay-bg,var(--ui-bg-muted))]',
+        arrow: 'fill-[var(--ui-overlay-bg,var(--ui-bg))]',
         item: 'ui-dropdown-item rounded-md transition-colors items-center',
         itemLeadingIcon: 'ui-dropdown-lead-icon !size-3 text-dimmed group-data-highlighted:!text-default',
         itemLabel: 'tracking-[-0.005em]',
@@ -355,14 +358,15 @@ export default {
     // Popover — same chrome treatment as dropdown/tooltip.
     popover: {
       slots: {
-        content: 'ui-popover-content ring-accented dark:bg-muted',
+        content: 'ui-popover-content ring-accented bg-[var(--ui-overlay-bg,var(--ui-bg))] dark:bg-[var(--ui-overlay-bg,var(--ui-bg-muted))]',
+        arrow: 'fill-[var(--ui-overlay-bg,var(--ui-bg))]',
       },
     },
 
     // ContextMenu — match dropdown chrome.
     contextMenu: {
       slots: {
-        content: 'ui-popover-content ring-accented dark:bg-muted',
+        content: 'ui-popover-content ring-accented bg-[var(--ui-overlay-bg,var(--ui-bg))] dark:bg-[var(--ui-overlay-bg,var(--ui-bg-muted))]',
         item: 'ui-dropdown-item rounded-md transition-colors items-center',
         itemLeadingIcon: 'ui-dropdown-lead-icon !size-3 text-dimmed',
       },
@@ -405,7 +409,7 @@ export default {
       slots: {
         root: 'border-default',
         item: 'border-default',
-        trigger: 'text-highlighted hover:bg-muted',
+        trigger: 'text-highlighted hover:bg-[var(--ui-hover-bg,var(--ui-bg-muted))]',
         content: 'text-muted',
       },
     },
@@ -456,9 +460,15 @@ export default {
     // SelectMenu - Dropdown with semantic tokens + overlay chrome
     selectMenu: {
       slots: {
-        content: 'bg-muted ring-accented ui-popover-content',
+        content: 'bg-[var(--ui-overlay-bg,var(--ui-bg-muted))] ring-accented ui-popover-content',
+        arrow: 'fill-[var(--ui-overlay-bg,var(--ui-bg))]',
         item: 'ui-dropdown-item rounded-md text-toned data-[highlighted]:text-highlighted',
         itemLeadingIcon: 'ui-dropdown-lead-icon !size-3 text-dimmed',
+      },
+      variants: {
+        variant: {
+          outline: 'bg-[var(--ui-input-bg,var(--ui-bg))]',
+        },
       },
     },
     contentNavigation: {
