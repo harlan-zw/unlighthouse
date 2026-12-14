@@ -464,6 +464,13 @@ async function collectCategorySummaries(
   scanId: ScanId,
   device?: Device,
 ): Promise<CommandOutput<typeof ScanCategories>['categories']> {
+  const cacheKey = device
+    ? `${scanId}@${device}`
+    : scanId
+  const cached = ctx.staticCategories?.[cacheKey]
+  if (cached)
+    return cached
+
   const { items: routes } = await ctx.storage.routes.listForScan(scanId, { page: 1, pageSize: 10_000 })
   const filtered = device
     ? routes.filter(r => r.device === device)

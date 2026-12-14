@@ -654,7 +654,11 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
       },
     })
 
-    // Overview category summary resolves from precomputed snapshot.categories with zero blob fetches.
+    // Overview reads `scan.summary` (unscoped and device-scoped) and `scan.categories` with zero blob fetches.
+    const summaryUnscoped = await api['scan.summary']({ scanId: SCAN_ID })
+    expect(summaryUnscoped.categoryFractions?.performance).toEqual({ passing: 1, total: 1 })
+    const summaryMobile = await api['scan.summary']({ scanId: SCAN_ID, device: 'mobile' })
+    expect(summaryMobile.categoryFractions?.performance).toEqual({ passing: 1, total: 1 })
     const categories = await api['scan.categories']({ scanId: SCAN_ID })
     expect(categories.categories).toEqual([
       expect.objectContaining({ id: 'performance', passingCount: 1, failingCount: 0 }),
@@ -673,5 +677,14 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
     // Subsequent call hits the in-memory cache without re-fetching.
     await api['route.audits']({ scanId: SCAN_ID, url: 'https://example.com/', device: 'mobile' })
     expect(fetchedUrls).toEqual(['/assets/blobs/root-mobile.json'])
+
+    // Failed blob fetches degrade cleanly to missing blobs instead of rejecting the command.
+    const failingApi = createStaticClient(externalSnapshot, {
+      fetchBlob: async () => {
+        throw new Error('offline network error')
+      },
+    })
+    const degraded = await failingApi['route.audits']({ scanId: SCAN_ID, url: 'https://example.com/', device: 'mobile' })
+    expect(degraded.audits).toEqual([])
   })
 })

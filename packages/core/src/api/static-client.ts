@@ -147,7 +147,7 @@ export async function buildStaticSnapshot(opts: {
     catch (err) {
       logOperationalWarn('host.static_snapshot_categories_failed', err, { scanId }, opts.logger)
     }
-    for (const device of perDeviceTargets) {
+    for (const device of scanDevices) {
       try {
         const scoped = await executor.execute('scan.categories', { scanId, device }, ctx)
         if ('categories' in scoped)
@@ -252,10 +252,16 @@ export type StaticBlobFetcher = (url: string) => Promise<Uint8Array | null>
 async function defaultFetchBlob(url: string): Promise<Uint8Array | null> {
   if (typeof globalThis.fetch !== 'function')
     return null
-  const res = await globalThis.fetch(url)
-  if (!res.ok)
+  try {
+    const res = await globalThis.fetch(url)
+    if (!res.ok)
+      return null
+    return new Uint8Array(await res.arrayBuffer())
+  }
+  catch {
+    // Treat transient network failures as missing blobs so read commands degrade cleanly.
     return null
-  return new Uint8Array(await res.arrayBuffer())
+  }
 }
 
 function createStaticBlobStore(
@@ -290,11 +296,16 @@ function createStaticBlobStore(
       if (url) {
         let pending = inFlight.get(key)
         if (!pending) {
-          pending = fetchBlob(url)
+          pending = Promise.resolve()
+            .then(() => fetchBlob(url))
             .then((bytes) => {
               if (bytes)
                 cache.set(key, bytes)
               return bytes
+            })
+            .catch(() => {
+              // Treat failed custom or network blob fetches as cache misses so commands degrade instead of failing.
+              return null
             })
             .finally(() => {
               inFlight.delete(key)
@@ -370,6 +381,7 @@ function createStaticHandlerCtx(
   config: UnlighthouseConfig,
   version?: string,
   packs?: PackRegistry,
+  staticCategories?: Record<string, StaticCategorySummary[]>,
 ): HandlerCtx {
   const core: UnlighthouseCore = {
     run: () => {
@@ -403,6 +415,9 @@ function createStaticHandlerCtx(
     version: version ?? 'static',
     ...(packs
       ? { packs }
+      : {}),
+    ...(staticCategories
+      ? { staticCategories }
       : {}),
   }
 }
@@ -450,7 +465,13 @@ export function createStaticClient(
   const handlers = createHandlers()
   const executor = createCommandExecutor({ handlers })
   const packRegistry = buildStaticPackRegistry(snapshot, opts?.packs)
-  const ctx = createStaticHandlerCtx(storage, snapshot.config, snapshot.version, packRegistry)
+  const ctx = createStaticHandlerCtx(
+    storage,
+    snapshot.config,
+    snapshot.version,
+    packRegistry,
+    snapshot.categories,
+  )
 
   const client = {} as Record<string, unknown>
   for (const [name, cmd] of commandEntries()) {
@@ -467,15 +488,6 @@ export function createStaticClient(
         throw new Error(WRITE_REJECT_MESSAGE)
       if (!handler || typeof handler.run !== 'function')
         throw new Error(`${name}: not available in a static report`)
-      if (name === 'scan.categories' && snapshot.categories) {
-        const parsedInput = cmd.input.parse(input ?? {}) as { scanId: string, device?: Device }
-        const cacheKey = parsedInput.device
-          ? `${parsedInput.scanId}@${parsedInput.device}`
-          : parsedInput.scanId
-        const cached = snapshot.categories[cacheKey]
-        if (cached)
-          return cmd.output.parse({ categories: cached })
-      }
       const output = await executor.execute(name, input ?? {}, ctx)
       return cmd.output.parse(output)
     }
