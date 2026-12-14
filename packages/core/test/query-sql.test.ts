@@ -53,6 +53,7 @@ describe('read-only SQL guardrails (prepareReadOnlySql)', () => {
     ['nested block comment bypass', `SELECT /* /* */ */ 1; DROP TABLE scans`],
     ['SQLite non-nesting block comment smuggle', `SELECT /* /* */ ; DROP TABLE scans /* */`],
     ['CR-only line comment bypass', `SELECT 1 -- comment\r; DROP TABLE scans`],
+    ['CR quote-smuggling bypass', `SELECT 1 -- comment\r'\n; DROP TABLE scans; --'`],
     ['unterminated block comment', `SELECT /* never closed`],
     ['unterminated string literal', `SELECT 'never closed`],
     ['unterminated double-quoted identifier', `SELECT "never closed`],

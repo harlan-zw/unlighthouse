@@ -55,14 +55,19 @@ function scanAndMaskSqlForGuard(sql: string): MaskedSqlResult {
     }
   }
 
+  // Reject bare CR (`\r` not followed by `\n`): SQLite only ends `--` comments
+  // at `\n`, so bare `\r` can only cause cross-engine line-ending confusion.
+  if (/\r(?!\n)/.test(sql))
+    return { _tag: 'InvalidInput', message: 'Bare carriage return (CR) characters are not allowed in SQL queries.' }
+
   let i = 0
   while (i < sql.length) {
     const c = sql[i]!
 
-    // Line comment: ends at LF (\n) or CR (\r).
+    // SQLite line comment: ends at LF (\n) only.
     if (c === '-' && sql[i + 1] === '-') {
       let j = i + 2
-      while (j < sql.length && sql[j] !== '\n' && sql[j] !== '\r')
+      while (j < sql.length && sql[j] !== '\n')
         j++
       blank(i, j)
       i = j

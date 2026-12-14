@@ -115,13 +115,26 @@ export async function inspectSkillInstallation(options: {
   const destination = options.target
     ? path.join(options.target, SKILL_NAME)
     : skillDestination(options.homeDirectory, options.agent)
-  const exists = await stat(destination)
-    .then(() => true)
-    .catch((cause: unknown) => {
-      if (isErrnoCode(cause, ['ENOENT']))
-        return false
-      throw cause
-    })
+  let exists: boolean
+  try {
+    await stat(destination)
+    exists = true
+  }
+  catch (cause: unknown) {
+    if (isErrnoCode(cause, ['ENOENT'])) {
+      exists = false
+    }
+    else {
+      return {
+        state: 'unavailable',
+        agent: options.agent,
+        destination,
+        message: cause instanceof Error
+          ? cause.message
+          : String(cause),
+      }
+    }
+  }
   if (!exists)
     return { state: 'not-installed', agent: options.agent, destination }
   const source = options.sourceDirectory ?? skillSourceDirectory()
@@ -161,9 +174,10 @@ async function replaceSkill(source: string, destination: string): Promise<string
     })
   const previous = await renameWithRetry(destination, backup)
     .then(() => 'moved' as const)
-    .catch((cause: unknown) => {
+    .catch(async (cause: unknown) => {
       if (isErrnoCode(cause, ['ENOENT']))
         return 'absent' as const
+      await rm(staging, { recursive: true, force: true })
       throw cause
     })
   await renameWithRetry(candidate, destination).catch(async (cause: unknown) => {
