@@ -1,19 +1,82 @@
 name: Test
 
 on:
+  # No paths-ignore: the `changes` job skips the other jobs on docs-only changes,
+  # so their checks still report.
   push:
     branches:
       - main
       - v1
-    paths-ignore:
-      - '**/*.md'
-
   pull_request:
-    paths-ignore:
-      - '**/*.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: diff
+        env:
+          PATHS_IGNORE: |
+            **/README.md
+            docs/**
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=
+          head=$GITHUB_SHA
+          if [ -n "$PR_BASE" ]; then
+            base=$GITHUB_SHA^1
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then
+            if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+              echo "Push to $DEFAULT_BRANCH. Every job runs."
+              echo "code=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            else
+              base=origin/$DEFAULT_BRANCH
+            fi
+          fi
+
+          if [ -z "$base" ] || [ -z "${base//0/}" ]; then
+            echo "No diff base for this $GITHUB_EVENT_NAME event. Every job runs."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          pathspec=(.)
+          while read -r pattern; do
+            [ -n "$pattern" ] && pathspec+=(":(exclude,glob)$pattern")
+          done <<< "$PATHS_IGNORE"
+
+          if ! changed=$(git diff --no-renames --name-only "$base...$head" -- "${pathspec[@]}"); then
+            echo "::warning::Cannot diff $base...$head. Every job runs."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$changed" ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Only ignored paths changed in $base...$head. The other jobs skip."
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "$(wc -l <<< "$changed") paths changed in $base...$head outside PATHS_IGNORE."
+          fi
+
   runtime-windows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -47,6 +110,8 @@ jobs:
           if-no-files-found: ignore
 
   build:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

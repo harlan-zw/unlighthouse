@@ -1,0 +1,40 @@
+# Automated maintenance workflow for a single repository.
+# Reads PULLD_RELAY_URL from organization or repository variables automatically.
+
+name: Pulld Automations
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+    inputs:
+      routine:
+        description: Automation routine to run
+        required: false
+        default: ci-review
+        type: choice
+        options:
+          - ci-review
+          - dependency-updates
+          - stale-prs
+
+concurrency:
+  group: pulld-automations-${{ inputs.routine || 'ci-review' }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+jobs:
+  automation:
+    uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
+    secrets:
+      PULLD_APP_PRIVATE_KEY: ${{ secrets.PULLD_APP_PRIVATE_KEY }}
+      PULLD_GITHUB_TOKEN: ${{ secrets.PULLD_GITHUB_TOKEN }}
+    with:
+      routine: ${{ inputs.routine || 'ci-review' }}
+      verify: pnpm exec vitest run
