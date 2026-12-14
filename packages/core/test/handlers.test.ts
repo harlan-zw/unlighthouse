@@ -22,7 +22,7 @@ import { memoryStorage } from '@unlighthouse/core/storage/memory'
 import { unstorageBlobs } from '@unlighthouse/core/storage/unstorage-blobs'
 import { createApp, toWebHandler } from 'h3'
 import fsDriver from 'unstorage/drivers/fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { testConfig, testScanId, testUrl } from '../../../test/helpers/contracts'
 
@@ -721,6 +721,207 @@ describe('handlers — scan.import recovery', () => {
     expect(await ctx.storage.scans.get(NEW_SCAN_ID)).toBeNull()
     expect((await ctx.storage.routes.listForScan(NEW_SCAN_ID)).items).toEqual([])
     expect(await ctx.storage.packRuns.listForScan(NEW_SCAN_ID)).toEqual([])
+  })
+
+  it('rejects imported packRuns whose scanId does not match the imported scan', async () => {
+    const handlers = createHandlers()
+    const ctx = makeCtx()
+    await ctx.storage.scans.create(makeScan(OTHER_SCAN_ID))
+    await ctx.storage.packRuns.put({
+      scanId: OTHER_SCAN_ID,
+      packName: 'overview',
+      packVersion: '1.0.0',
+      startedAt: '2025-01-01T00:02:00.000Z',
+      completedAt: '2025-01-01T00:02:01.000Z',
+      report: { original: true },
+      reportBlobKey: null,
+    })
+
+    await expect(handlers['scan.import'].run({
+      scan: makeScan(NEW_SCAN_ID),
+      routes: [],
+      packRuns: [
+        {
+          scanId: OTHER_SCAN_ID,
+          packName: 'overview',
+          packVersion: '1.0.0',
+          startedAt: '2025-01-01T00:02:00.000Z',
+          completedAt: '2025-01-01T00:02:01.000Z',
+          report: { overwritten: true },
+          reportBlobKey: null,
+        },
+      ],
+    }, ctx)).rejects.toMatchObject({ code: 'INPUT_INVALID' })
+
+    expect(await ctx.storage.scans.get(NEW_SCAN_ID)).toBeNull()
+    const intact = await ctx.storage.packRuns.get(OTHER_SCAN_ID, 'overview', '1.0.0')
+    expect(intact?.report).toEqual({ original: true })
+  })
+
+  it('rejects imported packRuns that reference external reportBlobKey', async () => {
+    const handlers = createHandlers()
+    const ctx = makeCtx()
+
+    await expect(handlers['scan.import'].run({
+      scan: makeScan(NEW_SCAN_ID),
+      routes: [],
+      packRuns: [
+        {
+          scanId: NEW_SCAN_ID,
+          packName: 'overview',
+          packVersion: '1.0.0',
+          startedAt: '2025-01-01T00:02:00.000Z',
+          completedAt: '2025-01-01T00:02:01.000Z',
+          report: null,
+          reportBlobKey: `scans/${OTHER_SCAN_ID}/packs/overview-1.0.0.json`,
+        },
+      ],
+    }, ctx)).rejects.toMatchObject({ code: 'INPUT_INVALID' })
+
+    expect(await ctx.storage.scans.get(NEW_SCAN_ID)).toBeNull()
+    expect(await ctx.storage.packRuns.listForScan(NEW_SCAN_ID)).toEqual([])
+  })
+})
+
+describe('handlers — pack blob-key ownership', () => {
+  it('refuses to read or delete packRun blobs outside scans/<scanId>/', async () => {
+    const handlers = createHandlers()
+    const ctx = makeCtx()
+    await seed(ctx)
+    const foreignKey = `scans/${OTHER_SCAN_ID}/packs/overview-1.0.0.json`
+    const traversalKey = `scans/${SCAN_ID}/../${OTHER_SCAN_ID}/packs/overview-1.0.0.json`
+    const foreignPayload = new TextEncoder().encode(JSON.stringify({ secret: true }))
+    await ctx.storage.blobs.put(foreignKey, foreignPayload)
+    await ctx.storage.blobs.put(traversalKey, foreignPayload)
+
+    const getSpy = vi.spyOn(ctx.storage.blobs, 'get')
+    const deleteSpy = vi.spyOn(ctx.storage.blobs, 'delete')
+
+    const packVersion = builtInPacks.overview!.version
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'overview',
+      packVersion,
+      startedAt: '2025-01-01T00:02:00.000Z',
+      completedAt: '2025-01-01T00:02:01.000Z',
+      report: null,
+      reportBlobKey: foreignKey,
+    })
+
+    // pack.summaries must not read blobs outside scans/${SCAN_ID}/
+    await handlers['pack.summaries'].run({ scanId: SCAN_ID }, ctx)
+    expect(getSpy).not.toHaveBeenCalledWith(foreignKey)
+
+    // pack.run must not read the foreign blob on lookup AND must not delete it when replacing with inline report
+    const runResult = await handlers['pack.run'].run({ scanId: SCAN_ID, pack: 'overview' }, ctx)
+    expect(runResult.cache).toBe('miss')
+    expect(getSpy).not.toHaveBeenCalledWith(foreignKey)
+    expect(deleteSpy).not.toHaveBeenCalledWith(foreignKey)
+    expect(await ctx.storage.blobs.get(foreignKey)).not.toBeNull()
+
+    // Traversal keys must also be rejected without calling blobs.get / blobs.delete
+    getSpy.mockClear()
+    deleteSpy.mockClear()
+    await ctx.storage.packRuns.put({
+      scanId: SCAN_ID,
+      packName: 'overview',
+      packVersion,
+      startedAt: '2025-01-01T00:02:00.000Z',
+      completedAt: '2025-01-01T00:02:01.000Z',
+      report: null,
+      reportBlobKey: traversalKey,
+    })
+    const traversalRun = await handlers['pack.run'].run({ scanId: SCAN_ID, pack: 'overview' }, ctx)
+    expect(traversalRun.cache).toBe('miss')
+    expect(getSpy).not.toHaveBeenCalledWith(traversalKey)
+    expect(deleteSpy).not.toHaveBeenCalledWith(traversalKey)
+    expect(await ctx.storage.blobs.get(traversalKey)).not.toBeNull()
+  })
+})
+
+describe('handlers — scan.preview credential scoping', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('strips auth, cookies, and extraHeaders for cross-origin or unconfigured targets while keeping them same-origin', async () => {
+    const handlers = createHandlers()
+    const capturedHeaders = new Map<string, Headers>()
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
+      capturedHeaders.set(url, new Headers(init?.headers))
+      if (url.endsWith('/robots.txt')) {
+        return new Response('User-agent: *\nAllow: /\n', {
+          status: 200,
+          headers: { 'content-type': 'text/plain' },
+        })
+      }
+      if (url.endsWith('/sitemap.xml'))
+        return new Response('Not found', { status: 404 })
+      return new Response('<html><body><a href="/about">About</a></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      })
+    }))
+
+    const ctx = makeCtx()
+    ctx.config = testConfig({
+      site: 'https://example.com',
+      auth: { username: 'alice', password: 'secret' },
+      cookies: [
+        { name: 'sid', value: 'top-secret' },
+      ],
+      extraHeaders: { 'x-api-key': 'super-secret' },
+    })
+
+    // Cross-origin target: credentials must NOT be sent
+    await handlers['scan.preview'].run({
+      site: testUrl('https://third-party.test/'),
+      mode: 'site',
+    }, ctx)
+    for (const [url, headers] of capturedHeaders) {
+      expect(url.startsWith('https://third-party.test')).toBe(true)
+      expect(headers.get('authorization')).toBeNull()
+      expect(headers.get('cookie')).toBeNull()
+      expect(headers.get('x-api-key')).toBeNull()
+    }
+
+    // Missing configured site: credentials must NOT be sent
+    capturedHeaders.clear()
+    const unconfiguredCtx = makeCtx()
+    unconfiguredCtx.config = testConfig({
+      site: '',
+      auth: { username: 'alice', password: 'secret' },
+      cookies: [
+        { name: 'sid', value: 'top-secret' },
+      ],
+      extraHeaders: { 'x-api-key': 'super-secret' },
+    })
+    await handlers['scan.preview'].run({
+      site: testUrl('https://example.com/'),
+      mode: 'site',
+    }, unconfiguredCtx)
+    expect(capturedHeaders.size).toBeGreaterThan(0)
+    for (const headers of capturedHeaders.values()) {
+      expect(headers.get('authorization')).toBeNull()
+      expect(headers.get('cookie')).toBeNull()
+      expect(headers.get('x-api-key')).toBeNull()
+    }
+
+    // Same-origin target: credentials MUST be preserved
+    capturedHeaders.clear()
+    await handlers['scan.preview'].run({
+      site: testUrl('https://example.com/docs'),
+      mode: 'site',
+    }, ctx)
+    const sameOriginHeaders = capturedHeaders.get('https://example.com/docs')
+    expect(sameOriginHeaders?.get('authorization')).toMatch(/^Basic /)
+    expect(sameOriginHeaders?.get('cookie')).toBe('sid=top-secret')
+    expect(sameOriginHeaders?.get('x-api-key')).toBe('super-secret')
   })
 })
 

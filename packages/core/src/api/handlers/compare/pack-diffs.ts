@@ -3,6 +3,7 @@ import type { PackRun } from '@unlighthouse/contracts/packs'
 import type { ScanId } from '@unlighthouse/contracts/types/atoms'
 import type { HandlerCtx } from '../types'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
+import { isScanOwnedBlobKey } from '../../../storage/artifact-keys'
 
 type PackSummary = NonNullable<PackDiff['baseSummary']>
 
@@ -113,13 +114,22 @@ interface LoadedPackReport {
   report: unknown | null
 }
 
-async function loadPackReport(ctx: HandlerCtx, run: PackRun | undefined, side: 'base' | 'current'): Promise<LoadedPackReport> {
+async function loadPackReport(ctx: HandlerCtx, scanId: ScanId, run: PackRun | undefined, side: 'base' | 'current'): Promise<LoadedPackReport> {
   if (!run)
     return { readable: true, report: null }
   if (run.report != null)
     return { readable: true, report: run.report }
   if (!run.reportBlobKey)
     return { readable: false, report: null }
+  if (!isScanOwnedBlobKey(scanId, run.reportBlobKey)) {
+    logOperationalWarn('compare.pack_cache_read_failed', new Error('Refused to read blob outside scan namespace'), {
+      scanId,
+      packName: run.packName,
+      blobKey: run.reportBlobKey,
+      side,
+    })
+    return { readable: false, report: null }
+  }
 
   try {
     const buf = await ctx.storage.blobs.get(run.reportBlobKey)
@@ -170,8 +180,8 @@ export async function computePackDiffs(ctx: HandlerCtx, baseScanId: ScanId, curr
 
   return Promise.all(Array.from(allPacks).sort().map(async (packName) => {
     const [baseLoaded, currentLoaded] = await Promise.all([
-      loadPackReport(ctx, baseByName.get(packName), 'base'),
-      loadPackReport(ctx, currentByName.get(packName), 'current'),
+      loadPackReport(ctx, baseScanId, baseByName.get(packName), 'base'),
+      loadPackReport(ctx, currentScanId, currentByName.get(packName), 'current'),
     ])
     const base = baseLoaded.report
     const current = currentLoaded.report

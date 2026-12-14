@@ -170,4 +170,92 @@ describe('scan lifecycle', () => {
     })
     expect(persisted?.summary?.scoreAverage).toBeCloseTo(0.9125)
   })
+
+  it('does not let progress() overwrite paused or terminal scan states', async () => {
+    // Paused scan stays paused on default progress() call.
+    const paused = fixture()
+    await paused.lifecycle.create()
+    await paused.lifecycle.scanning(4)
+    await paused.lifecycle.pause()
+    await paused.lifecycle.progress({
+      discovered: 4,
+      scanned: 2,
+      failed: 0,
+      total: 4,
+    })
+    expect((await paused.storage.scans.get(paused.scanId))?.status).toBe('paused')
+
+    // Complete scan stays complete and retains its scored summary.
+    const completed = fixture()
+    await completed.lifecycle.create()
+    await completed.lifecycle.scanning(1)
+    await completed.storage.routes.putBatch(completed.scanId, 'mobile', [
+      scoredRoute(completed.scanId),
+    ])
+    const finalSummary = await completed.lifecycle.complete({ discovered: 1, scanned: 1, failed: 0 })
+    const progressBeforeComplete = completed.events.filter(e => e.event === 'scan:progress').length
+    await completed.lifecycle.progress({
+      discovered: 1,
+      scanned: 1,
+      failed: 0,
+      total: 1,
+    })
+    expect(await completed.storage.scans.get(completed.scanId)).toMatchObject({
+      status: 'complete',
+      summary: finalSummary,
+    })
+    expect(completed.events.filter(e => e.event === 'scan:progress')).toHaveLength(progressBeforeComplete)
+
+    // Cancelled scan stays cancelled and emits no scan:progress.
+    const cancelled = fixture()
+    await cancelled.lifecycle.create()
+    await cancelled.lifecycle.scanning(2)
+    await cancelled.lifecycle.cancel('stop')
+    await cancelled.lifecycle.progress({
+      discovered: 2,
+      scanned: 1,
+      failed: 0,
+      total: 2,
+    })
+    expect((await cancelled.storage.scans.get(cancelled.scanId))?.status).toBe('cancelled')
+    expect(cancelled.events.some(e => e.event === 'scan:progress')).toBe(false)
+
+    // Errored scan stays error and emits no scan:progress.
+    const failed = fixture()
+    await failed.lifecycle.create()
+    await failed.lifecycle.scanning(2)
+    await failed.lifecycle.fail(new Error('boom'))
+    await failed.lifecycle.progress({
+      discovered: 2,
+      scanned: 1,
+      failed: 1,
+      total: 2,
+    })
+    expect((await failed.storage.scans.get(failed.scanId))?.status).toBe('error')
+    expect(failed.events.some(e => e.event === 'scan:progress')).toBe(false)
+  })
+
+  it('does not let complete() / finalizeScan() overwrite cancelled or error states', async () => {
+    const cancelled = fixture()
+    await cancelled.lifecycle.create()
+    await cancelled.lifecycle.scanning(1)
+    await cancelled.storage.routes.putBatch(cancelled.scanId, 'mobile', [
+      scoredRoute(cancelled.scanId),
+    ])
+    await cancelled.lifecycle.cancel('user cancelled')
+
+    await cancelled.lifecycle.complete({ discovered: 1, scanned: 1, failed: 0 })
+    expect((await cancelled.storage.scans.get(cancelled.scanId))?.status).toBe('cancelled')
+    expect(cancelled.events.some(e => e.event === 'scan:complete')).toBe(false)
+    expect(await cancelled.storage.packRuns.listForScan(cancelled.scanId)).toEqual([])
+
+    const failed = fixture()
+    await failed.lifecycle.create()
+    await failed.lifecycle.scanning(1)
+    await failed.lifecycle.fail(new Error('fatal'))
+
+    await failed.lifecycle.complete({ discovered: 1, scanned: 0, failed: 1 })
+    expect((await failed.storage.scans.get(failed.scanId))?.status).toBe('error')
+    expect(failed.events.some(e => e.event === 'scan:complete')).toBe(false)
+  })
 })

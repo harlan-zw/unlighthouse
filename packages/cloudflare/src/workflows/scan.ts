@@ -244,7 +244,7 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
             discovered: urls.length,
             scanned,
             failed,
-            total: urls.length,
+            total: urls.length * params.devices.length,
           })
           return null
         })

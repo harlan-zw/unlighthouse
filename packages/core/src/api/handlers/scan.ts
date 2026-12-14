@@ -7,6 +7,7 @@ import type {
   ExtractedMetrics,
   ScanId,
 } from '@unlighthouse/contracts/types/atoms'
+import type { FetchConfig } from '../../util/fetch'
 import type { Handler, HandlerCtx } from './types'
 import {
   ScanCancel,
@@ -24,7 +25,7 @@ import {
   ScanStatusCmd,
   ScanSummaryCmd,
 } from '@unlighthouse/contracts/commands'
-import { UnlighthouseError } from '@unlighthouse/contracts/errors'
+import { ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { isAuditEligible, isAuditPassed, normaliseDeviceMatrix } from '@unlighthouse/contracts/types/atoms'
 import { overviewPack } from '../../packs/overview'
 import { loadRouteContract } from '../../report/route-contracts'
@@ -71,12 +72,34 @@ export const scanStart: Handler<typeof ScanStart> = {
   },
 }
 
+function sameConfiguredOrigin(configuredSite: string | undefined, targetSite: string): boolean {
+  if (!configuredSite)
+    return false
+  try {
+    return new URL(configuredSite).origin === new URL(targetSite).origin
+  }
+  catch {
+    return false
+  }
+}
+
+function previewFetchConfig(config: FetchConfig & { site?: string }, targetSite: string): FetchConfig {
+  if (sameConfiguredOrigin(config.site, targetSite))
+    return config
+  return {
+    ...config,
+    auth: false,
+    cookies: false,
+    extraHeaders: false,
+  }
+}
+
 export const scanPreview: Handler<typeof ScanPreview> = {
   command: ScanPreview,
   async run(input, ctx) {
     const result = await resolveScanPreview(
       { site: input.site, mode: input.mode ?? 'site' },
-      createScanPreviewIo(ctx.config),
+      createScanPreviewIo(previewFetchConfig(ctx.config, input.site)),
     )
     return ScanPreview.output.parse(result)
   },
@@ -212,6 +235,23 @@ export const scanImport: Handler<typeof ScanImport> = {
   command: ScanImport,
   async run(input, ctx) {
     const { scan, routes, packRuns } = input
+
+    if (packRuns?.length) {
+      for (const run of packRuns) {
+        if (run.scanId !== scan.scanId) {
+          throw new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: `Imported packRun scanId (${run.scanId}) must match scan.scanId (${scan.scanId}).`,
+          })
+        }
+        if (run.reportBlobKey != null) {
+          throw new UnlighthouseError({
+            code: ErrorCodes.INPUT_INVALID,
+            message: 'Imported packRun must not set reportBlobKey; inline the report payload instead.',
+          })
+        }
+      }
+    }
 
     const existing = await ctx.storage.scans.get(scan.scanId)
     if (existing) {

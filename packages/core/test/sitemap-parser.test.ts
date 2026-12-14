@@ -56,6 +56,26 @@ describe('parseSitemapDocument', () => {
       locations: ['https://example.com/one', '/relative'],
     })
   })
+
+  it('strips repeated and unclosed XML comments in linear time', () => {
+    const repeatedOpen = '<!--'.repeat(25_000)
+    const unclosedDoc = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/before</loc></url>${repeatedOpen}<url><loc>https://example.com/after-unclosed</loc></url></urlset>`
+    const started = performance.now()
+    const unclosedResult = parseSitemapDocument(unclosedDoc)
+    const elapsed = performance.now() - started
+
+    expect(unclosedResult).toEqual({
+      kind: 'urlset',
+      locations: ['https://example.com/before'],
+    })
+    expect(elapsed).toBeLessThan(250)
+
+    const nestedCommentDoc = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><!-- outer <!-- <url><loc>https://example.com/hidden</loc></url> --><url><loc>https://example.com/visible</loc></url></urlset>`
+    expect(parseSitemapDocument(nestedCommentDoc)).toEqual({
+      kind: 'urlset',
+      locations: ['https://example.com/visible'],
+    })
+  })
 })
 
 describe('sitemap URL helpers', () => {

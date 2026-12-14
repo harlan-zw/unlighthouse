@@ -409,6 +409,8 @@ function createSession(deps: SessionDeps): CrawlSession {
     },
   })
   let cancellation: Promise<void> | null = null
+  let scanCreated = false
+  const { promise: createSettled, resolve: resolveCreateSettled } = Promise.withResolvers<void>()
 
   // Coalesce bursts of `url-discovered` events so link discovery does not flush
   // SQLite per link or stall the crawler event loop.
@@ -475,8 +477,22 @@ function createSession(deps: SessionDeps): CrawlSession {
   }
 
   function persistCancellation(reason?: string): Promise<void> {
-    cancellation ??= drainProgress().then(() => lifecycle.cancel(reason))
+    cancellation ??= createSettled.then(async () => {
+      if (!scanCreated)
+        return
+      await drainProgress()
+      await lifecycle.cancel(reason)
+    })
     return cancellation
+  }
+
+  function cancellationReason(): string | undefined {
+    const reason = internal.signal.aborted
+      ? (internal.signal.reason as string | undefined)
+      : 'aborted'
+    return typeof reason === 'string'
+      ? reason
+      : undefined
   }
 
   // ── done deferred ──────────────────────────────────────────────────────
@@ -486,9 +502,21 @@ function createSession(deps: SessionDeps): CrawlSession {
   // ── Orchestration ──────────────────────────────────────────────────────
   async function orchestrate(): Promise<void> {
     log?.info(`Orchestrating scan ${scanId}`)
-    await lifecycle.create()
+    try {
+      await lifecycle.create()
+      scanCreated = true
+    }
+    finally {
+      resolveCreateSettled()
+    }
+    if (signal.aborted) {
+      setStatus('cancelled')
+      await persistCancellation(cancellationReason())
+      throw new UnlighthouseError({ code: 'SCAN_CANCELLED', message: 'Scan cancelled.' })
+    }
     log?.debug(`Scan ${scanId} created: site=${site}, device=${devices.join(',')}`)
-    setStatus('discovering')
+    if (status === 'starting')
+      setStatus('discovering')
     log?.debug('Status: discovering')
     await lifecycle.discovering()
 
@@ -609,7 +637,8 @@ function createSession(deps: SessionDeps): CrawlSession {
               stats.total = Math.max(0, (stats.discovered - (stats.skipped ?? 0)) * devices.length)
               if (!firstUrlSeen) {
                 firstUrlSeen = true
-                setStatus('scanning')
+                if (status === 'starting' || status === 'discovering')
+                  setStatus('scanning')
                 await lifecycle.scanning(stats.discovered)
               }
               else {
@@ -650,12 +679,7 @@ function createSession(deps: SessionDeps): CrawlSession {
       prefetchedContracts.clear()
       prefetchedLhrs.clear()
       setStatus('cancelled')
-      const reason = internal.signal.aborted
-        ? (internal.signal.reason as string | undefined)
-        : 'aborted'
-      await persistCancellation(typeof reason === 'string'
-        ? reason
-        : undefined)
+      await persistCancellation(cancellationReason())
       throw new UnlighthouseError({ code: 'SCAN_CANCELLED', message: 'Scan cancelled.' })
     }
 
@@ -669,6 +693,11 @@ function createSession(deps: SessionDeps): CrawlSession {
     finally {
       prefetchedContracts.clear()
       prefetchedLhrs.clear()
+    }
+    if (signal.aborted && (await storage.scans.get(scanId))?.status !== 'complete') {
+      setStatus('cancelled')
+      await persistCancellation(cancellationReason())
+      throw new UnlighthouseError({ code: 'SCAN_CANCELLED', message: 'Scan cancelled.' })
     }
     setStatus('complete')
     resolveDone({ scanId, summary })
@@ -711,6 +740,8 @@ function createSession(deps: SessionDeps): CrawlSession {
         message: 'The active crawler does not support pause/resume.',
       })
     }
+    if (status === 'complete' || status === 'cancelled' || status === 'error' || status === 'paused')
+      return
     await crawler.pause()
     setStatus('paused')
     await drainProgress()
@@ -724,6 +755,8 @@ function createSession(deps: SessionDeps): CrawlSession {
         message: 'The active crawler does not support pause/resume.',
       })
     }
+    if (status !== 'paused')
+      return
     await crawler.resume()
     setStatus('scanning')
     await lifecycle.resume()

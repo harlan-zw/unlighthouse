@@ -19,6 +19,7 @@ import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { z } from 'zod'
 import { builtInPacks, extractTopIssuesFromReports, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
 import { createPackReconcileCtx } from '../../packs/reconcile-context'
+import { isScanOwnedBlobKey } from '../../storage/artifact-keys'
 
 // Inline-vs-spill threshold for cached reports. SQLite handles big JSON
 // columns fine, but the wire format and the row-cache both benefit from
@@ -67,7 +68,7 @@ export const packRun: Handler<typeof PackRunCmd> = {
     if (!input.refresh) {
       const cached = await ctx.storage.packRuns.get(input.scanId, cachePackName, pack.version)
       if (cached) {
-        const report = await loadCachedReport(cached, ctx)
+        const report = await loadCachedReport(input.scanId, cached, ctx)
         if (report !== null) {
           const parsed = pack.reportSchema.safeParse(report)
           if (parsed.success) {
@@ -155,16 +156,25 @@ export const packRun: Handler<typeof PackRunCmd> = {
     })
 
     if (prior?.reportBlobKey && prior.reportBlobKey !== reportBlobKey) {
-      // Old spill blob is orphaned (new run is inline, or — defensively — went
-      // to a different key). Fire and don't surface failures: a stale blob is
-      // wasted bytes, not corruption.
-      ctx.storage.blobs.delete(prior.reportBlobKey).catch((err) => {
-        logOperationalWarn('storage.old_blob_delete_failed', err, {
+      if (isScanOwnedBlobKey(input.scanId, prior.reportBlobKey)) {
+        // Old spill blob is orphaned (new run is inline, or — defensively — went
+        // to a different key). Fire and don't surface failures: a stale blob is
+        // wasted bytes, not corruption.
+        ctx.storage.blobs.delete(prior.reportBlobKey).catch((err) => {
+          logOperationalWarn('storage.old_blob_delete_failed', err, {
+            scanId: input.scanId,
+            packName: cachePackName,
+            blobKey: prior.reportBlobKey,
+          })
+        })
+      }
+      else {
+        logOperationalWarn('storage.old_blob_delete_failed', new Error('Refused to delete blob outside scan namespace'), {
           scanId: input.scanId,
           packName: cachePackName,
           blobKey: prior.reportBlobKey,
         })
-      })
+      }
     }
 
     return PackRunCmd.output.parse({
@@ -182,8 +192,9 @@ export const packRun: Handler<typeof PackRunCmd> = {
 }
 
 // Internal: rehydrate a cached row. Returns `null` when the row claims a
-// blob that no longer exists (caller treats this as a cache miss).
+// blob that is unowned or no longer exists (caller treats this as a cache miss).
 async function loadCachedReport(
+  scanId: string,
   cached: PackRun,
   ctx: Parameters<typeof packRun.run>[1],
 ): Promise<unknown | null> {
@@ -191,6 +202,14 @@ async function loadCachedReport(
     return cached.report
   if (!cached.reportBlobKey)
     return null
+  if (!isScanOwnedBlobKey(scanId, cached.reportBlobKey)) {
+    logOperationalWarn('pack.cached_report_invalid', new Error('Refused to read blob outside scan namespace'), {
+      scanId,
+      packName: cached.packName,
+      blobKey: cached.reportBlobKey,
+    })
+    return null
+  }
   const buf = await ctx.storage.blobs.get(cached.reportBlobKey)
   if (!buf)
     return null
@@ -253,7 +272,7 @@ export const packSummaries: Handler<typeof PackSummaries> = {
         return
       }
       try {
-        hydrated.set(pack.name, await loadCachedReport(selected, ctx))
+        hydrated.set(pack.name, await loadCachedReport(input.scanId, selected, ctx))
       }
       catch (err) {
         logOperationalWarn('pack.cached_report_invalid', err, {
