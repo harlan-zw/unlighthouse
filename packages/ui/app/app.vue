@@ -14,6 +14,14 @@ const primaryLayout = computed(() => ['default', 'site', 'scan'].includes(String
 // match alongside the color-mode class @nuxtjs/color-mode sets there.
 useHead({
   htmlAttrs: { class: 'dashboard-theme' },
+  meta: [
+    {
+      name: 'theme-color',
+      content: computed(() => colorMode.value === 'dark'
+        ? '#07080A'
+        : '#F2EFE8'),
+    },
+  ],
 })
 
 usePageTitle()

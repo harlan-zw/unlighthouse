@@ -10,10 +10,6 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'en',
       },
-      meta: [
-        { name: 'theme-color', content: '#F2EFE8', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#07080A', media: '(prefers-color-scheme: dark)' },
-      ],
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
