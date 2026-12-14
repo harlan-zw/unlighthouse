@@ -1,8 +1,12 @@
 name: Test GitHub Action
 
+permissions:
+  contents: read
+
 on:
   push:
     branches:
+      - main
       - v1
     paths:
       - 'packages/github-action/**'
