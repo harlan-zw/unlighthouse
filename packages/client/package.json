@@ -1,7 +1,7 @@
 {
   "name": "@unlighthouse/client",
   "type": "module",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "description": "UI Client for Unlighthouse.",
   "license": "MIT",
   "homepage": "https://github.com/harlan-zw/unlighthouse#readme",
@@ -55,7 +55,6 @@
     "@iconify-json/mdi": "catalog:dependencies",
     "@iconify-json/simple-line-icons": "catalog:dependencies",
     "@types/three": "catalog:",
-    "@unlighthouse/core": "workspace:*",
     "@vitejs/plugin-vue": "catalog:",
     "@vue/compiler-sfc": "catalog:",
     "@vueuse/core": "catalog:dependencies",

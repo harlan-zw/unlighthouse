@@ -3,11 +3,11 @@ import ui from '@nuxt/ui/vite'
 import Vue from '@vitejs/plugin-vue'
 import IconsResolver from 'unplugin-icons/resolver'
 import { defineConfig } from 'vite'
-import { version } from '../../package.json'
+import packageJson from '../../package.json' with { type: 'json' }
 
 export default defineConfig(({ mode }) => ({
   define: {
-    __UNLIGHTHOUSE_VERSION__: JSON.stringify(version),
+    __UNLIGHTHOUSE_VERSION__: JSON.stringify(packageJson.version),
   },
   plugins: [
     Vue(),
@@ -87,6 +87,10 @@ export default defineConfig(({ mode }) => ({
   },
 
   build: {
+    // three.js is a single ~630 kB module that chunk splitting cannot divide.
+    // It loads lazily via LighthouseThreeD and static reports never load it. Raise the
+    // warning limit so only that chunk stays above the default 500 kB.
+    chunkSizeWarningLimit: 700,
     rolldownOptions: {
       external: [
         '@tailwindcss/oxide',
@@ -98,6 +102,24 @@ export default defineConfig(({ mode }) => ({
         'pathe',
         /^@nuxt\/kit/,
       ],
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'ui',
+              test: /node_modules[\\/](@nuxt[\\/]ui|reka-ui|tailwind-merge)/,
+            },
+            {
+              name: 'charts',
+              test: /node_modules[\\/]lightweight-charts/,
+            },
+            {
+              name: 'search',
+              test: /node_modules[\\/](fuse\.js|lodash-es)/,
+            },
+          ],
+        },
+      },
     },
   },
 

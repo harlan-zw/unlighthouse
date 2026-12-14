@@ -1,7 +1,7 @@
 {
   "name": "@unlighthouse/monorepo",
   "type": "module",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "private": true,
   "packageManager": "pnpm@11.9.0",
   "license": "MIT",
@@ -33,6 +33,7 @@
   "devDependencies": {
     "@antfu/eslint-config": "catalog:",
     "@arethetypeswrong/cli": "catalog:",
+    "@typescript/native": "catalog:",
     "bumpp": "catalog:",
     "eslint": "catalog:",
     "obuild": "catalog:",
