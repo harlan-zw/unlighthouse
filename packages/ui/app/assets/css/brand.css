@@ -126,8 +126,18 @@
   background-color: transparent;
 }
 
-/* Match floating Unovis chart tooltips to L3 overlay surface and browser autofill
-   to --ui-input-bg instead of --ui-bg-elevated. */
+/* Lift UiChip count/status pills inside cards from L0 bg-default to L2/control
+   so chips inside Warm Paper cards do not render as beige boxes. */
+[data-ui-card] span.inline-flex.border.bg-default {
+  background-color: var(--ui-control-bg);
+}
+
+/* Match floating tooltips (UiTooltip, UiChartTooltip, Unovis) to L3 overlay
+   surface and browser autofill to --ui-input-bg instead of --ui-bg-elevated. */
+.ui-tooltip-content,
+[data-chart-tooltip] .ui-popover-content {
+  background-color: var(--ui-overlay-bg);
+}
 :is(.unovis-xy-container, .unovis-single-container, .unovis-tooltip, .vis-tooltip) {
   --vis-tooltip-background-color: var(--ui-overlay-bg);
 }

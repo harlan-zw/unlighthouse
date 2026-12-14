@@ -544,7 +544,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
               id="compare-base-scan"
               :model-value="baseScanId"
               searchable
-              search-placeholder="Search scans..."
+              search-placeholder="Search scans…"
               value-key="value"
               :items="baseSelectItems"
               :filter-fields="['label', 'branch', 'device', 'shortId']"
@@ -603,7 +603,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
               id="compare-current-scan"
               :model-value="currentScanId"
               searchable
-              search-placeholder="Search scans..."
+              search-placeholder="Search scans…"
               value-key="value"
               :items="currentSelectItems"
               :filter-fields="['label', 'branch', 'device', 'shortId']"
@@ -700,7 +700,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
     <div v-if="isResolvingPair" class="mx-auto max-w-4xl space-y-4 py-8" role="status" aria-label="Resolving scan pair">
       <div class="flex items-center justify-center gap-3 text-sm text-muted">
         <UiIcon name="loading" class="size-5 motion-safe:animate-spin" aria-hidden="true" />
-        Finding scan baseline...
+        Finding scan baseline…
       </div>
       <UiSkeleton class="h-16 w-full" />
       <UiSkeleton class="h-48 w-full" />
@@ -796,7 +796,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
     <div v-else-if="pairCompatibility._tag === 'loading-metadata' && (currentMetaStatus === 'pending' || baseMetaStatus === 'pending')" class="mx-auto max-w-4xl space-y-4 py-8" role="status" aria-label="Loading scan metadata">
       <div class="flex items-center justify-center gap-3 text-sm text-muted">
         <UiIcon name="loading" class="size-5 motion-safe:animate-spin" aria-hidden="true" />
-        Loading scan metadata...
+        Loading scan metadata…
       </div>
       <UiSkeleton class="h-16 w-full" />
       <UiSkeleton class="h-48 w-full" />
@@ -809,7 +809,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
     <div v-else-if="!report && !currentMetaError && !baseMetaError" class="mx-auto max-w-4xl space-y-4 py-8" role="status" aria-live="polite" aria-label="Comparing route metrics">
       <div class="flex items-center justify-center gap-3 text-sm font-medium text-default">
         <UiIcon name="loading" class="size-5 motion-safe:animate-spin text-muted" aria-hidden="true" />
-        Comparing route metrics...
+        Comparing route metrics…
       </div>
       <UiSkeleton class="h-16 w-full" />
       <div class="grid gap-4 lg:grid-cols-12">
@@ -1064,7 +1064,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
             type="search"
             autocomplete="off"
             aria-label="Filter routes by URL or path"
-            placeholder="Filter by URL or path..."
+            placeholder="Filter by URL or path…"
             size="sm"
             class="min-h-11 w-full sm:min-h-8"
             @update:model-value="v => onFilterInput(v == null ? '' : String(v))"
