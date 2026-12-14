@@ -1,5 +1,8 @@
 name: Build Unlighthouse Demo
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:

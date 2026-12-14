@@ -54,9 +54,9 @@ function installShutdown(closeFn: () => Promise<void>): void {
 // reports as listening and the Worker-side fallback can take over
 // gracefully on /audit calls.
 const PORT = Number(process.env.PORT ?? 8080)
-const SHARED_AUDIT_TOKEN = process.env.SHARED_AUDIT_TOKEN ?? ''
-const BROWSER_WS_ENDPOINT = process.env.BROWSER_WS_ENDPOINT ?? ''
-const BROWSER_WS_TOKEN = process.env.BROWSER_WS_TOKEN ?? ''
+const SHARED_AUDIT_TOKEN = (process.env.SHARED_AUDIT_TOKEN ?? '').trim()
+const BROWSER_WS_ENDPOINT = (process.env.BROWSER_WS_ENDPOINT ?? '').trim()
+const BROWSER_WS_TOKEN = (process.env.BROWSER_WS_TOKEN ?? '').trim()
 
 if (!SHARED_AUDIT_TOKEN || !BROWSER_WS_ENDPOINT) {
   logOperationalWarn('lighthouse_container.config_missing', null, {

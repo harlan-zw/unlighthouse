@@ -18,6 +18,9 @@
 
 name: Deploy Cloudflare
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:

@@ -1,5 +1,6 @@
 import type { ContainerNamespaceLike, ContainerStubLike } from '@unlighthouse/cloudflare/auditors/container'
 import { createContainerLighthouseAuditor } from '@unlighthouse/cloudflare/auditors/container'
+import { decompressLhr } from '@unlighthouse/core/report'
 import { describe, expect, it, vi } from 'vitest'
 
 describe('container Lighthouse auditor', () => {
@@ -79,5 +80,45 @@ describe('container Lighthouse auditor', () => {
     })
     expect(idFromName).toHaveBeenCalledWith('default')
     expect(get).toHaveBeenCalledWith('id:default')
+  })
+
+  it('defensively strips extracted, lhrGzip, and auditor from container responses', async () => {
+    const stub: ContainerStubLike = {
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () => ({
+          requestedUrl: 'https://example.com/',
+          finalUrl: 'https://example.com/',
+          lighthouseVersion: '13.4.0',
+          categories: {
+            performance: { score: 0.91 },
+          },
+          audits: {},
+          extracted: { stale: true },
+          lhrGzip: { 0: 31, 1: 139, 2: 8, 3: 0 },
+          auditor: 'cdp-connect',
+        }),
+      }),
+    }
+    const auditor = createContainerLighthouseAuditor({
+      container: {
+        getByName: () => stub,
+        idFromName: name => name,
+        get: () => stub,
+      },
+      token: 'shared-token',
+    })
+
+    const report = await auditor.audit('https://example.com/')
+
+    expect(report.auditor).toBe('remote-lighthouse')
+    expect(report.extracted?.scorePerformance).toBe(0.91)
+    expect(report.lhrGzip).toBeInstanceOf(Uint8Array)
+    const persistedLhr = decompressLhr(report.lhrGzip!) as Record<string, unknown>
+    expect(persistedLhr).not.toHaveProperty('extracted')
+    expect(persistedLhr).not.toHaveProperty('lhrGzip')
+    expect(persistedLhr).not.toHaveProperty('auditor')
   })
 })
