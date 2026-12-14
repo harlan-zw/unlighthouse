@@ -1,13 +1,14 @@
 // Command registry — source of truth projected to HTTP, MCP, CLI.
 // See v1.md §"Command registry" (line 706).
 
+import type { TopIssueItem } from './pack'
 import type { Site } from './sites'
 import { AssertEvaluate } from './assert'
 import { CompareDetail, CompareFindPrevious, CompareMarkdown, CompareRun } from './compare'
 import { EventsSubscribe, EventsTail } from './events'
 import { HistoryList, HistoryPrune, HistoryRescan } from './history'
 import { AuditorsList, Health, Manifest, Ready } from './meta'
-import { PackList, PackRunCmd, PackSummaries } from './pack'
+import { PackList, PackRunCmd, PackSummaries, TopIssueItemSchema, TopIssueSeveritySchema } from './pack'
 import { QueryRoutes } from './query'
 import { RouteAudits, RouteGet, RouteRescan } from './route'
 import {
@@ -71,9 +72,11 @@ export {
   SitesCreate,
   SitesDelete,
   SitesList,
+  TopIssueItemSchema,
+  TopIssueSeveritySchema,
 }
 
-export type { Site }
+export type { Site, TopIssueItem }
 
 export { commandToRoute, type HttpMethod } from './projection'
 

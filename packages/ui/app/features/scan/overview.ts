@@ -1,10 +1,10 @@
-import type { CommandOutput, PackList, PackSummaries } from '@unlighthouse/contracts/commands'
+import type { CommandOutput, PackList, PackSummaries, TopIssueItem } from '@unlighthouse/contracts/commands'
 import type { UiIcon as UiIconName } from '#layers/design-system/app/shared/ui-icons'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ICON_ROLES } from '#layers/design-system/shared/icons'
-import { overviewDistributionRows, parseOverviewFixes } from '~/features/scan/overview-diagnostics'
+import { overviewDistributionRows } from '~/features/scan/overview-diagnostics'
 import { summarizeExecutionLayers } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
 import { scanLinkPath } from '~/features/scan/scan-links'
@@ -290,15 +290,6 @@ export function useScanOverview() {
     return scanMeta.value?.summary?.failed ?? (isCurrentScan.value ? store.failed : 0)
   })
 
-  const { data: cwvPack, error: cwvError, status: cwvStatus, refresh: refreshCwv } = useApiQuery(
-    'pack.run',
-    () => ({ scanId: scanId.value, pack: 'cwv', device: deviceFilter.value || undefined }),
-    {
-      enabled: computed(() => scanHasResults.value && !showLiveView.value),
-    },
-  )
-  const cwvFixes = computed(() => parseOverviewFixes(cwvPack.value?.report))
-
   const { data: packListData } = useApiQuery(
     'pack.list',
     () => ({}),
@@ -307,13 +298,21 @@ export function useScanOverview() {
     },
   )
 
-  const { data: packSummariesData } = useApiQuery(
+  const {
+    data: packSummariesData,
+    error: packSummariesError,
+    status: packSummariesStatus,
+    refresh: refreshPackSummaries,
+  } = useApiQuery(
     'pack.summaries',
     () => ({ scanId: scanId.value, device: deviceFilter.value || undefined }),
     {
       enabled: computed(() => scanHasResults.value && !showLiveView.value),
     },
   )
+
+  const topIssues = computed<TopIssueItem[]>(() => packSummariesData.value?.topIssues ?? [])
+  const packLabels = computed(() => new Map((packListData.value?.packs ?? []).map(p => [p.name, p.ui.tab])))
 
   const packIssueSummaries = computed<PackIssueSummary[]>(() => buildPackIssueSummaries({
     summaries: packSummariesData.value?.packs,
@@ -436,10 +435,11 @@ export function useScanOverview() {
     scanSummaryStatus,
     layerBreakdown,
     failedCount,
-    cwvFixes,
-    cwvError,
-    cwvStatus,
-    refreshCwv,
+    topIssues,
+    topIssuesError: packSummariesError,
+    topIssuesStatus: packSummariesStatus,
+    refreshTopIssues: refreshPackSummaries,
+    packLabels,
     packIssueSummaries,
     scanMetaError,
     scanSummaryError,

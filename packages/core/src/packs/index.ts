@@ -26,7 +26,7 @@ export type { ResolvedPackRoute } from './reconcile-context'
 export { resolveDistinctPackRoutes, resolveDistinctPackRows } from './reconcile-context'
 export { seoBasicsPack } from './seo-basics'
 export type { PackSummaryItem, PackSummaryStatus, SelectPackRunOptions } from './summaries'
-export { isCwvStaticUnavailable, selectPackRun, summarizePackReport } from './summaries'
+export { extractTopIssuesFromReports, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from './summaries'
 // Report types are now canonical in @unlighthouse/contracts/packs.
 export type {
   A11yFinding,
