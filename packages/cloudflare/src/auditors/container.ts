@@ -95,6 +95,12 @@ export function createContainerLighthouseAuditor(opts: ContainerLighthouseOption
         flags: req.lighthouseFlags,
         device: req.device,
       }
+      const timeoutSignal = Number.isFinite(req.timeoutMs) && req.timeoutMs > 0
+        ? AbortSignal.timeout(req.timeoutMs)
+        : undefined
+      const signal = req.signal && timeoutSignal
+        ? AbortSignal.any([req.signal, timeoutSignal])
+        : (timeoutSignal ?? req.signal)
       const res = await stub.fetch('https://container.internal/audit', {
         method: 'POST',
         headers: {
@@ -102,7 +108,7 @@ export function createContainerLighthouseAuditor(opts: ContainerLighthouseOption
           'authorization': `Bearer ${req.token}`,
         },
         body: JSON.stringify(body),
-        signal: req.signal,
+        signal,
       })
       if (!res.ok) {
         let text = '<unreadable>'

@@ -3,10 +3,12 @@ import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { manualSeeds } from '@unlighthouse/core/seeds'
 import { createFilter } from '@unlighthouse/core/util/filter'
 import { extractPageDiscovery } from '@unlighthouse/core/util/html-discovery'
+import { normaliseUrl } from '@unlighthouse/core/util/i18n'
 import { fuseSeedsDedup, workerSitemapSeeds } from '../seeds'
 
 export const MAX_CLOUDFLARE_SCAN_QUEUE = 200
 export const MAX_LINK_DISCOVERY_HTML_BYTES = 2 * 1024 * 1024
+export const DEFAULT_LINK_DISCOVERY_TIMEOUT_MS = 15_000
 
 function buildAllows(config: UnlighthouseConfig): (url: string) => boolean {
   const filter = createFilter({
@@ -23,12 +25,26 @@ function buildAllows(config: UnlighthouseConfig): (url: string) => boolean {
   }
 }
 
+async function cancelBody(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => {
+    // Best-effort cleanup of a discarded response stream.
+  })
+}
+
+async function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>, reason?: string): Promise<void> {
+  await reader.cancel(reason).catch(() => {
+    // Best-effort cleanup when aborting or discarding an active stream reader.
+  })
+}
+
 export async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
   const declaredLength = response.headers.get('content-length')
   if (declaredLength !== null) {
     const bytes = Number(declaredLength)
-    if (Number.isFinite(bytes) && bytes > maxBytes)
+    if (Number.isFinite(bytes) && bytes > maxBytes) {
+      await cancelBody(response)
       throw new RangeError(`Response body exceeds ${maxBytes} bytes.`)
+    }
   }
 
   if (!response.body)
@@ -38,19 +54,28 @@ export async function readBoundedText(response: Response, maxBytes: number): Pro
   const decoder = new TextDecoder()
   let bytes = 0
   let text = ''
+  let finished = false
   try {
     while (true) {
       const { value, done } = await reader.read()
-      if (done)
+      if (done) {
+        finished = true
         break
+      }
       bytes += value.byteLength
       if (bytes > maxBytes) {
-        await reader.cancel('response body limit exceeded')
+        await cancelReader(reader, 'response body limit exceeded')
+        finished = true
         throw new RangeError(`Response body exceeds ${maxBytes} bytes.`)
       }
       text += decoder.decode(value, { stream: true })
     }
     return text + decoder.decode()
+  }
+  catch (error) {
+    if (!finished)
+      await cancelReader(reader)
+    throw error
   }
   finally {
     reader.releaseLock()
@@ -94,10 +119,11 @@ export async function discoverCloudflareScanUrls(
   for await (const seed of fuseSeedsDedup(seedSources).seeds()) {
     if (urls.length >= MAX_CLOUDFLARE_SCAN_QUEUE)
       break
-    if (seen.has(seed.url) || !allows(seed.url))
+    const canonical = normaliseUrl(seed.url) ?? seed.url
+    if (seen.has(canonical) || !allows(canonical))
       continue
-    seen.add(seed.url)
-    urls.push(seed.url)
+    seen.add(canonical)
+    urls.push(canonical)
   }
 
   return {
@@ -111,19 +137,24 @@ export interface CloudflareLinkDiscoveryInput {
   site: string
   config: UnlighthouseConfig
   maxBytes?: number
+  timeoutMs?: number
 }
 
 /** Fetch and parse bounded same-origin links for sitemap-less scans. */
 export async function discoverCloudflarePageLinks(
   input: CloudflareLinkDiscoveryInput,
 ): Promise<string[]> {
+  const timeoutMs = Math.max(1, input.timeoutMs ?? DEFAULT_LINK_DISCOVERY_TIMEOUT_MS)
   const response = await fetch(input.pageUrl, {
     headers: { accept: 'text/html' },
     // Never let discovery follow an unchecked redirect to a different origin.
     redirect: 'manual',
+    signal: AbortSignal.timeout(timeoutMs),
   })
-  if (!response.ok || !(response.headers.get('content-type') ?? '').includes('text/html'))
+  if (!response.ok || !(response.headers.get('content-type') ?? '').includes('text/html')) {
+    await cancelBody(response)
     return []
+  }
 
   const html = await readBoundedText(response, input.maxBytes ?? MAX_LINK_DISCOVERY_HTML_BYTES)
   const discovery = extractPageDiscovery({ html, pageUrl: input.pageUrl, siteUrl: input.site })

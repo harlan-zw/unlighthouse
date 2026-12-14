@@ -121,4 +121,38 @@ describe('container Lighthouse auditor', () => {
     expect(persistedLhr).not.toHaveProperty('lhrGzip')
     expect(persistedLhr).not.toHaveProperty('auditor')
   })
+
+  it('passes an AbortSignal timeout to stub.fetch and combines with caller signal', async () => {
+    let observedSignal: AbortSignal | undefined
+    const fetch = vi.fn(async (_input: string, init?: { signal?: AbortSignal }) => {
+      observedSignal = init?.signal
+      if (!init?.signal)
+        throw new Error('missing AbortSignal')
+      return await new Promise<never>((_resolve, reject) => {
+        init.signal!.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+      })
+    })
+    const stub: ContainerStubLike = { fetch }
+    const container: ContainerNamespaceLike = {
+      getByName: () => stub,
+      idFromName: name => name,
+      get: () => stub,
+    }
+    const auditor = createContainerLighthouseAuditor({
+      container,
+      token: 'shared-token',
+      timeoutMs: 25,
+    })
+
+    // Timeout fires even without a caller-provided signal.
+    await expect(auditor.audit('https://example.com/')).rejects.toThrow()
+    expect(observedSignal).toBeInstanceOf(AbortSignal)
+    expect(observedSignal?.aborted).toBe(true)
+
+    // Caller abort propagates when combined with timeoutMs.
+    const caller = new AbortController()
+    const pending = auditor.audit('https://example.com/', undefined, { signal: caller.signal })
+    caller.abort(new Error('caller cancelled'))
+    await expect(pending).rejects.toThrow('caller cancelled')
+  })
 })

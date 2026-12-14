@@ -559,6 +559,32 @@ describe('handlers — scan.start / scan.rescanAll / history.rescan', () => {
     expect(await ctx.storage.scans.get(SCAN_ID)).not.toBeNull()
   })
 
+  it('scan.delete deletes all blobs under scans/<scanId>/ while keeping other scans intact', async () => {
+    const handlers = createHandlers()
+    const ctx = makeCtx()
+    await seed(ctx)
+    await ctx.storage.scans.create(makeScan(OTHER_SCAN_ID))
+
+    const deletedKey1 = `scans/${SCAN_ID}/lhr/abc.json.gz`
+    const deletedKey2 = `scans/${SCAN_ID}/reports/abc.json`
+    const siblingPrefixKey = `scans/${SCAN_ID}-extra/lhr/def.json.gz`
+    const otherScanKey = `scans/${OTHER_SCAN_ID}/lhr/ghi.json.gz`
+
+    await ctx.storage.blobs.put(deletedKey1, new Uint8Array([1]))
+    await ctx.storage.blobs.put(deletedKey2, new Uint8Array([2]))
+    await ctx.storage.blobs.put(siblingPrefixKey, new Uint8Array([3]))
+    await ctx.storage.blobs.put(otherScanKey, new Uint8Array([4]))
+
+    const res = await handlers['scan.delete'].run({ scanId: SCAN_ID }, ctx)
+    expect(res).toEqual({ scanId: SCAN_ID, deleted: true })
+    expect(await ctx.storage.scans.get(SCAN_ID)).toBeNull()
+    expect(await ctx.storage.blobs.has(deletedKey1)).toBe(false)
+    expect(await ctx.storage.blobs.has(deletedKey2)).toBe(false)
+    expect(await ctx.storage.blobs.list(`scans/${SCAN_ID}/`)).toEqual([])
+    expect(await ctx.storage.blobs.has(siblingPrefixKey)).toBe(true)
+    expect(await ctx.storage.blobs.has(otherScanKey)).toBe(true)
+  })
+
   it('scan.start throws ACTIVE_SCAN_CONFLICT when a session is in flight', async () => {
     const handlers = createHandlers()
     const ctx = makeCtx()

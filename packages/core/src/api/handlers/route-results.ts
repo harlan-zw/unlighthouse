@@ -1,5 +1,6 @@
-import type { RouteFilter, RouteSort } from '@unlighthouse/contracts/ports'
-import type { ScanRoute } from '@unlighthouse/contracts/types/atoms'
+import type { RouteFilter, RouteSort, ScanRouteRepository } from '@unlighthouse/contracts/ports'
+import type { Device, ScanId, ScanRoute } from '@unlighthouse/contracts/types/atoms'
+import { ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { CategorySchema, MetricNameSchema, ScanRouteSchema } from '@unlighthouse/contracts/types/atoms'
 import { routeMetricValue, routeNumericValue } from '../../comparison/policy'
 
@@ -10,7 +11,22 @@ export interface RouteFilterInput {
 }
 
 export function isLiteralUrlPattern(pattern: string): boolean {
-  return /^[\w./\-:?#]+$/.test(pattern)
+  return pattern.length > 0 && !/[\\^$.|?*+()[\]{}]/.test(pattern)
+}
+
+export function compileUrlPattern(urlPattern: string | undefined): RegExp | null {
+  if (!urlPattern)
+    return null
+  try {
+    return new RegExp(urlPattern)
+  }
+  catch (cause) {
+    throw new UnlighthouseError({
+      code: ErrorCodes.INPUT_INVALID,
+      message: `Invalid urlPattern regular expression: ${urlPattern}`,
+      cause,
+    })
+  }
 }
 
 export function routeFilterForStorage(filter?: RouteFilterInput, urlPattern?: string): RouteFilter | undefined {
@@ -32,16 +48,78 @@ export function applyRouteRegexFallback(items: ScanRoute[], urlPattern: string |
   if (!urlPattern || storageFilter?.urlPattern != null)
     return items
 
-  const matcher = new RegExp(urlPattern)
+  const matcher = compileUrlPattern(urlPattern)
+  if (!matcher)
+    return items
   return items.filter(route => matcher.test(route.url))
+}
+
+export interface ListScanRoutesOptions {
+  page: number
+  pageSize: number
+  device?: Device
+  filter?: RouteFilterInput
+  urlPattern?: string
+  sort?: RouteSort
+}
+
+export async function listScanRoutes(
+  routes: ScanRouteRepository,
+  scanId: ScanId,
+  opts: ListScanRoutesOptions,
+): Promise<{ items: ScanRoute[], total: number }> {
+  const effectivePattern = opts.filter?.urlPattern ?? opts.urlPattern
+  const matcher = compileUrlPattern(effectivePattern)
+  const filterForStorage = routeFilterForStorage(opts.filter, opts.urlPattern)
+
+  if (matcher && filterForStorage?.urlPattern == null) {
+    const matched: ScanRoute[] = []
+    const batchSize = 1000
+    let fetchPage = 1
+    while (true) {
+      const batch = await routes.listForScan(scanId, {
+        page: fetchPage,
+        pageSize: batchSize,
+        device: opts.device,
+        filter: filterForStorage,
+        sort: opts.sort,
+      })
+      for (const route of batch.items) {
+        if (matcher.test(route.url))
+          matched.push(route)
+      }
+      if (batch.items.length === 0 || fetchPage * batchSize >= batch.total)
+        break
+      fetchPage += 1
+    }
+    const start = (opts.page - 1) * opts.pageSize
+    return {
+      items: matched.slice(start, start + opts.pageSize),
+      total: matched.length,
+    }
+  }
+
+  const page = await routes.listForScan(scanId, {
+    page: opts.page,
+    pageSize: opts.pageSize,
+    device: opts.device,
+    filter: filterForStorage,
+    sort: opts.sort,
+  })
+  return {
+    items: page.items,
+    total: page.total,
+  }
 }
 
 export function applyRouteFilter(items: ScanRoute[], filter: RouteFilterInput | undefined): ScanRoute[] {
   if (!filter)
     return items
 
+  const urlMatcher = compileUrlPattern(filter.urlPattern)
+
   return items.filter((route) => {
-    if (filter.urlPattern && !new RegExp(filter.urlPattern).test(route.url))
+    if (urlMatcher && !urlMatcher.test(route.url))
       return false
 
     if (filter.minScore) {

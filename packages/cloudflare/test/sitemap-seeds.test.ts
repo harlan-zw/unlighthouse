@@ -141,4 +141,60 @@ describe('workerSitemapSeeds response limits', () => {
     await expect(urls(source)).resolves.toEqual([])
     expect(fetchMock).toHaveBeenCalledOnce()
   })
+
+  it('caps total sitemap fetches at maxSitemaps', async () => {
+    const children = Array.from({ length: 10 }, (_, i) => `<sitemap><loc>/child-${i}.xml</loc></sitemap>`).join('')
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const target = String(input)
+      if (target.endsWith('/sitemap.xml'))
+        return new Response(`<sitemapindex>${children}</sitemapindex>`)
+      return new Response(`<urlset><url><loc>${target.replace('.xml', '')}</loc></url></urlset>`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const source = workerSitemapSeeds({
+      site: () => 'https://example.com',
+      maxSitemaps: 3,
+    })
+
+    const discovered = await urls(source)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(discovered).toEqual([
+      'https://example.com/child-0',
+      'https://example.com/child-1',
+    ])
+  })
+
+  it('cancels response.body on non-200 status and 3xx redirects', async () => {
+    const cancelMock = vi.fn(async () => {})
+    const makeStream = () => new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('discard me'))
+      },
+      cancel: cancelMock,
+    })
+
+    const fetchMock = vi.fn()
+      // Same-origin redirect -> followed, redirect body must be cancelled
+      .mockResolvedValueOnce(new Response(makeStream(), {
+        status: 302,
+        headers: { location: '/sitemap-2.xml' },
+      }))
+      // Non-200 status -> body must be cancelled
+      .mockResolvedValueOnce(new Response(makeStream(), { status: 404 }))
+      // Cross-origin redirect -> rejected, body must be cancelled
+      .mockResolvedValueOnce(new Response(makeStream(), {
+        status: 301,
+        headers: { location: 'https://evil.example/sitemap.xml' },
+      }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const source = workerSitemapSeeds({
+      site: () => 'https://example.com',
+      sitemaps: ['/sitemap-1.xml', '/sitemap-3.xml'],
+    })
+
+    await expect(urls(source)).resolves.toEqual([])
+    expect(cancelMock).toHaveBeenCalledTimes(3)
+  })
 })

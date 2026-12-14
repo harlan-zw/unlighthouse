@@ -14,6 +14,8 @@ import {
   applyRouteFilter,
   applyRouteRegexFallback,
   applyRouteSort,
+  compileUrlPattern,
+  listScanRoutes,
   projectRoute,
   routeFilterForStorage,
 } from './route-results'
@@ -22,22 +24,25 @@ import {
 export const queryRoutes: Handler<typeof QueryRoutes> = {
   command: QueryRoutes,
   async run(input, ctx) {
+    // Validate regex syntax upfront so invalid patterns fail consistently with INPUT_INVALID.
+    compileUrlPattern(input.urlPattern)
+
     const projection = input.projection
     // Single-scan path: push the filter / sort / pagination straight to
     // storage. The drizzle adapter emits real SQL — a 10k-route scan
-    // filtered to 50 reads 50 rows from disk, not 10k.
+    // filtered to 50 reads 50 rows from disk, not 10k. When urlPattern is a
+    // regex, pagination is applied after regex filtering so pages are exact.
     if (input.scanId) {
-      const filterForStorage = routeFilterForStorage(input.filter, input.urlPattern)
-
-      const page = await ctx.storage.routes.listForScan(input.scanId, {
+      const page = await listScanRoutes(ctx.storage.routes, input.scanId, {
         page: input.page,
         pageSize: input.pageSize,
         device: input.device,
-        filter: filterForStorage,
+        filter: input.filter,
+        urlPattern: input.urlPattern,
         sort: input.sort,
       })
 
-      let items = applyRouteRegexFallback(page.items, input.urlPattern, filterForStorage)
+      let items = page.items
       if (projection?.length)
         items = items.map(route => projectRoute(route, projection))
       return QueryRoutes.output.parse({
@@ -51,13 +56,12 @@ export const queryRoutes: Handler<typeof QueryRoutes> = {
     // Cross-scan path: aggregate rows from every matching scan, then
     // filter/sort/page in JS. Push-down doesn't help here because the
     // result is a union across scans — SQL would need a UNION ALL
-    // query the storage port doesn't expose. The per-scan listForScan
-    // calls still get the device + (substring) filter push-down so a
-    // 10-scan × 1000-route span doesn't fetch all 10000 just to filter.
+    // query the storage port doesn't expose. Multi-device scans store the
+    // primary device on `scans.device` (e.g. 'mobile') while containing
+    // desktop rows in `scan_routes`, so only filter device at the route layer.
     let pool: ScanRoute[] = []
     const scans = await ctx.storage.scans.list({
       site: input.site,
-      device: input.device,
       branch: input.branch,
       pageSize: 500,
     })

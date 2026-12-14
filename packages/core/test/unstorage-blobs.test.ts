@@ -109,4 +109,38 @@ describe('unstorage BlobStore adapter', () => {
     expect(await blobs.list('reports/')).toEqual(['reports/fast.json'])
     expect(getItemSpy).not.toHaveBeenCalled()
   })
+
+  it('clears a prior instance TTL sidecar on non-TTL overwrite across separate unstorageBlobs instances', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    const sharedDriver = memoryDriver()
+    const instanceA = unstorageBlobs({ driver: sharedDriver })
+    const instanceB = unstorageBlobs({ driver: sharedDriver })
+
+    await instanceA.put('reports/shared.json', new Uint8Array([1]), { ttl: 1 })
+    // Second process/isolate overwrites the same key without TTL.
+    await instanceB.put('reports/shared.json', new Uint8Array([2]))
+
+    // Advance past the original TTL; the fresh non-TTL blob must survive.
+    now.mockReturnValue(5_000)
+    expect(Array.from((await instanceB.get('reports/shared.json')) ?? [])).toEqual([2])
+    expect(Array.from((await instanceA.get('reports/shared.json')) ?? [])).toEqual([2])
+  })
+
+  it('removes a prior instance TTL sidecar on delete across separate unstorageBlobs instances', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    const sharedDriver = memoryDriver()
+    const instanceA = unstorageBlobs({ driver: sharedDriver })
+    const instanceB = unstorageBlobs({ driver: sharedDriver })
+
+    await instanceA.put('reports/deleted.json', new Uint8Array([1]), { ttl: 1 })
+    await instanceB.delete('reports/deleted.json')
+
+    const instance = sharedDriver.getInstance?.() as Map<string, unknown>
+    expect(instance.has('reports:deleted.json$')).toBe(false)
+
+    // Subsequent write via a non-TTL instance should not see a stale sidecar.
+    await instanceB.put('reports/deleted.json', new Uint8Array([9]))
+    now.mockReturnValue(5_000)
+    expect(Array.from((await instanceB.get('reports/deleted.json')) ?? [])).toEqual([9])
+  })
 })
