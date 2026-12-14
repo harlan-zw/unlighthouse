@@ -29,7 +29,15 @@ import { resolveConfig } from './config/resolve'
 import { historySubscriber } from './data/history/tracking'
 import { createLocalRuntime } from './local-runtime'
 import { mountServer } from './server'
-import { checkBearerAuth, checkWsUpgrade, isExposedHost, normaliseOrigin } from './server-guards'
+import {
+  checkBearerAuth,
+  checkWsUpgrade,
+  isExposedHost,
+  normaliseApiPrefix,
+  normaliseOrigin,
+  resolveClientIp,
+  resolveCorsConfig,
+} from './server-guards'
 import { createServerHooks } from './server-hooks'
 import { resolveUiClient } from './ui-download'
 import { computeConfigCacheKey, normaliseHost } from './util'
@@ -186,6 +194,8 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
 
   // ── RuntimeSettings ──────────────────────────────────────────────────────
 
+  const apiPrefix = normaliseApiPrefix(resolvedConfig.apiPrefix)
+
   const rs: RuntimeSettings = {
     configFile: configFile || undefined,
     moduleWorkingDir: import.meta.dirname,
@@ -194,7 +204,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
     siteUrl: normaliseHost(resolvedConfig.site || 'http://localhost'),
     serverUrl: '',
     apiUrl: '',
-    apiPath: joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix),
+    apiPath: joinURL(resolvedConfig.routerPrefix, apiPrefix),
     hasRouteDefinitions: false,
     websocketUrl: '',
     generatedClientPath: '',
@@ -309,7 +319,8 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
       : ''
 
     const clientUrl = joinURL($server.toString(), resolvedConfig.routerPrefix)
-    const apiPath = joinURL(resolvedConfig.routerPrefix, resolvedConfig.apiPrefix)
+    const normalizedApiPrefix = normaliseApiPrefix(resolvedConfig.apiPrefix)
+    const apiPath = joinURL(resolvedConfig.routerPrefix, normalizedApiPrefix)
 
     rs.serverUrl = url
     Object.assign(rs, {
@@ -362,7 +373,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
       // Origin/Host check, so a cross-origin page cannot open the scan-event
       // stream and a rebinding Host cannot reach it. Same posture inputs as the
       // HTTP gate (server.ts).
-      const wsPath = joinURL(apiPath, 'ws')
+      const wsPath = joinURL(resolvedConfig.routerPrefix, normalizedApiPrefix, 'ws')
       const wsSiteOrigin = normaliseOrigin(typeof resolvedConfig.site === 'string'
         ? resolvedConfig.site
         : null)
@@ -373,6 +384,10 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
       const wsApiToken = env.UNLIGHTHOUSE_API_TOKEN
       const wsLocalBypass = env.UNLIGHTHOUSE_LOCAL_BYPASS === '1'
       const wsTrustProxy = env.UNLIGHTHOUSE_TRUST_PROXY === '1'
+      const wsEffectiveLocalBypass = wsLocalBypass && !wsTrustProxy
+      if (wsTrustProxy && wsLocalBypass)
+        logger.warn?.('[ws] UNLIGHTHOUSE_TRUST_PROXY=1 + UNLIGHTHOUSE_LOCAL_BYPASS=1 is unsafe; disabling WS localBypass.')
+      const wsCors = resolveCorsConfig(env)
       const wsTrustLoopbackOrigin = !env.UNLIGHTHOUSE_CORS_ORIGINS && !wsApiToken
       server.on('upgrade', (request: IncomingMessage, socket: Socket) => {
         const decision = checkWsUpgrade({
@@ -382,6 +397,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
           origin: request.headers.origin ?? null,
           referer: request.headers.referer ?? null,
           siteOrigin: wsSiteOrigin,
+          allowedOrigins: wsCors.allowedOrigins,
           exposed: wsExposed,
           trustLoopbackOrigin: wsTrustLoopbackOrigin,
         })
@@ -392,15 +408,11 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
           return
         }
         if (wsApiToken) {
-          const xff = request.headers['x-forwarded-for']
-          const xffFirst = typeof xff === 'string'
-            ? xff.split(',')[0]?.trim() || null
-            : Array.isArray(xff)
-              ? xff[0]?.split(',')[0]?.trim() || null
-              : null
-          const clientIp = wsTrustProxy
-            ? (xffFirst ?? request.socket.remoteAddress ?? null)
-            : (request.socket.remoteAddress ?? null)
+          const clientIp = resolveClientIp({
+            xForwardedFor: request.headers['x-forwarded-for'],
+            remoteAddress: request.socket.remoteAddress ?? null,
+            trustProxy: wsTrustProxy,
+          })
           const authHeader = typeof request.headers.authorization === 'string'
             ? request.headers.authorization
             : null
@@ -408,7 +420,7 @@ export async function createUnlighthouseHost(opts: CreateUnlighthouseHostOptions
             authorization: authHeader,
             apiToken: wsApiToken,
             clientIp,
-            localBypass: wsLocalBypass,
+            localBypass: wsEffectiveLocalBypass,
           })
           if (authDecision._tag === 'reject') {
             logger.warn?.(`ws: upgrade unauthorized: ${authDecision.reason}`)

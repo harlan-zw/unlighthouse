@@ -52,7 +52,12 @@ async function findDashboardRoute(storage: Storage, scanId: string, path: string
 
 const EXPORT_PAGE_SIZE = 50
 const EXPORT_HYDRATION_CONCURRENCY = 8
+const ALLOWED_SCREENSHOT_MIME_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg'])
 const textEncoder = new TextEncoder()
+
+function sanitizeDispositionToken(value: string): string {
+  return value.replace(/[^\w.-]/g, '_')
+}
 
 async function* routePages(storage: Storage, scanId: ScanId): AsyncGenerator<ScanRoute[]> {
   let page = 1
@@ -136,6 +141,7 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
       const blob = await blobDownload(storage.blobs, screenshotKey)
       if (blob) {
         setResponseHeader(event, 'Content-Type', 'image/webp')
+        setResponseHeader(event, 'X-Content-Type-Options', 'nosniff')
         setResponseHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
         return blob
       }
@@ -156,10 +162,21 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
       setResponseStatus(event, 404)
       return { error: 'No screenshot data in LHR' }
     }
-    const mimeMatch = /^data:(image\/[\w+.-]+);base64,/i.exec(screenshotData)
-    const base64 = screenshotData.replace(/^data:image\/[\w+.-]+;base64,/i, '')
+    let mimeType = 'image/jpeg'
+    let base64 = screenshotData
+    if (/^data:/i.test(screenshotData)) {
+      const mimeMatch = /^data:([^;,]+);base64,/i.exec(screenshotData)
+      const declaredMime = mimeMatch?.[1]?.toLowerCase()
+      if (!mimeMatch || !declaredMime || !ALLOWED_SCREENSHOT_MIME_TYPES.has(declaredMime)) {
+        setResponseStatus(event, 415)
+        return { error: 'Unsupported screenshot media type' }
+      }
+      mimeType = declaredMime
+      base64 = screenshotData.slice(mimeMatch[0].length)
+    }
     const buffer = base64ToBytes(base64)
-    setResponseHeader(event, 'Content-Type', mimeMatch?.[1] ?? 'image/jpeg')
+    setResponseHeader(event, 'Content-Type', mimeType)
+    setResponseHeader(event, 'X-Content-Type-Options', 'nosniff')
     setResponseHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
     return buffer
   }))
@@ -205,11 +222,13 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
       setResponseStatus(event, 404)
       return { error: 'No LHR data for this route' }
     }
+    const safeScanId = sanitizeDispositionToken(scanId)
+    const safeDevice = sanitizeDispositionToken(route.device)
+    const safeName = `${safeScanId}-${safeDevice}-${route.path.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'root'}.lhr.json`
     const gzStream = await storage.blobs.getStream?.(route.lhrBlobKey)
     if (gzStream) {
       setResponseHeader(event, 'Content-Type', 'application/json; charset=utf-8')
       setResponseHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
-      const safeName = `${scanId}-${route.device}-${route.path.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'root'}.lhr.json`
       setResponseHeader(event, 'Content-Disposition', `attachment; filename="${safeName}"`)
       // lib.dom currently types DecompressionStream.writable as BufferSource,
       // while ReadableStream.pipeThrough expects the narrower Uint8Array shape.
@@ -225,7 +244,6 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
     const json = gunzipToString(gz)
     setResponseHeader(event, 'Content-Type', 'application/json; charset=utf-8')
     setResponseHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
-    const safeName = `${scanId}-${route.device}-${route.path.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'root'}.lhr.json`
     setResponseHeader(event, 'Content-Disposition', `attachment; filename="${safeName}"`)
     return json
   }))
@@ -279,8 +297,9 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
           ? `"${s.replace(/"/g, '""')}"`
           : s
       }
+      const safeScanId = sanitizeDispositionToken(scanId)
       setResponseHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
-      setResponseHeader(event, 'Content-Disposition', `attachment; filename="${scanId}-export.csv"`)
+      setResponseHeader(event, 'Content-Disposition', `attachment; filename="${safeScanId}-export.csv"`)
       async function* csvChunks() {
         yield `${cols.join(',')}\n`
         for await (const routes of routePages(storage, parsedScanId)) {
@@ -309,8 +328,9 @@ export function createDashboardApi(storage: Storage, logger?: Logger): H3 {
       return textStream(csvChunks())
     }
 
+    const safeScanId = sanitizeDispositionToken(scanId)
     setResponseHeader(event, 'Content-Type', 'application/json; charset=utf-8')
-    const safeName = `${scanId}-export.json`
+    const safeName = `${safeScanId}-export.json`
     setResponseHeader(event, 'Content-Disposition', `attachment; filename="${safeName}"`)
     async function* jsonChunks() {
       yield `{"exportVersion":1,"exportedAt":${JSON.stringify(new Date().toISOString())},"scan":${JSON.stringify(scan)},"routes":[`
