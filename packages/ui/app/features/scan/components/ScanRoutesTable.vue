@@ -149,6 +149,7 @@ const metricSummaryColumns: UiTableColumn<MetricSummaryRow>[] = [
           ? null
           : formatMetric(p75, row.original.unit),
         status: bandToMetricStatus(cwvBand(row.original.key, p75)),
+        indicator: 'dot',
       })
     },
   },
@@ -388,6 +389,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
             ? null
             : String(Math.round(score * 100)),
           status: bandToMetricStatus(scoreBand(score)),
+          indicator: 'dot',
         })
       },
     })
@@ -446,6 +448,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
             ? null
             : formatMetric(val, m.unit),
           status: bandToMetricStatus(cwvBand(m.key, val)),
+          indicator: 'dot',
         })
       },
     })

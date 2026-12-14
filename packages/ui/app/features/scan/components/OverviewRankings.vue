@@ -159,6 +159,7 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
       value: row.original.score,
       display: formatScoreDisplay(row.original.score),
       status: scoreMetricStatus(row.original.score),
+      indicator: 'dot',
     }),
   })
   return cols
@@ -192,6 +193,7 @@ const groupColumns: UiTableColumn<TemplateGroup>[] = [
       value: row.original.avgScore,
       display: formatScoreDisplay(row.original.avgScore),
       status: scoreMetricStatus(row.original.avgScore),
+      indicator: 'dot',
     }),
   },
 ]
