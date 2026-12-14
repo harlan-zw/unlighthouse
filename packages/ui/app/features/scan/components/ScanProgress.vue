@@ -166,6 +166,7 @@ const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
             :health="statusHealth"
             size="sm"
             :pulse="store.isActive"
+            :label="`Scan ${store.status}`"
           />
           <h2 class="text-sm font-strong text-default">
             Scan progress

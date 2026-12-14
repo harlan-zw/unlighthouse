@@ -62,7 +62,12 @@ describe('createFaviconHandler', () => {
 
     expect(res.status).toBe(200)
     expect(fetchFn).toHaveBeenCalledTimes(1)
-    expect(fetchFn).toHaveBeenCalledWith('https://www.google.com/s2/favicons?domain=example.com&sz=128')
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://www.google.com/s2/favicons?domain=example.com&sz=128',
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+      }),
+    )
     expect(res.headers.get('content-type')).toBe('image/x-icon')
     expect(res.headers.get('cache-control')).toBe(EXPECTED_CACHE_CONTROL)
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(iconBytes)
@@ -80,7 +85,12 @@ describe('createFaviconHandler', () => {
     const res = await handle(new Request('http://test.local/favicon?domain=sc-domain:docs.nuxt.com'))
 
     expect(res.status).toBe(200)
-    expect(fetchFn).toHaveBeenCalledWith('https://www.google.com/s2/favicons?domain=docs.nuxt.com&sz=128')
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://www.google.com/s2/favicons?domain=docs.nuxt.com&sz=128',
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+      }),
+    )
   })
 
   it('returns 200 blank PNG for loopback and IP literals when fallback=blank without calling upstream', async () => {

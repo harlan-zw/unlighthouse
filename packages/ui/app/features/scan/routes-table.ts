@@ -23,6 +23,7 @@ export interface RouteRow {
   routeName?: string | null
   device: string
   auditor: string | null
+  lhrBlobKey?: string | null
   screenshotBlobKey?: string | null
   capturedAt?: string | null
   executionLayer?: ExecutionLayer | null

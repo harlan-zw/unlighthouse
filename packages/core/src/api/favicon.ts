@@ -79,7 +79,9 @@ export function createFaviconHandler(opts?: CreateFaviconHandlerOptions) {
     const upstreamUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`
     let res: Response | undefined
     try {
-      res = await fetchFn(upstreamUrl)
+      res = await fetchFn(upstreamUrl, {
+        signal: AbortSignal.timeout(4000),
+      })
     }
     catch (err) {
       logOperationalWarn('api.unhandled_error', err, { route: '/api/favicon', domain }, log)

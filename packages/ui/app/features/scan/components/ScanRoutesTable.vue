@@ -229,7 +229,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
       cell: ({ row }) => {
         const path = row.original.path || row.original.url
         const thumbKey = routeThumbKey(scanId.value, row.original)
-        const missingScreenshot = 'screenshotBlobKey' in row.original && !row.original.screenshotBlobKey
+        const missingScreenshot = 'screenshotBlobKey' in row.original && !row.original.screenshotBlobKey && !row.original.lhrBlobKey
         if (row.original.executionLayer === 'static' || missingScreenshot || failedThumbKeys.value.has(thumbKey)) {
           return h('div', {
             'class': 'flex items-center justify-center rounded-md border border-default bg-(--ui-input-bg) text-dimmed shrink-0',
