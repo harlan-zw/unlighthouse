@@ -1,28 +1,47 @@
-![Unlighthouse: Scan your entire website with Google Lighthouse.](./.github/banner.png)
-
-<h1>Unlighthouse</h1>
-
-[![npm version][npm-version-src]][npm-version-href]
-[![npm downloads][npm-downloads-src]][npm-downloads-href]
-[![License][license-src]][license-href]
-
 <p align="center">
-Scan your entire website with Google Lighthouse 13, checks, scan comparisons, CI budgets, and a local MCP server.
+  <a href="https://unlighthouse.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./.github/banner-dark.webp">
+      <source media="(prefers-color-scheme: light)" srcset="./.github/banner-light.webp">
+      <img alt="Unlighthouse: Lighthouse for your entire site. Scan every page of your site with Google Lighthouse audits." src="./.github/banner-light.webp" width="100%">
+    </picture>
+  </a>
 </p>
 
-<p align="center"><a href="https://demo.unlighthouse.dev/">View Demo</a> &middot; <a href="https://unlighthouse.dev/v1/guide/getting-started/installation">Documentation</a></p>
+<p align="center">
+  <a href="https://npmjs.com/package/unlighthouse"><img alt="npm version" src="https://img.shields.io/npm/v/unlighthouse/latest.svg?style=flat&colorA=111316&colorB=10B981"></a>
+  <a href="https://npmjs.com/package/unlighthouse"><img alt="npm beta version" src="https://img.shields.io/npm/v/unlighthouse/beta.svg?style=flat&colorA=111316&colorB=0EA5E9"></a>
+  <a href="https://npmjs.com/package/unlighthouse"><img alt="npm downloads" src="https://img.shields.io/npm/dm/unlighthouse.svg?style=flat&colorA=111316&colorB=10B981"></a>
+  <a href="./LICENSE.md"><img alt="MIT license" src="https://img.shields.io/github/license/harlan-zw/unlighthouse.svg?style=flat&colorA=111316&colorB=10B981"></a>
+</p>
 
 <p align="center">
+  Scan every page of your site with Google Lighthouse audits.
+</p>
+
+<p align="center">
+  <a href="https://demo.unlighthouse.dev/">Live Demo</a> &middot;
+  <a href="https://unlighthouse.dev/v1/guide/getting-started/installation">Documentation</a> &middot;
+  <a href="https://unlighthouse.dev/v1/integrations/cli">CLI</a> &middot;
+  <a href="https://unlighthouse.dev/v1/integrations/ci">CI</a> &middot;
+  <a href="https://unlighthouse.dev/v1/integrations/mcp">MCP</a>
+</p>
+
+<div align="center">
 <table>
 <tbody>
 <tr>
 <td align="center">
-<sub>Supported by the <a href="https://github.com/sponsors/harlan-zw">Sponsor Program</a><br>Follow <a href="https://x.com/harlan_zw">@harlan_zw</a> on X • Join <a href="https://discord.gg/275MBUBvgP">Discord</a> for help</sub><br>
+<sub>Supported by the <a href="https://github.com/sponsors/harlan-zw">Sponsor Program</a><br>Follow <a href="https://x.com/harlan_zw">@harlan_zw</a> on X • Join <a href="https://discord.gg/275MBUBvgP">Discord</a> for help</sub>
 </td>
 </tr>
 </tbody>
 </table>
-</p>
+</div>
+
+## Why Unlighthouse
+
+Google Lighthouse audits one URL at a time. Unlighthouse crawls your site, audits every page with Google Lighthouse, and collects scores, regressions, and fixes in one dashboard, CI check, or local MCP server.
 
 ## Requirements
 
@@ -42,7 +61,7 @@ pnpm dlx unlighthouse@beta --site https://example.com
 
 ### CI runner
 
-Install the package in your project and run `unlighthouse-ci` to check score budgets and export reports:
+Install the package in your project and run `unlighthouse-ci` to enforce score budgets and export reports:
 
 ```bash
 pnpm add -D unlighthouse@beta
@@ -119,13 +138,3 @@ npx unlighthouse@beta --site https://example.com --debug
 ## License
 
 Licensed under the [MIT license](./LICENSE.md).
-
-<!-- Badges -->
-[npm-version-src]: https://img.shields.io/npm/v/unlighthouse/latest.svg?style=flat&colorA=18181B&colorB=28CF8D
-[npm-version-href]: https://npmjs.com/package/unlighthouse
-
-[npm-downloads-src]: https://img.shields.io/npm/dm/unlighthouse.svg?style=flat&colorA=18181B&colorB=28CF8D
-[npm-downloads-href]: https://npmjs.com/package/unlighthouse
-
-[license-src]: https://img.shields.io/github/license/harlan-zw/unlighthouse.svg?style=flat&colorA=18181B&colorB=28CF8D
-[license-href]: https://github.com/harlan-zw/unlighthouse/blob/main/LICENSE.md

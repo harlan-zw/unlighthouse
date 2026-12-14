@@ -1,6 +1,16 @@
+<p align="center">
+  <a href="https://unlighthouse.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/harlan-zw/unlighthouse/v1/.github/banner-dark.webp">
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/harlan-zw/unlighthouse/v1/.github/banner-light.webp">
+      <img alt="Unlighthouse: Lighthouse for your entire site. Scan every page of your site with Google Lighthouse audits." src="https://raw.githubusercontent.com/harlan-zw/unlighthouse/v1/.github/banner-light.webp" width="100%">
+    </picture>
+  </a>
+</p>
+
 # unlighthouse
 
-Scan your entire website with Google Lighthouse 13. This package bundles the Node.js host, CLI, CI runner, MCP server, and web dashboard.
+Scan every page of your site with Google Lighthouse audits. This package bundles the Node.js host, CLI, CI runner, MCP server, and web dashboard.
 
 Requires Node.js `>= 24.13.1`.
 
@@ -107,12 +117,12 @@ export default defineUnlighthouseConfig({
 
 ## Documentation
 
-- [Installation Guide](https://unlighthouse.dev/guide/getting-started/installation)
-- [CLI Integration](https://unlighthouse.dev/integrations/cli)
-- [CI Integration](https://unlighthouse.dev/integrations/ci)
-- [MCP Integration](https://unlighthouse.dev/integrations/mcp)
-- [API Reference](https://unlighthouse.dev/api-doc)
-- [Configuration Reference](https://unlighthouse.dev/api-doc/config)
+- [Installation Guide](https://unlighthouse.dev/v1/guide/getting-started/installation)
+- [CLI Integration](https://unlighthouse.dev/v1/integrations/cli)
+- [CI Integration](https://unlighthouse.dev/v1/integrations/ci)
+- [MCP Integration](https://unlighthouse.dev/v1/integrations/mcp)
+- [API Reference](https://unlighthouse.dev/v1/api-doc)
+- [Configuration Reference](https://unlighthouse.dev/v1/guide/guides/config)
 
 ## License
 
