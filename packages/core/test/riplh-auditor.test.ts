@@ -1,5 +1,7 @@
 import type { BrowserLayerAdapter, CachedHttpResponse, CdpSessionTransport, SiteAssetCache } from 'riplh'
-import { availableParallelism } from 'node:os'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { availableParallelism, tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createAuthenticatedCdpTransport,
@@ -707,6 +709,72 @@ describe('createSharedRiplhBrowserPool', () => {
     expect(closedUrls).toContain(s4.wsUrl)
     expect(closedUrls).toContain(s5.wsUrl)
     await expect(pool.acquire()).rejects.toThrow(/closed/i)
+  })
+
+  it('allocates a temp --user-data-dir with a 30s timeout and cleans it up on close or launch failure', async () => {
+    const observedCalls: Array<{ args?: string[], timeoutMs?: number }> = []
+    let failOnce = true
+
+    const pool = createSharedRiplhBrowserPool({
+      size: 1,
+      chromeFlags: ['--disable-web-security'],
+      launch: async (opts) => {
+        observedCalls.push({ args: opts?.args, timeoutMs: opts?.timeoutMs })
+        if (failOnce) {
+          failOnce = false
+          throw new Error('simulated launch failure')
+        }
+        return {
+          wsUrl: 'ws://127.0.0.1:9455/devtools/browser/1',
+          close: async () => {},
+        }
+      },
+      checkHealth: async () => true,
+    })
+
+    await expect(pool.acquire()).rejects.toThrow('simulated launch failure')
+    const failedDir = observedCalls[0]?.args?.find(a => a.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length)
+    expect(failedDir).toBeDefined()
+    expect(existsSync(failedDir!)).toBe(false)
+    expect(observedCalls[0]?.timeoutMs).toBe(30_000)
+
+    await pool.acquire()
+    const activeDir = observedCalls[1]?.args?.find(a => a.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length)
+    expect(activeDir).toBeDefined()
+    expect(existsSync(activeDir!)).toBe(true)
+    expect(observedCalls[1]?.args).toContain('--disable-web-security')
+
+    await pool.close()
+    expect(existsSync(activeDir!)).toBe(false)
+  })
+
+  it('preserves a caller-supplied --user-data-dir without deleting it on close', async () => {
+    const customDir = mkdtempSync(join(tmpdir(), 'unlighthouse-custom-profile-'))
+    let launchedArgs: string[] | undefined
+    try {
+      const pool = createSharedRiplhBrowserPool({
+        size: 1,
+        chromeFlags: [`--user-data-dir=${customDir}`],
+        launch: async (opts) => {
+          launchedArgs = opts?.args
+          return {
+            wsUrl: 'ws://127.0.0.1:9456/devtools/browser/1',
+            close: async () => {},
+          }
+        },
+        checkHealth: async () => true,
+      })
+
+      await pool.acquire()
+      expect(launchedArgs?.filter(a => a === '--user-data-dir' || a.startsWith('--user-data-dir='))).toEqual([
+        `--user-data-dir=${customDir}`,
+      ])
+      await pool.close()
+      expect(existsSync(customDir)).toBe(true)
+    }
+    finally {
+      rmSync(customDir, { recursive: true, force: true })
+    }
   })
 
   it('computes CPU-scaled pool sizes via defaultRiplhPoolSize() and supports size: auto', async () => {
