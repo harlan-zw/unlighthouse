@@ -38,3 +38,12 @@ if grep -q '^snapshot-path=' partial.out; then exit 1; fi
 UNLIGHTHOUSE_BASELINE=absent.json
 cp public/index.html public/docs/index.html
 check unavailable
+
+# An old job's record cannot substitute for this run. Skips have no snapshot.
+unset UNLIGHTHOUSE_BUILD_DIR UNLIGHTHOUSE_BASELINE
+export UNLIGHTHOUSE_PREVIEW_URL=auto
+export RUNNER_TEMP="$GITHUB_WORKSPACE/temp"
+mkdir -p "$RUNNER_TEMP"
+echo '{"type":"preview","version":1,"worker_name":"docs","deployment_id":"a3ed50ba","deployment_urls":["https://a3ed50ba-docs.test.workers.dev"]}' > "$RUNNER_TEMP/preview-previous.ndjson"
+check skipped
+if grep -Eq '^(snapshot-path|html-report)=' skipped.out; then exit 1; fi
