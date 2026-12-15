@@ -19,6 +19,7 @@ const states = new Set(['new', 'passed', 'unknown', 'existing'])
 function parseReport(input: string): Report {
   const data = JSON.parse(input)
   if (data?.profile !== 'html-mobile-v1' || !Array.isArray(data.pages)
+    || (data.source !== 'build' && data.source !== 'preview')
     || !Number.isSafeInteger(data.total) || data.total < data.pages.length
     || !Number.isSafeInteger(data.complete) || data.complete < 0 || data.complete > data.pages.length) {
     throw new Error('Invalid Unlighthouse HTML report.')
@@ -117,7 +118,9 @@ function render(ctx: Context, report: Report, rows: Finding[], run: string) {
     `${marker}${history} -->`,
     `### <img src="https://unlighthouse.dev/favicon-32x32.png" width="24" height="24" alt=""> &nbsp;Unlighthouse · ${title}`,
     '',
-    `**${report.complete} of ${report.total} pages compared** · Prerendered HTML · [\`${ctx.sha.slice(0, 7)}\`](${url}/commit/${ctx.sha})`,
+    `**${report.complete} of ${report.total} pages compared** · ${report.source === 'preview'
+      ? 'Preview HTML'
+      : 'Prerendered HTML'} · [\`${ctx.sha.slice(0, 7)}\`](${url}/commit/${ctx.sha})`,
     '',
     '| Page | Check | Result |',
     '| :--- | :--- | :--- |',

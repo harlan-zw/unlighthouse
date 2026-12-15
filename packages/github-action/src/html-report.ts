@@ -7,6 +7,7 @@ export const checks = { title: 'Page title', description: 'Meta description' }
 export type Check = keyof typeof checks
 export type Result = 'new' | 'passed' | 'existing' | 'unknown'
 export interface Report {
+  source: 'preview' | 'build'
   profile: 'html-mobile-v1'
   complete: number
   total: number

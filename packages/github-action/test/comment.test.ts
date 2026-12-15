@@ -116,6 +116,14 @@ describe('unlighthouse HTML PR comment', () => {
     expect(update!.body).toContain('Incomplete comparison')
   })
 
+  it('labels preview checks and keeps the preview address out of comments', async () => {
+    const [item] = await post(JSON.stringify(compareHtml([missing], {
+      pages: [good],
+    }, 'preview').report))
+    expect(item!.body).toContain('Preview HTML')
+    expect(item!.body).not.toContain('Prerendered')
+  })
+
   it('ignores older heads and rejects arbitrary build text', async () => {
     const { request, writes } = github([], {
       ...current,

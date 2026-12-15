@@ -1,6 +1,6 @@
 # @unlighthouse/github-action
 
-Check prerendered HTML after your build or scan a running site with Unlighthouse.
+Check build files, deployment previews or live sites with Unlighthouse.
 
 ## Check the build
 
@@ -28,6 +28,31 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
 - The **home page** at `/` reads `index.html`. For `/docs`, the Action tries `docs.html` then `docs/index.html`.
   Use `/docs/` for the latter explicitly. Use simple site paths without queries or fragments.
   Missing pages give partial coverage. No snapshot is written for incomplete page data.
+
+## Check a preview
+
+Use the deployment URL for this commit, or start a local server in a preceding step.
+For a local server, use an origin such as `http://127.0.0.1:3000`.
+Keep the same paths, baseline and optional comment job.
+
+```yaml
+- name: Unlighthouse
+  id: unlighthouse
+  uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
+  with:
+    preview-url: ${{ steps.deploy.outputs.url }}
+    paths: /,/docs,/pricing
+    baseline: .github/unlighthouse.json
+```
+
+Use a trusted HTTPS origin from your deployment provider. Avoid shared branch aliases and URLs from PR text.
+Pass only the origin. The Action fetches each exact path and never follows redirects.
+It retries connection failures and HTTP 502, 503 and 504 during startup.
+Each page must return HTTP 200 and nonempty HTML within 4 MiB. Unavailable pages give partial coverage.
+
+This checks the initial response, including server-rendered pages. It runs no browser JavaScript.
+Use a public preview without a login screen. A sign-in page returning HTTP 200 looks like ordinary HTML.
+The Action sends no credentials to the preview. The PR comment omits the preview URL.
 
 ## Show changes on a pull request
 
@@ -72,7 +97,7 @@ jobs:
 
 The first new issue opens one comment with the page, check and suggested fix.
 Later builds update that comment. A fix requires a passing result for the same page and check.
-If the page disappears or the comparison fails, the comment marks that check as unverified.
+If the page disappears or the report lacks a matching result, the comment marks that check as unverified.
 The comment links to the first regression and the latest run. The job summary stays available on forks.
 Use one report per pull request. The comment job expects the standard GitHub Actions bot on GitHub.com.
 
@@ -100,13 +125,14 @@ jobs:
 
 ## Inputs
 
-Use exactly one of `site` and `build-dir`. Directory mode uses a pinned mobile HTML profile. Version, budget, device selection, history and PR comments apply to URL scans.
+Use one of `site`, `build-dir` or `preview-url`. Both HTML modes share a pinned mobile profile. The CLI version, budget, device selection, history and `comment-on-pr` apply only to `site`.
 
 | Input                  | Default               | Description                                                                             |
 | ---------------------- | --------------------- | --------------------------------------------------------------------------------------- |
 | `site` | | Site URL to scan. |
 | `build-dir` | | Build output relative to the working directory. |
-| `paths` | `/` | Comma-separated page paths for directory mode. |
+| `preview-url` | | Deployment origin or local HTTP server for HTML checks. |
+| `paths` | `/` | Comma-separated page paths for both HTML modes. |
 | `baseline` | | Reviewed JSON file relative to the working directory. |
 | `device`               | `mobile`              | Devices to scan: `mobile`, `desktop`, or `mobile,desktop`.                              |
 | `unlighthouse-version` | `latest`              | npm version or dist-tag of `unlighthouse` to run.                                       |
@@ -119,13 +145,13 @@ Use exactly one of `site` and `build-dir`. Directory mode uses a pinned mobile H
 
 ## Outputs
 
-For directory mode, check `status` before consuming counts. Only `clean` means a complete comparison with all checks passing.
+For HTML checks, check `status` before consuming counts. Only `clean` means a complete comparison with all checks passing.
 The other statuses are `standalone`, `regressed`, `recovered`, `unchanged` (existing findings), `partial`, `unavailable` and `failed`.
 
 | Output                  | Description                                                                |
 | ----------------------- | -------------------------------------------------------------------------- |
 | `html-report` | Structured results for the optional HTML comment job. |
-| `status` | Directory comparison status. |
+| `status` | HTML comparison status. |
 | `regressions` | Newly failing HTML checks. |
 | `fixes` | Checks restored since the baseline. |
 | `snapshot-path` | Path to the current JSON snapshot when all pages produced both results. |

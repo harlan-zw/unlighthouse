@@ -7,13 +7,16 @@ branding:
 
 inputs:
   site:
-    description: Site URL for a live scan. Use either site or build-dir.
+    description: Site URL for a live scan. Use one of site, preview-url or build-dir.
+    required: false
+  preview-url:
+    description: Trusted HTTPS deployment origin or local HTTP server for initial HTML checks. Use instead of build-dir or site.
     required: false
   build-dir:
     description: Directory of prerendered HTML files, relative to working-directory.
     required: false
   paths:
-    description: Comma-separated page paths to check in build-dir, such as /,/docs,/pricing.
+    description: Comma-separated page paths to check in build-dir or on the preview, such as /,/docs,/pricing.
     required: false
     default: /
   baseline:
@@ -86,6 +89,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         UNLIGHTHOUSE_BUILD_DIR: ${{ inputs.build-dir }}
+        UNLIGHTHOUSE_PREVIEW_URL: ${{ inputs.preview-url }}
         UNLIGHTHOUSE_PATHS: ${{ inputs.paths }}
         UNLIGHTHOUSE_BASELINE: ${{ inputs.baseline }}
         UNLIGHTHOUSE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -98,11 +102,11 @@ runs:
         UNLIGHTHOUSE_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
-        if [[ -n "$UNLIGHTHOUSE_BUILD_DIR" ]]; then
+        if [[ -n "$UNLIGHTHOUSE_BUILD_DIR" || -n "$UNLIGHTHOUSE_PREVIEW_URL" ]]; then
           unset GITHUB_TOKEN
           bash "$GITHUB_ACTION_PATH/src/run-html.sh"
         elif [[ -n "$UNLIGHTHOUSE_BASELINE" || "$UNLIGHTHOUSE_PATHS" != "/" ]]; then
-          echo "::error::Set build-dir to use paths or baseline."
+          echo "::error::Set build-dir or preview-url to use paths or baseline."
           exit 1
         else
           node "$GITHUB_ACTION_PATH/src/main.ts"
