@@ -12,6 +12,17 @@ const base = {
 }
 
 describe('hTML comparisons', () => {
+  it('names every selected page even when nothing changed', () => {
+    const pricing = { ...good, path: '/pricing' }
+    const result = compareHtml([good, pricing], {
+      pages: [good, pricing],
+    }, 'preview')
+    expect(result.markdown).toContain('Pages compared · `/`, `/pricing`')
+    const unavailable = compareHtml([pricing], null, 'preview')
+    expect(unavailable.markdown).toContain('Pages selected · `/pricing`')
+    expect(unavailable.markdown).not.toContain('Pages compared')
+  })
+
   it('keeps regressions on other routes when a base page is unavailable', () => {
     const result = compareHtml([
       missing,

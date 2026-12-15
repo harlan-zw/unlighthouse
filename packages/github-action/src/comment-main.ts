@@ -8,12 +8,13 @@ async function main() {
   const repository = env.GITHUB_REPOSITORY!
   const request = githubRequest(repository, env.GITHUB_TOKEN!, env.GITHUB_API_URL)
   const run = env.GITHUB_RUN_ID!
+  const attempt = env.GITHUB_RUN_ATTEMPT
   if (env.GITHUB_EVENT_NAME === 'repository_dispatch') {
     const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH!, 'utf8'))
     const preview = await confirmDispatch(event, env.GITHUB_REF!, request)
     if (!preview)
       return
-    return updatePreviewComment({ repository, ...preview, run }, env.REPORT!, request)
+    return updatePreviewComment({ repository, ...preview, run, attempt }, env.REPORT!, request)
   }
   if (env.GITHUB_EVENT_NAME !== 'pull_request')
     return
@@ -22,6 +23,7 @@ async function main() {
     number: Number(env.PR_NUMBER),
     sha: env.HEAD_SHA!,
     run,
+    attempt,
   }, env.REPORT!, request)
 }
 

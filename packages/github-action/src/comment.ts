@@ -8,6 +8,7 @@ interface Context {
   number: number
   sha: string
   run: string
+  attempt?: string
   base?: string
   project?: string
   app?: string
@@ -55,7 +56,20 @@ async function findComment(ctx: Context, request: Request) {
 
 interface Finding { path: string, key: Check, status: 'New' | 'Fixed' | 'Unverified' | 'Existing' }
 
-function findings(report: Report, run: string, previous?: Comment, project?: string) {
+type Evidence = Pick<Context, 'run' | 'attempt'>
+
+function runPath({ run, attempt }: Evidence) {
+  if (typeof run !== 'string' || !/^\d+$/.test(run)
+    || (attempt !== undefined && (typeof attempt !== 'string' || !/^[1-9]\d*$/.test(attempt)))) {
+    throw new Error('Invalid Unlighthouse run.')
+  }
+  return attempt
+    ? `${run}/attempts/${attempt}`
+    : run
+}
+
+function findings(report: Report, ctx: Context, previous?: Comment) {
+  let first: Evidence = { run: ctx.run, attempt: ctx.attempt }
   const tracked = new Map<string, Set<Check>>()
   function track(path: string, key: Check) {
     if (!tracked.has(path))
@@ -63,11 +77,9 @@ function findings(report: Report, run: string, previous?: Comment, project?: str
     tracked.get(path)!.add(key)
   }
   if (previous) {
-    const encoded = previous.body.split(' -->')[0]!.slice(marker(project).length)
+    const encoded = previous.body.split(' -->')[0]!.slice(marker(ctx.project).length)
     const saved = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))
-    if (!/^\d+$/.test(saved.run))
-      throw new Error('Invalid Unlighthouse run.')
-    run = saved.run
+    first = { run: saved.run, attempt: saved.attempt }
     for (const [path, key] of saved.rows) {
       if (typeof path !== 'string' || !isRoute(path) || !keys.includes(key))
         throw new Error('Invalid Unlighthouse comment history.')
@@ -94,10 +106,12 @@ function findings(report: Report, run: string, previous?: Comment, project?: str
       rows.push({ path, key, status: status[result] })
     }
   }
-  return { rows, run }
+  return { rows, first }
 }
 
-function render(ctx: Context, report: Report, rows: Finding[], run: string) {
+function render(ctx: Context, report: Report, rows: Finding[], first: Evidence) {
+  const currentRun = runPath(ctx)
+  const firstRun = runPath(first)
   const url = `https://github.com/${ctx.repository}`
   const issues = rows.filter(row => row.status === 'New')
   const unknown = rows.some(row => row.status === 'Unverified') || report.complete !== report.total
@@ -120,7 +134,7 @@ function render(ctx: Context, report: Report, rows: Finding[], run: string) {
     Existing: '🟠 Existing',
   }
   const history = Buffer.from(JSON.stringify({
-    run,
+    ...first,
     rows: rows.map(r => [r.path, r.key]),
   })).toString('base64')
   const lines = [
@@ -144,10 +158,13 @@ function render(ctx: Context, report: Report, rows: Finding[], run: string) {
     lines.push('Check the build output and baseline. Only verified changes count as fixes.', '')
   const links = ctx.app
     ? [`[View changes](${url}/pull/${ctx.number}/files)`]
-    : [`[View run](${url}/actions/runs/${ctx.run})`]
-  if (!ctx.app && run !== ctx.run)
-    links.push(`[First regression](${url}/actions/runs/${run})`)
-  links.push('[Set up Unlighthouse](https://github.com/harlan-zw/unlighthouse/tree/main/packages/github-action)')
+    : [`[View run](${url}/actions/runs/${currentRun})`]
+  if (!ctx.app && firstRun !== currentRun)
+    links.push(`[First regression](${url}/actions/runs/${firstRun})`)
+  const setup = 'https://github.com/harlan-zw/unlighthouse/tree/main/packages/github-action'
+  links.push(`[Set up Unlighthouse](${setup}${report.source === 'preview'
+    ? '#compare-vercel-previews-automatically'
+    : '#check-the-build'})`)
   lines.push(`<sub>${links.join(' &nbsp;·&nbsp; ')}</sub>`)
   return lines.join('\n')
 }
@@ -155,10 +172,10 @@ function render(ctx: Context, report: Report, rows: Finding[], run: string) {
 export async function updateComment(ctx: Context, input: string, request: Request) {
   const report = parseReport(input)
   const previous = await findComment(ctx, request)
-  const { rows, run } = findings(report, ctx.run, previous, ctx.project)
+  const { rows, first } = findings(report, ctx, previous)
   if (!rows.length)
     return
-  const body = render(ctx, report, rows, run)
+  const body = render(ctx, report, rows, first)
   if (body === previous?.body)
     return
   const pr = await request(`/pulls/${ctx.number}`) as Parameters<typeof currentPull>[0]

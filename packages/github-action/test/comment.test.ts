@@ -44,6 +44,19 @@ async function post(input: string, comments: unknown[] = []) {
 }
 
 describe('unlighthouse HTML PR comment', () => {
+  it('keeps the original evidence when the same run is retried', async () => {
+    const first = github()
+    await updateComment({ ...context, attempt: '2' }, report([missing]), first.request)
+    const original = first.writes[0]!.body
+    expect(original).toContain('[View run](https://github.com/example/docs/actions/runs/234/attempts/2)')
+    const retry = github([
+      { id: 9, user: bot, body: original },
+    ])
+    await updateComment({ ...context, attempt: '3' }, report(), retry.request)
+    expect(retry.writes[0]!.body).toContain('[View run](https://github.com/example/docs/actions/runs/234/attempts/3)')
+    expect(retry.writes[0]!.body).toContain('[First regression](https://github.com/example/docs/actions/runs/234/attempts/2)')
+  })
+
   it('keeps clean PRs, existing issues and incomplete comparisons quiet', async () => {
     expect(await post(report())).toEqual([])
     expect(await post(report([missing], [missing]))).toEqual([])

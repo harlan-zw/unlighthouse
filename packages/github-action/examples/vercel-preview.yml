@@ -1,0 +1,39 @@
+name: Unlighthouse comments
+on:
+  repository_dispatch:
+    types: [vercel.deployment.success]
+permissions: {}
+jobs:
+  preview:
+    name: Unlighthouse · /
+    if: github.event.client_payload.environment == 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      deployments: read
+      pull-requests: read
+      contents: read
+    outputs:
+      report: ${{ steps.check.outputs.html-report }}
+    steps:
+      - uses: harlan-zw/unlighthouse/packages/github-action@abc85f756aa0f3d58a6a78a5c1fc1200b9c521bd
+        id: check
+        with:
+          baseline: auto
+          # If you change this path, update the job name above.
+          paths: /
+  comment:
+    needs: preview
+    if: needs.preview.outputs.report != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency:
+      group: unlighthouse-${{ github.event.client_payload.project.id }}-${{ github.event.client_payload.git.ref }}
+    permissions:
+      deployments: read
+      pull-requests: write
+      contents: read
+    steps:
+      - uses: harlan-zw/unlighthouse/packages/github-action/comment@abc85f756aa0f3d58a6a78a5c1fc1200b9c521bd
+        with:
+          report: ${{ needs.preview.outputs.report }}

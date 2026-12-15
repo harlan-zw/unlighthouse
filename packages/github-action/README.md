@@ -31,62 +31,30 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
 
 ## Compare Vercel previews automatically
 
-Use `baseline: auto` to compare a preview with the deployed PR base.
-No checkout, provider token or baseline file is needed. Both URLs must serve public HTML.
+Compare the page title and meta description before JavaScript runs.
+The Action reads public HTML from two deployments. It needs no checkout, provider token or baseline file.
 
-For summaries only, add `with: { baseline: auto }` to the deployment status example below.
+1. Enable [Vercel repository dispatch](https://vercel.com/docs/git/vercel-for-github). Keep GitHub deployment status events enabled.
+2. Copy [the pinned workflow](./examples/vercel-preview.yml) to `.github/workflows/unlighthouse-vercel.yml` on the protected default branch.
+3. Pick one public page. The example checks `/`. To check `/pricing`, change both `paths` and the job name.
+4. Open a PR after Vercel deploys its base commit to production. Check the workflow summary for the selected page.
+
+The first new issue opens a comment. A fix updates that comment. A quiet PR can also mean the comparison was unavailable.
+On [playground PR 9](https://github.com/harlan-zw/nuxt-og-image-playground/pull/9#issuecomment-7747603304),
+[the first check](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49630830702/attempts/1) caught a missing title on `/satori/default`.
+[The next check](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49631191304/attempts/1) confirmed the fix.
+
+The workflow runs on the default branch. A read-only job checks the deployment.
+A separate job verifies the deployment again before publishing. Keep both actions pinned to the same reviewed revision.
+
+For summaries only, add `with: { baseline: auto }` to the [deployment status example](#detect-a-preview).
 Give the job read access to deployments, pull requests and contents. Keep this workflow read-only.
-
-For comments, use the following workflow instead. Put it on the protected default branch.
-Enable [Vercel repository dispatch](https://vercel.com/docs/git/vercel-for-github) and keep GitHub deployment status events enabled.
-The read-only job checks the deployment. A separate job verifies the deployment again before publishing.
-Replace both `COMMIT_SHA` values with the same reviewed commit.
-
-```yaml
-name: Unlighthouse
-on:
-  repository_dispatch:
-    types: [vercel.deployment.success]
-permissions: {}
-jobs:
-  preview:
-    if: github.event.client_payload.environment == 'preview'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      deployments: read
-      pull-requests: read
-      contents: read
-    outputs:
-      report: ${{ steps.check.outputs.html-report }}
-    steps:
-      - uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
-        id: check
-        with:
-          baseline: auto
-  comment:
-    needs: preview
-    if: needs.preview.outputs.report != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    concurrency:
-      group: unlighthouse-${{ github.event.client_payload.url }}
-    permissions:
-      deployments: read
-      pull-requests: write
-      contents: read
-    steps:
-      - uses: harlan-zw/unlighthouse/packages/github-action/comment@COMMIT_SHA
-        with:
-          report: ${{ needs.preview.outputs.report }}
-```
 
 - The preview URL must match the latest successful Vercel deployment record for that commit and project.
 - The commit must be the head of one open PR from this repository.
 - The base commit needs a successful production deployment for the same Vercel project and team.
 - The Action reads the unique deployment URLs. It never uses a moving production alias.
 - If a deployment or PR cannot be matched, the comparison is unavailable. No new comment appears.
-- The first new regression opens a comment. Existing findings stay quiet. Recovery updates the same comment.
 - The comment job checks the head and base again before writing. Use one reporting workflow per project.
 
 For other providers, use a reviewed baseline file. On a shared repository, restrict write permissions to trusted workflows.
