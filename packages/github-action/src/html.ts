@@ -1,6 +1,6 @@
-import type { Report } from './html-report.ts'
+import type { Check, Report, Result } from './html-report.ts'
 import { z } from 'zod'
-import { checks, isRoute } from './html-report.ts'
+import { checks, isRoute, keys, mapChecks, profile } from './html-report.ts'
 
 // Only static paths have a one-to-one mapping to files. Keep trailing slashes significant.
 const route = z.string().refine(isRoute)
@@ -13,14 +13,12 @@ export function parsePaths(input: string) {
   return result.data
 }
 
-export interface Page {
-  path: string
-  title: boolean | null
-  description: boolean | null
+export type Page = { path: string } & Record<Check, boolean | 'notApplicable' | null>
+
+export function completePage(page: Page) {
+  return keys.every(key => page[key] !== null)
 }
 
-// Bump the profile when changing the pinned auditor, device or rules.
-export const profile = 'html-mobile-v1'
 const baselineSchema = z.object({
   version: z.literal(1),
   profile: z.literal(profile),
@@ -28,8 +26,10 @@ const baselineSchema = z.object({
   revision: z.string().regex(/^[a-f0-9]{40}$/),
   pages: z.array(z.object({
     path: route,
-    title: z.boolean(),
-    description: z.boolean(),
+    ...mapChecks(() => z.union([
+      z.boolean(),
+      z.literal('notApplicable'),
+    ])),
   })).min(1),
 })
 
@@ -60,33 +60,35 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
   for (const page of pages) {
     const before = previous.get(page.path)
     previous.delete(page.path)
-    const row: Report['pages'][number] = { path: page.path, title: 'unknown', description: 'unknown' }
+    const row: Report['pages'][number] = {
+      path: page.path,
+      ...mapChecks<Result>(() => 'unknown'),
+    }
     rows.push(row)
     if (baseline && !before)
       details.push(`- \`${page.path}\` · No matching baseline page`)
-    if (page.title !== null && page.description !== null
-      && (!baseline || (before && before.title !== null && before.description !== null))) {
+    if (completePage(page) && (!baseline || (before && completePage(before)))) {
       complete++
     }
-    for (const key of ['title', 'description'] as const) {
+    for (const key of keys) {
       const now = page[key]
       const was = before?.[key]
-      if (now !== null && typeof was === 'boolean') {
+      if (typeof now === 'boolean' && typeof was === 'boolean') {
         row[key] = now
           ? 'passed'
           : was ? 'new' : 'existing'
       }
-      const label = `- \`${page.path}\` · ${checks[key]}`
+      const label = `- \`${page.path}\` · ${checks[key].label}`
       if (was === null)
         details.push(`${label} · Baseline unavailable`)
       if (now === null) {
         details.push(`${label} · Unavailable`)
       }
-      else if (now && was === false) {
+      else if (now === true && was === false) {
         fixes++
         details.push(`${label} restored`)
       }
-      else if (!now) {
+      else if (now === false) {
         if (was === true)
           regressions++
         const state = was === true
@@ -94,7 +96,7 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
           : was === false
             ? 'Existing'
             : 'Current'
-        details.push(`${label} missing · ${state}`)
+        details.push(`- \`${page.path}\` · ${checks[key].issue} · ${state}`)
       }
     }
   }
@@ -131,7 +133,7 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
     '',
     `${source === 'preview'
       ? 'Preview HTML'
-      : 'HTML'} · ${complete} of ${pages.length + previous.size} pages ${baseline ? 'compared' : 'checked'} · Page title and meta description`,
+      : 'HTML'} · ${complete} of ${pages.length + previous.size} pages ${baseline ? 'compared' : 'checked'} · ${keys.length} HTML checks`,
     '',
     ...details,
     '',

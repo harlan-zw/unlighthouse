@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { updateComment } from '../src/comment.ts'
 import { compareHtml } from '../src/html.ts'
+import { passingPage } from './html-fixture'
 
-const good = { path: '/pricing', title: true, description: true }
+const good = { ...passingPage, path: '/pricing' }
 const missing = { ...good, description: false }
 const context = {
   repository: 'example/docs',
@@ -15,7 +16,7 @@ const current = {
   head: { sha: context.sha },
 }
 const bot = { login: 'github-actions[bot]', type: 'Bot' }
-function report(pages: Parameters<typeof compareHtml>[0] = [good], base = [good]) {
+function report(pages: Parameters<typeof compareHtml>[0] = [good], base: Parameters<typeof compareHtml>[0] = [good]) {
   return JSON.stringify(compareHtml(pages, { pages: base }).report)
 }
 
@@ -176,4 +177,66 @@ describe('unlighthouse HTML PR comment', () => {
     expect(writes).toEqual([])
     await expect(post(report([missing]).replace('/pricing', '/bad\u0060 @user'))).rejects.toThrow()
   })
+})
+
+it('uses labeled category stars for multiple issues and keeps the single finding compact', async () => {
+  const [single] = await post(report([
+    { ...good, viewport: false },
+  ]))
+  expect(single!.body).toContain('Mobile viewport')
+  expect(single!.body).toContain('width=device-width')
+  expect(single!.body).not.toContain('spark-')
+  const [multi] = await post(report([
+    {
+      ...good,
+      title: false,
+      main: false,
+      viewport: false,
+      doctype: false,
+    },
+  ]))
+  expect(multi!.body).toContain('4 new issues')
+  expect(multi!.body).not.toContain('Meta description')
+  for (const [slug, label] of [
+    ['seo', 'SEO'],
+    ['accessibility', 'Accessibility'],
+    ['performance', 'Performance'],
+    ['best-practices', 'Best practices'],
+  ]) {
+    expect(multi!.body).toContain(`spark-${slug}-light.png`)
+    expect(multi!.body).toContain(`spark-${slug}-dark.png`)
+    expect(multi!.body).toContain(`**${label}**`)
+  }
+  const [fixed] = await post(report(), [
+    { id: 12, user: bot, body: multi!.body },
+  ])
+  expect(fixed!.method).toBe('PATCH')
+  expect(fixed!.body).toContain('4 fixed')
+  expect(fixed!.body).toContain('spark-seo-light.png')
+  expect(fixed!.body).not.toContain('width=device-width')
+})
+
+it('never calls an absent button a verified fix', async () => {
+  const [first] = await post(report([
+    { ...good, button: false },
+  ]))
+  const [next] = await post(report([
+    { ...good, button: 'notApplicable' },
+  ]), [
+    { id: 4, user: bot, body: first!.body },
+  ])
+  expect(next!.body).toContain('Unverified')
+  expect(next!.body).not.toContain('Fixed')
+})
+
+it('bounds visible findings without losing recovery history', async () => {
+  const base = Array.from({ length: 14 }, (_, i) => ({ ...good, path: `/docs/${i}` }))
+  const [first] = await post(report(base.map(page => ({ ...page, title: false })), base))
+  expect(first!.body).toContain('14 new issues')
+  expect(first!.body).toContain('4 more findings')
+  expect(first!.body).not.toContain('`/docs/13`')
+  const [fixed] = await post(report(base, base), [
+    { id: 11, user: bot, body: first!.body },
+  ])
+  expect(fixed!.body).toContain('14 fixed')
 })

@@ -25,15 +25,15 @@ check() {
 export GITHUB_RUN_ATTEMPT=3
 check clean
 sed -n 's/^html-report=//p' clean.out | jq -e '.scanAttempt == "3"'
-echo '<title>Pricing</title>' > public/pricing.html
+echo '<html><head></head><body><h1>Home</h1><h3>Plans</h3><img src="/test.png"><button></button><a href="/docs"></a><input></body></html>' > public/pricing.html
 check regressed
-grep -Fx 'regressions=1' regressed.out
+grep -Fx 'regressions=11' regressed.out
 cp "$(sed -n 's/^snapshot-path=//p' regressed.out)" baseline.json
 git add baseline.json
 UNLIGHTHOUSE_BASE_SHA=$(git write-tree)
 cp public/index.html public/pricing.html
 check recovered
-grep -Fx 'fixes=1' recovered.out
+grep -Fx 'fixes=11' recovered.out
 rm public/docs/index.html
 check partial
 if grep -q '^snapshot-path=' partial.out; then exit 1; fi

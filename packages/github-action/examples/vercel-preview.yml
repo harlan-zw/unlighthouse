@@ -16,7 +16,7 @@ jobs:
     outputs:
       report: ${{ steps.check.outputs.html-report }}
     steps:
-      - uses: harlan-zw/unlighthouse/packages/github-action@2655c4bfdda0583f0b78f954c95406bc7e7bf3b0
+      - uses: harlan-zw/unlighthouse/packages/github-action@e59b8334ffb85f8a6549bb0adca715de807ba68b
         id: check
         with:
           baseline: auto
@@ -35,6 +35,6 @@ jobs:
       pull-requests: write
       contents: read
     steps:
-      - uses: harlan-zw/unlighthouse/packages/github-action/comment@2655c4bfdda0583f0b78f954c95406bc7e7bf3b0
+      - uses: harlan-zw/unlighthouse/packages/github-action/comment@e59b8334ffb85f8a6549bb0adca715de807ba68b
         with:
           report: ${{ needs.preview.outputs.report }}

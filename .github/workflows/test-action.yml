@@ -83,7 +83,7 @@ jobs:
       - name: Prepare prerendered pages
         run: |
           mkdir -p public/docs
-          echo '<!doctype html><html><head><title>Home</title><meta name="description" content="Explore the latest documentation for this project."></head><body>Home</body></html>' > public/index.html
+          echo '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Home</title><meta name="description" content="Explore the latest documentation for this project."></head><body><main><h1>Home</h1><h2>Plans</h2><img src="/test.png" alt="Plans"><button aria-label="Close"></button><a href="/docs">Docs</a><input aria-label="Name"></main></body></html>' > public/index.html
           cp public/index.html public/docs/index.html
           cp public/index.html public/pricing.html
       - uses: ./packages/github-action

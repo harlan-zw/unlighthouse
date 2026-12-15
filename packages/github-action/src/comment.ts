@@ -1,7 +1,7 @@
 import type { Request } from './html-github.ts'
 import type { Check, Report } from './html-report.ts'
 import { currentPull, findPull } from './html-github.ts'
-import { checks, isRoute } from './html-report.ts'
+import { categories, checks, isRoute, keys, profile } from './html-report.ts'
 
 interface Context {
   repository: string
@@ -16,17 +16,17 @@ interface Context {
 interface Comment { id: number, body: string, user: { login: string, type: string } }
 
 function marker(project?: string) {
+  // Keep existing comment identities when the baseline profile changes.
   return project
     ? `<!-- unlighthouse:preview:${project}:`
     : '<!-- unlighthouse:html-mobile-v1:'
 }
-const keys = ['title', 'description'] as const
 const states = new Set(['new', 'passed', 'unknown', 'existing'])
 
 // The build job supplies data only. Never interpolate its Markdown or HTML.
 function parseReport(input: string): Report {
   const data = JSON.parse(input)
-  if (data?.profile !== 'html-mobile-v1' || !Array.isArray(data.pages)
+  if (data?.profile !== profile || !Array.isArray(data.pages)
     || (data.scanAttempt !== undefined && (typeof data.scanAttempt !== 'string' || !/^[1-9]\d*$/.test(data.scanAttempt)))
     || (data.source !== 'build' && data.source !== 'preview')
     || !Number.isSafeInteger(data.total) || data.total < data.pages.length
@@ -129,13 +129,29 @@ function badge(source: Report['source'], state: 'new' | 'fixed' | 'unverified' |
 }
 
 function findingLine({ key, path, status }: Finding) {
+  const presence = key === 'title' || key === 'description'
   const change = {
-    New: '`Present` → `Missing`',
-    Fixed: '`Missing` → `Present`',
+    New: presence ? '`Present` → `Missing`' : '`Passed` → `Failed`',
+    Fixed: presence ? '`Missing` → `Present`' : '`Failed` → `Passed`',
     Unverified: 'Unverified',
-    Existing: 'Missing on both versions',
+    Existing: 'Failed on both versions',
   }[status]
-  return `**${checks[key]}** on \`${path}\`  \n${change}`
+  return `**${checks[key].label}** on \`${path}\`  \n${change}`
+}
+
+function categoryLine({ key, path, status }: Finding) {
+  const { category, issue, label } = checks[key]
+  const src = `${assets}/spark-${category}`
+  const spark = [
+    '<picture>',
+    `<source media="(prefers-color-scheme: dark)" srcset="${src}-dark.png">`,
+    `<img width="16" height="16" src="${src}-light.png" alt="">`,
+    '</picture>',
+  ].join('')
+  const text = status === 'New'
+    ? issue
+    : `${label} · ${status}`
+  return `${spark} **${categories[category]}** &nbsp;${text} on \`${path}\``
 }
 
 function render(ctx: Context, report: Report, rows: Finding[], first: Evidence) {
@@ -174,21 +190,29 @@ function render(ctx: Context, report: Report, rows: Finding[], first: Evidence) 
     ].filter(Boolean)
     if (counts.length)
       lines.push(`**${counts.join(' · ')}**`, '')
-    for (const status of [
+    const ordered = ([
       'New',
       'Unverified',
       'Fixed',
       'Existing',
-    ] as const) {
-      for (const row of rows.filter(row => row.status === status))
-        lines.push(`- **${status}** · ${checks[row.key]} on \`${row.path}\``)
+    ] as const)
+      .flatMap(status => rows.filter(row => row.status === status))
+    const visible = ordered.slice(0, 10)
+    lines.push(visible.map(categoryLine).join('  \n'), '')
+    if (ordered.length > visible.length) {
+      const more = ordered.length - visible.length
+      lines.push(`${more} more ${more === 1
+        ? 'finding'
+        : 'findings'} in this comparison.`, '')
     }
-    lines.push('')
   }
-  if (issues.some(row => row.key === 'title'))
-    lines.push('Add a descriptive `<title>` inside `<head>`.', '')
-  if (issues.some(row => row.key === 'description'))
-    lines.push('Add a `<meta name="description">` tag with nonempty `content` inside `<head>`.', '')
+  const fixes = [
+    ...new Set(issues.map(row => checks[row.key].fix)),
+  ]
+  if (fixes.length === 1)
+    lines.push(fixes[0]!, '')
+  else if (fixes.length)
+    lines.push('<details><summary>How to fix these issues</summary>', '', ...fixes.map(fix => `- ${fix}`), '', '</details>', '')
   if (unknown)
     lines.push('Incomplete comparison. Check the page and baseline before retrying.', '')
   const links = [
