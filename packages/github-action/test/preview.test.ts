@@ -18,9 +18,11 @@ describe('preview HTML', () => {
     if (req.url === '/json')
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}')
     res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' })
-    res.end(req.url === '/large'
-      ? 'x'.repeat(5 * 1024 * 1024)
-      : `<title>${req.url}</title>`)
+    if (req.url === '/large')
+      return res.end('x'.repeat(5 * 1024 * 1024))
+    res.end(req.url === '/docs/'
+      ? '<title>Docs</title>'
+      : '<title>Ready</title>')
   })
   beforeAll(async () => {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -42,8 +44,10 @@ describe('preview HTML', () => {
     expect(parsePreviewOrigin('https://pr-42.example.com/')).toBe('https://pr-42.example.com')
   })
   it('checks the exact path and waits through transient startup errors', async () => {
-    expect(await readPreview(origin, '/docs/')).toEqual({ html: '<title>/docs/</title>' })
-    expect(await readPreview(origin, '/wait')).toEqual({ html: '<title>/wait</title>' })
+    expect(await readPreview(origin, '/docs/')).toEqual({ html: '<title>Docs</title>' })
+    expect(await readPreview(origin, '/wait')).toEqual({ html: '<title>Ready</title>' })
+    expect(requested).toContain('/docs/')
+    expect(attempts).toBe(2)
   })
   it.each([
     '/login',
