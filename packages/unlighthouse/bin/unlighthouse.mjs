@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { availableParallelism } from 'node:os'
 import process from 'node:process'
+import { tuneScanMemory } from './scan-runtime.mjs'
 
-process.env.UV_THREADPOOL_SIZE ??= String(Math.min(24, Math.max(4, availableParallelism())))
+if (import.meta.main && (!process.argv[2] || process.argv[2].startsWith('-')))
+  tuneScanMemory()
 
 import('../dist/cli/cli.mjs')
   .then(({ runCli }) => runCli())
