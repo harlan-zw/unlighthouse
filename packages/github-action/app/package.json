@@ -1,0 +1,9 @@
+{
+  "name": "@unlighthouse/preview-pilot",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@vercel/queue": "catalog:"
+  },
+  "overrides": { "@vercel/oidc": "3.8.1" }
+}
