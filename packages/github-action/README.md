@@ -184,6 +184,9 @@ The first new issue opens one comment with the page, check and suggested fix.
 Later builds update that comment. A fix requires a passing result for the same page and check.
 If the page disappears or the report lacks a matching result, the comment marks that check as unverified.
 The comment links to the first regression and the latest run. The job summary stays available on forks.
+The comment uses the scan attempt even when you retry only the comment job.
+Older reports without attempt data link to the run.
+The Vercel example queues comment jobs so a late deployment cannot replace a waiting update.
 Use one report per pull request. The comment job expects the standard GitHub Actions bot on GitHub.com.
 
 ## Scan a URL

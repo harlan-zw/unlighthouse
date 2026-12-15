@@ -175,7 +175,6 @@ describe('deployment comments', () => {
     repository,
     sha: revision,
     run: '101',
-    attempt: '2',
     project: 'docs',
   }
   const comparison = { number: pull.number, base, revision }
@@ -185,6 +184,7 @@ describe('deployment comments', () => {
     ], {
       pages: [page],
     }, 'preview').report,
+    scanAttempt: '2',
     comparison,
   })
 

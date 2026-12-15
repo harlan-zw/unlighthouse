@@ -8,7 +8,6 @@ interface Context {
   number: number
   sha: string
   run: string
-  attempt?: string
   base?: string
   project?: string
   app?: string
@@ -28,6 +27,7 @@ const states = new Set(['new', 'passed', 'unknown', 'existing'])
 function parseReport(input: string): Report {
   const data = JSON.parse(input)
   if (data?.profile !== 'html-mobile-v1' || !Array.isArray(data.pages)
+    || (data.scanAttempt !== undefined && (typeof data.scanAttempt !== 'string' || !/^[1-9]\d*$/.test(data.scanAttempt)))
     || (data.source !== 'build' && data.source !== 'preview')
     || !Number.isSafeInteger(data.total) || data.total < data.pages.length
     || !Number.isSafeInteger(data.complete) || data.complete < 0 || data.complete > data.pages.length) {
@@ -56,7 +56,7 @@ async function findComment(ctx: Context, request: Request) {
 
 interface Finding { path: string, key: Check, status: 'New' | 'Fixed' | 'Unverified' | 'Existing' }
 
-type Evidence = Pick<Context, 'run' | 'attempt'>
+interface Evidence { run: string, attempt?: string }
 
 function runPath({ run, attempt }: Evidence) {
   if (typeof run !== 'string' || !/^\d+$/.test(run)
@@ -69,7 +69,7 @@ function runPath({ run, attempt }: Evidence) {
 }
 
 function findings(report: Report, ctx: Context, previous?: Comment) {
-  let first: Evidence = { run: ctx.run, attempt: ctx.attempt }
+  let first: Evidence = { run: ctx.run, attempt: report.scanAttempt }
   const tracked = new Map<string, Set<Check>>()
   function track(path: string, key: Check) {
     if (!tracked.has(path))
@@ -109,63 +109,99 @@ function findings(report: Report, ctx: Context, previous?: Comment) {
   return { rows, first }
 }
 
+const setup = 'https://github.com/harlan-zw/unlighthouse/tree/main/packages/github-action'
+const assets = 'https://raw.githubusercontent.com/harlan-zw/unlighthouse/main/packages/github-action/assets'
+
+function badge(source: Report['source'], state: 'new' | 'fixed' | 'unverified' | 'existing') {
+  const guide = source === 'preview'
+    ? 'compare-vercel-previews-automatically'
+    : 'check-the-build'
+  if (state === 'existing')
+    return `[**Unlighthouse**](${setup}#${guide}) · No new issues`
+  const label = { new: 'Regression', fixed: 'Fixed', unverified: 'Unverified' }[state]
+  const src = `${assets}/tag-${state}`
+  return [
+    `<a href="${setup}#${guide}"><picture>`,
+    `<source media="(prefers-color-scheme: dark)" srcset="${src}-dark.png">`,
+    `<img width="242" height="32" src="${src}-light.png" alt="Unlighthouse · ${label}">`,
+    '</picture></a>',
+  ].join('')
+}
+
+function findingLine({ key, path, status }: Finding) {
+  const change = {
+    New: '`Present` → `Missing`',
+    Fixed: '`Missing` → `Present`',
+    Unverified: 'Unverified',
+    Existing: 'Missing on both versions',
+  }[status]
+  return `**${checks[key]}** on \`${path}\`  \n${change}`
+}
+
 function render(ctx: Context, report: Report, rows: Finding[], first: Evidence) {
-  const currentRun = runPath(ctx)
+  const currentRun = runPath({ run: ctx.run, attempt: report.scanAttempt })
   const firstRun = runPath(first)
   const url = `https://github.com/${ctx.repository}`
   const issues = rows.filter(row => row.status === 'New')
   const unknown = rows.some(row => row.status === 'Unverified') || report.complete !== report.total
   const fixed = rows.filter(row => row.status === 'Fixed').length
-  const title = issues.length
-    ? `${issues.length} new ${issues.length === 1
-      ? 'issue'
-      : 'issues'}`
+  const state = issues.length
+    ? 'new'
     : unknown
-      ? 'Incomplete comparison'
+      ? 'unverified'
       : fixed === rows.length
-        ? `${fixed} ${fixed === 1
-          ? 'issue'
-          : 'issues'} fixed`
-        : 'No new issues'
-  const labels = {
-    New: '🔴 New',
-    Fixed: '🟢 Fixed',
-    Unverified: '⚪ Unverified',
-    Existing: '🟠 Existing',
-  }
+        ? 'fixed'
+        : 'existing'
   const history = Buffer.from(JSON.stringify({
     ...first,
     rows: rows.map(r => [r.path, r.key]),
   })).toString('base64')
   const lines = [
     `${marker(ctx.project)}${history} -->`,
-    `### <img src="https://unlighthouse.dev/favicon-32x32.png" width="24" height="24" alt=""> &nbsp;Unlighthouse · ${title}`,
-    '',
-    `**${report.complete} of ${report.total} pages compared** · ${report.source === 'preview'
-      ? 'Preview HTML'
-      : 'Prerendered HTML'} · [\`${ctx.sha.slice(0, 7)}\`](${url}/commit/${ctx.sha})`,
-    '',
-    '| Page | Check | Result |',
-    '| :--- | :--- | :--- |',
-    ...rows.map(row => `| \`${row.path}\` | ${checks[row.key]} | **${labels[row.status]}** |`),
+    badge(report.source, state),
     '',
   ]
+  if (rows.length === 1) {
+    lines.push(findingLine(rows[0]!), '')
+  }
+  else {
+    const counts = [
+      issues.length && `${issues.length} new ${issues.length === 1
+        ? 'issue'
+        : 'issues'}`,
+      fixed && `${fixed} fixed`,
+      unknown && 'Incomplete comparison',
+    ].filter(Boolean)
+    if (counts.length)
+      lines.push(`**${counts.join(' · ')}**`, '')
+    for (const status of [
+      'New',
+      'Unverified',
+      'Fixed',
+      'Existing',
+    ] as const) {
+      for (const row of rows.filter(row => row.status === status))
+        lines.push(`- **${status}** · ${checks[row.key]} on \`${row.path}\``)
+    }
+    lines.push('')
+  }
   if (issues.some(row => row.key === 'title'))
-    lines.push('Add a descriptive `<title>` inside the page’s `<head>`.', '')
+    lines.push('Add a descriptive `<title>` inside `<head>`.', '')
   if (issues.some(row => row.key === 'description'))
-    lines.push('Add a `<meta name="description">` tag with nonempty `content` inside the page’s `<head>`.', '')
+    lines.push('Add a `<meta name="description">` tag with nonempty `content` inside `<head>`.', '')
   if (unknown)
-    lines.push('Check the build output and baseline. Only verified changes count as fixes.', '')
-  const links = ctx.app
-    ? [`[View changes](${url}/pull/${ctx.number}/files)`]
-    : [`[View run](${url}/actions/runs/${currentRun})`]
+    lines.push('Incomplete comparison. Check the page and baseline before retrying.', '')
+  const links = [
+    `[\`${ctx.sha.slice(0, 7)}\`](${url}/commit/${ctx.sha})`,
+    ctx.app
+      ? `[View changes](${url}/pull/${ctx.number}/files)`
+      : `[View run](${url}/actions/runs/${currentRun})`,
+  ]
   if (!ctx.app && firstRun !== currentRun)
     links.push(`[First regression](${url}/actions/runs/${firstRun})`)
-  const setup = 'https://github.com/harlan-zw/unlighthouse/tree/main/packages/github-action'
-  links.push(`[Set up Unlighthouse](${setup}${report.source === 'preview'
-    ? '#compare-vercel-previews-automatically'
-    : '#check-the-build'})`)
-  lines.push(`<sub>${links.join(' &nbsp;·&nbsp; ')}</sub>`)
+  if (unknown || report.total > 1)
+    links.push(`${report.complete} of ${report.total} pages compared`)
+  lines.push(links.join(' &nbsp;·&nbsp; '))
   return lines.join('\n')
 }
 
