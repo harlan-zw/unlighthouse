@@ -8,6 +8,37 @@ const deployment = { environment: 'Preview', production_environment: false, sha 
 const event = { deployment, deployment_status: status }
 
 describe('preview discovery', () => {
+  const environment = 'Preview – docs'
+  const creator = { login: 'vercel[bot]' }
+  const origin = 'https://docs-j5395dd3u-my-team-47a10b37.vercel.app'
+  const project = { ...deployment, environment, creator }
+  const success = {
+    ...status,
+    environment,
+    creator,
+    environment_url: origin,
+  }
+  it('matches a Vercel project when two previews share a commit', () => {
+    const payload = { deployment: project, deployment_status: success }
+    expect(deploymentPreview('deployment_status', payload, sha)).toEqual({ origin, revision: sha })
+  })
+  it.each([
+    { environment_url: 'https://docs-edge-j5395dd3u-my-team-47a10b37.vercel.app' },
+    { environment_url: url },
+    { environment: 'Preview – docs-edge' },
+    { environment: 'Production' },
+    {
+      creator: { login: 'other' },
+    },
+  ])('skips a status that does not match the Vercel project', (change) => {
+    expect(deploymentPreview('deployment_status', {
+      deployment: project,
+      deployment_status: {
+        ...success,
+        ...change,
+      },
+    }, sha)).toBeUndefined()
+  })
   it('uses the preview origin from a successful deployment for the workflow commit', () => {
     expect(deploymentPreview('deployment_status', event, sha)).toEqual({ origin: url, revision: sha })
   })

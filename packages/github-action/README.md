@@ -40,11 +40,21 @@ on: deployment_status
 permissions: {}
 jobs:
   preview:
-    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Preview'
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.production_environment == false &&
+      (github.event.deployment.environment == 'Preview' ||
+       startsWith(github.event.deployment.environment, 'Preview – '))
     runs-on: ubuntu-latest
     steps:
       - uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
 ```
+
+The runner must reach the preview without credentials. Check that it receives your page instead of a login screen.
+
+If Vercel deploys several projects, each successful deployment can start a scan.
+To check only one project, replace the parenthesised condition with `github.event.deployment.environment == 'Preview – my-project'`.
+Use the exact environment name from GitHub. The Action checks the Vercel bot, project name and deployment hostname.
 
 For Vercel, you can instead use `on: { repository_dispatch: { types: [vercel.deployment.success] } }`.
 Replace the job condition with `github.event.client_payload.environment == 'preview'`.

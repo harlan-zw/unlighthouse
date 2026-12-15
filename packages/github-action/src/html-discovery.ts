@@ -2,6 +2,10 @@ import { z } from 'zod'
 
 const commit = z.string().regex(/^[a-f0-9]{40}$/)
 const preview = z.string().regex(/^preview$/i)
+const vercelBot = z.object({
+  login: z.literal('vercel[bot]'),
+})
+const projectPreview = z.string().regex(/^Preview – [a-z0-9-]+$/)
 const github = z.object({
   deployment: z.object({
     sha: commit,
@@ -14,6 +18,11 @@ const github = z.object({
     environment_url: z.string(),
   }),
 })
+const githubProject = z.object({
+  deployment: github.shape.deployment.extend({ environment: projectPreview, creator: vercelBot }),
+  deployment_status: github.shape.deployment_status.extend({ environment: projectPreview, creator: vercelBot }),
+})
+const githubEvent = z.union([github, githubProject])
 const vercel = z.object({
   action: z.literal('vercel.deployment.success'),
   client_payload: z.object({
@@ -42,12 +51,24 @@ function hostedOrigin(value: string, vercelOnly = false) {
 
 export function deploymentPreview(event: string, payload: unknown, workflowSha: string) {
   if (event === 'deployment_status') {
-    const result = github.safeParse(payload)
+    const result = githubEvent.safeParse(payload)
     if (!result.success || result.data.deployment.sha !== workflowSha)
       return
-    const origin = hostedOrigin(result.data.deployment_status.environment_url)
-    if (origin)
-      return { origin, revision: workflowSha }
+    const { deployment, deployment_status: status } = result.data
+    const origin = hostedOrigin(status.environment_url)
+    if (!origin)
+      return
+    // Vercel names each project when a repository has multiple previews.
+    // Match the whole project before the deployment ID, including hyphens.
+    const [, project] = deployment.environment.split(' – ')
+    if (project) {
+      const prefix = `https://${project}-`
+      if (status.environment !== deployment.environment || !origin.startsWith(prefix)
+        || !/^[a-z0-9]{9}-[a-z0-9-]+\.vercel\.app$/.test(origin.slice(prefix.length))) {
+        return
+      }
+    }
+    return { origin, revision: workflowSha }
   }
   if (event === 'repository_dispatch') {
     // The workflow SHA belongs to the default branch for repository_dispatch.
