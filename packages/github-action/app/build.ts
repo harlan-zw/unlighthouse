@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, readdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 // Keep queue dependencies out of the public Action's runtime.
@@ -9,8 +9,12 @@ async function build() {
   const worker = join(output, 'functions/api/scan.func')
   const sdk = join(webhook, 'app')
   await mkdir(sdk, { recursive: true })
-  for (const name of ['package.json', 'package-lock.json'])
-    await cp(join('app', name), join(sdk, name))
+  // npm cannot resolve the workspace’s catalog specifiers in a standalone build.
+  const manifest = JSON.parse(await readFile('app/package.json', 'utf8'))
+  const lock = JSON.parse(await readFile('app/package-lock.json', 'utf8'))
+  manifest.dependencies = lock.packages[''].dependencies
+  await writeFile(join(sdk, 'package.json'), JSON.stringify(manifest))
+  await cp('app/package-lock.json', join(sdk, 'package-lock.json'))
   execFileSync('npm', [
     'ci',
     '--ignore-scripts',

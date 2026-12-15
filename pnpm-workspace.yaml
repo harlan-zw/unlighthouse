@@ -40,8 +40,8 @@ packages:
   - '!docs'
 
 overrides:
-  '@vercel/queue>@vercel/oidc': 3.8.1
   '@nuxt/kit': 4.6.4
+  '@vercel/queue>@vercel/oidc': 3.8.1
   nuxt: 4.6.4
   vite: 8.3.8
 
@@ -82,6 +82,7 @@ catalog:
   '@types/better-sqlite3': ^9.6.0
   '@types/node': ^26.6.6
   '@typescript/native': npm:typescript@7.1.0-beta
+  '@vercel/queue': 0.12.0
   aws4fetch: 1.0.20
   bumpp: ^12.3.0
   drizzle-kit: ^0.31.11

@@ -57,6 +57,9 @@ catalogs:
     '@typescript/native':
       specifier: npm:typescript@7.1.0-beta
       version: 7.1.0-beta
+    '@vercel/queue':
+      specifier: 0.12.0
+      version: 0.12.0
     aws4fetch:
       specifier: 1.0.20
       version: 1.0.20
@@ -491,7 +494,7 @@ importers:
   packages/github-action/app:
     dependencies:
       '@vercel/queue':
-        specifier: 0.12.0
+        specifier: 'catalog:'
         version: 0.12.0(@opentelemetry/api@1.9.1)
 
   packages/lighthouse-container:

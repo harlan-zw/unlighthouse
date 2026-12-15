@@ -11,6 +11,7 @@ The existing summary-only Action can still run.
 Use a dedicated Vercel project. Build the reviewed Git revision with Node 24 from `packages/github-action`.
 Use `cd runtime && npm ci --ignore-scripts --no-audit --no-fund` to install.
 Use `node app/build.ts` to build. The build installs the queue SDK separately from the pinned Action runtime.
+For SDK updates, keep the workspace catalog and the standalone npm lockfile on the same version.
 Use a Vercel project with Queues and OIDC enabled. Both functions must have access to the same queue.
 Keep Git integration off for automatic branch deployments. Publish only reviewed revisions.
 
