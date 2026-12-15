@@ -1,7 +1,9 @@
+import type { Report } from './html-report.ts'
 import { z } from 'zod'
+import { checks, isRoute } from './html-report.ts'
 
 // Only static paths have a one-to-one mapping to files. Keep trailing slashes significant.
-const route = z.string().regex(/^\/(?:[\w.-]+(?:\/[\w.-]+)*\/?)?$/).refine(path => !path.split('/').some(part => part === '.' || part === '..'))
+const route = z.string().refine(isRoute)
 const paths = z.array(route).min(1).refine(values => new Set(values).size === values.length)
 
 export function parsePaths(input: string) {
@@ -11,7 +13,6 @@ export function parsePaths(input: string) {
   return result.data
 }
 
-const checks = { title: 'Page title', description: 'Meta description' }
 export interface Page {
   path: string
   title: boolean | null
@@ -52,12 +53,15 @@ export function readBaseline(text: string, repository: string) {
 export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | undefined) {
   const previous = new Map(baseline?.pages.map(page => [page.path, page]))
   const details: string[] = []
+  const rows: Report['pages'] = []
   let regressions = 0
   let fixes = 0
   let complete = 0
   for (const page of pages) {
     const before = previous.get(page.path)
     previous.delete(page.path)
+    const row: Report['pages'][number] = { path: page.path, title: 'unknown', description: 'unknown' }
+    rows.push(row)
     if (baseline && !before)
       details.push(`- \`${page.path}\` · No matching baseline page`)
     if (page.title !== null && page.description !== null && (!baseline || before))
@@ -65,6 +69,11 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
     for (const key of ['title', 'description'] as const) {
       const now = page[key]
       const was = before?.[key]
+      if (now !== null && typeof was === 'boolean') {
+        row[key] = now
+          ? 'passed'
+          : was ? 'new' : 'existing'
+      }
       const label = `- \`${page.path}\` · ${checks[key]}`
       if (now === null) {
         details.push(`${label} · Unavailable`)
@@ -121,5 +130,17 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
     ...details,
     '',
   ].join('\n')
-  return { status, regressions, fixes, markdown }
+  const report: Report = {
+    profile,
+    complete: baseline ? complete : 0,
+    total: pages.length + previous.size,
+    pages: rows,
+  }
+  return {
+    status,
+    regressions,
+    fixes,
+    markdown,
+    report,
+  }
 }

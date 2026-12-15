@@ -29,6 +29,53 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
   Use `/docs/` for the latter explicitly. Use simple site paths without queries or fragments.
   Missing pages give partial coverage. No snapshot is written for incomplete page data.
 
+## Show changes on a pull request
+
+For HTML checks, add a separate job. Keep the build read-only.
+The comment job needs no checkout. Pin both steps to the same Unlighthouse commit.
+
+```yaml
+on: pull_request
+permissions: { contents: read }
+concurrency:
+  group: html-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      report: ${{ steps.unlighthouse.outputs.html-report }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # Install dependencies and build your site here.
+      - id: unlighthouse
+        uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
+        with:
+          build-dir: .output/public
+          paths: /,/docs,/pricing
+          baseline: .github/unlighthouse.json
+
+  comment:
+    needs: build
+    if: github.event.pull_request.head.repo.full_name == github.repository && needs.build.outputs.report != ''
+    runs-on: ubuntu-latest
+    permissions: { pull-requests: write }
+    steps:
+      - uses: harlan-zw/unlighthouse/packages/github-action/comment@COMMIT_SHA
+        continue-on-error: true
+        with:
+          report: ${{ needs.build.outputs.report }}
+```
+
+The first new issue opens one comment with the page, check and suggested fix.
+Later builds update that comment. A fix requires a passing result for the same page and check.
+If the page disappears or the comparison fails, the comment marks that check as unverified.
+The comment links to the first regression and the latest run. The job summary stays available on forks.
+Use one report per pull request. The comment job expects the standard GitHub Actions bot on GitHub.com.
+
 ## Scan a URL
 
 Comparisons require the v1 CLI. Set `unlighthouse-version` to `beta` or a specific v1 release.
@@ -77,6 +124,7 @@ The other statuses are `standalone`, `regressed`, `recovered`, `unchanged` (exis
 
 | Output                  | Description                                                                |
 | ----------------------- | -------------------------------------------------------------------------- |
+| `html-report` | Structured results for the optional HTML comment job. |
 | `status` | Directory comparison status. |
 | `regressions` | Newly failing HTML checks. |
 | `fixes` | Checks restored since the baseline. |

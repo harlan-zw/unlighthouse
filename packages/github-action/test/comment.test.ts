@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest'
+import { updateComment } from '../src/comment.ts'
+import { compareHtml } from '../src/html.ts'
+
+const good = { path: '/pricing', title: true, description: true }
+const missing = { ...good, description: false }
+const context = {
+  repository: 'example/docs',
+  number: 42,
+  sha: 'a'.repeat(40),
+  run: '234',
+}
+const current = {
+  state: 'open',
+  head: { sha: context.sha },
+}
+const bot = { login: 'github-actions[bot]', type: 'Bot' }
+function report(pages: Parameters<typeof compareHtml>[0] = [good], base = [good]) {
+  return JSON.stringify(compareHtml(pages, { pages: base }).report)
+}
+
+function github(comments: unknown[] = [], pull = current) {
+  const writes: { path: string, method: string, body: string }[] = []
+  const request = async (path: string, method = 'GET', body = '') => {
+    if (method !== 'GET') {
+      writes.push({ path, method, body })
+      return {}
+    }
+    if (path === '/pulls/42')
+      return pull
+    return comments.slice(path.endsWith('&page=2')
+      ? 100
+      : 0, path.endsWith('&page=2')
+      ? 200
+      : 100)
+  }
+  return { writes, request }
+}
+
+async function post(input: string, comments: unknown[] = []) {
+  const { writes, request } = github(comments)
+  await updateComment(context, input, request)
+  return writes
+}
+
+describe('unlighthouse HTML PR comment', () => {
+  it('keeps clean PRs, existing issues and incomplete comparisons quiet', async () => {
+    expect(await post(report())).toEqual([])
+    expect(await post(report([missing], [missing]))).toEqual([])
+    expect(await post(report([
+      { ...good, title: null },
+    ]))).toEqual([])
+  })
+
+  it('creates one actionable comment and edits it in place on recovery', async () => {
+    const [first] = await post(report([missing]))
+    expect(first).toMatchObject({ method: 'POST', path: '/issues/42/comments' })
+    expect(first!.body).toContain('1 new issue')
+    expect(first!.body).toContain('name="description"')
+    expect(first!.body).toContain('https://github.com/example/docs/actions/runs/234')
+    const comment = { id: 23, user: bot, body: first!.body }
+    const other = {
+      ...comment,
+      id: 17,
+      user: { login: 'someone', type: 'User' },
+    }
+    expect(await post(report([missing]), [comment])).toEqual([])
+    const { writes, request } = github([
+      ...Array.from({ length: 100 }).fill(other),
+      comment,
+    ])
+    await updateComment({ ...context, run: '235' }, report(), request)
+    expect(writes[0]!.body).toContain('[First regression](https://github.com/example/docs/actions/runs/234)')
+    expect(writes).toMatchObject([
+      { method: 'PATCH', path: '/issues/comments/23' },
+    ])
+    expect(writes[0]!.body).toContain('Fixed')
+    expect(writes[0]!.body).toContain('/pricing')
+    expect(writes[0]!.body).toContain('Meta description')
+    expect(writes[0]!.body).not.toContain('1 new issue')
+  })
+
+  it('requires fresh evidence for the same page and check after a partial run', async () => {
+    const [first] = await post(report([missing]))
+    const previous = { id: 9, user: bot, body: first!.body }
+    for (const input of [
+      report([
+        { ...good, description: null },
+      ]),
+      report([
+        { ...good, path: '/other' },
+      ]),
+    ]) {
+      const [partial] = await post(input, [previous])
+      expect(partial!.body).toContain('Unverified')
+      expect(partial!.body).not.toContain('Fixed')
+      const [mixed] = await post(report([
+        { ...good, title: false },
+      ]), [
+        { ...previous, body: partial!.body },
+      ])
+      expect(mixed!.body).toContain('Fixed')
+      expect(mixed!.body).toContain('1 new issue')
+    }
+  })
+
+  it('keeps missing baseline pages visible after a fix', async () => {
+    const [first] = await post(report([missing]))
+    const [update] = await post(report([good], [
+      good,
+      { ...good, path: '/omitted' },
+    ]), [
+      { id: 5, user: bot, body: first!.body },
+    ])
+    expect(update!.body).toContain('1 of 2 pages compared')
+    expect(update!.body).toContain('Incomplete comparison')
+  })
+
+  it('ignores older heads and rejects arbitrary build text', async () => {
+    const { request, writes } = github([], {
+      ...current,
+      head: {
+        sha: 'b'.repeat(40),
+      },
+    })
+    await updateComment(context, report([missing]), request)
+    expect(writes).toEqual([])
+    await expect(post(report([missing]).replace('/pricing', '/bad\u0060 @user'))).rejects.toThrow()
+  })
+})

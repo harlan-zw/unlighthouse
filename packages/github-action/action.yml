@@ -52,6 +52,9 @@ inputs:
     default: ${{ github.token }}
 
 outputs:
+  html-report:
+    description: Structured HTML check results for the optional PR comment job.
+    value: ${{ steps.run.outputs.html-report }}
   status:
     description: HTML comparison status. Empty for URL scans.
     value: ${{ steps.run.outputs.status }}
