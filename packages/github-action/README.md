@@ -29,6 +29,66 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
   Use `/docs/` for the latter explicitly. Use simple site paths without queries or fragments.
   Missing pages give partial coverage. No snapshot is written for incomplete page data.
 
+## Compare Vercel previews automatically
+
+Use `baseline: auto` on GitHub deployment status events. The Action checks the preview and the deployed PR base.
+No checkout, provider token or baseline file is needed. Both URLs must serve public HTML.
+
+The scan uses read permissions. A separate job can update one comment for the project.
+Replace both `COMMIT_SHA` values with the same reviewed commit.
+For multiple projects, replace `my-project` with the exact Vercel project name.
+
+```yaml
+name: Unlighthouse
+on: deployment_status
+permissions: {}
+jobs:
+  preview:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.production_environment == false &&
+      github.event.deployment.creator.login == 'vercel[bot]' &&
+      github.event.deployment_status.creator.login == 'vercel[bot]' &&
+      (github.event.deployment.environment == 'Preview' ||
+       github.event.deployment.environment == 'Preview – my-project')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      deployments: read
+      pull-requests: read
+      contents: read
+    outputs:
+      report: ${{ steps.check.outputs.html-report }}
+    steps:
+      - uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
+        id: check
+        with:
+          baseline: auto
+  comment:
+    needs: preview
+    if: needs.preview.outputs.report != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency:
+      group: unlighthouse-${{ github.event.deployment.environment }}-${{ github.event.deployment.ref }}
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - uses: harlan-zw/unlighthouse/packages/github-action/comment@COMMIT_SHA
+        with:
+          report: ${{ needs.preview.outputs.report }}
+```
+
+- The commit must be the head of one open PR from this repository.
+- The base commit needs a successful production deployment for the same Vercel project and team.
+- The Action reads the unique deployment URLs. It never uses a moving production alias.
+- If a deployment or PR cannot be matched, the comparison is unavailable. No new comment appears.
+- The first new regression opens a comment. Existing findings stay quiet. Recovery updates the same comment.
+- The comment job checks the head and base again before writing. Use one reporting workflow per project.
+
+For other providers, use a reviewed baseline file. On a shared repository, restrict write permissions to trusted workflows.
+
 ## Detect a preview
 
 If your provider creates GitHub deployments, run the Action after deployment.
@@ -64,7 +124,7 @@ GitHub deployment events must match the workflow commit and name a successful, n
 Automatic detection accepts supported deployment URLs on Vercel, Cloudflare Pages and Workers.
 It ignores dashboard links and custom domains. For a custom domain, pass an explicit trusted origin.
 If detection fails, the Action returns `skipped` without a snapshot or a comparison.
-A deployment event produces a job summary. Only a `pull_request` workflow can use the updating comment job.
+For automatic PR comments on Vercel, use the deployment comparison workflow above.
 
 ### Wrangler in the same job
 
