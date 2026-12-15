@@ -3,6 +3,7 @@ import { appendFile, mkdtemp, readFile, realpath, stat, writeFile } from 'node:f
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createRiplhAuditor } from '@unlighthouse/core/auditors/riplh'
+import { parsePreviewOrigin, readPreview } from './html-preview.ts'
 import { compareHtml, parsePaths, profile, readBaseline } from './html.ts'
 
 const env = process.env
@@ -55,11 +56,16 @@ async function loadBaseline(filename: string, repository: string) {
 }
 
 async function main() {
-  if (env.UNLIGHTHOUSE_SITE || env.UNLIGHTHOUSE_COMPARE_WITH || env.UNLIGHTHOUSE_BUDGET || env.UNLIGHTHOUSE_DEVICE !== 'mobile' || env.UNLIGHTHOUSE_BUILD_STATIC === 'true')
-    throw new Error('Use build-dir with mobile HTML checks only. URL scan options require site.')
+  if ((env.UNLIGHTHOUSE_BUILD_DIR && env.UNLIGHTHOUSE_PREVIEW_URL) || env.UNLIGHTHOUSE_SITE || env.UNLIGHTHOUSE_COMPARE_WITH || env.UNLIGHTHOUSE_BUDGET || env.UNLIGHTHOUSE_DEVICE !== 'mobile' || env.UNLIGHTHOUSE_BUILD_STATIC === 'true')
+    throw new Error('Choose build-dir or preview-url for mobile HTML checks. Browser scan options require site.')
   const paths = parsePaths(env.UNLIGHTHOUSE_PATHS ?? '')
-  const root = await realpath(env.UNLIGHTHOUSE_BUILD_DIR!)
-  if (!(await stat(root)).isDirectory())
+  const preview = env.UNLIGHTHOUSE_PREVIEW_URL
+    ? parsePreviewOrigin(env.UNLIGHTHOUSE_PREVIEW_URL)
+    : undefined
+  const root = preview
+    ? undefined
+    : await realpath(env.UNLIGHTHOUSE_BUILD_DIR!)
+  if (root && !(await stat(root)).isDirectory())
     throw new Error('Expected a build directory.')
   const repository = env.GITHUB_REPOSITORY ?? ''
   const baseline = await loadBaseline(env.UNLIGHTHOUSE_BASELINE ?? '', repository)
@@ -67,8 +73,16 @@ async function main() {
   // Never fetch live assets when checking prerendered HTML. Each audit receives
   // just its own page, even when the document refers to another selected route.
   const pages = []
+  const unavailable: string[] = []
   for (const path of paths) {
-    const html = await readPage(root, path)
+    const result = preview
+      ? await readPreview(preview, path)
+      : { html: await readPage(root!, path) }
+    const html = 'html' in result
+      ? result.html
+      : undefined
+    if ('reason' in result)
+      unavailable.push(`- \`${path}\` · ${result.reason}`)
     if (html === undefined) {
       pages.push({ path, title: null, description: null })
       continue
@@ -106,10 +120,12 @@ async function main() {
     }
   }
 
-  const result = compareHtml(pages, baseline)
+  const result = compareHtml(pages, baseline, preview ? 'preview' : 'build')
   const output = await mkdtemp(join(tmpdir(), 'unlighthouse-html-'))
   const report = join(output, 'summary.md')
-  const markdown = result.markdown + (baseline
+  const markdown = result.markdown + (unavailable.length
+    ? `\n${unavailable.join('\n')}\n`
+    : '') + (baseline
     ? `\nBaseline · \`${baseline.revision}\`\n`
     : '')
   process.stdout.write(markdown)
@@ -118,6 +134,7 @@ async function main() {
     await appendFile(env.GITHUB_STEP_SUMMARY, markdown)
   const outputs = [
     `status=${result.status}`,
+    `html-report=${JSON.stringify(result.report)}`,
     `has-regressions=${result.regressions > 0}`,
     `regressions=${result.regressions}`,
     `fixes=${result.fixes}`,
