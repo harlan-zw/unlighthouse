@@ -20,7 +20,7 @@ inputs:
     required: false
     default: /
   baseline:
-    description: Reviewed HTML snapshot file. On pull requests the base commit supplies this file.
+    description: Reviewed HTML snapshot file or auto to compare a Vercel preview with the deployed PR base.
     required: false
   device:
     description: 'Devices to scan: mobile, desktop, or mobile,desktop.'
@@ -106,7 +106,7 @@ runs:
           export UNLIGHTHOUSE_PREVIEW_URL=auto
         fi
         if [[ -n "$UNLIGHTHOUSE_BUILD_DIR" || -n "$UNLIGHTHOUSE_PREVIEW_URL" ]]; then
-          unset GITHUB_TOKEN
+          if [[ "$UNLIGHTHOUSE_BASELINE" != auto ]]; then unset GITHUB_TOKEN; fi
           bash "$GITHUB_ACTION_PATH/src/run-html.sh"
         elif [[ -n "$UNLIGHTHOUSE_BASELINE" || "$UNLIGHTHOUSE_PATHS" != "/" ]]; then
           echo "::error::Set build-dir or preview-url to use paths or baseline."

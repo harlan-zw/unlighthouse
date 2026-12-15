@@ -6,5 +6,5 @@ runtime=$(mktemp -d)
 trap 'rm -rf "$runtime"' EXIT
 trap 'echo "status=failed" >> "$GITHUB_OUTPUT"; echo "### Unlighthouse · HTML scan failed" >> "$GITHUB_STEP_SUMMARY"' ERR
 cp "$GITHUB_ACTION_PATH"/runtime/package*.json "$GITHUB_ACTION_PATH"/src/html*.ts "$runtime/"
-(cd "$runtime" && npm ci --ignore-scripts --no-audit --no-fund)
+(cd "$runtime" && env -u GITHUB_TOKEN npm ci --ignore-scripts --no-audit --no-fund)
 node "$runtime/html-main.ts"

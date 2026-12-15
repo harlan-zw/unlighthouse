@@ -1,33 +1,31 @@
-import { updateComment } from './comment.ts'
+import { readFile } from 'node:fs/promises'
+import { updateComment, updatePreviewComment } from './comment.ts'
+import { confirmDispatch } from './html-comparison.ts'
+import { githubRequest } from './html-github.ts'
 
-const env = process.env
-const repository = env.GITHUB_REPOSITORY!
-const api = `${env.GITHUB_API_URL}/repos/${repository}`
-
-async function request(path: string, method = 'GET', body?: string) {
-  const response = await fetch(api + path, {
-    method,
-    headers: {
-      'authorization': `Bearer ${env.GITHUB_TOKEN}`,
-      'content-type': 'application/json',
-      'accept': 'application/vnd.github+json',
-    },
-    body: body
-      ? JSON.stringify({ body })
-      : undefined,
-    signal: AbortSignal.timeout(10000),
-  })
-  if (!response.ok)
-    throw new Error(`GitHub returned HTTP ${response.status} for ${method} ${path}.`)
-  return response.json()
+async function main() {
+  const env = process.env
+  const repository = env.GITHUB_REPOSITORY!
+  const request = githubRequest(repository, env.GITHUB_TOKEN!, env.GITHUB_API_URL)
+  const run = env.GITHUB_RUN_ID!
+  if (env.GITHUB_EVENT_NAME === 'repository_dispatch') {
+    const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH!, 'utf8'))
+    const preview = await confirmDispatch(event, env.GITHUB_REF!, request)
+    if (!preview)
+      return
+    return updatePreviewComment({ repository, ...preview, run }, env.REPORT!, request)
+  }
+  if (env.GITHUB_EVENT_NAME !== 'pull_request')
+    return
+  return updateComment({
+    repository,
+    number: Number(env.PR_NUMBER),
+    sha: env.HEAD_SHA!,
+    run,
+  }, env.REPORT!, request)
 }
 
-updateComment({
-  repository,
-  number: Number(env.PR_NUMBER),
-  sha: env.HEAD_SHA!,
-  run: env.GITHUB_RUN_ID!,
-}, env.REPORT!, request).catch((error) => {
+main().catch((error) => {
   console.error(error)
   process.exitCode = 1
 })

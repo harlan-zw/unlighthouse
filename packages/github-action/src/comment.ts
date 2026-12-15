@@ -1,4 +1,6 @@
+import type { Request } from './html-github.ts'
 import type { Check, Report } from './html-report.ts'
+import { currentPull, findPull } from './html-github.ts'
 import { checks, isRoute } from './html-report.ts'
 
 interface Context {
@@ -6,12 +8,18 @@ interface Context {
   number: number
   sha: string
   run: string
+  base?: string
+  project?: string
+  app?: string
 }
 
-type Request = (path: string, method?: string, body?: string) => Promise<unknown>
 interface Comment { id: number, body: string, user: { login: string, type: string } }
 
-const marker = '<!-- unlighthouse:html-mobile-v1:'
+function marker(project?: string) {
+  return project
+    ? `<!-- unlighthouse:preview:${project}:`
+    : '<!-- unlighthouse:html-mobile-v1:'
+}
 const keys = ['title', 'description'] as const
 const states = new Set(['new', 'passed', 'unknown', 'existing'])
 
@@ -35,10 +43,11 @@ function parseReport(input: string): Report {
   return data
 }
 
-async function findComment(number: number, request: Request) {
+async function findComment(ctx: Context, request: Request) {
+  const { number, project, app } = ctx
   for (let page = 1; ; page++) {
     const comments = await request(`/issues/${number}/comments?per_page=100&page=${page}`) as Comment[]
-    const match = comments.find(c => c.user?.type === 'Bot' && c.user.login === 'github-actions[bot]' && c.body?.startsWith(marker))
+    const match = comments.find(c => c.user?.type === 'Bot' && c.user.login === (app ?? 'github-actions[bot]') && c.body?.startsWith(marker(project)))
     if (match || comments.length < 100)
       return match
   }
@@ -46,7 +55,7 @@ async function findComment(number: number, request: Request) {
 
 interface Finding { path: string, key: Check, status: 'New' | 'Fixed' | 'Unverified' | 'Existing' }
 
-function findings(report: Report, run: string, previous?: Comment) {
+function findings(report: Report, run: string, previous?: Comment, project?: string) {
   const tracked = new Map<string, Set<Check>>()
   function track(path: string, key: Check) {
     if (!tracked.has(path))
@@ -54,7 +63,7 @@ function findings(report: Report, run: string, previous?: Comment) {
     tracked.get(path)!.add(key)
   }
   if (previous) {
-    const encoded = previous.body.split(' -->')[0]!.slice(marker.length)
+    const encoded = previous.body.split(' -->')[0]!.slice(marker(project).length)
     const saved = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))
     if (!/^\d+$/.test(saved.run))
       throw new Error('Invalid Unlighthouse run.')
@@ -115,7 +124,7 @@ function render(ctx: Context, report: Report, rows: Finding[], run: string) {
     rows: rows.map(r => [r.path, r.key]),
   })).toString('base64')
   const lines = [
-    `${marker}${history} -->`,
+    `${marker(ctx.project)}${history} -->`,
     `### <img src="https://unlighthouse.dev/favicon-32x32.png" width="24" height="24" alt=""> &nbsp;Unlighthouse · ${title}`,
     '',
     `**${report.complete} of ${report.total} pages compared** · ${report.source === 'preview'
@@ -133,8 +142,10 @@ function render(ctx: Context, report: Report, rows: Finding[], run: string) {
     lines.push('Add a `<meta name="description">` tag with nonempty `content` inside the page’s `<head>`.', '')
   if (unknown)
     lines.push('Check the build output and baseline. Only verified changes count as fixes.', '')
-  const links = [`[View run](${url}/actions/runs/${ctx.run})`]
-  if (run !== ctx.run)
+  const links = ctx.app
+    ? [`[View changes](${url}/pull/${ctx.number}/files)`]
+    : [`[View run](${url}/actions/runs/${ctx.run})`]
+  if (!ctx.app && run !== ctx.run)
     links.push(`[First regression](${url}/actions/runs/${run})`)
   links.push('[Set up Unlighthouse](https://github.com/harlan-zw/unlighthouse/tree/main/packages/github-action)')
   lines.push(`<sub>${links.join(' &nbsp;·&nbsp; ')}</sub>`)
@@ -143,18 +154,31 @@ function render(ctx: Context, report: Report, rows: Finding[], run: string) {
 
 export async function updateComment(ctx: Context, input: string, request: Request) {
   const report = parseReport(input)
-  const previous = await findComment(ctx.number, request)
-  const { rows, run } = findings(report, ctx.run, previous)
+  const previous = await findComment(ctx, request)
+  const { rows, run } = findings(report, ctx.run, previous, ctx.project)
   if (!rows.length)
     return
   const body = render(ctx, report, rows, run)
   if (body === previous?.body)
     return
-  const pr = await request(`/pulls/${ctx.number}`) as { state: string, head: { sha: string } }
+  const pr = await request(`/pulls/${ctx.number}`) as Parameters<typeof currentPull>[0]
   if (pr.state !== 'open' || pr.head.sha !== ctx.sha)
+    return
+  if (ctx.base && (!currentPull(pr, ctx.repository, ctx.sha) || pr.number !== ctx.number || pr.base.sha !== ctx.base))
     return
   if (previous)
     await request(`/issues/comments/${previous.id}`, 'PATCH', body)
   else
     await request(`/issues/${ctx.number}/comments`, 'POST', body)
+}
+
+export async function updatePreviewComment(ctx: Omit<Context, 'number' | 'base'>, input: string, request: Request) {
+  const report = JSON.parse(input)
+  const comparison = report?.comparison
+  if (report?.source !== 'preview' || comparison?.revision !== ctx.sha || !ctx.project || !/^[a-z0-9-]+$/.test(ctx.project))
+    return
+  const pull = await findPull(ctx.repository, ctx.sha, request)
+  if (!pull || pull.number !== comparison.number || pull.base !== comparison.base)
+    return
+  await updateComment({ ...ctx, number: pull.number, base: pull.base }, input, request)
 }

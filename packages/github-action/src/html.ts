@@ -64,8 +64,10 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
     rows.push(row)
     if (baseline && !before)
       details.push(`- \`${page.path}\` · No matching baseline page`)
-    if (page.title !== null && page.description !== null && (!baseline || before))
+    if (page.title !== null && page.description !== null
+      && (!baseline || (before && before.title !== null && before.description !== null))) {
       complete++
+    }
     for (const key of ['title', 'description'] as const) {
       const now = page[key]
       const was = before?.[key]
@@ -75,6 +77,8 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
           : was ? 'new' : 'existing'
       }
       const label = `- \`${page.path}\` · ${checks[key]}`
+      if (was === null)
+        details.push(`${label} · Baseline unavailable`)
       if (now === null) {
         details.push(`${label} · Unavailable`)
       }

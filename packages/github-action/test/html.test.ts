@@ -12,6 +12,24 @@ const base = {
 }
 
 describe('hTML comparisons', () => {
+  it('keeps regressions on other routes when a base page is unavailable', () => {
+    const result = compareHtml([
+      missing,
+      { ...good, path: '/docs' },
+    ], {
+      pages: [
+        good,
+        { path: '/docs', title: null, description: null },
+      ],
+    }, 'preview')
+    expect(result).toMatchObject({
+      status: 'partial',
+      regressions: 1,
+      report: { complete: 1, total: 2 },
+    })
+    expect(result.markdown).toContain('Baseline unavailable')
+  })
+
   it('reports new and resolved checks even when the page score is unchanged', () => {
     const result = compareHtml([
       { ...good, description: false },

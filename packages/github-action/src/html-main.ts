@@ -2,9 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { appendFile, lstat, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { createRiplhAuditor } from '@unlighthouse/core/auditors/riplh'
+import { auditPages, auditPreview, measureBase } from './html-audit.ts'
+import { confirmDispatch, resolveComparison } from './html-comparison.ts'
 import { deploymentPreview, wranglerPreview } from './html-discovery.ts'
-import { parsePreviewOrigin, readPreview } from './html-preview.ts'
+import { githubRequest } from './html-github.ts'
+import { parsePreviewOrigin } from './html-preview.ts'
 import { compareHtml, parsePaths, profile, readBaseline } from './html.ts'
 
 const env = process.env
@@ -56,11 +58,13 @@ async function loadBaseline(filename: string, repository: string) {
   }
 }
 
-async function discover() {
+async function discover(request: ReturnType<typeof githubRequest> | undefined) {
   const event = env.GITHUB_EVENT_NAME
   if (event === 'deployment_status' || event === 'repository_dispatch') {
     const payload = JSON.parse(await readFile(env.GITHUB_EVENT_PATH!, 'utf8'))
-    return deploymentPreview(event, payload, env.GITHUB_SHA!)
+    if (request && event === 'repository_dispatch' && !await confirmDispatch(payload, env.GITHUB_REF!, request))
+      return
+    return deploymentPreview(event, payload, env.GITHUB_SHA!, Boolean(request))
   }
   if (!env.RUNNER_TEMP || !env.GITHUB_RUN_ID || !env.GITHUB_RUN_ATTEMPT)
     return
@@ -91,9 +95,18 @@ async function main() {
   if ((env.UNLIGHTHOUSE_BUILD_DIR && env.UNLIGHTHOUSE_PREVIEW_URL) || env.UNLIGHTHOUSE_SITE || env.UNLIGHTHOUSE_COMPARE_WITH || env.UNLIGHTHOUSE_BUDGET || env.UNLIGHTHOUSE_DEVICE !== 'mobile' || env.UNLIGHTHOUSE_BUILD_STATIC === 'true')
     throw new Error('Choose build-dir or preview-url for mobile HTML checks. Browser scan options require site.')
   const paths = parsePaths(env.UNLIGHTHOUSE_PATHS ?? '')
+  const repository = env.GITHUB_REPOSITORY ?? ''
+  const auto = env.UNLIGHTHOUSE_BASELINE === 'auto'
+  const token = env.GITHUB_TOKEN
+  delete env.GITHUB_TOKEN
+  if (auto && !token)
+    throw new Error('Automatic baselines require a GitHub token with read access to deployments and pull requests.')
+  const request = auto && token
+    ? githubRequest(repository, token, env.GITHUB_API_URL)
+    : undefined
   const automatic = env.UNLIGHTHOUSE_PREVIEW_URL === 'auto'
   const detected = automatic
-    ? await discover()
+    ? await discover(request)
     : undefined
   if (automatic && !detected)
     return skipPreview()
@@ -105,58 +118,23 @@ async function main() {
     : await realpath(env.UNLIGHTHOUSE_BUILD_DIR!)
   if (root && !(await stat(root)).isDirectory())
     throw new Error('Expected a build directory.')
-  const repository = env.GITHUB_REPOSITORY ?? ''
-  const baseline = await loadBaseline(env.UNLIGHTHOUSE_BASELINE ?? '', repository)
-
-  // Never fetch live assets when checking prerendered HTML. Each audit receives
-  // just its own page, even when the document refers to another selected route.
-  const pages = []
-  const unavailable: string[] = []
-  for (const path of paths) {
-    const result = preview
-      ? await readPreview(preview, path)
-      : { html: await readPage(root!, path) }
-    const html = 'html' in result
-      ? result.html
-      : undefined
-    if ('reason' in result)
-      unavailable.push(`- \`${path}\` · ${result.reason}`)
-    if (html === undefined) {
-      pages.push({ path, title: null, description: null })
-      continue
-    }
-    const url = `https://unlighthouse.invalid${path}`
-    const auditor = createRiplhAuditor({
-      layer: 'static',
-      fetch: async input => String(input) === url
-        ? new Response(html, {
-            headers: { 'content-type': 'text/html; charset=utf-8' },
-          })
-        : new Response(null, { status: 404 }),
-    })
-    try {
-      const { audits } = await auditor.audit(url, undefined, {
-        device: 'mobile',
-        lighthouseFlags: {
-          onlyCategories: ['accessibility', 'seo'],
-        },
-      })
-      const passed = (id: string) => {
-        const score = audits[id]?.score
-        return score === 1 || score === 0
-          ? score === 1
-          : null
-      }
-      pages.push({
-        path,
-        title: passed('document-title'),
-        description: passed('meta-description'),
-      })
-    }
-    finally {
-      await auditor.close?.()
-    }
+  let comparison
+  if (request) {
+    if (!detected?.revision || !['deployment_status', 'repository_dispatch'].includes(env.GITHUB_EVENT_NAME!))
+      throw new Error('Automatic baselines require a GitHub deployment preview.')
+    comparison = await resolveComparison(repository, { origin: detected.origin, revision: detected.revision }, request)
+    if (!comparison)
+      console.warn('::notice::No matching pull request and base deployment. Check the preview project and base commit.')
   }
+  const baseline = auto
+    ? comparison
+      ? await measureBase(comparison, paths)
+      : null
+    : await loadBaseline(env.UNLIGHTHOUSE_BASELINE ?? '', repository)
+
+  const { pages, unavailable } = preview
+    ? await auditPreview(preview, paths)
+    : await auditPages(paths, async path => ({ html: await readPage(root!, path) }))
 
   const result = compareHtml(pages, baseline, preview ? 'preview' : 'build')
   const output = await mkdtemp(join(tmpdir(), 'unlighthouse-html-'))
@@ -172,7 +150,7 @@ async function main() {
     await appendFile(env.GITHUB_STEP_SUMMARY, markdown)
   const outputs = [
     `status=${result.status}`,
-    `html-report=${JSON.stringify(result.report)}`,
+    `html-report=${JSON.stringify({ ...result.report, comparison: comparison && { number: comparison.number, base: comparison.base, revision: comparison.revision } })}`,
     `has-regressions=${result.regressions > 0}`,
     `regressions=${result.regressions}`,
     `fixes=${result.fixes}`,
