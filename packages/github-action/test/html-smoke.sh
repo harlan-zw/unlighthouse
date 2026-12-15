@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Model a PR with a baseline in its base tree, then change the checkout copy.
+export GITHUB_ACTION_PATH="${GITHUB_ACTION_PATH:-$PWD/packages/github-action}"
+export GITHUB_WORKSPACE="$RUNNER_TEMP/html-fixture"
+export UNLIGHTHOUSE_BUILD_DIR=public UNLIGHTHOUSE_DEVICE=mobile
+export UNLIGHTHOUSE_PATHS=/,/docs/,/pricing UNLIGHTHOUSE_BASELINE=baseline.json
+mkdir -p "$GITHUB_WORKSPACE"
+cp -R public "$GITHUB_WORKSPACE/"
+cd "$GITHUB_WORKSPACE"
+git init -q
+cp "$SNAPSHOT" baseline.json
+git add baseline.json
+UNLIGHTHOUSE_BASE_SHA=$(git write-tree)
+export UNLIGHTHOUSE_BASE_SHA
+echo '{}' > baseline.json
+
+check() {
+  export GITHUB_OUTPUT="$PWD/$1.out"
+  bash "$GITHUB_ACTION_PATH/src/run-html.sh"
+  grep -Fx "status=$1" "$GITHUB_OUTPUT"
+}
+
+check clean
+echo '<title>Pricing</title>' > public/pricing.html
+check regressed
+grep -Fx 'regressions=1' regressed.out
+cp "$(sed -n 's/^snapshot-path=//p' regressed.out)" baseline.json
+git add baseline.json
+UNLIGHTHOUSE_BASE_SHA=$(git write-tree)
+cp public/index.html public/pricing.html
+check recovered
+grep -Fx 'fixes=1' recovered.out
+rm public/docs/index.html
+check partial
+if grep -q '^snapshot-path=' partial.out; then exit 1; fi
+UNLIGHTHOUSE_BASELINE=absent.json
+cp public/index.html public/docs/index.html
+check unavailable

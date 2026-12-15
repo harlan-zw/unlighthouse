@@ -7,8 +7,18 @@ branding:
 
 inputs:
   site:
-    description: Site URL to scan (required).
-    required: true
+    description: Site URL for a live scan. Use either site or build-dir.
+    required: false
+  build-dir:
+    description: Directory of prerendered HTML files, relative to working-directory.
+    required: false
+  paths:
+    description: Comma-separated page paths to check in build-dir, such as /,/docs,/pricing.
+    required: false
+    default: /
+  baseline:
+    description: Reviewed HTML snapshot file. On pull requests the base commit supplies this file.
+    required: false
   device:
     description: 'Devices to scan: mobile, desktop, or mobile,desktop.'
     required: false
@@ -29,7 +39,7 @@ inputs:
     required: false
     default: ''
   comment-on-pr:
-    description: 'Post the comparison Markdown as a PR comment on pull_request events. Requires pull-requests: write and github-token.'
+    description: 'For URL scans, post the comparison Markdown as a PR comment on pull_request events. Requires pull-requests: write and github-token.'
     required: false
     default: 'true'
   working-directory:
@@ -42,6 +52,18 @@ inputs:
     default: ${{ github.token }}
 
 outputs:
+  status:
+    description: HTML comparison status. Empty for URL scans.
+    value: ${{ steps.run.outputs.status }}
+  regressions:
+    description: Number of newly failing HTML checks.
+    value: ${{ steps.run.outputs.regressions }}
+  fixes:
+    description: Number of restored HTML checks.
+    value: ${{ steps.run.outputs.fixes }}
+  snapshot-path:
+    description: JSON snapshot for a complete HTML scan.
+    value: ${{ steps.run.outputs.snapshot-path }}
   has-regressions:
     description: Set to true when comparison detects at least one regression.
     value: ${{ steps.run.outputs.has-regressions }}
@@ -60,6 +82,10 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
+        UNLIGHTHOUSE_BUILD_DIR: ${{ inputs.build-dir }}
+        UNLIGHTHOUSE_PATHS: ${{ inputs.paths }}
+        UNLIGHTHOUSE_BASELINE: ${{ inputs.baseline }}
+        UNLIGHTHOUSE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         UNLIGHTHOUSE_SITE: ${{ inputs.site }}
         UNLIGHTHOUSE_DEVICE: ${{ inputs.device }}
         UNLIGHTHOUSE_VERSION: ${{ inputs.unlighthouse-version }}
@@ -69,4 +95,12 @@ runs:
         UNLIGHTHOUSE_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
-        node "$GITHUB_ACTION_PATH/src/main.ts"
+        if [[ -n "$UNLIGHTHOUSE_BUILD_DIR" ]]; then
+          unset GITHUB_TOKEN
+          bash "$GITHUB_ACTION_PATH/src/run-html.sh"
+        elif [[ -n "$UNLIGHTHOUSE_BASELINE" || "$UNLIGHTHOUSE_PATHS" != "/" ]]; then
+          echo "::error::Set build-dir to use paths or baseline."
+          exit 1
+        else
+          node "$GITHUB_ACTION_PATH/src/main.ts"
+        fi

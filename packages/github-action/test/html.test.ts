@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { compareHtml, parsePaths, readBaseline } from '../src/html.ts'
+
+const good = { path: '/', title: true, description: true }
+const missing = { ...good, title: false }
+const base = {
+  version: 1,
+  repository: 'test/docs',
+  revision: 'a'.repeat(40),
+  profile: 'html-mobile-v1',
+  pages: [good],
+}
+
+describe('hTML comparisons', () => {
+  it('reports new and resolved checks even when the page score is unchanged', () => {
+    const result = compareHtml([
+      { ...good, description: false },
+    ], {
+      ...base,
+      pages: [missing],
+    })
+    expect(result).toMatchObject({ status: 'regressed', regressions: 1, fixes: 1 })
+    expect(result.markdown).toContain('Meta description')
+    expect(result.markdown).toContain('Page title')
+  })
+
+  it('distinguishes an existing issue from a recovery', () => {
+    const broken = {
+      ...base,
+      pages: [missing],
+    }
+    expect(compareHtml([missing], broken)).toMatchObject({ status: 'unchanged', regressions: 0 })
+    expect(compareHtml([good], broken)).toMatchObject({ status: 'recovered', fixes: 1 })
+    expect(compareHtml([good], base).status).toBe('clean')
+  })
+
+  it('retains known changes on incomplete pages', () => {
+    const result = compareHtml([
+      { ...missing, description: null },
+    ], base)
+    expect(result).toMatchObject({ status: 'partial', regressions: 1 })
+    expect(result.markdown).toContain('Unavailable')
+  })
+
+  it('never treats a different path or missing page as a pass', () => {
+    expect(compareHtml([
+      { ...good, path: '/docs' },
+    ], base).status).toBe('partial')
+    expect(compareHtml([
+      { path: '/', title: null, description: null },
+    ], base).status).toBe('partial')
+  })
+
+  it('exposes current failures without inventing a comparison', () => {
+    expect(compareHtml([missing], undefined).status).toBe('standalone')
+    expect(compareHtml([missing], null).status).toBe('unavailable')
+    expect(compareHtml([missing], null).markdown).toContain('Page title')
+  })
+
+  it('requires compatible, complete baseline evidence', () => {
+    expect(readBaseline(JSON.stringify(base), base.repository)).toEqual(base)
+    for (const update of [
+      { version: 2 },
+      { profile: 'other' },
+      { repository: 'test/other' },
+      {
+        pages: [good, good],
+      },
+      {
+        pages: [
+          { ...good, title: null },
+        ],
+      },
+      { pages: [] },
+    ]) {
+      expect(readBaseline(JSON.stringify({
+        ...base,
+        ...update,
+      }), base.repository)).toBeNull()
+    }
+    expect(readBaseline('invalid', base.repository)).toBeNull()
+  })
+
+  it('takes explicit site paths only', () => {
+    expect(parsePaths('/, /docs/, /a-b')).toEqual(['/', '/docs/', '/a-b'])
+    for (const input of [
+      '',
+      '//docs',
+      '/..',
+      '/a/../b',
+      '/a//b',
+      '/a,/a',
+      '/%2e%2e',
+      '/a?test',
+      '/#foo',
+      '/a,',
+    ])
+      expect(() => parsePaths(input)).toThrow()
+  })
+})
