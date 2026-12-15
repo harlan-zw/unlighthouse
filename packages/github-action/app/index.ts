@@ -1,14 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { installationRequest } from './github.ts'
-import { scanDelivery } from './scan.ts'
+import { send } from '@vercel/queue'
+import { required } from './settings.ts'
 import { receive } from './webhook.ts'
-
-function required(name: string) {
-  const value = process.env[name]
-  if (!value)
-    throw new Error(`Missing ${name}`)
-  return value
-}
 
 export default async function webhook(req: IncomingMessage, res: ServerResponse) {
   if (req.method !== 'POST') {
@@ -31,10 +24,7 @@ export default async function webhook(req: IncomingMessage, res: ServerResponse)
       repositoryId: Number(required('PILOT_REPOSITORY_ID')),
       project: required('PILOT_PROJECT'),
       team: required('PILOT_TEAM'),
-      bot: required('PILOT_BOT'),
       secret: required('APP_WEBHOOK_SECRET'),
-      appId: required('APP_ID'),
-      key: required('APP_KEY_BASE64'),
     }
     const request = new Request('https://unlighthouse.dev/api/github', {
       method: 'POST',
@@ -44,16 +34,12 @@ export default async function webhook(req: IncomingMessage, res: ServerResponse)
       },
       body: Buffer.concat(chunks),
     })
-    const result = await receive(request, settings, async (event) => {
-      const request = await installationRequest(event.installation, settings)
-      const status = await scanDelivery(event, settings, request)
-      process.stdout.write(`Preview ${event.status} · ${status}\n`)
-    })
+    const result = await receive(request, settings, { send })
     res.writeHead(result.status).end()
   }
   catch (error) {
-    console.error(error instanceof Error && error.message.startsWith('GitHub ')
-      ? error.message
+    console.error(error instanceof Error
+      ? error.name
       : 'Preview delivery failed.')
     res.writeHead(500).end()
   }

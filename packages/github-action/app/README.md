@@ -10,7 +10,8 @@ The existing summary-only Action can still run.
 
 Use a dedicated Vercel project. Build the reviewed Git revision with Node 24 from `packages/github-action`.
 Use `cd runtime && npm ci --ignore-scripts --no-audit --no-fund` to install.
-Use `node app/build.ts` to build. The function uses the pinned Action runtime.
+Use `node app/build.ts` to build. The build installs the queue SDK separately from the pinned Action runtime.
+Use a Vercel project with Queues and OIDC enabled. Both functions must have access to the same queue.
 Keep Git integration off for automatic branch deployments. Publish only reviewed revisions.
 
 Register a private GitHub App on the repository owner's account.
@@ -36,5 +37,8 @@ The App accepts signed Vercel events for one public repository and one project.
 It only checks the home page. It reads the production deployment at the PR base commit.
 A new finding creates a comment. Later deliveries update that comment after verifying both commits.
 The App ignores production events, forks, stale heads and ambiguous PRs.
-It shares duplicate requests within one function instance. Simultaneous cold starts can still race.
-There is no persistent queue. If GitHub reports a failed delivery, redeliver it after resolving the cause.
+The webhook waits up to five seconds for Vercel Queues to store a delivery before returning 202.
+The `unlighthouse-preview` topic uses the repository and deployment status IDs to deduplicate publishes.
+The scan function runs separately. Failed scans can retry within the one-hour message lifetime.
+Delivery is at least once. Simultaneous scans can still race.
+If GitHub reports a failed delivery, resolve the cause and redeliver it.

@@ -42,9 +42,52 @@ function request(event: unknown, key = secret) {
   })
 }
 describe('private installation', () => {
+  it('allows another publish when a previous queue request never completes', async () => {
+    vi.useFakeTimers()
+    try {
+      const send = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue({})
+      const failed = expect(receive(request(data), settings, { send })).rejects.toThrow('timed out')
+      await vi.advanceTimersByTimeAsync(5100)
+      await failed
+      const retried = receive(request(data), settings, { send })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(send).toHaveBeenCalledTimes(2)
+      expect((await retried).status).toBe(202)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('acknowledges a saved delivery without waiting for the scan', async () => {
+    const saved = Promise.withResolvers<void>()
+    const send = vi.fn().mockReturnValue(saved.promise)
+    const acknowledged = vi.fn()
+    const result = receive(request(data), settings, { send }).then(acknowledged)
+    await new Promise<void>(resolve => setImmediate(resolve))
+    expect(acknowledged).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledWith('unlighthouse-preview', {
+      repositoryId: 4,
+      installation: 9,
+      origin: data.deployment_status.environment_url,
+      revision: data.deployment.sha,
+      status: 3,
+    }, expect.objectContaining({ idempotencyKey: '4-3' }))
+    saved.resolve()
+    await result
+    expect(acknowledged).toHaveBeenCalledWith(expect.objectContaining({ status: 202 }))
+  })
+
+  it('leaves failed queue writes available for redelivery', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('queue unavailable')).mockResolvedValue({})
+    await expect(receive(request(data), settings, { send })).rejects.toThrow('queue unavailable')
+    expect((await receive(request(data), settings, { send })).status).toBe(202)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
   it('accepts the signed preview only for the selected repository and project', async () => {
-    const scan = vi.fn(async () => {})
-    expect((await receive(request(data, 'bad'), settings, scan)).status).toBe(401)
+    const send = vi.fn().mockResolvedValue({})
+    expect((await receive(request(data, 'bad'), settings, { send })).status).toBe(401)
     for (const event of [
       {
         ...data,
@@ -71,18 +114,18 @@ describe('private installation', () => {
         deployment_status: { ...data.deployment_status, state: 'failure' },
       },
       { ...data, installation: null },
-    ]) expect((await receive(request(event), settings, scan)).status).toBe(204)
-    expect(scan).not.toHaveBeenCalled()
-    expect((await receive(request(data), settings, scan)).status).toBe(202)
-    expect(scan).toHaveBeenCalledOnce()
+    ]) expect((await receive(request(event), settings, { send })).status).toBe(204)
+    expect(send).not.toHaveBeenCalled()
+    expect((await receive(request(data), settings, { send })).status).toBe(202)
+    expect(send).toHaveBeenCalledOnce()
   })
 })
 
 it('coalesces simultaneous retries of the same delivery', async () => {
-  const scan = vi.fn(async () => new Promise<void>(resolve => setImmediate(resolve)))
+  const send = vi.fn().mockImplementation(() => new Promise<void>(resolve => setImmediate(resolve)))
   await Promise.all([
-    receive(request(data), settings, scan),
-    receive(request(data), settings, scan),
+    receive(request(data), settings, { send }),
+    receive(request(data), settings, { send }),
   ])
-  expect(scan).toHaveBeenCalledOnce()
+  expect(send).toHaveBeenCalledOnce()
 })
