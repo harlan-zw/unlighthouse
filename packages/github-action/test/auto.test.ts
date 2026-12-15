@@ -184,6 +184,7 @@ describe('deployment comments', () => {
     ], {
       pages: [page],
     }, 'preview').report,
+    scanAttempt: '2',
     comparison,
   })
 
@@ -225,6 +226,8 @@ describe('deployment comments', () => {
     matches = [pull]
     await updatePreviewComment({ ...context, run: '102' }, report(true), request)
     expect(comments[0]?.body).toContain('Fixed')
+    expect(comments[0]?.body).toContain('/actions/runs/101/attempts/2)')
+    expect(comments[0]?.body).toContain('/actions/runs/102/attempts/2)')
     await updatePreviewComment({ ...context, sha: base }, report(false), request)
     expect(writes).toEqual(['POST /issues/12/comments', 'PATCH /issues/comments/9'])
   })

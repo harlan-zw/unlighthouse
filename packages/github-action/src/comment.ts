@@ -27,6 +27,7 @@ const states = new Set(['new', 'passed', 'unknown', 'existing'])
 function parseReport(input: string): Report {
   const data = JSON.parse(input)
   if (data?.profile !== 'html-mobile-v1' || !Array.isArray(data.pages)
+    || (data.scanAttempt !== undefined && (typeof data.scanAttempt !== 'string' || !/^[1-9]\d*$/.test(data.scanAttempt)))
     || (data.source !== 'build' && data.source !== 'preview')
     || !Number.isSafeInteger(data.total) || data.total < data.pages.length
     || !Number.isSafeInteger(data.complete) || data.complete < 0 || data.complete > data.pages.length) {
@@ -55,7 +56,20 @@ async function findComment(ctx: Context, request: Request) {
 
 interface Finding { path: string, key: Check, status: 'New' | 'Fixed' | 'Unverified' | 'Existing' }
 
-function findings(report: Report, run: string, previous?: Comment, project?: string) {
+interface Evidence { run: string, attempt?: string }
+
+function runPath({ run, attempt }: Evidence) {
+  if (typeof run !== 'string' || !/^\d+$/.test(run)
+    || (attempt !== undefined && (typeof attempt !== 'string' || !/^[1-9]\d*$/.test(attempt)))) {
+    throw new Error('Invalid Unlighthouse run.')
+  }
+  return attempt
+    ? `${run}/attempts/${attempt}`
+    : run
+}
+
+function findings(report: Report, ctx: Context, previous?: Comment) {
+  let first: Evidence = { run: ctx.run, attempt: report.scanAttempt }
   const tracked = new Map<string, Set<Check>>()
   function track(path: string, key: Check) {
     if (!tracked.has(path))
@@ -63,11 +77,9 @@ function findings(report: Report, run: string, previous?: Comment, project?: str
     tracked.get(path)!.add(key)
   }
   if (previous) {
-    const encoded = previous.body.split(' -->')[0]!.slice(marker(project).length)
+    const encoded = previous.body.split(' -->')[0]!.slice(marker(ctx.project).length)
     const saved = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))
-    if (!/^\d+$/.test(saved.run))
-      throw new Error('Invalid Unlighthouse run.')
-    run = saved.run
+    first = { run: saved.run, attempt: saved.attempt }
     for (const [path, key] of saved.rows) {
       if (typeof path !== 'string' || !isRoute(path) || !keys.includes(key))
         throw new Error('Invalid Unlighthouse comment history.')
@@ -94,71 +106,112 @@ function findings(report: Report, run: string, previous?: Comment, project?: str
       rows.push({ path, key, status: status[result] })
     }
   }
-  return { rows, run }
+  return { rows, first }
 }
 
-function render(ctx: Context, report: Report, rows: Finding[], run: string) {
+const setup = 'https://github.com/harlan-zw/unlighthouse/tree/main/packages/github-action'
+const assets = 'https://raw.githubusercontent.com/harlan-zw/unlighthouse/main/packages/github-action/assets'
+
+function badge(source: Report['source'], state: 'new' | 'fixed' | 'unverified' | 'existing') {
+  const guide = source === 'preview'
+    ? 'compare-vercel-previews-automatically'
+    : 'check-the-build'
+  if (state === 'existing')
+    return `[**Unlighthouse**](${setup}#${guide}) · No new issues`
+  const label = { new: 'Regression', fixed: 'Fixed', unverified: 'Unverified' }[state]
+  const src = `${assets}/tag-${state}`
+  return [
+    `<a href="${setup}#${guide}"><picture>`,
+    `<source media="(prefers-color-scheme: dark)" srcset="${src}-dark.png">`,
+    `<img width="242" height="32" src="${src}-light.png" alt="Unlighthouse · ${label}">`,
+    '</picture></a>',
+  ].join('')
+}
+
+function findingLine({ key, path, status }: Finding) {
+  const change = {
+    New: '`Present` → `Missing`',
+    Fixed: '`Missing` → `Present`',
+    Unverified: 'Unverified',
+    Existing: 'Missing on both versions',
+  }[status]
+  return `**${checks[key]}** on \`${path}\`  \n${change}`
+}
+
+function render(ctx: Context, report: Report, rows: Finding[], first: Evidence) {
+  const currentRun = runPath({ run: ctx.run, attempt: report.scanAttempt })
+  const firstRun = runPath(first)
   const url = `https://github.com/${ctx.repository}`
   const issues = rows.filter(row => row.status === 'New')
   const unknown = rows.some(row => row.status === 'Unverified') || report.complete !== report.total
   const fixed = rows.filter(row => row.status === 'Fixed').length
-  const title = issues.length
-    ? `${issues.length} new ${issues.length === 1
-      ? 'issue'
-      : 'issues'}`
+  const state = issues.length
+    ? 'new'
     : unknown
-      ? 'Incomplete comparison'
+      ? 'unverified'
       : fixed === rows.length
-        ? `${fixed} ${fixed === 1
-          ? 'issue'
-          : 'issues'} fixed`
-        : 'No new issues'
-  const labels = {
-    New: '🔴 New',
-    Fixed: '🟢 Fixed',
-    Unverified: '⚪ Unverified',
-    Existing: '🟠 Existing',
-  }
+        ? 'fixed'
+        : 'existing'
   const history = Buffer.from(JSON.stringify({
-    run,
+    ...first,
     rows: rows.map(r => [r.path, r.key]),
   })).toString('base64')
   const lines = [
     `${marker(ctx.project)}${history} -->`,
-    `### <img src="https://unlighthouse.dev/favicon-32x32.png" width="24" height="24" alt=""> &nbsp;Unlighthouse · ${title}`,
-    '',
-    `**${report.complete} of ${report.total} pages compared** · ${report.source === 'preview'
-      ? 'Preview HTML'
-      : 'Prerendered HTML'} · [\`${ctx.sha.slice(0, 7)}\`](${url}/commit/${ctx.sha})`,
-    '',
-    '| Page | Check | Result |',
-    '| :--- | :--- | :--- |',
-    ...rows.map(row => `| \`${row.path}\` | ${checks[row.key]} | **${labels[row.status]}** |`),
+    badge(report.source, state),
     '',
   ]
+  if (rows.length === 1) {
+    lines.push(findingLine(rows[0]!), '')
+  }
+  else {
+    const counts = [
+      issues.length && `${issues.length} new ${issues.length === 1
+        ? 'issue'
+        : 'issues'}`,
+      fixed && `${fixed} fixed`,
+      unknown && 'Incomplete comparison',
+    ].filter(Boolean)
+    if (counts.length)
+      lines.push(`**${counts.join(' · ')}**`, '')
+    for (const status of [
+      'New',
+      'Unverified',
+      'Fixed',
+      'Existing',
+    ] as const) {
+      for (const row of rows.filter(row => row.status === status))
+        lines.push(`- **${status}** · ${checks[row.key]} on \`${row.path}\``)
+    }
+    lines.push('')
+  }
   if (issues.some(row => row.key === 'title'))
-    lines.push('Add a descriptive `<title>` inside the page’s `<head>`.', '')
+    lines.push('Add a descriptive `<title>` inside `<head>`.', '')
   if (issues.some(row => row.key === 'description'))
-    lines.push('Add a `<meta name="description">` tag with nonempty `content` inside the page’s `<head>`.', '')
+    lines.push('Add a `<meta name="description">` tag with nonempty `content` inside `<head>`.', '')
   if (unknown)
-    lines.push('Check the build output and baseline. Only verified changes count as fixes.', '')
-  const links = ctx.app
-    ? [`[View changes](${url}/pull/${ctx.number}/files)`]
-    : [`[View run](${url}/actions/runs/${ctx.run})`]
-  if (!ctx.app && run !== ctx.run)
-    links.push(`[First regression](${url}/actions/runs/${run})`)
-  links.push('[Set up Unlighthouse](https://github.com/harlan-zw/unlighthouse/tree/main/packages/github-action)')
-  lines.push(`<sub>${links.join(' &nbsp;·&nbsp; ')}</sub>`)
+    lines.push('Incomplete comparison. Check the page and baseline before retrying.', '')
+  const links = [
+    `[\`${ctx.sha.slice(0, 7)}\`](${url}/commit/${ctx.sha})`,
+    ctx.app
+      ? `[View changes](${url}/pull/${ctx.number}/files)`
+      : `[View run](${url}/actions/runs/${currentRun})`,
+  ]
+  if (!ctx.app && firstRun !== currentRun)
+    links.push(`[First regression](${url}/actions/runs/${firstRun})`)
+  if (unknown || report.total > 1)
+    links.push(`${report.complete} of ${report.total} pages compared`)
+  lines.push(links.join(' &nbsp;·&nbsp; '))
   return lines.join('\n')
 }
 
 export async function updateComment(ctx: Context, input: string, request: Request) {
   const report = parseReport(input)
   const previous = await findComment(ctx, request)
-  const { rows, run } = findings(report, ctx.run, previous, ctx.project)
+  const { rows, first } = findings(report, ctx, previous)
   if (!rows.length)
     return
-  const body = render(ctx, report, rows, run)
+  const body = render(ctx, report, rows, first)
   if (body === previous?.body)
     return
   const pr = await request(`/pulls/${ctx.number}`) as Parameters<typeof currentPull>[0]

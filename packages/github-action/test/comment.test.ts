@@ -44,6 +44,39 @@ async function post(input: string, comments: unknown[] = []) {
 }
 
 describe('unlighthouse HTML PR comment', () => {
+  it('keeps the scan attempt when only the publisher is retried', async () => {
+    const input = JSON.stringify({
+      ...JSON.parse(report([missing])),
+      scanAttempt: '2',
+    })
+    const [first] = await post(input)
+    expect(first!.body).toContain('/runs/234/attempts/2)')
+    const previous = { id: 17, user: bot, body: first!.body }
+    expect(await post(input, [previous])).toEqual([])
+    const [legacy] = await post(report([missing]))
+    expect(legacy!.body).toContain('/runs/234)')
+    await expect(post(input.replace('"2"', '"2/other"'))).rejects.toThrow()
+  })
+
+  it('keeps the original evidence when the same run is retried', async () => {
+    const first = github()
+    await updateComment(context, JSON.stringify({
+      ...JSON.parse(report([missing])),
+      scanAttempt: '2',
+    }), first.request)
+    const original = first.writes[0]!.body
+    expect(original).toContain('[View run](https://github.com/example/docs/actions/runs/234/attempts/2)')
+    const retry = github([
+      { id: 9, user: bot, body: original },
+    ])
+    await updateComment(context, JSON.stringify({
+      ...JSON.parse(report()),
+      scanAttempt: '3',
+    }), retry.request)
+    expect(retry.writes[0]!.body).toContain('[View run](https://github.com/example/docs/actions/runs/234/attempts/3)')
+    expect(retry.writes[0]!.body).toContain('[First regression](https://github.com/example/docs/actions/runs/234/attempts/2)')
+  })
+
   it('keeps clean PRs, existing issues and incomplete comparisons quiet', async () => {
     expect(await post(report())).toEqual([])
     expect(await post(report([missing], [missing]))).toEqual([])
@@ -55,7 +88,11 @@ describe('unlighthouse HTML PR comment', () => {
   it('creates one actionable comment and edits it in place on recovery', async () => {
     const [first] = await post(report([missing]))
     expect(first).toMatchObject({ method: 'POST', path: '/issues/42/comments' })
-    expect(first!.body).toContain('1 new issue')
+    expect(first!.body).toContain('alt="Unlighthouse · Regression"')
+    expect(first!.body).toContain('tag-new-dark.png')
+    expect(first!.body).toContain('tag-new-light.png')
+    expect(first!.body).toContain('**Meta description** on `/pricing`')
+    expect(first!.body).toContain('`Present` → `Missing`')
     expect(first!.body).toContain('name="description"')
     expect(first!.body).toContain('https://github.com/example/docs/actions/runs/234')
     const comment = { id: 23, user: bot, body: first!.body }
@@ -75,6 +112,8 @@ describe('unlighthouse HTML PR comment', () => {
       { method: 'PATCH', path: '/issues/comments/23' },
     ])
     expect(writes[0]!.body).toContain('Fixed')
+    expect(writes[0]!.body).toContain('`Missing` → `Present`')
+    expect(writes[0]!.body).toContain('tag-fixed-light.png')
     expect(writes[0]!.body).toContain('/pricing')
     expect(writes[0]!.body).toContain('Meta description')
     expect(writes[0]!.body).not.toContain('1 new issue')
@@ -93,6 +132,7 @@ describe('unlighthouse HTML PR comment', () => {
     ]) {
       const [partial] = await post(input, [previous])
       expect(partial!.body).toContain('Unverified')
+      expect(partial!.body).toContain('tag-unverified-light.png')
       expect(partial!.body).not.toContain('Fixed')
       const [mixed] = await post(report([
         { ...good, title: false },
@@ -116,11 +156,12 @@ describe('unlighthouse HTML PR comment', () => {
     expect(update!.body).toContain('Incomplete comparison')
   })
 
-  it('labels preview checks and keeps the preview address out of comments', async () => {
+  it('links to preview setup without exposing the deployment or internal labels', async () => {
     const [item] = await post(JSON.stringify(compareHtml([missing], {
       pages: [good],
     }, 'preview').report))
-    expect(item!.body).toContain('Preview HTML')
+    expect(item!.body).toContain('#compare-vercel-previews-automatically')
+    expect(item!.body).not.toContain('Preview HTML')
     expect(item!.body).not.toContain('Prerendered')
   })
 

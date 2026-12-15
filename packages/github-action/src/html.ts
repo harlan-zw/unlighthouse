@@ -135,6 +135,10 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
     '',
     ...details,
     '',
+    `Pages ${baseline && complete === pages.length && pages.length
+      ? 'compared'
+      : 'selected'} · ${pages.map(page => `\`${page.path}\``).join(', ')}`,
+    '',
   ].join('\n')
   const report: Report = {
     source,

@@ -150,7 +150,7 @@ async function main() {
     await appendFile(env.GITHUB_STEP_SUMMARY, markdown)
   const outputs = [
     `status=${result.status}`,
-    `html-report=${JSON.stringify({ ...result.report, comparison: comparison && { number: comparison.number, base: comparison.base, revision: comparison.revision } })}`,
+    `html-report=${JSON.stringify({ ...result.report, scanAttempt: env.GITHUB_RUN_ATTEMPT, comparison: comparison && { number: comparison.number, base: comparison.base, revision: comparison.revision } })}`,
     `has-regressions=${result.regressions > 0}`,
     `regressions=${result.regressions}`,
     `fixes=${result.fixes}`,

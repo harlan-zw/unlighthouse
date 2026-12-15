@@ -22,7 +22,9 @@ check() {
   grep -Fx "status=$1" "$GITHUB_OUTPUT"
 }
 
+export GITHUB_RUN_ATTEMPT=3
 check clean
+sed -n 's/^html-report=//p' clean.out | jq -e '.scanAttempt == "3"'
 echo '<title>Pricing</title>' > public/pricing.html
 check regressed
 grep -Fx 'regressions=1' regressed.out
