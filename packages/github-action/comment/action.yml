@@ -14,7 +14,7 @@ runs:
     - shell: bash
       if: >-
         (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-        (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success')
+        (github.event_name == 'repository_dispatch' && github.event.action == 'vercel.deployment.success' && github.event.client_payload.environment == 'preview')
       env:
         REPORT: ${{ inputs.report }}
         PR_NUMBER: ${{ github.event.pull_request.number }}

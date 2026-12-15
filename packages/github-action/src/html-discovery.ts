@@ -49,13 +49,19 @@ function hostedOrigin(value: string, vercelOnly = false) {
   }
 }
 
-export function deploymentPreview(event: string, payload: unknown, workflowSha: string) {
+export function deploymentPreview(event: string, payload: unknown, workflowSha: string, vercelOnly = false) {
   if (event === 'deployment_status') {
+    if (vercelOnly && !z.object({
+      deployment: z.object({ creator: vercelBot }),
+      deployment_status: z.object({ creator: vercelBot }),
+    }).safeParse(payload).success) {
+      return
+    }
     const result = githubEvent.safeParse(payload)
     if (!result.success || result.data.deployment.sha !== workflowSha)
       return
     const { deployment, deployment_status: status } = result.data
-    const origin = hostedOrigin(status.environment_url)
+    const origin = hostedOrigin(status.environment_url, vercelOnly)
     if (!origin)
       return
     // Vercel names each project when a repository has multiple previews.

@@ -31,26 +31,26 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
 
 ## Compare Vercel previews automatically
 
-Use `baseline: auto` on GitHub deployment status events. The Action checks the preview and the deployed PR base.
+Use `baseline: auto` to compare a preview with the deployed PR base.
 No checkout, provider token or baseline file is needed. Both URLs must serve public HTML.
 
-The scan uses read permissions. A separate job can update one comment for the project.
+For summaries only, add `with: { baseline: auto }` to the deployment status example below.
+Give the job read access to deployments, pull requests and contents. Keep this workflow read-only.
+
+For comments, use the following workflow instead. Put it on the protected default branch.
+Enable [Vercel repository dispatch](https://vercel.com/docs/git/vercel-for-github) and keep GitHub deployment status events enabled.
+The read-only job checks the deployment. A separate job verifies the deployment again before publishing.
 Replace both `COMMIT_SHA` values with the same reviewed commit.
-For multiple projects, replace `my-project` with the exact Vercel project name.
 
 ```yaml
 name: Unlighthouse
-on: deployment_status
+on:
+  repository_dispatch:
+    types: [vercel.deployment.success]
 permissions: {}
 jobs:
   preview:
-    if: >-
-      github.event.deployment_status.state == 'success' &&
-      github.event.deployment.production_environment == false &&
-      github.event.deployment.creator.login == 'vercel[bot]' &&
-      github.event.deployment_status.creator.login == 'vercel[bot]' &&
-      (github.event.deployment.environment == 'Preview' ||
-       github.event.deployment.environment == 'Preview – my-project')
+    if: github.event.client_payload.environment == 'preview'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -70,8 +70,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     concurrency:
-      group: unlighthouse-${{ github.event.deployment.environment }}-${{ github.event.deployment.ref }}
+      group: unlighthouse-${{ github.event.client_payload.url }}
     permissions:
+      deployments: read
       pull-requests: write
       contents: read
     steps:
@@ -80,6 +81,7 @@ jobs:
           report: ${{ needs.preview.outputs.report }}
 ```
 
+- The preview URL must match the latest successful Vercel deployment record for that commit and project.
 - The commit must be the head of one open PR from this repository.
 - The base commit needs a successful production deployment for the same Vercel project and team.
 - The Action reads the unique deployment URLs. It never uses a moving production alias.
@@ -124,7 +126,7 @@ GitHub deployment events must match the workflow commit and name a successful, n
 Automatic detection accepts supported deployment URLs on Vercel, Cloudflare Pages and Workers.
 It ignores dashboard links and custom domains. For a custom domain, pass an explicit trusted origin.
 If detection fails, the Action returns `skipped` without a snapshot or a comparison.
-For automatic PR comments on Vercel, use the deployment comparison workflow above.
+For automatic PR comments on Vercel, use the default branch workflow above.
 
 ### Wrangler in the same job
 

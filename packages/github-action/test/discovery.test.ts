@@ -12,6 +12,18 @@ describe('preview discovery', () => {
   const creator = { login: 'vercel[bot]' }
   const origin = 'https://docs-j5395dd3u-my-team-47a10b37.vercel.app'
   const project = { ...deployment, environment, creator }
+  it('requires Vercel for automatic baselines even on unnamed projects', () => {
+    const payload = {
+      deployment: { ...deployment, creator },
+      deployment_status: { ...status, creator, environment_url: origin },
+    }
+    expect(deploymentPreview('deployment_status', payload, sha, true)).toEqual({ origin, revision: sha })
+    expect(deploymentPreview('deployment_status', { ...payload, deployment }, sha, true)).toBeUndefined()
+    expect(deploymentPreview('deployment_status', {
+      ...payload,
+      deployment_status: { ...status, environment_url: origin },
+    }, sha, true)).toBeUndefined()
+  })
   const success = {
     ...status,
     environment,

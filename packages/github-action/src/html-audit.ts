@@ -58,8 +58,8 @@ export async function auditPages(paths: string[], read: (path: string) => Promis
 }
 
 export async function measureBase(comparison: { origin: string, base: string }, paths: string[]) {
-  const { pages, unavailable } = await auditPreview(comparison.origin, paths)
-  if (unavailable.length || pages.some(page => page.title === null || page.description === null))
+  const { pages } = await auditPreview(comparison.origin, paths)
+  if (pages.every(page => page.title === null && page.description === null))
     return null
   return { revision: comparison.base, pages }
 }

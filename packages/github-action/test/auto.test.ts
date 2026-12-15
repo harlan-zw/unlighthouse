@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { updatePreviewComment } from '../src/comment.ts'
-import { resolveComparison } from '../src/html-comparison.ts'
+import { confirmDispatch, resolveComparison } from '../src/html-comparison.ts'
 
 import { findPull } from '../src/html-github.ts'
 import { compareHtml } from '../src/html.ts'
@@ -32,6 +32,58 @@ const status = {
 const preview = { origin: 'https://docs-987654321-team.vercel.app', revision }
 
 describe('automatic comparison', () => {
+  it('publishes only from the default branch for the latest successful Vercel preview', async () => {
+    const event = {
+      action: 'vercel.deployment.success',
+      repository: { default_branch: 'main' },
+      client_payload: {
+        git: { sha: revision },
+        environment: 'preview',
+        url: preview.origin,
+      },
+    }
+    const record = { ...deployment, sha: revision, environment: 'Preview – docs' }
+    const success = { ...status, environment: record.environment, environment_url: preview.origin }
+    function confirm(ref = 'refs/heads/main', records = [record], statuses = [success], payload = event) {
+      return confirmDispatch(payload, ref, async (path) => {
+        if (path === `/deployments?sha=${revision}&per_page=100`)
+          return records
+        if (path === '/deployments/44/statuses?per_page=1')
+          return statuses
+        throw new Error(path)
+      })
+    }
+    expect(await confirm()).toEqual({ project: 'docs', sha: revision })
+    expect(await confirm('refs/heads/preview')).toBeUndefined()
+    expect(await confirm(undefined, [])).toBeUndefined()
+    expect(await confirm(undefined, [
+      { ...record, sha: base },
+    ])).toBeUndefined()
+    expect(await confirm(undefined, [
+      {
+        ...record,
+        creator: { login: 'other' },
+      },
+    ])).toBeUndefined()
+    expect(await confirm(undefined, undefined, [
+      { ...success, environment_url: status.environment_url },
+      success,
+    ])).toBeUndefined()
+    expect(await confirm(undefined, undefined, [
+      { ...success, state: 'failure' },
+    ])).toBeUndefined()
+    expect(await confirm(undefined, undefined, [
+      {
+        ...success,
+        creator: { login: 'other' },
+      },
+    ])).toBeUndefined()
+    expect(await confirm(undefined, undefined, undefined, {
+      ...event,
+      client_payload: { ...event.client_payload, environment: 'production' },
+    })).toBeUndefined()
+  })
+
   it('requires one current open PR from this repository', async () => {
     for (const prs of [
       [],

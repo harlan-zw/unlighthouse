@@ -3,7 +3,7 @@ import { appendFile, lstat, mkdtemp, readFile, realpath, stat, writeFile } from 
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { auditPages, auditPreview, measureBase } from './html-audit.ts'
-import { resolveComparison } from './html-comparison.ts'
+import { confirmDispatch, resolveComparison } from './html-comparison.ts'
 import { deploymentPreview, wranglerPreview } from './html-discovery.ts'
 import { githubRequest } from './html-github.ts'
 import { parsePreviewOrigin } from './html-preview.ts'
@@ -58,11 +58,13 @@ async function loadBaseline(filename: string, repository: string) {
   }
 }
 
-async function discover() {
+async function discover(request: ReturnType<typeof githubRequest> | undefined) {
   const event = env.GITHUB_EVENT_NAME
   if (event === 'deployment_status' || event === 'repository_dispatch') {
     const payload = JSON.parse(await readFile(env.GITHUB_EVENT_PATH!, 'utf8'))
-    return deploymentPreview(event, payload, env.GITHUB_SHA!)
+    if (request && event === 'repository_dispatch' && !await confirmDispatch(payload, env.GITHUB_REF!, request))
+      return
+    return deploymentPreview(event, payload, env.GITHUB_SHA!, Boolean(request))
   }
   if (!env.RUNNER_TEMP || !env.GITHUB_RUN_ID || !env.GITHUB_RUN_ATTEMPT)
     return
@@ -93,9 +95,18 @@ async function main() {
   if ((env.UNLIGHTHOUSE_BUILD_DIR && env.UNLIGHTHOUSE_PREVIEW_URL) || env.UNLIGHTHOUSE_SITE || env.UNLIGHTHOUSE_COMPARE_WITH || env.UNLIGHTHOUSE_BUDGET || env.UNLIGHTHOUSE_DEVICE !== 'mobile' || env.UNLIGHTHOUSE_BUILD_STATIC === 'true')
     throw new Error('Choose build-dir or preview-url for mobile HTML checks. Browser scan options require site.')
   const paths = parsePaths(env.UNLIGHTHOUSE_PATHS ?? '')
+  const repository = env.GITHUB_REPOSITORY ?? ''
+  const auto = env.UNLIGHTHOUSE_BASELINE === 'auto'
+  const token = env.GITHUB_TOKEN
+  delete env.GITHUB_TOKEN
+  if (auto && !token)
+    throw new Error('Automatic baselines require a GitHub token with read access to deployments and pull requests.')
+  const request = auto && token
+    ? githubRequest(repository, token, env.GITHUB_API_URL)
+    : undefined
   const automatic = env.UNLIGHTHOUSE_PREVIEW_URL === 'auto'
   const detected = automatic
-    ? await discover()
+    ? await discover(request)
     : undefined
   if (automatic && !detected)
     return skipPreview()
@@ -107,17 +118,11 @@ async function main() {
     : await realpath(env.UNLIGHTHOUSE_BUILD_DIR!)
   if (root && !(await stat(root)).isDirectory())
     throw new Error('Expected a build directory.')
-  const repository = env.GITHUB_REPOSITORY ?? ''
-  const auto = env.UNLIGHTHOUSE_BASELINE === 'auto'
-  const token = env.GITHUB_TOKEN
-  delete env.GITHUB_TOKEN
   let comparison
-  if (auto) {
-    if (!detected?.revision || env.GITHUB_EVENT_NAME !== 'deployment_status')
+  if (request) {
+    if (!detected?.revision || !['deployment_status', 'repository_dispatch'].includes(env.GITHUB_EVENT_NAME!))
       throw new Error('Automatic baselines require a GitHub deployment preview.')
-    if (!token)
-      throw new Error('Automatic baselines require a GitHub token with read access to deployments and pull requests.')
-    comparison = await resolveComparison(repository, { origin: detected.origin, revision: detected.revision }, githubRequest(repository, token, env.GITHUB_API_URL))
+    comparison = await resolveComparison(repository, { origin: detected.origin, revision: detected.revision }, request)
     if (!comparison)
       console.warn('::notice::No matching pull request and base deployment. Check the preview project and base commit.')
   }
