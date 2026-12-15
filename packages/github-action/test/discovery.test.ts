@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { deploymentPreview, wranglerPreview } from '../src/html-discovery.ts'
+
+const sha = 'a'.repeat(40)
+const url = 'https://8b020a11.docs.pages.dev'
+const status = { state: 'success', environment_url: url }
+const deployment = { environment: 'Preview', production_environment: false, sha }
+const event = { deployment, deployment_status: status }
+
+describe('preview discovery', () => {
+  it('uses the preview origin from a successful deployment for the workflow commit', () => {
+    expect(deploymentPreview('deployment_status', event, sha)).toEqual({ origin: url, revision: sha })
+  })
+  it.each([
+    {
+      ...event,
+      deployment: {
+        ...deployment,
+        sha: 'b'.repeat(40),
+      },
+    },
+    {
+      ...event,
+      deployment: { ...deployment, production_environment: true },
+    },
+    {
+      ...event,
+      deployment: { ...deployment, environment: 'Production' },
+    },
+    {
+      ...event,
+      deployment_status: { ...status, state: 'failure' },
+    },
+    {
+      ...event,
+      deployment_status: { ...status, environment: 'Production' },
+    },
+    {
+      ...event,
+      deployment_status: { state: 'success', target_url: url },
+    },
+  ])('skips failed, mismatched or ambiguous events', (payload) => {
+    expect(deploymentPreview('deployment_status', payload, sha)).toBeUndefined()
+  })
+  it.each([
+    'https://docs.pages.dev',
+    'https://docs.pages.dev.other.com',
+    'https://docs.pages.dev:444',
+    'https://token@8b020a11.docs.pages.dev',
+    'https://8b020a11.docs.pages.dev/?secret=x',
+    'http://localhost:3000',
+    'https://127.0.0.1',
+    'https://dashboard.example.com',
+  ])('never infers an origin from %s', (environment_url) => {
+    expect(deploymentPreview('deployment_status', {
+      deployment,
+      deployment_status: { ...status, environment_url },
+    }, sha)).toBeUndefined()
+  })
+  it('records the commit Vercel deployed instead of the default branch SHA', () => {
+    const origin = 'https://docs-abcd12345-team.vercel.app'
+    const payload = {
+      environment: 'preview',
+      git: { sha },
+      url: origin,
+    }
+    const input = { action: 'vercel.deployment.success', client_payload: payload }
+    const detect = (event: unknown) => deploymentPreview('repository_dispatch', event, 'b'.repeat(40))
+    expect(detect(input)).toEqual({ origin, revision: sha })
+    expect(detect({ ...input, action: 'vercel.deployment.failed' })).toBeUndefined()
+    expect(detect({
+      ...input,
+      client_payload: { ...payload, environment: 'production' },
+    })).toBeUndefined()
+    expect(detect({
+      ...input,
+      client_payload: { ...payload, url },
+    })).toBeUndefined()
+    expect(detect({
+      ...input,
+      client_payload: { ...payload, git: {} },
+    })).toBeUndefined()
+  })
+
+  const record = {
+    type: 'preview',
+    version: 1,
+    worker_name: 'docs',
+    deployment_id: 'a3ed50ba-22b5-404b-ad34-092766ac30ea',
+    preview_urls: ['https://branch-docs.test.workers.dev'],
+    deployment_urls: ['https://a3ed50ba-docs.test.workers.dev/'],
+  }
+  it('reads the unique Wrangler deployment and ignores the branch URL', () => {
+    const input = [
+      '{"type":"other"}',
+      JSON.stringify(record),
+      '',
+    ].join('\n')
+    expect(wranglerPreview(input)).toBe('https://a3ed50ba-docs.test.workers.dev')
+  })
+  it('rejects missing, mismatched or multiple deployment records', () => {
+    for (const input of [
+      'malformed',
+      JSON.stringify({ ...record, deployment_urls: [] }),
+      JSON.stringify({ ...record, deployment_urls: record.preview_urls }),
+      JSON.stringify({ ...record, worker_name: 'other' }),
+      [
+        JSON.stringify(record),
+        JSON.stringify(record),
+      ].join('\n'),
+    ])
+      expect(wranglerPreview(input)).toBeUndefined()
+  })
+})

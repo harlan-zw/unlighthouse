@@ -29,6 +29,51 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
   Use `/docs/` for the latter explicitly. Use simple site paths without queries or fragments.
   Missing pages give partial coverage. No snapshot is written for incomplete page data.
 
+## Detect a preview
+
+If your provider creates GitHub deployments, run the Action after deployment.
+This example checks the home page without a checkout, a provider token or a URL input.
+
+```yaml
+name: Unlighthouse
+on: deployment_status
+permissions: {}
+jobs:
+  preview:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Preview'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
+```
+
+For Vercel, you can instead use `on: { repository_dispatch: { types: [vercel.deployment.success] } }`.
+Replace the job condition with `github.event.client_payload.environment == 'preview'`.
+Pick one trigger to avoid duplicate scans. The snapshot records the deployed commit from the Vercel payload.
+
+GitHub deployment events must match the workflow commit and name a successful, non-production Preview.
+Automatic detection accepts supported deployment URLs on Vercel, Cloudflare Pages and Workers.
+It ignores dashboard links and custom domains. For a custom domain, pass an explicit trusted origin.
+If detection fails, the Action returns `skipped` without a snapshot or a comparison.
+A deployment event produces a job summary. Only a `pull_request` workflow can use the updating comment job.
+
+### Wrangler in the same job
+
+Have Wrangler write one deployment record to the runner's temporary directory.
+The Action uses the unique deployment URL, never the branch alias.
+
+```yaml
+- name: Deploy preview
+  run: |
+    export WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.ndjson"
+    npx wrangler preview
+- uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
+  with:
+    preview-url: auto
+```
+
+Use your existing deployment credentials only in the deploy step.
+The Action reads the current run's file. It does not wait for another workflow, create a preview or poll GitHub.
+
 ## Check a preview
 
 Use the deployment URL for this commit, or start a local server in a preceding step.
@@ -131,7 +176,7 @@ Use one of `site`, `build-dir` or `preview-url`. Both HTML modes share a pinned 
 | ---------------------- | --------------------- | --------------------------------------------------------------------------------------- |
 | `site` | | Site URL to scan. |
 | `build-dir` | | Build output relative to the working directory. |
-| `preview-url` | | Deployment origin or local HTTP server for HTML checks. |
+| `preview-url` | | `auto`, deployment origin or local HTTP server for HTML checks. |
 | `paths` | `/` | Comma-separated page paths for both HTML modes. |
 | `baseline` | | Reviewed JSON file relative to the working directory. |
 | `device`               | `mobile`              | Devices to scan: `mobile`, `desktop`, or `mobile,desktop`.                              |
@@ -146,7 +191,7 @@ Use one of `site`, `build-dir` or `preview-url`. Both HTML modes share a pinned 
 ## Outputs
 
 For HTML checks, check `status` before consuming counts. Only `clean` means a complete comparison with all checks passing.
-The other statuses are `standalone`, `regressed`, `recovered`, `unchanged` (existing findings), `partial`, `unavailable` and `failed`.
+The other statuses are `standalone`, `regressed`, `recovered`, `unchanged` (existing findings), `partial`, `unavailable`, `skipped` and `failed`.
 
 | Output                  | Description                                                                |
 | ----------------------- | -------------------------------------------------------------------------- |

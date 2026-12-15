@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { appendFile, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createRiplhAuditor } from '@unlighthouse/core/auditors/riplh'
+import { deploymentPreview, wranglerPreview } from './html-discovery.ts'
 import { parsePreviewOrigin, readPreview } from './html-preview.ts'
 import { compareHtml, parsePaths, profile, readBaseline } from './html.ts'
 
@@ -55,13 +56,50 @@ async function loadBaseline(filename: string, repository: string) {
   }
 }
 
+async function discover() {
+  const event = env.GITHUB_EVENT_NAME
+  if (event === 'deployment_status' || event === 'repository_dispatch') {
+    const payload = JSON.parse(await readFile(env.GITHUB_EVENT_PATH!, 'utf8'))
+    return deploymentPreview(event, payload, env.GITHUB_SHA!)
+  }
+  if (!env.RUNNER_TEMP || !env.GITHUB_RUN_ID || !env.GITHUB_RUN_ATTEMPT)
+    return
+  // This job's Wrangler process writes this file outside the checkout.
+  const file = join(env.RUNNER_TEMP, `preview-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}.ndjson`)
+  const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT')
+      return undefined
+    throw error
+  })
+  if (!info?.isFile() || info.size > 1024 * 1024)
+    return
+  const origin = wranglerPreview(await readFile(file, 'utf8'))
+  if (origin)
+    return { origin, revision: env.GITHUB_SHA }
+}
+
+async function skipPreview() {
+  const message = 'No matching deployment preview. Use preview-url with a trusted origin or check the deployment event.'
+  process.stdout.write(`::notice::${message}\n`)
+  if (env.GITHUB_STEP_SUMMARY)
+    await appendFile(env.GITHUB_STEP_SUMMARY, `### Unlighthouse · Preview skipped\n\n${message}\n`)
+  if (env.GITHUB_OUTPUT)
+    await appendFile(env.GITHUB_OUTPUT, 'status=skipped\n')
+}
+
 async function main() {
   if ((env.UNLIGHTHOUSE_BUILD_DIR && env.UNLIGHTHOUSE_PREVIEW_URL) || env.UNLIGHTHOUSE_SITE || env.UNLIGHTHOUSE_COMPARE_WITH || env.UNLIGHTHOUSE_BUDGET || env.UNLIGHTHOUSE_DEVICE !== 'mobile' || env.UNLIGHTHOUSE_BUILD_STATIC === 'true')
     throw new Error('Choose build-dir or preview-url for mobile HTML checks. Browser scan options require site.')
   const paths = parsePaths(env.UNLIGHTHOUSE_PATHS ?? '')
-  const preview = env.UNLIGHTHOUSE_PREVIEW_URL
-    ? parsePreviewOrigin(env.UNLIGHTHOUSE_PREVIEW_URL)
+  const automatic = env.UNLIGHTHOUSE_PREVIEW_URL === 'auto'
+  const detected = automatic
+    ? await discover()
     : undefined
+  if (automatic && !detected)
+    return skipPreview()
+  const preview = detected?.origin ?? (env.UNLIGHTHOUSE_PREVIEW_URL
+    ? parsePreviewOrigin(env.UNLIGHTHOUSE_PREVIEW_URL)
+    : undefined)
   const root = preview
     ? undefined
     : await realpath(env.UNLIGHTHOUSE_BUILD_DIR!)
@@ -146,7 +184,7 @@ async function main() {
       version: 1,
       profile,
       repository,
-      revision: env.GITHUB_SHA,
+      revision: detected?.revision ?? env.GITHUB_SHA,
       pages,
     }
     await writeFile(snapshot, `${JSON.stringify(data, null, 2)}\n`)
