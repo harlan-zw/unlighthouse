@@ -32,7 +32,14 @@ async function build() {
         : 10,
       experimentalTriggers: fn === worker
         ? [
-            { type: 'queue/v2beta', topic: 'unlighthouse-preview', retryAfterSeconds: 60 },
+            // Build Output API functions need an explicit consumer name.
+            {
+              type: 'queue/v2beta',
+              topic: 'unlighthouse-preview',
+              consumer: 'api_Sscan',
+              maxConcurrency: 1,
+              retryAfterSeconds: 60,
+            },
           ]
         : undefined,
     }))
