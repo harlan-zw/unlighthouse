@@ -73,3 +73,28 @@ jobs:
       - run: pnpm install
       - run: pnpm --filter @unlighthouse/github-action build
       - run: pnpm --filter @unlighthouse/github-action test
+
+  html:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare prerendered pages
+        run: |
+          mkdir -p public/docs
+          echo '<!doctype html><html><head><title>Home</title><meta name="description" content="Explore the latest documentation for this project."></head><body>Home</body></html>' > public/index.html
+          cp public/index.html public/docs/index.html
+          cp public/index.html public/pricing.html
+      - uses: ./packages/github-action
+        id: html
+        with:
+          build-dir: public
+          paths: /,/docs/,/pricing
+      - name: Compare against the original build
+        env:
+          STATUS: ${{ steps.html.outputs.status }}
+          SNAPSHOT: ${{ steps.html.outputs.snapshot-path }}
+        run: |
+          test "$STATUS" = standalone
+          bash packages/github-action/test/html-smoke.sh

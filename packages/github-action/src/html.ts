@@ -1,0 +1,125 @@
+import { z } from 'zod'
+
+// Only static paths have a one-to-one mapping to files. Keep trailing slashes significant.
+const route = z.string().regex(/^\/(?:[\w.-]+(?:\/[\w.-]+)*\/?)?$/).refine(path => !path.split('/').some(part => part === '.' || part === '..'))
+const paths = z.array(route).min(1).refine(values => new Set(values).size === values.length)
+
+export function parsePaths(input: string) {
+  const result = paths.safeParse(input.split(',').map(s => s.trim()))
+  if (!result.success)
+    throw new Error('Provide unique paths such as /,/docs,/pricing. Omit queries and fragments.')
+  return result.data
+}
+
+const checks = { title: 'Page title', description: 'Meta description' }
+export interface Page {
+  path: string
+  title: boolean | null
+  description: boolean | null
+}
+
+// Bump the profile when changing the pinned auditor, device or rules.
+export const profile = 'html-mobile-v1'
+const baselineSchema = z.object({
+  version: z.literal(1),
+  profile: z.literal(profile),
+  repository: z.string().min(1),
+  revision: z.string().regex(/^[a-f0-9]{40}$/),
+  pages: z.array(z.object({
+    path: route,
+    title: z.boolean(),
+    description: z.boolean(),
+  })).min(1),
+})
+
+export function readBaseline(text: string, repository: string) {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  }
+  catch {
+    return null
+  }
+  const parsed = baselineSchema.safeParse(data)
+  if (!parsed.success || parsed.data.repository !== repository)
+    return null
+  const rows = parsed.data.pages
+  return new Set(rows.map(row => row.path)).size === rows.length
+    ? parsed.data
+    : null
+}
+
+export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | undefined) {
+  const previous = new Map(baseline?.pages.map(page => [page.path, page]))
+  const details: string[] = []
+  let regressions = 0
+  let fixes = 0
+  let complete = 0
+  for (const page of pages) {
+    const before = previous.get(page.path)
+    previous.delete(page.path)
+    if (baseline && !before)
+      details.push(`- \`${page.path}\` · No matching baseline page`)
+    if (page.title !== null && page.description !== null && (!baseline || before))
+      complete++
+    for (const key of ['title', 'description'] as const) {
+      const now = page[key]
+      const was = before?.[key]
+      const label = `- \`${page.path}\` · ${checks[key]}`
+      if (now === null) {
+        details.push(`${label} · Unavailable`)
+      }
+      else if (now && was === false) {
+        fixes++
+        details.push(`${label} restored`)
+      }
+      else if (!now) {
+        if (was === true)
+          regressions++
+        const state = was === true
+          ? 'New'
+          : was === false
+            ? 'Existing'
+            : 'Current'
+        details.push(`${label} missing · ${state}`)
+      }
+    }
+  }
+  for (const path of previous.keys())
+    details.push(`- \`${path}\` · Baseline page omitted from scan`)
+
+  function outcome() {
+    if (!pages.length || complete < pages.length || previous.size)
+      return 'partial'
+    if (baseline === null)
+      return 'unavailable'
+    if (!baseline)
+      return 'standalone'
+    if (regressions)
+      return 'regressed'
+    if (fixes)
+      return 'recovered'
+    return details.length ? 'unchanged' : 'clean'
+  }
+  const status = outcome()
+  const heading = {
+    partial: 'Partial coverage',
+    unavailable: 'Comparison unavailable',
+    standalone: 'Standalone scan',
+    regressed: `${regressions} new ${regressions === 1
+      ? 'issue'
+      : 'issues'}`,
+    recovered: 'Fixes detected',
+    unchanged: 'No new issues',
+    clean: 'Checks passed',
+  }[status]
+  const markdown = [
+    `### Unlighthouse · ${heading}`,
+    '',
+    `HTML · ${complete} of ${pages.length} pages ${baseline ? 'compared' : 'checked'} · Page title and meta description`,
+    '',
+    ...details,
+    '',
+  ].join('\n')
+  return { status, regressions, fixes, markdown }
+}
