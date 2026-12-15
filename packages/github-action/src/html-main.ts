@@ -7,7 +7,8 @@ import { confirmDispatch, resolveComparison } from './html-comparison.ts'
 import { deploymentPreview, wranglerPreview } from './html-discovery.ts'
 import { githubRequest } from './html-github.ts'
 import { parsePreviewOrigin } from './html-preview.ts'
-import { compareHtml, parsePaths, profile, readBaseline } from './html.ts'
+import { profile } from './html-report.ts'
+import { compareHtml, completePage, parsePaths, readBaseline } from './html.ts'
 
 const env = process.env
 
@@ -156,7 +157,7 @@ async function main() {
     `fixes=${result.fixes}`,
     `compare-markdown-path=${report}`,
   ]
-  if (pages.every(p => p.title !== null && p.description !== null)) {
+  if (pages.every(completePage)) {
     const snapshot = join(output, 'baseline.json')
     const data = {
       version: 1,

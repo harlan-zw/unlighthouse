@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { compareHtml, parsePaths, readBaseline } from '../src/html.ts'
+import { passingPage } from './html-fixture'
 
-const good = { path: '/', title: true, description: true }
+const good = passingPage
 const missing = { ...good, title: false }
 const base = {
   version: 1,
   repository: 'test/docs',
   revision: 'a'.repeat(40),
-  profile: 'html-mobile-v1',
+  profile: 'html-mobile-v2',
   pages: [good],
 }
 
@@ -30,7 +31,12 @@ describe('hTML comparisons', () => {
     ], {
       pages: [
         good,
-        { path: '/docs', title: null, description: null },
+        {
+          ...good,
+          path: '/docs',
+          title: null,
+          description: null,
+        },
       ],
     }, 'preview')
     expect(result).toMatchObject({
@@ -76,7 +82,7 @@ describe('hTML comparisons', () => {
       { ...good, path: '/docs' },
     ], base).status).toBe('partial')
     expect(compareHtml([
-      { path: '/', title: null, description: null },
+      { ...good, title: null, description: null },
     ], base).status).toBe('partial')
   })
 
@@ -126,4 +132,32 @@ describe('hTML comparisons', () => {
     ])
       expect(() => parsePaths(input)).toThrow()
   })
+})
+
+it('requires comparable outcomes and preserves explicit non-applicability in a baseline', () => {
+  const none = { ...good, button: 'notApplicable' } as const
+  const snapshot = {
+    ...base,
+    pages: [none],
+  }
+  expect(readBaseline(JSON.stringify(snapshot), base.repository)).toEqual(snapshot)
+  expect(readBaseline(JSON.stringify({ ...base, profile: 'html-mobile-v1' }), base.repository)).toBeNull()
+  expect(readBaseline(JSON.stringify({
+    ...base,
+    pages: [
+      { ...good, main: undefined },
+    ],
+  }), base.repository)).toBeNull()
+  expect(compareHtml([none], snapshot)).toMatchObject({ status: 'clean', regressions: 0, fixes: 0 })
+  expect(compareHtml([
+    { ...good, button: false },
+  ], snapshot).regressions).toBe(0)
+  expect(compareHtml([none], {
+    pages: [
+      { ...good, button: false },
+    ],
+  }).fixes).toBe(0)
+  expect(compareHtml([
+    { ...good, button: null, main: false },
+  ], base)).toMatchObject({ status: 'partial', regressions: 1 })
 })

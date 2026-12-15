@@ -17,7 +17,24 @@ Use `actions/checkout` with `fetch-depth: 2` for a standard pull request merge c
     baseline: .github/unlighthouse.json
 ```
 
-The job summary shows title and meta description checks on the initial HTML.
+The Action checks the initial HTML of each selected page.
+
+| Category | Checks |
+| --- | --- |
+| SEO | Page title and meta description |
+| Accessibility | Main landmark, page language, image alternatives, button names, link names, form labels and heading order |
+| Performance | Mobile viewport |
+| Best practices | Document type |
+
+These checks use static HTML. They cannot measure load time, evaluate external styles or inspect changes after hydration.
+The Action compares page-level outcomes. A second failing button on an already failing page can go unnoticed.
+Only a pass followed by a failure opens a comment. Removing the last applicable element cannot verify a fix.
+
+**Upgrading a saved baseline**
+
+The expanded profile is `html-mobile-v2`. Regenerate older baseline files from a trusted build before comparing them.
+For `baseline: auto`, the Action checks both deployments with the same profile on every run.
+
 The Action reads only selected pages and installs its locked runtime in a temporary directory.
 It needs no preview server, Chrome, account or write access. JavaScript changes and live response headers are outside this check.
 
@@ -31,7 +48,7 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
 
 ## Compare Vercel previews automatically
 
-Compare the page title and meta description before JavaScript runs.
+Compare the [11 HTML checks](#check-the-build) before JavaScript runs.
 The Action reads public HTML from two deployments. It needs no checkout, provider token or baseline file.
 
 1. Enable [Vercel repository dispatch](https://vercel.com/docs/git/vercel-for-github). Keep GitHub deployment status events enabled.
@@ -181,6 +198,8 @@ jobs:
 ```
 
 The first new issue opens one comment with the page, check and suggested fix.
+A single finding shows the change and fix. Multiple findings include labeled category stars and up to ten rows.
+The comment tracks the remaining findings for recovery.
 Later builds update that comment. A fix requires a passing result for the same page and check.
 If the page disappears or the report lacks a matching result, the comment marks that check as unverified.
 The comment links to the first regression and the latest run. The job summary stays available on forks.

@@ -4,6 +4,7 @@ import { confirmDispatch, resolveComparison } from '../src/html-comparison.ts'
 
 import { findPull } from '../src/html-github.ts'
 import { compareHtml } from '../src/html.ts'
+import { passingPage } from './html-fixture'
 
 const repository = 'acme/docs'
 const repo = { full_name: repository }
@@ -170,7 +171,7 @@ describe('automatic comparison', () => {
 })
 
 describe('deployment comments', () => {
-  const page = { path: '/', title: true, description: false }
+  const page = { ...passingPage, description: false }
   const context = {
     repository,
     sha: revision,
