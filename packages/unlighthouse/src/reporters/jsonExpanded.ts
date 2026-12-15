@@ -1,4 +1,4 @@
-import type { UnlighthouseRouteReport } from '../index.ts'
+import type { LighthouseReport, UnlighthouseRouteReport } from '../index.ts'
 import type { CategoryAverageScore, ExpandedRouteReport, MetricAverageScore, MetricScore, ReportJsonExpanded } from './types'
 
 const relevantMetrics = [
@@ -14,6 +14,26 @@ type RelevantMetric = typeof relevantMetrics[number]
 
 function isRelevantMetric(id: string): id is RelevantMetric {
   return (relevantMetrics as readonly string[]).includes(id)
+}
+
+/** Keep only fields needed by the expanded JSON export while loading scan results. */
+export function selectExpandedMetrics(audits: LighthouseReport['audits']): LighthouseReport['audits'] {
+  const selected: LighthouseReport['audits'] = {}
+  for (const audit of Object.values(audits)) {
+    const { id } = audit
+    if (!id || !isRelevantMetric(id))
+      continue
+    const { title, description, numericUnit, numericValue, displayValue } = audit
+    selected[id] = {
+      id,
+      title,
+      description,
+      numericUnit,
+      numericValue,
+      displayValue,
+    }
+  }
+  return selected
 }
 
 export function reportJsonExpanded(reports: UnlighthouseRouteReport[]): ReportJsonExpanded {
