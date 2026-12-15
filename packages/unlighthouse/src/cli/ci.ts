@@ -1,3 +1,4 @@
+import type { ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { LighthouseReportCategory } from '../index.ts'
 import type { CiOptions, UnlighthouseRouteReport } from './types'
 import { setMaxListeners } from 'node:events'
@@ -10,9 +11,12 @@ import { decompressLhr, loadRouteContract } from '@unlighthouse/core/report'
 import { createConsola } from 'consola'
 import { createUnlighthouseHost } from '../index.ts'
 import { generateReportPayload, outputReport } from '../reporters'
+import { selectExpandedMetrics } from '../reporters/jsonExpanded'
 import { runAssertions } from './assertions'
 import { createCiBaseCli } from './cac-base'
 import { parseDevices, pickCiOptions, resolveCiReporter, validateHost, validateOptions } from './util'
+
+const REPORT_READ_CONCURRENCY = 8
 
 export interface CiEntryOptions {
   /** Full process-style argv, including node and script entries. */
@@ -109,8 +113,6 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
     const configuredBudget = unlighthouse.resolvedConfig.ci?.budget
     let budgetFailed = false
     if (reporter || configuredBudget !== undefined) {
-      // Hydrate UnlighthouseRouteReport shape from `storage.routes` + LHR blobs;
-      // hand off to the existing reporter pipeline (jsonSimple/jsonExpanded/csv).
       const { items } = await unlighthouse.handlerCtx.storage.routes.listForScan(scanId, { pageSize: 10_000 })
       // D-029: when `--device` narrows the run to a subset, also narrow the
       // export so consumers only see the rows they asked for. Matrix scans
@@ -122,12 +124,7 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
       const filtered = exportDeviceFilter
         ? items.filter(r => exportDeviceFilter.has(r.device))
         : items
-      const hydrated = await Promise.all(filtered.map(async (r) => {
-        // D-034: read the reconciled report (the LH-version-isolated projection),
-        // not the raw LHR. `categories` (score + display mode) and `audits`
-        // (score / scoreDisplayMode / numericValue / displayValue) are all the
-        // reporters need; category `id` falls back to the key and audit
-        // `numericUnit` is dropped (the expected lossy fields — Step G).
+      const hydrate = async (r: ScanRoute) => {
         const contract = await loadRouteContract(unlighthouse.handlerCtx.storage.blobs, r)
         if (!contract)
           return null
@@ -141,6 +138,8 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
             logger.error(`${r.path} scored ${result.score * 100} for ${category}. Required score: ${budget}.`)
           }
         }
+        if (!reporter)
+          return null
         const categoriesArr: LighthouseReportCategory[] = Object.entries(contract.categories).map(([key, c]) => ({
           key,
           id: key,
@@ -171,7 +170,9 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
           report: {
             score: scoreAverage,
             categories: categoriesArr,
-            audits: contract.audits,
+            audits: reporter === 'jsonExpanded'
+              ? selectExpandedMetrics(contract.audits)
+              : contract.audits,
             computed: {
               imageIssues: emptyComputedAudit,
               ariaIssues: emptyComputedAudit,
@@ -186,8 +187,17 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
           reportId: r.path,
         }
         return report
-      }))
-      const reports = hydrated.filter((x): x is NonNullable<typeof x> => x != null)
+      }
+      // Bound the number of full report blobs in memory while parsing large scans.
+      const reports: UnlighthouseRouteReport[] = []
+      for (let start = 0; start < filtered.length; start += REPORT_READ_CONCURRENCY) {
+        const batch = filtered.slice(start, start + REPORT_READ_CONCURRENCY)
+        const hydrated = await Promise.all(batch.map(hydrate))
+        for (const report of hydrated) {
+          if (report)
+            reports.push(report)
+        }
+      }
       if (reporter) {
         const lhrBlobKeys = new Map(filtered.map(row => [`${row.device}:${row.url}`, row.lhrBlobKey]))
         // Lighthouse server upload is a raw-LHR export, rather than a reconciled report export.

@@ -7,7 +7,8 @@ const state = vi.hoisted(() => ({
   score: 0 as number | null,
   budget: 80 as number | Record<string, number>,
   generated: vi.fn(),
-  reporter: false as false | 'lighthouseServer' | 'csvExpanded',
+  reporter: false as false | 'lighthouseServer' | 'csvExpanded' | 'jsonExpanded',
+  readContract: vi.fn(async (blob: Uint8Array) => blob),
   uploaded: vi.fn(),
   output: vi.fn(),
 }))
@@ -34,6 +35,7 @@ vi.mock('../src/index.ts', () => ({
         columns: {
           performance: [
             { key: 'report.audits.first-contentful-paint', label: 'FCP' },
+            { key: 'report.audits.speed-index', label: 'SI' },
           ],
         },
       },
@@ -54,21 +56,24 @@ vi.mock('../src/index.ts', () => ({
       storage: {
         routes: {
           listForScan: async () => ({
-            items: [
-              {
-                path: '/',
-                url: 'https://example.com/',
+            items: Array.from({ length: summary.completed }, (_, index) => {
+              const path = index
+                ? `/p${index}`
+                : '/'
+              return {
+                path,
+                url: `https://example.com${path}`,
                 device: 'mobile',
-                reportBlobKey: 'report.json',
+                reportBlobKey: `report-${index}.json`,
                 lhrBlobKey: 'lhr.json.gz',
-              },
-            ],
+              }
+            }),
           }),
         },
         blobs: {
           get: async (key: string) => key === 'lhr.json.gz'
             ? gzipSync(JSON.stringify(rawReport))
-            : new TextEncoder().encode(JSON.stringify({
+            : state.readContract(new TextEncoder().encode(JSON.stringify({
                 schemaVersion: 2,
                 scanId: 'scan',
                 url: 'https://example.com/',
@@ -90,6 +95,18 @@ vi.mock('../src/index.ts', () => ({
                   performance: { score: state.score, auditRefs: [] },
                 },
                 audits: {
+                  'speed-index': {
+                    id: 'speed-index',
+                    score: 1,
+                    scoreDisplayMode: 'numeric',
+                    numericValue: 456,
+                    displayValue: '456 ms',
+                    title: 'Speed Index',
+                    description: null,
+                    severity: 'pass',
+                    metricSavings: null,
+                    items: null,
+                  },
                   'first-contentful-paint': {
                     id: 'first-contentful-paint',
                     score: 1,
@@ -114,7 +131,7 @@ vi.mock('../src/index.ts', () => ({
                   warnings: [],
                   runtimeError: null,
                 },
-              })),
+              }))),
         },
       },
     },
@@ -124,6 +141,43 @@ vi.mock('../src/index.ts', () => ({
 }))
 
 describe('runCi', () => {
+  it('limits concurrent report reads and exports every route in expanded JSON', async () => {
+    summary.completed = 17
+    state.reporter = 'jsonExpanded'
+    state.score = 1
+    state.output.mockClear()
+    let active = 0
+    let peak = 0
+    state.readContract.mockClear().mockImplementation(async (blob) => {
+      active++
+      peak = Math.max(peak, active)
+      await Promise.resolve()
+      active--
+      return blob
+    })
+    try {
+      expect(await runCi({
+        argv: ['node', 'ci'],
+        env: {},
+      })).toBe(0)
+      expect(peak).toBeLessThanOrEqual(8)
+      expect(state.readContract).toHaveBeenCalledTimes(17)
+      const { routes } = state.output.mock.calls[0]![2]
+      expect(routes).toHaveLength(17)
+      expect(routes).toContainEqual(expect.objectContaining({
+        path: '/p16',
+        metrics: {
+          'first-contentful-paint': { numericValue: 123, displayValue: '123 ms' },
+        },
+      }))
+    }
+    finally {
+      state.readContract.mockReset()
+      summary.completed = 1
+      state.reporter = false
+    }
+  })
+
   it.each([
     { failed: 0, flags: [], code: 0 },
     { failed: 1, flags: [], code: 1 },
@@ -143,7 +197,7 @@ describe('runCi', () => {
         argv: ['node', 'ci', ...flags],
         env: {},
       })
-      expect(state.output).toHaveBeenCalledWith('csvExpanded', expect.anything(), 'URL,Score,Performance,FCP,Device\n"/",100,100,123,"mobile"')
+      expect(state.output).toHaveBeenCalledWith('csvExpanded', expect.anything(), 'URL,Score,Performance,FCP,SI,Device\n"/",100,100,123,456,"mobile"')
       expect(state.generated).toHaveBeenCalled()
       expect(exitCode).toBe(code)
     }
