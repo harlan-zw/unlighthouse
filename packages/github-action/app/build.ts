@@ -31,6 +31,8 @@ async function build() {
       runtime: 'nodejs24.x',
       handler: 'index.mjs',
       launcherType: 'Nodejs',
+      // The queue callback needs parsed JSON. GitHub signatures require raw bytes.
+      shouldAddHelpers: fn === worker,
       maxDuration: fn === worker
         ? 60
         : 10,
