@@ -105,11 +105,10 @@ function normalizeEdgeLhr(
     : isDesktop
       ? DESKTOP_THROTTLING
       : MOBILE_THROTTLING
-  const existingConfig = (rawLhr.configSettings && typeof rawLhr.configSettings === 'object')
-    ? rawLhr.configSettings
-    : {}
-  const existingThrottling = (existingConfig.throttling && typeof existingConfig.throttling === 'object')
-    ? existingConfig.throttling as Record<string, unknown>
+  const existingConfig = rawLhr.configSettings
+  // Simulation settings do not describe a run using provided timings.
+  const existingThrottling = existingConfig?.throttlingMethod === throttlingMethod && typeof existingConfig.throttling === 'object'
+    ? existingConfig.throttling
     : {}
   const flagThrottling = (args.lighthouseFlags?.throttling && typeof args.lighthouseFlags.throttling === 'object')
     ? args.lighthouseFlags.throttling as Record<string, unknown>

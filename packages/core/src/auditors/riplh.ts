@@ -787,7 +787,7 @@ function readOnlyCategories(flags: Record<string, unknown> | undefined): string[
     : undefined
 }
 
-function includesPerformanceCategory(onlyCategories: string[] | undefined): boolean {
+function includesPerformanceCategory(onlyCategories: readonly string[] | undefined): boolean {
   if (!onlyCategories || onlyCategories.length === 0)
     return true
   return onlyCategories.includes('performance')
@@ -814,11 +814,10 @@ function normalizeRiplhLhr(
     : isDesktop
       ? DESKTOP_THROTTLING
       : MOBILE_THROTTLING
-  const existingConfig = (rawLhr.configSettings && typeof rawLhr.configSettings === 'object')
-    ? rawLhr.configSettings
-    : {}
-  const existingThrottling = (existingConfig.throttling && typeof existingConfig.throttling === 'object')
-    ? existingConfig.throttling as Record<string, unknown>
+  const existingConfig = rawLhr.configSettings
+  // Simulation settings do not describe a run using provided timings.
+  const existingThrottling = existingConfig?.throttlingMethod === throttlingMethod && typeof existingConfig.throttling === 'object'
+    ? existingConfig.throttling
     : {}
   const flagThrottling = (args.lighthouseFlags?.throttling && typeof args.lighthouseFlags.throttling === 'object')
     ? args.lighthouseFlags.throttling as Record<string, unknown>
