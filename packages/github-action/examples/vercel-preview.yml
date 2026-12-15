@@ -16,7 +16,7 @@ jobs:
     outputs:
       report: ${{ steps.check.outputs.html-report }}
     steps:
-      - uses: harlan-zw/unlighthouse/packages/github-action@abc85f756aa0f3d58a6a78a5c1fc1200b9c521bd
+      - uses: harlan-zw/unlighthouse/packages/github-action@2655c4bfdda0583f0b78f954c95406bc7e7bf3b0
         id: check
         with:
           baseline: auto
@@ -28,12 +28,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     concurrency:
+      queue: max
       group: unlighthouse-${{ github.event.client_payload.project.id }}-${{ github.event.client_payload.git.ref }}
     permissions:
       deployments: read
       pull-requests: write
       contents: read
     steps:
-      - uses: harlan-zw/unlighthouse/packages/github-action/comment@abc85f756aa0f3d58a6a78a5c1fc1200b9c521bd
+      - uses: harlan-zw/unlighthouse/packages/github-action/comment@2655c4bfdda0583f0b78f954c95406bc7e7bf3b0
         with:
           report: ${{ needs.preview.outputs.report }}
