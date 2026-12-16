@@ -122,7 +122,7 @@ npx unlighthouse@beta --site https://example.com --debug
 - [Installation](https://unlighthouse.dev/v1/guide/getting-started/installation)
 - [CLI](https://unlighthouse.dev/v1/integrations/cli)
 - [CI/CD](https://unlighthouse.dev/v1/integrations/ci)
-- [Compare a Vercel preview on a pull request](packages/github-action#compare-vercel-previews-automatically)
+- [GitHub Action for previews and builds](https://unlighthouse.dev/github-action)
 - [MCP for AI Agents](https://unlighthouse.dev/v1/integrations/mcp)
 - [Self-Hosted](https://unlighthouse.dev/v1/integrations/self-hosted)
 - [Configuration](https://unlighthouse.dev/v1/guide/guides/config)
