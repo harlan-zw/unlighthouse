@@ -100,7 +100,7 @@ The panel waits for the page to load and for the DOM to settle before it reads i
 
 ### Releasing to the Chrome Web Store
 
-Each release tag builds the extension, and the release workflow's `chrome-web-store` job uploads it and submits it for review through the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api). It publishes when it passes. The job authenticates without a stored key, through Workload Identity Federation, and skips itself until the repository variables `CWS_WORKLOAD_IDENTITY_PROVIDER` and `CWS_SERVICE_ACCOUNT` exist.
+Each release tag builds the extension, and the release workflow's `chrome-web-store` job uploads it and submits it for review through the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api). It publishes when it passes. The job authenticates without a stored key, through Workload Identity Federation, and skips itself until the repository variables below exist.
 
 If a submission is already under review, the job stops before uploading. Wait for the review, or select Cancel review in the dashboard, then rerun the job.
 
@@ -114,11 +114,13 @@ gcloud iam workload-identity-pools providers create-oidc unlighthouse --location
 gcloud iam service-accounts add-iam-policy-binding unlighthouse-cws@PROJECT.iam.gserviceaccount.com --project PROJECT --role roles/iam.workloadIdentityUser --member principalSet://iam.googleapis.com/projects/NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/harlan-zw/unlighthouse
 ```
 
-Then add `unlighthouse-cws@PROJECT.iam.gserviceaccount.com` under Account in the Chrome Web Store Developer Dashboard, and set the two repository variables:
+Then add `unlighthouse-cws@PROJECT.iam.gserviceaccount.com` under Account in the Chrome Web Store Developer Dashboard, and set the repository variables. `PUBLISHER_ID` and `ITEM_ID` appear in the item's dashboard URL:
 
 ```bash
 gh variable set CWS_WORKLOAD_IDENTITY_PROVIDER --repo harlan-zw/unlighthouse --body projects/NUMBER/locations/global/workloadIdentityPools/github/providers/unlighthouse
 gh variable set CWS_SERVICE_ACCOUNT --repo harlan-zw/unlighthouse --body unlighthouse-cws@PROJECT.iam.gserviceaccount.com
+gh variable set CWS_PUBLISHER_ID --repo harlan-zw/unlighthouse --body PUBLISHER_ID
+gh variable set CWS_ITEM_ID --repo harlan-zw/unlighthouse --body ITEM_ID
 ```
 
 ## Coding agents

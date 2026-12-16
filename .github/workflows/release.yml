@@ -223,8 +223,8 @@ jobs:
       id-token: write
     runs-on: ubuntu-latest
     env:
-      CWS_PUBLISHER_ID: 5cee4552-b325-4dd8-928a-ec17fac64c57
-      CWS_ITEM_ID: neaagchekgnnkfconkkdefbbgkdefeea
+      CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+      CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
     steps:
       - uses: actions/checkout@v7
         with:
