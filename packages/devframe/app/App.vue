@@ -90,9 +90,12 @@ async function runAudit(reuse = false): Promise<void> {
 }
 
 function setTarget(value: string): void {
-  pageInput.value = value.startsWith('http')
-    ? (URL.parse(value)?.pathname ?? value) + (URL.parse(value)?.search ?? '')
-    : value
+  // `tab:<id>` names a tab whose URL the host cannot read yet.
+  pageInput.value = value.startsWith('tab:')
+    ? ''
+    : value.startsWith('http')
+      ? (URL.parse(value)?.pathname ?? value) + (URL.parse(value)?.search ?? '')
+      : value
   target.value = value
 }
 
@@ -123,8 +126,16 @@ function selectCategory(id: CategoryId): void {
 
 watch(device, value => store(DEVICE_KEY, value))
 watch([target, device, context], () => void runAudit(true))
+let lastVisit: number | undefined
 watch(hostLocation, (location) => {
-  if (location && follow.value)
+  if (!location || !follow.value)
+    return
+  // A reload or a return to the same URL is a new page to audit, when the host counts visits.
+  const revisit = location.visit !== undefined && location.visit !== lastVisit && target.value === location.href
+  lastVisit = location.visit
+  if (revisit)
+    void runAudit(true)
+  else
     setTarget(location.href)
 })
 
@@ -153,9 +164,18 @@ onBeforeUnmount(() => {
   clearTimeout(changeTimer)
 })
 
-const layerLabel = computed(() => report.value?.layer === 'static'
-  ? (host.typedPages ? 'Static HTML' : 'Rendered HTML')
-  : 'Chrome')
+const layerLabel = computed(() => {
+  if (report.value?.capture) {
+    return report.value.capture === 'client-route'
+      ? 'Rendered DOM, client-side route'
+      : 'Rendered DOM'
+  }
+  return report.value?.layer === 'static'
+    ? 'Static HTML'
+    : 'Chrome'
+})
+/** Lighthouse leaves a category unscored when nothing in it applies, such as performance for a page already open. */
+const scoredCategories = computed(() => (report.value?.categories ?? []).filter(category => category.score !== null))
 /** Performance needs a caveat on a dev server, and when no browser measured it. */
 const performanceTag = computed(() => {
   if (report.value?.devServer)
@@ -296,9 +316,9 @@ async function allowAllSites(): Promise<void> {
       </section>
 
       <div v-else-if="report" class="report" :class="{ stale: auditing }">
-        <div class="dials">
+        <div class="dials" :style="{ '--dials': scoredCategories.length }">
           <ScoreDial
-            v-for="item in report.categories"
+            v-for="item in scoredCategories"
             :key="item.id"
             :category="item"
             :selected="category === item.id"
@@ -309,7 +329,7 @@ async function allowAllSites(): Promise<void> {
 
         <dl v-if="metrics.length" class="metrics">
           <div v-for="metric in metrics" :key="metric.id" class="metric" :class="band(metric.score) && `metric--${band(metric.score)}`">
-            <dt :title="METRIC_NAMES[metric.id].name">
+            <dt :title="report.capture === 'page-load' ? `${METRIC_NAMES[metric.id].name}, measured in this tab when the page loaded` : METRIC_NAMES[metric.id].name">
               {{ METRIC_NAMES[metric.id].short }}
             </dt>
             <dd class="numerals">
@@ -552,7 +572,7 @@ async function allowAllSites(): Promise<void> {
 
 .dials {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--dials, 5), minmax(0, 1fr));
   gap: 4px;
   max-width: 920px;
 }

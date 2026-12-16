@@ -7,8 +7,16 @@ import pkg from '../package.json' with { type: 'json' }
 
 const outDir = fileURLToPath(new URL('../dist-extension', import.meta.url))
 
-/** Chrome wants a dotted numeric version; the npm prerelease tag becomes `version_name`. */
-const version = pkg.version.split('-')[0]!
+/**
+ * Chrome wants up to four dotted numbers that only ever grow, so each upload
+ * outranks the last. A prerelease such as `1.0.0-beta.7` becomes `1.0.0.7`,
+ * and the stable `1.0.0` becomes `1.0.0.65535`, above every prerelease.
+ * `version_name` keeps the npm version for people to read.
+ */
+const [core, prerelease] = pkg.version.split('-') as [string, string | undefined]
+const version = `${core}.${prerelease
+  ? Number(prerelease.match(/\d+$/)?.[0] ?? 0)
+  : 65535}`
 
 function manifest(): string {
   return JSON.stringify({
