@@ -101,7 +101,7 @@ D1 uses the same report and comparison repositories (D-035).
 
 ## Packages
 
-Dependency graph (no cycles): `contracts` ← `core` ← { `ui`, `mcp`, `cloudflare`, `unlighthouse` }. `unlighthouse` also bundles `ui` (static build) and `mcp`.
+Dependency graph (no cycles): `contracts` ← `core` ← { `ui`, `mcp`, `cloudflare`, `devframe`, `unlighthouse` }. `unlighthouse` also bundles `ui` (static build) and `mcp`.
 
 | Package | npm name | Role | Status |
 |---|---|---|---|
@@ -109,6 +109,7 @@ Dependency graph (no cycles): `contracts` ← `core` ← { `ui`, `mcp`, `cloudfl
 | `core` | `@unlighthouse/core` | The engine: seeds, crawlers, auditors, policies, storage, report, comparison, packs, api (client/http/ws/dashboard/handlers). Hosts inject auditor and storage dependencies. | Full |
 | `unlighthouse` | `unlighthouse` | CLI + host + public npm name. `createUnlighthouseHost`, config resolution (c12 + defu + Zod in `src/config/resolve.ts`), reporters, history subscriber. Owns bins `unlighthouse` / `unlighthouse-ci` / `unlighthouse-mcp`. Exports `.`, `./cli`, `./ci`, `./config`. | Full |
 | `ui` | `@unlighthouse/ui` | Nuxt **SPA** dashboard (`ssr: false`). Consumes `@unlighthouse/contracts/client` via `nuxt-use-query` (live path); the static path also imports `@unlighthouse/core/api/static-client`. Builds to a static bundle (`dist/index.html`) embedded by the CLI host. | Full |
+| `devframe` | `@unlighthouse/devframe` | Devtools dock for Vite DevTools, Nuxt DevTools, and any devframe hub: audits the page in view with the riplh auditor over devframe RPC, and exposes `audit-page` as an agent tool. Vue panel in `app/`, page script in `src/client-script/`. | Beta |
 | `mcp` | `@unlighthouse/mcp` | `createMcpServer` / `startStdioServer`: projects the command registry as MCP tools (Zod→JSON-schema), with progress-token streaming and `UnlighthouseError`→MCP error mapping. | Full |
 | `cloudflare` | `@unlighthouse/cloudflare` | Reusable Workers adapters on explicit subpaths: Container audit transport, sitemap discovery, D1/R2 storage, rate-limit/container DOs, and the scan Workflow. The root export is storage-only. | Full |
 | `lighthouse-container` | `@unlighthouse/lighthouse-container` | Generic OCI image + import-safe `./server` module for running real Lighthouse against an externally managed Chrome CDP endpoint. | Full |

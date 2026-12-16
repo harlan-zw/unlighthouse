@@ -1,0 +1,221 @@
+/* Unlighthouse brand tokens for the dock panel. They mirror
+   packages/ui/app/assets/css/brand.css and DESIGN.md: Warm Chalk by day,
+   Warm Obsidian by night, monochrome chrome, and saturated colour only where it
+   encodes a score band or a registered brand spark. */
+@import '@fontsource-variable/hubot-sans/standard.css';
+@import '@fontsource-variable/fira-code/wght.css';
+
+:root {
+  color-scheme: light;
+  --ul-spark-anchor: #111316;
+  --ul-spark-cyan: #0ea5e9;
+  --ul-spark-emerald: #10b981;
+  --ul-spark-amber: #f59e0b;
+  --ul-spark-coral: #f43f5e;
+  --ul-spark-blend: multiply;
+
+  --bg: #f7f6f2;
+  --bg-sunken: #efece6;
+  --bg-muted: #f2efea;
+  --card: #fcfbf9;
+  --control: #ffffff;
+  --hover: color-mix(in oklab, #e6e2d9 55%, transparent);
+  --inverted: #111316;
+  --text-inverted: #f7f6f2;
+  --border: #e4e1da;
+  --border-accented: #cfcac0;
+
+  --text: #27272a;
+  --text-highlighted: #111316;
+  --text-muted: #52525b;
+  --text-dimmed: #52525b;
+
+  --primary: #047857;
+  --success: #047857;
+  --warning: #b45309;
+  --warning-fill: #d97706;
+  --error: #b91c1c;
+  --error-fill: #dc2626;
+
+  --font-sans: 'Hubot Sans Variable', 'Hubot Sans', ui-sans-serif, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Fira Code Variable', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --wght-body: 430;
+  --wght-emphasis: 540;
+  --wght-heading: 620;
+  --wght-numeral: 560;
+  --wdth-heading: 92%;
+  --wdth-numeral: 95%;
+  --tracking-tight: -0.02em;
+  --tracking-eyebrow: 0.08em;
+
+  --radius: 0.5rem;
+  --radius-control: 0.375rem;
+  --elevation-flat: 0 0 0 1px var(--border);
+  --elevation-popover: 0 12px 32px -12px rgb(17 19 22 / 0.28), 0 0 0 1px var(--border);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-variation-settings: 'wght' var(--wght-body);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ul-spark-anchor: #f7f6f2;
+    --ul-spark-cyan: #38bdf8;
+    --ul-spark-emerald: #34d399;
+    --ul-spark-amber: #fbbf24;
+    --ul-spark-coral: #fb7185;
+    --ul-spark-blend: screen;
+
+    --bg: #07080a;
+    --bg-sunken: #050608;
+    --bg-muted: #0d1016;
+    --card: #11141b;
+    --control: #11141b;
+    --hover: color-mix(in oklab, #191e28 75%, transparent);
+    --inverted: #f7f6f2;
+    --text-inverted: #111316;
+    --border: #1e232d;
+    --border-accented: #353b47;
+
+    --text: #d4d4d8;
+    --text-highlighted: #f7f6f2;
+    --text-muted: #a1a1aa;
+    --text-dimmed: #a1a1aa;
+
+    --primary: #34d399;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --warning-fill: #f59e0b;
+    --error: #f87171;
+    --error-fill: #ef4444;
+    --elevation-popover: 0 12px 32px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border-accented);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+}
+
+button,
+input {
+  font: inherit;
+  font-variation-settings: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--text-highlighted);
+  text-decoration-color: var(--border-accented);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+code,
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  font-variant-ligatures: none;
+}
+
+.numerals {
+  font-variant-numeric: tabular-nums;
+  font-variation-settings: 'wght' var(--wght-numeral), 'wdth' var(--wdth-numeral);
+  letter-spacing: var(--tracking-tight);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text-highlighted);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control);
+  color: var(--text-highlighted);
+  font-variation-settings: 'wght' var(--wght-emphasis);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-standard), border-color 150ms var(--ease-standard), opacity 150ms var(--ease-standard);
+}
+
+.button:hover {
+  border-color: var(--border-accented);
+}
+
+.button.cta {
+  border-color: transparent;
+  background: var(--inverted);
+  color: var(--text-inverted);
+}
+
+.button.cta:hover {
+  opacity: 0.88;
+}
+
+.button.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.button.quiet:hover {
+  background: var(--hover);
+  color: var(--text-highlighted);
+}
+
+.button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

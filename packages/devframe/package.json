@@ -1,0 +1,91 @@
+{
+  "name": "@unlighthouse/devframe",
+  "type": "module",
+  "version": "1.0.0-beta.7",
+  "description": "Lighthouse scores, Core Web Vitals, and failing audits for the page you are developing, in Vite DevTools, Nuxt DevTools, and any devframe hub.",
+  "license": "MIT",
+  "homepage": "https://github.com/harlan-zw/unlighthouse/tree/main/packages/devframe#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harlan-zw/unlighthouse.git",
+    "directory": "packages/devframe"
+  },
+  "keywords": [
+    "devframe",
+    "devframe-plugin",
+    "devtools",
+    "vite-devtools",
+    "lighthouse",
+    "core-web-vitals",
+    "accessibility",
+    "seo"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.mts",
+      "import": "./dist/vite.mjs"
+    },
+    "./nuxt": {
+      "types": "./dist/nuxt.d.mts",
+      "import": "./dist/nuxt.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24.13.1"
+  },
+  "scripts": {
+    "build": "obuild && vite build --config app/vite.config.ts && vite build --config src/client-script/vite.config.ts",
+    "dev": "vite --config playground/vite.config.ts",
+    "typecheck": "vue-tsc --noEmit",
+    "test:publint": "publint",
+    "test": "vitest run",
+    "test:attw": "attw --pack --profile esm-only"
+  },
+  "peerDependencies": {
+    "@vitejs/devtools-kit": ">=0.9.0",
+    "vite": ">=8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@vitejs/devtools-kit": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@nuxt/kit": "catalog:",
+    "@nuxt/schema": "catalog:",
+    "@unlighthouse/contracts": "workspace:*",
+    "@unlighthouse/core": "workspace:*",
+    "devframe": "catalog:devframe",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@fontsource-variable/fira-code": "catalog:devframe",
+    "@fontsource-variable/hubot-sans": "catalog:devframe",
+    "@types/node": "catalog:",
+    "@types/ws": "catalog:devframe",
+    "@vitejs/devtools": "catalog:devframe",
+    "@vitejs/devtools-kit": "catalog:devframe",
+    "@vitejs/plugin-vue": "catalog:devframe",
+    "vite": "catalog:",
+    "vue": "catalog:dependencies",
+    "vue-tsc": "catalog:",
+    "ws": "catalog:dependencies"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  }
+}
