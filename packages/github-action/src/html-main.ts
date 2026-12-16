@@ -3,7 +3,7 @@ import { appendFile, lstat, mkdtemp, readFile, realpath, stat, writeFile } from 
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { auditPages } from './html-audit.ts'
-import { confirmDispatch, resolveComparison } from './html-comparison.ts'
+import { confirmDispatch, resolveComparison, vercelProject } from './html-comparison.ts'
 import { deploymentPreview, wranglerPreview } from './html-discovery.ts'
 import { githubRequest } from './html-github.ts'
 import { parsePreviewOrigin, readPreview } from './html-preview.ts'
@@ -150,6 +150,7 @@ async function main() {
           ? home.html ?? ''
           : '',
         pull: comparison?.number,
+        project: comparison && vercelProject(comparison.origin)?.project,
         request,
       })
   const [current, original] = await Promise.all([

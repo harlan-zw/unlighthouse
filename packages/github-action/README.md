@@ -11,9 +11,10 @@ Omit `paths` to check the homepage and up to two more routes.
 
 1. For Vercel comparisons, prefer modified page files from the first 100 PR files.
    The Action recognises simple static routes in Nuxt, Next.js and Astro page directories.
-2. Fill remaining slots from links in the base homepage HTML. Prefer pricing, docs, features, blog and about pages.
+2. Revisit paths from the previous PR comment when space allows. This catches fixes after a file disappears from the diff.
+3. Fill remaining slots from links in the base homepage HTML. Prefer pricing, docs, features, blog and about pages.
    Without a base deployment, use the current homepage. A saved baseline selects its own routes.
-3. Compare the same paths on both revisions. A missing response gives incomplete coverage.
+4. Compare the same paths on both revisions. A missing response gives incomplete coverage.
 
 This samples routes. It skips dynamic filename patterns, external links, queries, downloads and common account or action paths.
 Sites with JavaScript-only navigation can return just the homepage. A custom HTML base disables link discovery.

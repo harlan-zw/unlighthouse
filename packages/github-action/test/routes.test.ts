@@ -61,3 +61,32 @@ describe('automatic route selection', () => {
     expect(await chooseRoutes({ html: '', origin })).toEqual(['/'])
   })
 })
+
+it('rechecks a reverted page using only this project’s bot history', async () => {
+  const saved = Buffer.from(JSON.stringify({
+    run: '8',
+    rows: [
+      ['/satori/default', 'title'],
+    ],
+  })).toString('base64')
+  const bot = { login: 'github-actions[bot]', type: 'Bot' }
+  const body = `<!-- unlighthouse:preview:shop:${saved} -->`
+  const read = (user: typeof bot) => async (path: string) => path.startsWith('/issues/')
+    ? [
+        { user, body },
+      ]
+    : []
+  const options = {
+    html: '',
+    origin,
+    pull: 8,
+    project: 'shop',
+    request: read(bot),
+  }
+  expect(await chooseRoutes(options)).toEqual(['/', '/satori/default'])
+  expect(await chooseRoutes({ ...options, project: 'other' })).toEqual(['/'])
+  expect(await chooseRoutes({
+    ...options,
+    request: read({ ...bot, type: 'User' }),
+  })).toEqual(['/'])
+})

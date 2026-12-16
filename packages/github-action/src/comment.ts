@@ -1,6 +1,8 @@
 import type { Request } from './html-github.ts'
+import type { Comment } from './html-history.ts'
 import type { Check, Report } from './html-report.ts'
 import { currentPull, findPull } from './html-github.ts'
+import { findComment, marker, readHistory } from './html-history.ts'
 import { categories, checkResult, checks, isRoute, keys, profile } from './html-report.ts'
 
 interface Context {
@@ -14,14 +16,6 @@ interface Context {
   publish?: (ctx: Context, report: Report) => Promise<number>
 }
 
-interface Comment { id: number, body: string, user: { login: string, type: string } }
-
-function marker(project?: string) {
-  // Keep existing comment identities when the baseline profile changes.
-  return project
-    ? `<!-- unlighthouse:preview:${project}:`
-    : '<!-- unlighthouse:html-mobile-v1:'
-}
 const states = new Set(['new', 'passed', 'unknown', 'existing'])
 
 // The build job supplies data only. Never interpolate its Markdown or HTML.
@@ -55,16 +49,6 @@ function parseReport(input: string): Report {
   return data
 }
 
-async function findComment(ctx: Context, request: Request) {
-  const { number, project, app } = ctx
-  for (let page = 1; ; page++) {
-    const comments = await request(`/issues/${number}/comments?per_page=100&page=${page}`) as Comment[]
-    const match = comments.find(c => c.user?.type === 'Bot' && c.user.login === (app ?? 'github-actions[bot]') && c.body?.startsWith(marker(project)))
-    if (match || comments.length < 100)
-      return match
-  }
-}
-
 interface Finding { path: string, key: Check, status: 'New' | 'Fixed' | 'Unverified' | 'Existing' }
 
 interface Evidence { run: string, attempt?: string }
@@ -88,14 +72,10 @@ function findings(report: Report, ctx: Context, previous?: Comment) {
     tracked.get(path)!.add(key)
   }
   if (previous) {
-    const encoded = previous.body.split(' -->')[0]!.slice(marker(ctx.project).length)
-    const saved = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))
+    const saved = readHistory(previous, ctx.project)
     first = { run: saved.run, attempt: saved.attempt }
-    for (const [path, key] of saved.rows) {
-      if (typeof path !== 'string' || !isRoute(path) || !keys.includes(key))
-        throw new Error('Invalid Unlighthouse comment history.')
+    for (const [path, key] of saved.rows)
       track(path, key)
-    }
   }
   const pages = new Map(report.pages.map(page => [page.path, page]))
   for (const page of report.pages) {

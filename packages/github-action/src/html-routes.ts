@@ -1,5 +1,6 @@
 import type { Request } from './html-github.ts'
 import { SAXParser } from 'parse5-sax-parser'
+import { findComment, readHistory } from './html-history.ts'
 import { isRoute } from './html-report.ts'
 import { parsePaths } from './html.ts'
 
@@ -53,6 +54,7 @@ interface Options {
   origin: string
   html: string
   pull?: number
+  project?: string
   request?: Request
 }
 
@@ -71,16 +73,35 @@ async function changedPages({ request, pull }: Options) {
   }
 }
 
+async function trackedPages({ pull, project, request }: Options) {
+  if (!pull || !project || !request)
+    return []
+  try {
+    const previous = await findComment({ number: pull, project }, request)
+    return previous
+      ? readHistory(previous, project).rows.map(([path]) => path).filter(sampleable)
+      : []
+  }
+  catch {
+    console.warn('::notice::Could not read the previous Unlighthouse comment. Using file and navigation hints.')
+    return []
+  }
+}
+
 export async function chooseRoutes(options: Options) {
   if (options.paths && options.paths !== 'auto')
     return parsePaths(options.paths)
   const links = homepageLinks(options.html, options.origin)
-  const changed = await changedPages(options)
+  const [changed, tracked] = await Promise.all([
+    changedPages(options),
+    trackedPages(options),
+  ])
   const picked = new Map([
     ['/', '/'],
   ])
   for (const candidate of [
     ...changed,
+    ...tracked,
     ...priority.filter(p => links.includes(p) || links.includes(`${p}/`)),
     ...links,
   ]) {
