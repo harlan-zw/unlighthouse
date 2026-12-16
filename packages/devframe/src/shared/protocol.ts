@@ -128,6 +128,10 @@ export type PageAudit
   /** A path was given before the devtool knew the dev server's address. */
   | { _tag: 'OriginUnknown', page: string }
   | { _tag: 'Unreachable', url: string, message: string }
+  /** A browser page such as `chrome://` or the Chrome Web Store, which extensions cannot read. */
+  | { _tag: 'RestrictedPage', url: string | null }
+  /** The browser extension needs host access to read this tab. */
+  | { _tag: 'PermissionRequired', url: string | null }
   /** Chrome could not start. `executablePath` is the binary that failed, when known. */
   | { _tag: 'ChromeMissing', url: string, executablePath: string | null }
   | { _tag: 'Failed', url: string, message: string }

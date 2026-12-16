@@ -8,7 +8,8 @@
     ],
     "module": "esnext",
     "types": [
-      "node"
+      "node",
+      "chrome"
     ],
     "allowImportingTsExtensions": true,
     "allowJs": false,
@@ -20,7 +21,8 @@
     "app/**/*.vue",
     "test/**/*.ts",
     "playground/**/*.ts",
-    "licenses.ts"
+    "licenses.ts",
+    "extension/**/*.ts"
   ],
   "exclude": [
     "node_modules",

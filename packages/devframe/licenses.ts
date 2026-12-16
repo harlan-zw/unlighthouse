@@ -13,7 +13,10 @@ export function bundledLicenses(outputDirectory: string, assetPackages: string[]
     apply: 'build',
     writeBundle() {
       const ids = [
-        ...this.getModuleIds(),
+        // riplh's WebAssembly folder carries its own package.json without a license file; credit the riplh package.
+        ...[
+          ...this.getModuleIds(),
+        ].map(id => id.replace(/\/riplh\/wasm\/[^/]+$/, '/riplh/dist/wasm.mjs')),
         ...assetPackages.map(name => join(import.meta.dirname, 'node_modules', name, 'package.json')),
       ]
       writeBundledLicenses([

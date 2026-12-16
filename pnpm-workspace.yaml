@@ -149,6 +149,7 @@ catalogs:
   devframe:
     '@fontsource-variable/fira-code': ^5.3.1
     '@fontsource-variable/hubot-sans': ^5.3.1
+    '@types/chrome': ^0.3.10
     '@types/ws': ^8.18.1
     '@vitejs/devtools': ^0.9.2
     '@vitejs/devtools-kit': ^0.9.2

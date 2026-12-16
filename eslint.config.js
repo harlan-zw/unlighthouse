@@ -89,6 +89,7 @@ export default typegen(antfu({
   ignores: [
     '.codex/**',
     '.data/**',
+    'packages/devframe/dist-extension/**',
     'apps/cloudflare/src/worker-configuration.d.ts',
     'scripts/**',
     'test/*',

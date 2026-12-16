@@ -203,9 +203,11 @@ export interface SummarizeInput {
   previous: { capturedAt: string, scores: Partial<Record<CategoryId, number | null>> } | null
   /** Marks the audits a dev server fails by design. */
   devServer?: boolean
+  /** The layer that produced the report, when the report does not record it. */
+  layer?: AuditLayer
 }
 
-export function summarizeReport({ report, url, device, durationMs, previous, devServer = false }: SummarizeInput): Extract<PageAudit, { _tag: 'Ok' }> {
+export function summarizeReport({ report, url, device, durationMs, previous, devServer = false, layer }: SummarizeInput): Extract<PageAudit, { _tag: 'Ok' }> {
   const finalUrl = URL.parse(report.finalUrl || url) ?? new URL(url)
   const categories: CategoryScore[] = CATEGORY_IDS
     .filter(id => report.categories[id])
@@ -222,7 +224,7 @@ export function summarizeReport({ report, url, device, durationMs, previous, dev
     device,
     capturedAt: report.fetchTime ?? new Date().toISOString(),
     durationMs: Math.round(durationMs),
-    layer: readLayer(report),
+    layer: layer ?? readLayer(report),
     devServer,
     lighthouseVersion: report.lighthouseVersion,
     categories,

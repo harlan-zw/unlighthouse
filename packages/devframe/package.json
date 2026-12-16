@@ -49,7 +49,8 @@
     "typecheck": "vue-tsc --noEmit",
     "test:publint": "publint",
     "test": "vitest run",
-    "test:attw": "attw --pack --profile esm-only"
+    "test:attw": "attw --pack --profile esm-only",
+    "build:extension": "vite build --config extension/vite.config.ts"
   },
   "peerDependencies": {
     "@vitejs/devtools-kit": ">=0.9.0",
@@ -74,11 +75,13 @@
   "devDependencies": {
     "@fontsource-variable/fira-code": "catalog:devframe",
     "@fontsource-variable/hubot-sans": "catalog:devframe",
+    "@types/chrome": "catalog:devframe",
     "@types/node": "catalog:",
     "@types/ws": "catalog:devframe",
     "@vitejs/devtools": "catalog:devframe",
     "@vitejs/devtools-kit": "catalog:devframe",
     "@vitejs/plugin-vue": "catalog:devframe",
+    "riplh": "catalog:dependencies",
     "vite": "catalog:",
     "vue": "catalog:dependencies",
     "vue-tsc": "catalog:",

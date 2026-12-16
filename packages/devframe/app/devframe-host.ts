@@ -82,5 +82,8 @@ export function createDevframeHost(): PanelHost {
         stop()
       }
     },
+    devices: true,
+    typedPages: true,
+    requestAccess: null,
   }
 }
