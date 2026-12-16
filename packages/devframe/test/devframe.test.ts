@@ -6,6 +6,7 @@ import { createWsRpcChannel } from 'devframe/rpc/transports/ws-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { createUnlighthouseDevframe } from '../src/index'
+import { readDescription } from '../src/summary'
 
 vi.stubGlobal('WebSocket', WebSocket)
 
@@ -362,5 +363,25 @@ describe('target policy', () => {
     const devframe = await boot({ auditor: fakeAuditor().auditor }, ['http://localhost:5173/'])
 
     expect((await devframe.audit({ page }))._tag).toBe('InvalidPage')
+  })
+})
+
+describe('audit descriptions', () => {
+  it('keeps link labels, drops "Learn more", and returns the last link', () => {
+    expect(readDescription('Use [semantic HTML](https://a.test/html) for buttons. [Learn more](https://a.test/docs).')).toEqual({
+      description: 'Use semantic HTML for buttons.',
+      docsUrl: 'https://a.test/docs',
+    })
+  })
+
+  it('leaves brackets that are not links alone', () => {
+    expect(readDescription('Set `[alt]` on images and [x](not a url).').description).toBe('Set `[alt]` on images and [x](not a url).')
+  })
+
+  it('reads crafted brackets in linear time', () => {
+    const crafted = `[${'[\\'.repeat(50_000)}${'[!](http:'.repeat(50_000)}`
+    const started = performance.now()
+    readDescription(crafted)
+    expect(performance.now() - started).toBeLessThan(500)
   })
 })

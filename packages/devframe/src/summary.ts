@@ -58,18 +58,41 @@ const DEV_SERVER_AUDITS = new Set([
   'valid-source-maps',
 ])
 
-const MARKDOWN_LINK = /\[([^\]]+)\]\((https?:[^)\s]+)\)/g
-
+/**
+ * Strips Markdown links from Lighthouse text and returns the last link's URL.
+ * A linear scan, not a regular expression: descriptions can come from any
+ * auditor, and a backtracking pattern runs slow on crafted brackets.
+ */
 export function readDescription(markdown: string | undefined): { description: string, docsUrl: string | null } {
   if (!markdown)
     return { description: '', docsUrl: null }
   let docsUrl: string | null = null
-  const text = markdown.replace(MARKDOWN_LINK, (_, label: string, url: string) => {
-    docsUrl = url
-    return /^learn (?:more|how)/i.test(label)
+  let text = ''
+  let index = 0
+  while (index < markdown.length) {
+    const close = markdown.indexOf('](', index)
+    if (close < 0)
+      break
+    let open = close - 1
+    while (open >= index && markdown[open] !== '[')
+      open--
+    const end = markdown.indexOf(')', close + 2)
+    const href = end < 0
       ? ''
-      : label
-  })
+      : markdown.slice(close + 2, end)
+    if (open < index || !/^https?:\S+$/.test(href)) {
+      text += markdown.slice(index, close + 2)
+      index = close + 2
+      continue
+    }
+    const label = markdown.slice(open + 1, close)
+    docsUrl = href
+    text += markdown.slice(index, open) + (/^learn (?:more|how)/i.test(label)
+      ? ''
+      : label)
+    index = end + 1
+  }
+  text += markdown.slice(index)
   return {
     description: text.replace(/\s+/g, ' ').replace(/\s+([.,;:])/g, '$1').replace(/\.{2,}/g, '.').trim(),
     docsUrl,
