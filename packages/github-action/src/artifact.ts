@@ -1,3 +1,4 @@
+import type { Finding } from './comment.ts'
 import type { Report } from './html-report.ts'
 import { readFileSync } from 'node:fs'
 import { categories, checks, isRoute, keys } from './html-report.ts'
@@ -62,7 +63,7 @@ const labels = {
   passed: 'Passed',
   other: 'Uncompared',
 }
-export function renderArtifact(ctx: Context, report: Report) {
+export function renderArtifact(ctx: Context, report: Report, findings?: Finding[]) {
   if (!ctx.base || ![ctx.base, ctx.sha].every(sha => /^[0-9a-f]{40}$/.test(sha))
     || !Number.isSafeInteger(ctx.number) || ctx.number < 1 || !/^[\w.-]+\/[\w.-]+$/.test(ctx.repository)) {
     throw new Error('Invalid revision or pull request.')
@@ -72,7 +73,10 @@ export function renderArtifact(ctx: Context, report: Report) {
       throw new Error('Invalid report evidence.')
     const [was, now] = page.evidence[key]
     const state = page[key]
-    const group = was === false && now === true
+    const fixed = findings
+      ? findings.some(row => row.path === page.path && row.key === key && row.status === 'Fixed')
+      : was === false && now === true
+    const group = fixed
       ? 'fixed'
       : state === 'unknown'
         ? 'other'
@@ -93,7 +97,7 @@ export function renderArtifact(ctx: Context, report: Report) {
     ? `${regressions} new issue${regressions === 1
       ? ''
       : 's'}`
-    : report.complete < report.total
+    : report.complete < report.total || findings?.some(row => row.status === 'Unverified')
       ? 'Incomplete comparison'
       : fixes
         ? `${fixes} fixed`
@@ -136,7 +140,9 @@ export function renderArtifact(ctx: Context, report: Report) {
     <div class="info"><span>${r.now === false
       ? fix(r.fix)
       : r.now === true
-        ? 'This check passed on this revision.'
+        ? r.group === 'fixed' && r.was === true
+          ? 'Failed earlier in this PR. This check now passes.'
+          : 'This check passed on this revision.'
         : r.now === null
           ? 'The scan could not verify this check.'
           : 'This check does not apply to this revision.'}
@@ -169,11 +175,11 @@ export function renderArtifact(ctx: Context, report: Report) {
 }
 
 export function artifactPublisher(repository: string, token: string, api = 'https://api.github.com') {
-  return async (ctx: Context, report: Report) => {
+  return async (ctx: Context, report: Report, findings?: Finding[]) => {
     const name = ctx.project
       ? `Unlighthouse-${ctx.project}`
       : 'Unlighthouse'
-    const body = renderArtifact(ctx, report)
+    const body = renderArtifact(ctx, report, findings)
     const response = await fetch(`${api}/repos/${repository}/pulls/${ctx.number}/artifacts/${encodeURIComponent(name)}`, {
       method: 'PUT',
       redirect: 'error',

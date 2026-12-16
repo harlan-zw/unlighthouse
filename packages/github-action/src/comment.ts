@@ -13,7 +13,7 @@ interface Context {
   base?: string
   project?: string
   app?: string
-  publish?: (ctx: Context, report: Report) => Promise<number>
+  publish?: (ctx: Context, report: Report, findings: Finding[]) => Promise<number>
 }
 
 const states = new Set(['new', 'passed', 'unknown', 'existing'])
@@ -49,7 +49,7 @@ function parseReport(input: string): Report {
   return data
 }
 
-interface Finding { path: string, key: Check, status: 'New' | 'Fixed' | 'Unverified' | 'Existing' }
+export interface Finding { path: string, key: Check, status: 'New' | 'Fixed' | 'Unverified' | 'Existing' }
 
 interface Evidence { run: string, attempt?: string }
 
@@ -238,7 +238,7 @@ export async function updateComment(ctx: Context, input: string, request: Reques
     return
   if (ctx.publish && ctx.base && report.pages.length && report.pages.every(page => page.evidence)) {
     try {
-      const number = await ctx.publish(ctx, report)
+      const number = await ctx.publish(ctx, report, rows)
       const url = `https://github.com/${ctx.repository}/pull/${ctx.number}/artifacts/${number}`
       body += `\n\n**[View report](${url})** &nbsp;·&nbsp; [Enable PR artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts)`
     }

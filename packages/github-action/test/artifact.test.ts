@@ -144,3 +144,35 @@ it('updates one artifact per project and only links a confirmed commit', async (
     vi.unstubAllGlobals()
   }
 })
+
+it('reports the same tracked fixes after reverting a PR to a passing base', async () => {
+  const { request, bodies } = github()
+  await updateComment(ctx, input, request)
+  const previous = {
+    id: 7,
+    user: { login: 'github-actions[bot]', type: 'Bot' },
+    body: bodies[0],
+  }
+  const restored = compareHtml([page], {
+    pages: [page],
+  }, 'preview').report
+  let html = ''
+  await updateComment({
+    ...ctx,
+    run: '457',
+    publish: async (...args) => {
+      html = renderArtifact(...args)
+      return 1
+    },
+  }, JSON.stringify(restored), async (path, method = 'GET', body = '') => {
+    if (method === 'PATCH')
+      bodies.push(body)
+    return path === '/pulls/15'
+      ? pull
+      : [previous]
+  })
+  expect(bodies[1]).toContain('3 fixed')
+  expect(html).toContain('3 fixed')
+  expect(html.match(/class="row \w+ fixed"/g)).toHaveLength(3)
+  expect(html).toContain('Failed earlier in this PR.')
+})
