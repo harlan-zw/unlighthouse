@@ -2,8 +2,7 @@
 
 Check build files, deployment previews or live sites with Unlighthouse.
 
-[Copy the Vercel workflow](./examples/vercel-preview.yml) to compare deployments without entering a URL or listing pages.
-It needs GitHub deployments and Vercel repository dispatch. See [Vercel setup](#compare-vercel-previews-automatically).
+[Copy a workflow or build step](https://unlighthouse.dev/github-action). Unlighthouse picks up to three pages automatically.
 
 ## Automatic route selection
 
@@ -21,8 +20,9 @@ Sites with JavaScript-only navigation can return just the homepage. A custom HTM
 When sampling a local build, the Action skips links without an HTML file. Saved baselines keep their original paths.
 The job summary lists selected paths. To override the sample, set `paths: /,/docs,/pricing`. To keep homepage-only checks, set `paths: /`.
 
-
 ## Check the build
+
+[Copy the build steps](https://unlighthouse.dev/github-action) under **Prerendered build**. For a local server, [check a preview](#check-a-preview).
 
 Append this step after the build. Replace `COMMIT_SHA` with the full revision containing the Action.
 Use `actions/checkout` with `fetch-depth: 2` for a standard pull request merge checkout.
@@ -65,7 +65,18 @@ It needs no preview server, Chrome, account or write access. JavaScript changes 
   Use `/docs/` for the latter explicitly. Use simple site paths without queries or fragments.
   Missing pages give partial coverage. No snapshot is written for incomplete page data.
 
-## Compare Vercel previews automatically
+<a name="compare-vercel-previews-automatically"></a>
+
+## Check your preview
+
+| Where the page runs | Setup |
+| --- | --- |
+| Local server or Worker on the runner | [Use the running server](#check-a-preview) |
+| Cloudflare Worker deployed in this job | [Read the Wrangler deployment](#wrangler-in-the-same-job) |
+| Public Vercel deployment | [Copy the Vercel workflow](https://unlighthouse.dev/github-action) |
+| GitHub deployment from another supported provider | [Detect the preview](#detect-a-preview) |
+
+### Compare a public Vercel deployment
 
 Compare the [11 HTML checks](#check-the-build) before JavaScript runs.
 The Action reads public HTML from two deployments. It needs no checkout, provider token or baseline file.
@@ -160,9 +171,9 @@ The Action reads the current run's file. It does not wait for another workflow, 
 
 ## Check a preview
 
-Use the deployment URL for this commit, or start a local server in a preceding step.
-For a local server, use an origin such as `http://127.0.0.1:3000`.
-Keep the same paths, baseline and optional comment job.
+If CI starts a local server or Worker, pass its origin to `preview-url` once it accepts requests.
+For example, use `http://127.0.0.1:3000`. The Action reads the page list from your [saved snapshot](#check-the-build).
+For a hosted preview, use the deployment URL for this commit.
 
 ```yaml
 - name: Unlighthouse
