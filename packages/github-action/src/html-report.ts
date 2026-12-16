@@ -114,6 +114,7 @@ export function checkResult(was: Observation | undefined, now: Observation): Res
 }
 
 export interface Report {
+  baseline?: string
   scanAttempt?: string
   source: 'preview' | 'build'
   profile: typeof profile

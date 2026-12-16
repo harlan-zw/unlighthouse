@@ -50,6 +50,7 @@ function pagePath(file: string) {
 }
 
 interface Options {
+  built?: (path: string) => Promise<boolean>
   paths?: string
   origin: string
   html: string
@@ -96,6 +97,10 @@ export async function chooseRoutes(options: Options) {
     changedPages(options),
     trackedPages(options),
   ])
+  const exact = new Map(tracked.map(path => [
+    path.replace(/\/$/, ''),
+    path,
+  ]))
   const picked = new Map([
     ['/', '/'],
   ])
@@ -107,9 +112,11 @@ export async function chooseRoutes(options: Options) {
   ]) {
     const key = candidate.replace(/\/$/, '') || '/'
     if (!picked.has(key)) {
-      picked.set(key, links.includes(`${key}/`)
+      const path = exact.get(key) ?? (links.includes(`${key}/`)
         ? `${key}/`
         : candidate)
+      if (!options.built || await options.built(path))
+        picked.set(key, path)
     }
     if (picked.size === 3)
       break

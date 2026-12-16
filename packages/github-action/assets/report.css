@@ -47,7 +47,7 @@ small { display:block; margin-top:3px; font-weight:400; font-size:12px }
 .danger { color:var(--bad); font-weight:600 }
 .tabs { margin:24px 0 12px; flex-wrap:wrap; gap:4px }
 .tabs label { padding:7px 10px; color:var(--muted); border-radius:8px; font-size:13px }
-.tabs b { font-size:12px; font-weight:550; opacity:.84 }
+.tabs b { font-size:12px; font-weight:550 }
 .tabs label:hover { background:var(--soft) }
 .tabs label:has(:checked) { background:var(--ink); color:var(--paper) }
 .columns,.row summary { display:grid; grid-template-columns:minmax(0,1fr) 19% 19% 18px; padding:0 20px; align-items:center }
@@ -56,6 +56,7 @@ small { display:block; margin-top:3px; font-weight:400; font-size:12px }
 summary { list-style:none }
 summary::-webkit-details-marker { display:none }
 .row summary { padding-block:15px }
+.row summary:focus-visible { outline-offset:-2px }
 .row summary:hover,.row[open] { background:color-mix(in srgb,var(--soft) 42%,var(--card)) }
 .row summary>svg { color:var(--muted) }
 .row[open] summary>svg { transform:rotate(180deg) }
@@ -90,8 +91,7 @@ footer summary { text-decoration:underline; text-underline-offset:3px }
   .label { grid-column:1/3; gap:5px; padding:0 }
   .row summary>svg { grid-row:1; grid-column:3 }
   .outcome { font-size:12px; gap:3px; flex-wrap:wrap }
-  .outcome::before { content:"Base"; color:var(--muted); font-size:11px; font-weight:400; margin-right:2px }
-  .outcome+.outcome::before { content:"Preview" }
+  .outcome::before { content:attr(data-label); color:var(--muted); font-size:11px; font-weight:400; margin-right:2px }
   .outcome svg { width:15px; height:15px }
   .info { margin:0 11px 13px }
 }
@@ -105,4 +105,8 @@ footer summary { text-decoration:underline; text-underline-offset:3px }
 @media(min-width:761px) {
   .info { display:flex }
   .info>code { margin:0 }
+}
+@media(pointer:coarse) {
+  .tabs label,footer summary { min-height:44px }
+  footer summary { display:flex; align-items:center }
 }

@@ -1,6 +1,15 @@
 export type Request = (path: string, method?: string, body?: string) => Promise<unknown>
 
-export function githubRequest(repository: string, token: string, api = 'https://api.github.com'): Request {
+export type GitHubApi = (path: string, method?: string, data?: object) => Promise<unknown>
+
+export function githubRequest(repository: string, token: string, api?: string): Request {
+  const send = githubApi(repository, token, api)
+  return (path, method, body) => send(path, method, body === undefined
+    ? undefined
+    : { body })
+}
+
+export function githubApi(repository: string, token: string, api = 'https://api.github.com'): GitHubApi {
   return async (path, method = 'GET', body) => {
     const response = await fetch(`${api}/repos/${repository}${path}`, {
       method,
@@ -12,7 +21,7 @@ export function githubRequest(repository: string, token: string, api = 'https://
         'user-agent': 'Unlighthouse',
       },
       body: body
-        ? JSON.stringify({ body })
+        ? JSON.stringify(body)
         : undefined,
       signal: AbortSignal.timeout(10000),
     })

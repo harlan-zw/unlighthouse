@@ -50,7 +50,7 @@ export function readBaseline(text: string, repository: string) {
     : null
 }
 
-export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | undefined, source: Report['source'] = 'build') {
+export function compareHtml(pages: Page[], baseline: { pages: Page[], revision?: string } | null | undefined, source: Report['source'] = 'build') {
   const previous = new Map(baseline?.pages.map(page => [page.path, page]))
   const details: string[] = []
   const rows: Report['pages'] = []
@@ -141,6 +141,7 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
     '',
   ].join('\n')
   const report: Report = {
+    baseline: baseline?.revision,
     source,
     profile,
     complete: baseline ? complete : 0,

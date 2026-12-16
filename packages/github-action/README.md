@@ -18,6 +18,7 @@ Omit `paths` to check the homepage and up to two more routes.
 
 This samples routes. It skips dynamic filename patterns, external links, queries, downloads and common account or action paths.
 Sites with JavaScript-only navigation can return just the homepage. A custom HTML base disables link discovery.
+When sampling a local build, the Action skips links without an HTML file. Saved baselines keep their original paths.
 The job summary lists selected paths. To override the sample, set `paths: /,/docs,/pricing`. To keep homepage-only checks, set `paths: /`.
 
 
@@ -71,18 +72,21 @@ The Action reads public HTML from two deployments. It needs no checkout, provide
 
 1. Enable [Vercel repository dispatch](https://vercel.com/docs/git/vercel-for-github). Keep GitHub deployment status events enabled.
 2. Copy [the pinned workflow](./examples/vercel-preview.yml) to `.github/workflows/unlighthouse-vercel.yml` on the protected default branch.
-3. After Vercel deploys the base commit to production, open a PR. Check the workflow summary for the selected routes.
+3. After Vercel deploys the base commit to production, open a PR. Open **Checks** on the PR and select **Unlighthouse**.
 
-The first new issue opens a comment. A fix updates that comment. A quiet PR can also mean the comparison was unavailable.
+The check shows the pages compared and any new issues. The first new issue opens one comment. A fix updates it.
+New issues, incomplete scans and unavailable comparisons give a neutral result. Only a complete comparison without new issues passes.
+If the check is missing, verify the dispatch event, deployment records and publisher permissions in Actions.
+A skipped deployment or a missing event produces no PR check. Keep this check optional.
 
 The same scan also creates an interactive HTML report on that PR commit.
 Use **View report** to filter checks and expand fixes. GitHub viewers must [enable Pull Request Artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts).
 If the upload fails, the comment still includes the findings and fixes.
 To disable the report, set `artifact: 'false'` on the comment step.
 
-On [playground PR 9](https://github.com/harlan-zw/nuxt-og-image-playground/pull/9#issuecomment-7747603304),
-[the first check](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49630830702/attempts/1) caught a missing title on `/satori/default`.
-[The next check](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49631191304/attempts/1) confirmed the fix.
+[Playground PR 17](https://github.com/harlan-zw/nuxt-og-image-playground/pull/17#issuecomment-7755127546) changed a page missing from the homepage navigation.
+[The first run](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49687730659) caught three issues on `/satori/default`.
+After a full revert, [the next run](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49688060793) checked the same page and confirmed all three fixes.
 
 The workflow runs on the default branch. A read-only job checks the deployment.
 A separate job verifies the deployment again before publishing. Keep both actions pinned to the same reviewed revision.
@@ -210,14 +214,16 @@ jobs:
     needs: build
     if: github.event.pull_request.head.repo.full_name == github.repository && needs.build.outputs.report != ''
     runs-on: ubuntu-latest
-    permissions: { pull-requests: write }
+    permissions: { pull-requests: write, checks: write }
     steps:
       - uses: harlan-zw/unlighthouse/packages/github-action/comment@COMMIT_SHA
         continue-on-error: true
         with:
+          check: 'true'
           report: ${{ needs.build.outputs.report }}
 ```
 
+Set `check: 'true'` and grant `checks: write` to show coverage on the PR commit, even when the scan finds no regressions.
 The first new issue opens one comment with the page, check and suggested fix.
 
 The same scan also creates an interactive HTML report on that PR commit.

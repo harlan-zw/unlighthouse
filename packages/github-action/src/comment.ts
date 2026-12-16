@@ -13,6 +13,7 @@ interface Context {
   base?: string
   project?: string
   app?: string
+  check?: (ctx: Context, report: Report, findings: Finding[]) => Promise<void>
   publish?: (ctx: Context, report: Report, findings: Finding[]) => Promise<number>
 }
 
@@ -22,12 +23,14 @@ const states = new Set(['new', 'passed', 'unknown', 'existing'])
 function parseReport(input: string): Report {
   const data = JSON.parse(input)
   if (data?.profile !== profile || !Array.isArray(data.pages)
+    || (data.baseline !== undefined && (typeof data.baseline !== 'string' || !/^[a-f0-9]{40}$/.test(data.baseline)))
     || (data.scanAttempt !== undefined && (typeof data.scanAttempt !== 'string' || !/^[1-9]\d*$/.test(data.scanAttempt)))
     || (data.source !== 'build' && data.source !== 'preview')
     || !Number.isSafeInteger(data.total) || data.total < data.pages.length
     || !Number.isSafeInteger(data.complete) || data.complete < 0 || data.complete > data.pages.length) {
     throw new Error('Invalid Unlighthouse HTML report.')
   }
+  let compared = 0
   const seen = new Set<string>()
   for (const page of data.pages) {
     if (typeof page?.path !== 'string' || !isRoute(page.path) || seen.has(page.path)
@@ -43,9 +46,13 @@ function parseReport(input: string): Report {
         if (page[key] !== checkResult(was, now))
           throw new Error('Inconsistent check evidence.')
       }
+      if (keys.every(key => !page.evidence[key].includes(null)))
+        compared++
     }
     seen.add(page.path)
   }
+  if (data.pages.some((page: Report['pages'][number]) => page.evidence) && data.complete !== compared)
+    throw new Error('Inconsistent page coverage.')
   return data
 }
 
@@ -224,12 +231,26 @@ export async function updateComment(ctx: Context, input: string, request: Reques
   const report = parseReport(input)
   const previous = await findComment(ctx, request)
   const { rows, first } = findings(report, ctx, previous)
-  if (!rows.length)
+  if (!rows.length && !ctx.check)
     return
   async function current() {
     const pr = await request(`/pulls/${ctx.number}`) as Parameters<typeof currentPull>[0]
     return pr.state === 'open' && pr.head.sha === ctx.sha
       && (!ctx.base || (currentPull(pr, ctx.repository, ctx.sha) && pr.number === ctx.number && pr.base.sha === ctx.base))
+  }
+  if (ctx.check) {
+    if (!ctx.base || !await current())
+      return
+    try {
+      await ctx.check(ctx, report, rows)
+    }
+    catch (error) {
+      console.warn('::warning::Could not publish the PR check. Verify checks write access.', error instanceof Error
+        ? error.message
+        : 'Unknown error')
+    }
+    if (!rows.length)
+      return
   }
   let body = render(ctx, report, rows, first)
   if (body === previous?.body && !ctx.publish)
@@ -259,10 +280,18 @@ export async function updateComment(ctx: Context, input: string, request: Reques
 export async function updatePreviewComment(ctx: Omit<Context, 'number' | 'base'>, input: string, request: Request) {
   const report = JSON.parse(input)
   const comparison = report?.comparison
-  if (report?.source !== 'preview' || comparison?.revision !== ctx.sha || !ctx.project || !/^[a-z0-9-]+$/.test(ctx.project))
+  if (report?.source !== 'preview' || (comparison && comparison.revision !== ctx.sha) || !ctx.project || !/^[a-z0-9-]+$/.test(ctx.project))
     return
   const pull = await findPull(ctx.repository, ctx.sha, request)
-  if (!pull || pull.number !== comparison.number || pull.base !== comparison.base)
+  if (!pull)
+    return
+  if (!comparison) {
+    const scan = parseReport(input)
+    if (ctx.check && scan.complete === 0 && scan.pages.every(page => !page.evidence))
+      await ctx.check({ ...ctx, number: pull.number, base: pull.base }, scan, [])
+    return
+  }
+  if (pull.number !== comparison.number || pull.base !== comparison.base || (report.baseline && report.baseline !== pull.base))
     return
   await updateComment({ ...ctx, number: pull.number, base: pull.base }, input, request)
 }

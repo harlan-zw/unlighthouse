@@ -18,7 +18,7 @@ function inside(root: string, file: string) {
   return !isAbsolute(name) && name !== '..' && !name.startsWith(`..${sep}`)
 }
 
-async function readPage(root: string, path: string) {
+async function pageFile(root: string, path: string) {
   const candidates = path.endsWith('/')
     ? [`${path}index.html`]
     : path.endsWith('.html')
@@ -32,8 +32,14 @@ async function readPage(root: string, path: string) {
     const target = await realpath(file)
     if (!inside(root, target) || !info.isFile())
       throw new Error(`Expected a file inside the build directory for ${path}.`)
-    return readFile(target, 'utf8')
+    return target
   }
+}
+
+async function readPage(root: string, path: string) {
+  const file = await pageFile(root, path)
+  if (file)
+    return readFile(file, 'utf8')
 }
 
 async function loadBaseline(filename: string, repository: string) {
@@ -145,6 +151,9 @@ async function main() {
     ? saved.pages.map(page => page.path)
     : await chooseRoutes({
         paths: input,
+        built: root
+          ? async path => Boolean(await pageFile(root, path))
+          : undefined,
         origin: comparison?.origin ?? preview ?? 'https://unlighthouse.invalid',
         html: home && 'html' in home
           ? home.html ?? ''
