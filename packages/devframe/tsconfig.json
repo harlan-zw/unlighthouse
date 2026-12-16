@@ -22,7 +22,8 @@
     "test/**/*.ts",
     "playground/**/*.ts",
     "licenses.ts",
-    "extension/**/*.ts"
+    "extension/**/*.ts",
+    "scripts/**/*.ts"
   ],
   "exclude": [
     "node_modules",
