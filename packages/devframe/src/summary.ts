@@ -94,7 +94,7 @@ export function readDescription(markdown: string | undefined): { description: st
   }
   text += markdown.slice(index)
   return {
-    description: text.replace(/\s+/g, ' ').replace(/\s+([.,;:])/g, '$1').replace(/\.{2,}/g, '.').trim(),
+    description: text.replace(/\s+/g, ' ').replace(/ ([.,;:])/g, '$1').replace(/\.{2,}/g, '.').trim(),
     docsUrl,
   }
 }
