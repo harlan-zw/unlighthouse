@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "esnext",
+    "types": [
+      "node"
+    ],
+    "allowImportingTsExtensions": true,
+    "allowJs": false,
+    "maxNodeModuleJsDepth": 0
+  },
+  "include": [
+    "src/**/*.ts",
+    "app/**/*.ts",
+    "app/**/*.vue",
+    "test/**/*.ts",
+    "playground/**/*.ts",
+    "licenses.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}

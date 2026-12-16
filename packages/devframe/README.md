@@ -1,0 +1,89 @@
+# @unlighthouse/devframe
+
+Lighthouse scores, lab metrics, and failing audits for the page you are developing, in Vite DevTools, Nuxt DevTools, and any [devframe](https://devfra.me) hub.
+
+The dock audits the page in view on your dev server. It follows client-side navigation, so each route you open gets audited. Fix an issue and save: after the hot update, the dock audits again and shows the score change.
+
+- Five category scores: performance, accessibility, best practices, SEO, and agentic browsing.
+- Lab metrics: LCP, CLS, TBT, FCP, speed index, and TTFB.
+- Failing audits ranked by weight, with the affected selectors and a Copy selector button.
+- Mobile and desktop emulation.
+- Audits that every dev server fails, such as unminified JavaScript, sit in their own collapsed group.
+
+Audits run on the dev server with Unlighthouse's [riplh](https://github.com/harlan-zw/riplh) auditor. It reads the HTML first and starts Chrome only when the page needs a browser. Chrome closes after a minute without audits, and with the dev server.
+
+```bash
+npm install -D @unlighthouse/devframe@beta
+```
+
+## Vite
+
+Enable Vite DevTools and add the plugin:
+
+```ts
+// vite.config.ts
+import { unlighthouse } from '@unlighthouse/devframe/vite'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  devtools: true,
+  plugins: [unlighthouse()],
+})
+```
+
+`@unlighthouse/devframe/vite` needs `@vitejs/devtools` in the project.
+
+## Nuxt
+
+Nuxt DevTools 4 hosts the dock. Add the module:
+
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  modules: ['@unlighthouse/devframe/nuxt'],
+  devtools: { enabled: true },
+})
+```
+
+Use Nuxt 4.5 or later and Nuxt DevTools 4. The module runs during development only. Set `unlighthouse.enabled: false` to skip it. If Nuxt DevTools is disabled, the module skips the dock too.
+
+## Any devframe hub
+
+`createUnlighthouseDevframe()` returns a devframe definition for any hub or adapter:
+
+```ts
+import { initHub } from '@devframes/hub/initiate'
+import { createUnlighthouseDevframe } from '@unlighthouse/devframe'
+
+const hub = initHub({
+  base: '/__devframes/',
+  devframes: [createUnlighthouseDevframe({ site: 'http://localhost:3000' })],
+})
+```
+
+Outside Vite and Nuxt, the devtool does not know the dev server's address. Set `site`, or type a full URL in the dock.
+
+## Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `site` | None | An extra origin the dock may audit, such as a deployed preview. A bare path resolves against it when the dev server address is unknown. |
+| `layer` | `'auto'` | `auto` reads the HTML and starts Chrome only when the page needs it. `static` never starts Chrome. `browser` always does. |
+| `executablePath` | Auto-detected | A Chrome or chrome-headless-shell binary. Without it, riplh tries `RIPLH_CHROME_PATH`, `CHROME_PATH`, Playwright's chrome-headless-shell, then the system Chrome. |
+| `idleCloseMs` | `60000` | Close Chrome after this many idle milliseconds. |
+
+## Which pages it audits
+
+The dock audits loopback hosts (`localhost`, `*.localhost`, `127.0.0.1`, `::1`), the dev server's own addresses, and the `site` option. It refuses any other origin, because an audit makes the dev server fetch the URL and agents can call it too.
+
+## Performance on a dev server
+
+A dev server serves unminified, unbundled modules without caching. The performance score marks this with a `dev` tag. Compare the change between audits, not the absolute score. Check absolute performance on a production build with the [Unlighthouse CLI](https://unlighthouse.dev/integrations/cli).
+
+## Coding agents
+
+The `audit-page` function is also an MCP tool. When the host serves MCP (Vite DevTools does), a coding agent can audit a page, read its failing audits and selectors, change the code, and audit again to confirm the score changed.
+
+## License
+
+MIT
