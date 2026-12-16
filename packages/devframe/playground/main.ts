@@ -20,6 +20,16 @@ const pages: Record<string, { title: string, html: string }> = {
 }
 
 function render(): void {
+  // `/slow` renders after a simulated data fetch, as many client-side routes do.
+  if (location.pathname === '/slow') {
+    document.title = 'Loading'
+    app.innerHTML = '<p>Loading</p>'
+    setTimeout(() => {
+      document.title = 'Slow route'
+      app.innerHTML = '<h1>Slow route</h1><img src="https://placehold.co/400x200/png" width="400" height="200">'
+    }, 700)
+    return
+  }
   const page = pages[location.pathname] ?? { title: 'Not found', html: '<h1>Not found</h1>' }
   document.title = page.title
   app.innerHTML = page.html

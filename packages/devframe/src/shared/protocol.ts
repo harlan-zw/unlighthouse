@@ -112,6 +112,11 @@ export type PageAudit
     layer: AuditLayer
     /** True when the URL is on the dev server: performance reflects unbundled modules. */
     devServer: boolean
+    /**
+     * How the browser extension captured the page: its own load, or a route a
+     * client-side router rendered later. Absent for server-side audits.
+     */
+    capture?: 'page-load' | 'client-route'
     lighthouseVersion: string
     categories: CategoryScore[]
     metrics: Metric[]
@@ -152,6 +157,8 @@ export interface PageLocation {
   path: string
   href: string
   title: string
+  /** Counts navigations, so a reload of the same URL still reads as a new page. */
+  visit?: number
 }
 
 export interface PageChannelProtocol {

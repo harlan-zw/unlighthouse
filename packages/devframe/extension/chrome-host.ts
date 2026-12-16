@@ -1,11 +1,14 @@
 import type { AuditorReport } from '@unlighthouse/contracts/ports'
 import type { PanelHost } from '../app/host'
 import type { CategoryId, PageAudit, PageLocation } from '../src/shared/protocol'
-import initRiplh, { auditHtml } from 'riplh/wasm'
+import type { PageCapture } from './capture'
+import initRiplh, { audit as auditPage } from 'riplh/wasm'
 import wasmUrl from 'riplh/wasm/riplh_edge_bg.wasm?url'
 import { errorMessage } from '../app/host'
 import pkg from '../package.json' with { type: 'json' }
 import { summarizeReport } from '../src/summary'
+import { readPage } from './capture'
+import { fitToDomSnapshot, vitalsToMetrics } from './dom-snapshot'
 
 /** Host access for every site. Asked for at runtime, so the default install reads only the tab you open the panel on. */
 const ALL_SITES = ['https://*/*', 'http://*/*']
@@ -13,21 +16,8 @@ const ALL_SITES = ['https://*/*', 'http://*/*']
 /** Hosts no extension may read, besides non-http(s) schemes. */
 const RESTRICTED_HOSTS = new Set(['chromewebstore.google.com', 'chrome.google.com'])
 
-interface Capture {
-  url: string
-  html: string
-}
-
 function isRestricted(url: URL): boolean {
   return !/^https?:$/.test(url.protocol) || RESTRICTED_HOSTS.has(url.hostname)
-}
-
-/** Reads the rendered DOM, so the audit sees what scripts built, not only the server's HTML. */
-function readPage(): Capture {
-  const doctype = document.doctype
-    ? `<!DOCTYPE ${document.doctype.name}>`
-    : ''
-  return { url: location.href, html: doctype + document.documentElement.outerHTML }
 }
 
 /** The active tab of the panel's window. A panel opened as its own popup follows the most recently used normal window instead. */
@@ -48,10 +38,16 @@ async function activeTab(windowId: number | null): Promise<chrome.tabs.Tab | und
  */
 export function createChromeHost(): PanelHost {
   const ready = initRiplh({ module_or_path: wasmUrl })
-  const previous = new Map<string, { capturedAt: string, scores: Partial<Record<CategoryId, number | null>> }>()
+  /** Each page's last audit, and the last audit from an earlier visit, which the change compares against. */
+  const latest = new Map<string, { capturedAt: string, scores: Partial<Record<CategoryId, number | null>>, visit: number }>()
+  const baseline = new Map<string, { capturedAt: string, scores: Partial<Record<CategoryId, number | null>> }>()
   let windowId: number | null = null
+  /** Counts navigations the panel follows. The first audit of each visit watches for late content. */
+  let visit = 0
+  let watchedVisit = -1
+  let auditedTabId: number | undefined
 
-  async function capture(tab: chrome.tabs.Tab): Promise<Capture | Exclude<PageAudit, { _tag: 'Ok' }>> {
+  async function capture(tab: chrome.tabs.Tab, watchForContent: boolean): Promise<PageCapture | Exclude<PageAudit, { _tag: 'Ok' }>> {
     const url = tab.url
       ? URL.parse(tab.url)
       : null
@@ -63,6 +59,7 @@ export function createChromeHost(): PanelHost {
       const [result] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: readPage,
+        args: [watchForContent],
       })
       return result?.result ?? { _tag: 'PermissionRequired', url: url?.href ?? null }
     }
@@ -90,27 +87,51 @@ export function createChromeHost(): PanelHost {
       const tab = await activeTab(windowId)
       if (!tab)
         return { _tag: 'PermissionRequired', url: null }
-      const page = await capture(tab)
+      const watchForContent = visit !== watchedVisit
+      watchedVisit = visit
+      auditedTabId = tab.id
+      const page = await capture(tab, watchForContent)
       if ('_tag' in page)
         return page
       try {
         await ready
         const started = performance.now()
-        const report = auditHtml(page.url, page.html).lhr as unknown as AuditorReport
+        // Snapshot mode audits the page as it is now, as Lighthouse does for a
+        // page already open: no simulated load, so no invented timings.
+        const output = auditPage({
+          url: page.url,
+          html: page.html,
+          statusCode: page.response?.statusCode ?? undefined,
+          ttfbMs: page.response?.ttfbMs ?? undefined,
+          htmlTransferBytes: page.response?.transferBytes ?? undefined,
+          httpProtocol: page.response?.protocol ?? undefined,
+          stylesheets: page.stylesheets,
+          options: { gatherMode: 'snapshot', formFactor: input.device ?? 'mobile' },
+        })
+        const report = fitToDomSnapshot(output.lhr as unknown as AuditorReport)
         // The WebAssembly build stamps a fixed time; the audit ran now.
         report.fetchTime = new Date().toISOString()
         const key = `${input.device ?? 'mobile'} ${page.url}`
+        const last = latest.get(key)
+        if (last && last.visit !== visit)
+          baseline.set(key, last)
         const audit = summarizeReport({
           report,
           url: page.url,
           device: input.device ?? 'mobile',
           durationMs: performance.now() - started,
-          previous: previous.get(key) ?? null,
+          previous: baseline.get(key) ?? null,
           layer: 'static',
         })
-        previous.set(key, {
+        // Only the page's own load has timings. A client-side route shows none rather than the first route's.
+        audit.metrics = page.vitals
+          ? vitalsToMetrics(page.vitals)
+          : []
+        audit.capture = page.pageLoad ? 'page-load' : 'client-route'
+        latest.set(key, {
           capturedAt: audit.capturedAt,
           scores: Object.fromEntries(audit.categories.map(c => [c.id, c.score])),
+          visit,
         })
         return audit
       }
@@ -124,29 +145,51 @@ export function createChromeHost(): PanelHost {
     },
     followPage(onPage) {
       let stopped = false
+      let timer: ReturnType<typeof setTimeout> | undefined
 
       async function refresh(): Promise<void> {
         const tab = await activeTab(windowId)
         if (stopped || !tab)
           return
+        visit++
         // Without host access Chrome hides the URL of tabs the user has not granted.
         const url = tab.url
           ? URL.parse(tab.url)
           : null
         const location: PageLocation = url
-          ? { path: url.pathname + url.search, href: url.href, title: tab.title ?? '' }
-          : { path: '', href: `tab:${tab.id}`, title: '' }
+          ? {
+              path: url.pathname + url.search,
+              href: url.href,
+              title: tab.title ?? '',
+              visit,
+            }
+          : {
+              path: '',
+              href: `tab:${tab.id}`,
+              title: '',
+              visit,
+            }
         onPage(location)
       }
 
-      const onActivated = (): void => void refresh()
+      /** Chrome reports one navigation as several events; settle them into one audit. */
+      function schedule(): void {
+        clearTimeout(timer)
+        timer = setTimeout(() => void refresh(), 150)
+      }
+
+      const onActivated = (): void => schedule()
       const onUpdated = (_id: number, change: { status?: string, url?: string }, tab: chrome.tabs.Tab): void => {
-        if (tab.active && (change.status === 'complete' || change.url))
-          void refresh()
+        if (!tab.active)
+          return
+        // A full load reports its URL while loading; wait for complete. A
+        // client-side route changes the URL on a page that is already complete.
+        if (change.status === 'complete' || (change.url && tab.status === 'complete'))
+          schedule()
       }
       const onFocusChanged = (): void => {
         if (windowId === null)
-          void refresh()
+          schedule()
       }
 
       chrome.tabs.onActivated.addListener(onActivated)
@@ -161,12 +204,21 @@ export function createChromeHost(): PanelHost {
 
       return () => {
         stopped = true
+        clearTimeout(timer)
         chrome.tabs.onActivated.removeListener(onActivated)
         chrome.tabs.onUpdated.removeListener(onUpdated)
         chrome.windows.onFocusChanged.removeListener(onFocusChanged)
       }
     },
-    onSourceChange: null,
+    // The page script reports content that arrived after the capture.
+    onSourceChange(onChange) {
+      const listener = (message: unknown, sender: chrome.runtime.MessageSender): void => {
+        if ((message as { type?: string } | null)?.type === 'unlighthouse:page-changed' && sender.tab?.id === auditedTabId)
+          onChange()
+      }
+      chrome.runtime.onMessage.addListener(listener)
+      return () => chrome.runtime.onMessage.removeListener(listener)
+    },
     devices: false,
     typedPages: false,
     requestAccess: () => chrome.permissions.request({ origins: ALL_SITES }),

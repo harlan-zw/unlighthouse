@@ -92,7 +92,11 @@ pnpm --filter @unlighthouse/devframe build:extension
 2. Select Load unpacked, then select `packages/devframe/dist-extension`.
 3. Open a page, then select the Unlighthouse toolbar button.
 
-The extension asks for `activeTab` and `scripting`, so it reads only the tab where you select the toolbar button. To audit each page as you browse, select Allow every site in the panel. Without a browser run, performance is an estimate from the page HTML, and the panel marks it `est`.
+The extension asks for `activeTab` and `scripting`, so it reads only the tab where you select the toolbar button. To audit each page as you browse, select Allow every site in the panel.
+
+The extension audits the page as it is, the way Lighthouse's snapshot mode does. It shows no performance score, because a score needs a throttled lab load. Instead it shows the load measurements Chrome recorded for this visit: LCP, CLS, FCP, and TTFB. After client-side navigation those belong to an earlier route, so the panel leaves them out. Audits that need a network trace, response headers, or layout geometry are left out too, and category scores are recomputed without them.
+
+The panel waits for the page to load and for the DOM to settle before it reads it. If more content arrives in the next ten seconds, such as a route's data, the panel audits again.
 
 ## Coding agents
 
