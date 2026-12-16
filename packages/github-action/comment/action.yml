@@ -1,6 +1,9 @@
 name: Unlighthouse PR comment
 description: Report new HTML issues and verified fixes in one pull request comment.
 inputs:
+  artifact:
+    description: Attach an interactive report with the PR comment.
+    default: 'true'
   report:
     description: The html-report output from the Unlighthouse build step.
     required: true
@@ -17,6 +20,8 @@ runs:
         (github.event_name == 'repository_dispatch' && github.event.action == 'vercel.deployment.success' && github.event.client_payload.environment == 'preview')
       env:
         REPORT: ${{ inputs.report }}
+        ARTIFACT: ${{ inputs.artifact }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         GITHUB_TOKEN: ${{ github.token }}

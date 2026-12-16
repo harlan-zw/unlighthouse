@@ -90,6 +90,9 @@ catalogs:
     obuild:
       specifier: ^0.4.45
       version: 0.4.45
+    parse5-sax-parser:
+      specifier: 8.0.1
+      version: 8.0.1
     publint:
       specifier: ^0.3.25
       version: 0.3.25
@@ -487,6 +490,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
+      parse5-sax-parser:
+        specifier: 'catalog:'
+        version: 8.0.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(jsdom@26.1.0(supports-color@10.2.2))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))

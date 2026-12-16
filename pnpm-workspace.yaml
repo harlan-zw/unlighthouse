@@ -94,6 +94,7 @@ catalog:
   nuxt: ^4.6.4
   nuxt-use-query: ^1.0.1
   obuild: ^0.4.45
+  parse5-sax-parser: 8.0.1
   publint: ^0.3.25
   rangi: ^2.2.0
   reka-ui: ^2.11.0

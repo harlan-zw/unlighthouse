@@ -2,13 +2,14 @@ import { execFileSync } from 'node:child_process'
 import { appendFile, lstat, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { auditPages, auditPreview, measureBase } from './html-audit.ts'
-import { confirmDispatch, resolveComparison } from './html-comparison.ts'
+import { auditPages } from './html-audit.ts'
+import { confirmDispatch, resolveComparison, vercelProject } from './html-comparison.ts'
 import { deploymentPreview, wranglerPreview } from './html-discovery.ts'
 import { githubRequest } from './html-github.ts'
-import { parsePreviewOrigin } from './html-preview.ts'
+import { parsePreviewOrigin, readPreview } from './html-preview.ts'
 import { profile } from './html-report.ts'
-import { compareHtml, completePage, parsePaths, readBaseline } from './html.ts'
+import { chooseRoutes } from './html-routes.ts'
+import { compareHtml, completePage, readBaseline } from './html.ts'
 
 const env = process.env
 
@@ -95,7 +96,6 @@ async function skipPreview() {
 async function main() {
   if ((env.UNLIGHTHOUSE_BUILD_DIR && env.UNLIGHTHOUSE_PREVIEW_URL) || env.UNLIGHTHOUSE_SITE || env.UNLIGHTHOUSE_COMPARE_WITH || env.UNLIGHTHOUSE_BUDGET || env.UNLIGHTHOUSE_DEVICE !== 'mobile' || env.UNLIGHTHOUSE_BUILD_STATIC === 'true')
     throw new Error('Choose build-dir or preview-url for mobile HTML checks. Browser scan options require site.')
-  const paths = parsePaths(env.UNLIGHTHOUSE_PATHS ?? '')
   const repository = env.GITHUB_REPOSITORY ?? ''
   const auto = env.UNLIGHTHOUSE_BASELINE === 'auto'
   const token = env.GITHUB_TOKEN
@@ -119,7 +119,7 @@ async function main() {
     : await realpath(env.UNLIGHTHOUSE_BUILD_DIR!)
   if (root && !(await stat(root)).isDirectory())
     throw new Error('Expected a build directory.')
-  let comparison
+  let comparison: Awaited<ReturnType<typeof resolveComparison>>
   if (request) {
     if (!detected?.revision || !['deployment_status', 'repository_dispatch'].includes(env.GITHUB_EVENT_NAME!))
       throw new Error('Automatic baselines require a GitHub deployment preview.')
@@ -127,15 +127,44 @@ async function main() {
     if (!comparison)
       console.warn('::notice::No matching pull request and base deployment. Check the preview project and base commit.')
   }
-  const baseline = auto
-    ? comparison
-      ? await measureBase(comparison, paths)
-      : null
+  const saved = auto
+    ? null
     : await loadBaseline(env.UNLIGHTHOUSE_BASELINE ?? '', repository)
-
-  const { pages, unavailable } = preview
-    ? await auditPreview(preview, paths)
-    : await auditPages(paths, async path => ({ html: await readPage(root!, path) }))
+  const input = env.UNLIGHTHOUSE_PATHS
+  const automaticPaths = !input || input === 'auto'
+  const readCurrent = async (path: string) => preview
+    ? readPreview(preview, path)
+    : { html: await readPage(root!, path) }
+  // Discover on the base deployment so a PR cannot steer the baseline via its links.
+  const home = automaticPaths && !saved
+    ? await (comparison
+        ? readPreview(comparison.origin, '/')
+        : readCurrent('/'))
+    : undefined
+  const paths = automaticPaths && saved
+    ? saved.pages.map(page => page.path)
+    : await chooseRoutes({
+        paths: input,
+        origin: comparison?.origin ?? preview ?? 'https://unlighthouse.invalid',
+        html: home && 'html' in home
+          ? home.html ?? ''
+          : '',
+        pull: comparison?.number,
+        project: comparison && vercelProject(comparison.origin)?.project,
+        request,
+      })
+  const [current, original] = await Promise.all([
+    auditPages(paths, path => !comparison && home && path === '/'
+      ? Promise.resolve(home)
+      : readCurrent(path)),
+    comparison && auditPages(paths, path => home && path === '/'
+      ? Promise.resolve(home)
+      : readPreview(comparison.origin, path)),
+  ])
+  const baseline = original && comparison
+    ? { revision: comparison.base, pages: original.pages }
+    : saved
+  const { pages, unavailable } = current
 
   const result = compareHtml(pages, baseline, preview ? 'preview' : 'build')
   const output = await mkdtemp(join(tmpdir(), 'unlighthouse-html-'))

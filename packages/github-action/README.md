@@ -2,6 +2,25 @@
 
 Check build files, deployment previews or live sites with Unlighthouse.
 
+[Copy the Vercel workflow](./examples/vercel-preview.yml) to compare deployments without entering a URL or listing pages.
+It needs GitHub deployments and Vercel repository dispatch. See [Vercel setup](#compare-vercel-previews-automatically).
+
+## Automatic route selection
+
+Omit `paths` to check the homepage and up to two more routes.
+
+1. For Vercel comparisons, prefer modified page files from the first 100 PR files.
+   The Action recognises simple static routes in Nuxt, Next.js and Astro page directories.
+2. Revisit paths from the previous PR comment when space allows. This catches fixes after a file disappears from the diff.
+3. Fill remaining slots from links in the base homepage HTML. Prefer pricing, docs, features, blog and about pages.
+   Without a base deployment, use the current homepage. A saved baseline selects its own routes.
+4. Compare the same paths on both revisions. A missing response gives incomplete coverage.
+
+This samples routes. It skips dynamic filename patterns, external links, queries, downloads and common account or action paths.
+Sites with JavaScript-only navigation can return just the homepage. A custom HTML base disables link discovery.
+The job summary lists selected paths. To override the sample, set `paths: /,/docs,/pricing`. To keep homepage-only checks, set `paths: /`.
+
+
 ## Check the build
 
 Append this step after the build. Replace `COMMIT_SHA` with the full revision containing the Action.
@@ -13,7 +32,6 @@ Use `actions/checkout` with `fetch-depth: 2` for a standard pull request merge c
   uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
   with:
     build-dir: .output/public
-    paths: /,/docs,/pricing
     baseline: .github/unlighthouse.json
 ```
 
@@ -53,10 +71,15 @@ The Action reads public HTML from two deployments. It needs no checkout, provide
 
 1. Enable [Vercel repository dispatch](https://vercel.com/docs/git/vercel-for-github). Keep GitHub deployment status events enabled.
 2. Copy [the pinned workflow](./examples/vercel-preview.yml) to `.github/workflows/unlighthouse-vercel.yml` on the protected default branch.
-3. Pick one public page. The example checks `/`. To check `/pricing`, change both `paths` and the job name.
-4. Open a PR after Vercel deploys its base commit to production. Check the workflow summary for the selected page.
+3. After Vercel deploys the base commit to production, open a PR. Check the workflow summary for the selected routes.
 
 The first new issue opens a comment. A fix updates that comment. A quiet PR can also mean the comparison was unavailable.
+
+The same scan also creates an interactive HTML report on that PR commit.
+Use **View report** to filter checks and expand fixes. GitHub viewers must [enable Pull Request Artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts).
+If the upload fails, the comment still includes the findings and fixes.
+To disable the report, set `artifact: 'false'` on the comment step.
+
 On [playground PR 9](https://github.com/harlan-zw/nuxt-og-image-playground/pull/9#issuecomment-7747603304),
 [the first check](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49630830702/attempts/1) caught a missing title on `/satori/default`.
 [The next check](https://github.com/harlan-zw/nuxt-og-image-playground/actions/runs/49631191304/attempts/1) confirmed the fix.
@@ -79,7 +102,7 @@ For other providers, use a reviewed baseline file. On a shared repository, restr
 ## Detect a preview
 
 If your provider creates GitHub deployments, run the Action after deployment.
-This example checks the home page without a checkout, a provider token or a URL input.
+This example checks the deployment without a checkout, a provider token or a URL input.
 
 ```yaml
 name: Unlighthouse
@@ -143,7 +166,6 @@ Keep the same paths, baseline and optional comment job.
   uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
   with:
     preview-url: ${{ steps.deploy.outputs.url }}
-    paths: /,/docs,/pricing
     baseline: .github/unlighthouse.json
 ```
 
@@ -182,7 +204,6 @@ jobs:
         uses: harlan-zw/unlighthouse/packages/github-action@COMMIT_SHA
         with:
           build-dir: .output/public
-          paths: /,/docs,/pricing
           baseline: .github/unlighthouse.json
 
   comment:
@@ -198,6 +219,12 @@ jobs:
 ```
 
 The first new issue opens one comment with the page, check and suggested fix.
+
+The same scan also creates an interactive HTML report on that PR commit.
+Use **View report** to filter checks and expand fixes. GitHub viewers must [enable Pull Request Artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts).
+If the upload fails, the comment still includes the findings and fixes.
+To disable the report, set `artifact: 'false'` on the comment step.
+
 A single finding shows the change and fix. Multiple findings include labeled category stars and up to ten rows.
 The comment tracks the remaining findings for recovery.
 Later builds update that comment. A fix requires a passing result for the same page and check.

@@ -102,12 +102,22 @@ export function mapChecks<T>(read: (key: Check) => T) {
   ])) as Record<Check, T>
 }
 
+export type Observation = boolean | 'notApplicable' | null
+export type Evidence = Record<Check, [Observation, Observation]>
 export type Result = 'new' | 'passed' | 'existing' | 'unknown'
+export function checkResult(was: Observation | undefined, now: Observation): Result {
+  if (typeof now !== 'boolean' || typeof was !== 'boolean')
+    return 'unknown'
+  if (now)
+    return 'passed'
+  return was ? 'new' : 'existing'
+}
+
 export interface Report {
   scanAttempt?: string
   source: 'preview' | 'build'
   profile: typeof profile
   complete: number
   total: number
-  pages: Array<{ path: string } & Record<Check, Result>>
+  pages: Array<{ path: string, evidence?: Evidence } & Record<Check, Result>>
 }
