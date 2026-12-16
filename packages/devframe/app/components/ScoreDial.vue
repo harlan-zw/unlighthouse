@@ -4,11 +4,11 @@ import { computed } from 'vue'
 import { band, BAND_WORDS, score100 } from '../format'
 import CategorySpark from './CategorySpark.vue'
 
-const { category, selected = false, devBuild = false } = defineProps<{
+const { category, selected = false, tag = null } = defineProps<{
   category: CategoryScore
   selected?: boolean
-  /** Performance on a dev server measures unbundled modules. */
-  devBuild?: boolean
+  /** A caveat on the score, such as `dev` for unbundled dev server modules. */
+  tag?: { label: string, title: string } | null
 }>()
 
 defineEmits<{ select: [] }>()
@@ -66,7 +66,7 @@ const label = computed(() => {
     <span class="title">
       <CategorySpark :category="category.id" />
       {{ category.title }}
-      <abbr v-if="devBuild" class="dev" title="The dev server serves unbundled modules. Compare changes between audits, not the absolute score.">dev</abbr>
+      <abbr v-if="tag" class="dev" :title="tag.title">{{ tag.label }}</abbr>
     </span>
     <span class="delta numerals" :class="delta > 0 ? 'delta--up' : delta < 0 ? 'delta--down' : ''" aria-hidden="true">
       <template v-if="delta">{{ delta > 0 ? '+' : '−' }}{{ Math.abs(delta) }}</template>

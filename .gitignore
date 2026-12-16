@@ -119,3 +119,5 @@ packages/lighthouse-container/package.runtime.json
 # Local smoke-test scripts
 /a.sh
 .claude/*.lock
+packages/devframe/dist-extension
+packages/devframe/*.zip

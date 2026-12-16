@@ -80,6 +80,20 @@ The dock audits loopback hosts (`localhost`, `*.localhost`, `127.0.0.1`, `::1`),
 
 A dev server serves unminified, unbundled modules without caching. The performance score marks this with a `dev` tag. Compare the change between audits, not the absolute score. Check absolute performance on a production build with the [Unlighthouse CLI](https://unlighthouse.dev/integrations/cli).
 
+## Chrome extension
+
+The same panel builds as a Chrome side panel. It audits the page in the current tab on any site, in your browser: it reads the rendered page and runs riplh's WebAssembly build in the panel. It sends nothing to a server and needs no API key.
+
+```bash
+pnpm --filter @unlighthouse/devframe build:extension
+```
+
+1. Open `chrome://extensions` and turn on Developer mode.
+2. Select Load unpacked, then select `packages/devframe/dist-extension`.
+3. Open a page, then select the Unlighthouse toolbar button.
+
+The extension asks for `activeTab` and `scripting`, so it reads only the tab where you select the toolbar button. To audit each page as you browse, select Allow every site in the panel. Without a browser run, performance is an estimate from the page HTML, and the panel marks it `est`.
+
 ## Coding agents
 
 The `audit-page` function is also an MCP tool. When the host serves MCP (Vite DevTools does), a coding agent can audit a page, read its failing audits and selectors, change the code, and audit again to confirm the score changed.

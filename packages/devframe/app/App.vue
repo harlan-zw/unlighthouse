@@ -154,8 +154,21 @@ onBeforeUnmount(() => {
 })
 
 const layerLabel = computed(() => report.value?.layer === 'static'
-  ? 'Static HTML'
+  ? (host.typedPages ? 'Static HTML' : 'Rendered HTML')
   : 'Chrome')
+/** Performance needs a caveat on a dev server, and when no browser measured it. */
+const performanceTag = computed(() => {
+  if (report.value?.devServer)
+    return { label: 'dev', title: 'The dev server serves unbundled modules. Compare changes between audits, not the absolute score.' }
+  if (report.value?.layer === 'static')
+    return { label: 'est', title: 'Estimated from the page HTML. Measure performance with Lighthouse in Chrome DevTools.' }
+  return null
+})
+
+async function allowAllSites(): Promise<void> {
+  if (await host.requestAccess?.())
+    void runAudit()
+}
 </script>
 
 <template>
@@ -169,12 +182,13 @@ const layerLabel = computed(() => report.value?.layer === 'static'
           v-model="pageInput"
           class="page-input mono"
           type="text"
-          placeholder="/about"
+          :placeholder="host.typedPages ? '/about' : 'This tab'"
+          :readonly="!host.typedPages"
           spellcheck="false"
           autocomplete="off"
         >
         <button
-          v-if="host.followPage"
+          v-if="host.followPage && host.typedPages"
           type="button"
           class="follow"
           :aria-pressed="follow"
@@ -186,7 +200,7 @@ const layerLabel = computed(() => report.value?.layer === 'static'
           <span class="sr-only">Follow the page in view</span>
         </button>
       </form>
-      <div class="devices" role="radiogroup" aria-label="Device">
+      <div v-if="host.devices" class="devices" role="radiogroup" aria-label="Device">
         <button
           v-for="option in DEVICES"
           :key="option"
@@ -239,6 +253,17 @@ const layerLabel = computed(() => report.value?.layer === 'static'
         </button>
       </section>
 
+      <section v-else-if="audit._tag === 'RestrictedPage'" class="notice" role="status">
+        <p>Chrome does not let extensions read this page. Open a website to audit it.</p>
+      </section>
+
+      <section v-else-if="audit._tag === 'PermissionRequired'" class="notice" role="status">
+        <p><strong>Allow Unlighthouse to read this tab.</strong> Click the toolbar button to audit this tab once, or allow every site to audit each page you open.</p>
+        <button v-if="host.requestAccess" type="button" class="button" @click="allowAllSites">
+          Allow every site
+        </button>
+      </section>
+
       <section v-else-if="audit._tag === 'ChromeMissing'" class="notice notice--error" role="alert">
         <p v-if="audit.executablePath">
           <strong>Chrome not found at <code>{{ audit.executablePath }}</code>.</strong> Fix the <code>executablePath</code> option, then audit again.
@@ -277,7 +302,7 @@ const layerLabel = computed(() => report.value?.layer === 'static'
             :key="item.id"
             :category="item"
             :selected="category === item.id"
-            :dev-build="item.id === 'performance' && report.devServer"
+            :tag="item.id === 'performance' ? performanceTag : null"
             @select="selectCategory(item.id)"
           />
         </div>
