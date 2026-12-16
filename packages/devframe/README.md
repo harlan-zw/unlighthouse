@@ -98,6 +98,29 @@ The extension audits the page as it is, the way Lighthouse's snapshot mode does.
 
 The panel waits for the page to load and for the DOM to settle before it reads it. If more content arrives in the next ten seconds, such as a route's data, the panel audits again.
 
+### Releasing to the Chrome Web Store
+
+Each release tag builds the extension, and the release workflow's `chrome-web-store` job uploads it and submits it for review through the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api). It publishes when it passes. The job authenticates without a stored key, through Workload Identity Federation, and skips itself until the repository variables `CWS_WORKLOAD_IDENTITY_PROVIDER` and `CWS_SERVICE_ACCOUNT` exist.
+
+If a submission is already under review, the job stops before uploading. Wait for the review, or select Cancel review in the dashboard, then rerun the job.
+
+One-time setup, with `PROJECT` as a Google Cloud project ID and `NUMBER` as its project number:
+
+```bash
+gcloud services enable chromewebstore.googleapis.com iamcredentials.googleapis.com --project PROJECT
+gcloud iam service-accounts create unlighthouse-cws --project PROJECT
+gcloud iam workload-identity-pools create github --location global --project PROJECT
+gcloud iam workload-identity-pools providers create-oidc unlighthouse --location global --project PROJECT --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository --attribute-condition "assertion.repository == 'harlan-zw/unlighthouse'"
+gcloud iam service-accounts add-iam-policy-binding unlighthouse-cws@PROJECT.iam.gserviceaccount.com --project PROJECT --role roles/iam.workloadIdentityUser --member principalSet://iam.googleapis.com/projects/NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/harlan-zw/unlighthouse
+```
+
+Then add `unlighthouse-cws@PROJECT.iam.gserviceaccount.com` under Account in the Chrome Web Store Developer Dashboard, and set the two repository variables:
+
+```bash
+gh variable set CWS_WORKLOAD_IDENTITY_PROVIDER --repo harlan-zw/unlighthouse --body projects/NUMBER/locations/global/workloadIdentityPools/github/providers/unlighthouse
+gh variable set CWS_SERVICE_ACCOUNT --repo harlan-zw/unlighthouse --body unlighthouse-cws@PROJECT.iam.gserviceaccount.com
+```
+
 ## Coding agents
 
 The `audit-page` function is also an MCP tool. When the host serves MCP (Vite DevTools does), a coding agent can audit a page, read its failing audits and selectors, change the code, and audit again to confirm the score changed.

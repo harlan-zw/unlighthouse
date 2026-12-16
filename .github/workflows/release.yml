@@ -121,6 +121,18 @@ jobs:
             pnpm --dir "$package_dir" pack --out "$RUNNER_TEMP/npm-release/${package_dir##*/}.tgz" --silent
           done
 
+      - name: Pack Chrome extension
+        run: |
+          pnpm --filter @unlighthouse/devframe run build:extension
+          mkdir "$RUNNER_TEMP/chrome-extension"
+          (cd packages/devframe/dist-extension && zip -qr "$RUNNER_TEMP/chrome-extension/unlighthouse-extension.zip" .)
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: chrome-extension-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chrome-extension/unlighthouse-extension.zip
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v7.0.1
         id: tarballs
         with:
@@ -200,3 +212,45 @@ jobs:
             release_flags+=(--prerelease)
           fi
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${release_flags[@]}"
+
+  # Submits the extension to the Chrome Web Store after the npm release. It
+  # runs once the repository variables below exist; see the devframe README.
+  chrome-web-store:
+    needs: [package, release]
+    if: vars.CWS_WORKLOAD_IDENTITY_PROVIDER != ''
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    env:
+      CWS_PUBLISHER_ID: 5cee4552-b325-4dd8-928a-ec17fac64c57
+      CWS_ITEM_ID: neaagchekgnnkfconkkdefbbgkdefeea
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.package.outputs.tag_commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: chrome-extension-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chrome-extension
+
+      - name: Authenticate to Google without a key
+        id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.CWS_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: v24
+          package-manager-cache: false
+
+      - name: Upload and submit for review
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: node packages/devframe/scripts/publish-extension.ts "$RUNNER_TEMP/chrome-extension/unlighthouse-extension.zip"
