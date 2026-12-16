@@ -90,6 +90,9 @@ catalogs:
     obuild:
       specifier: ^0.4.45
       version: 0.4.45
+    parse5-sax-parser:
+      specifier: 8.0.1
+      version: 8.0.1
     publint:
       specifier: ^0.3.25
       version: 0.3.25
@@ -488,7 +491,7 @@ importers:
         specifier: 'catalog:'
         version: 26.6.6
       parse5-sax-parser:
-        specifier: 8.0.1
+        specifier: 'catalog:'
         version: 8.0.1
       vitest:
         specifier: 'catalog:'

@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "parse5-sax-parser": "8.0.1",
+    "parse5-sax-parser": "catalog:",
     "vitest": "catalog:"
   }
 }
