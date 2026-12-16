@@ -90,3 +90,38 @@ it('rechecks a reverted page using only this project’s bot history', async () 
     request: read({ ...bot, type: 'User' }),
   })).toEqual(['/'])
 })
+
+it('keeps a previously reported path exact even with a different linked slash', async () => {
+  const saved = Buffer.from(JSON.stringify({
+    run: '8',
+    rows: [
+      ['/pricing', 'title'],
+    ],
+  })).toString('base64')
+  const user = { login: 'github-actions[bot]', type: 'Bot' }
+  const body = `<!-- unlighthouse:preview:shop:${saved} -->`
+  const paths = await chooseRoutes({
+    origin,
+    html: '<a href="/pricing/">',
+    project: 'shop',
+    pull: 9,
+    request: async path => path.startsWith('/issues/')
+      ? [
+          { user, body },
+        ]
+      : [
+          { filename: 'pages/pricing.vue', status: 'modified' },
+        ],
+  })
+  expect(paths).toEqual(['/', '/pricing'])
+})
+
+it('skips SSR links when sampling a build and preserves explicit paths', async () => {
+  const options = {
+    origin,
+    html: '<a href="/docs"><a href="/intro"><a href="/tools"><a href="/releases">',
+    built: async (path: string) => ['/tools', '/releases'].includes(path),
+  }
+  expect(await chooseRoutes(options)).toEqual(['/', '/tools', '/releases'])
+  expect(await chooseRoutes({ ...options, paths: '/docs' })).toEqual(['/docs'])
+})

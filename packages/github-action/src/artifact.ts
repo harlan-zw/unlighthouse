@@ -40,7 +40,7 @@ function mark(category?: keyof typeof categories) {
       ].map((color, i) => spark(color, 76 + i * 26, 54, 98)).join('')
   return `<svg aria-hidden="true" class="${category ? 'star' : 'mark'}" viewBox="0 0 256 256">${paths}</svg>`
 }
-function result(value: boolean | 'notApplicable' | null) {
+function result(label: 'Base' | 'Build' | 'Preview', value: boolean | 'notApplicable' | null) {
   const [name, state] = value === true
     ? ['Passed', 'pass'] as const
     : value === false
@@ -51,7 +51,7 @@ function result(value: boolean | 'notApplicable' | null) {
             : 'Not applicable',
           'other',
         ] as const
-  return `<span class="outcome ${state}">${glyph(state)}${name}</span>`
+  return `<span class="outcome ${state}" data-label="${label}">${glyph(state)}${name}</span>`
 }
 function fix(text: string) {
   return text.replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>')
@@ -64,7 +64,8 @@ const labels = {
   other: 'Uncompared',
 }
 export function renderArtifact(ctx: Context, report: Report, findings?: Finding[]) {
-  if (!ctx.base || ![ctx.base, ctx.sha].every(sha => /^[0-9a-f]{40}$/.test(sha))
+  const baseline = report.baseline ?? ctx.base
+  if (!baseline || ![baseline, ctx.sha].every(sha => /^[0-9a-f]{40}$/.test(sha))
     || !Number.isSafeInteger(ctx.number) || ctx.number < 1 || !/^[\w.-]+\/[\w.-]+$/.test(ctx.repository)) {
     throw new Error('Invalid revision or pull request.')
   }
@@ -130,13 +131,16 @@ export function renderArtifact(ctx: Context, report: Report, findings?: Finding[
           : 'No change'
     return `<label><input type="checkbox" value="${id}">${mark(id as keyof typeof categories)}<span>${name}<small class="${changes ? 'danger' : ''}">${summary}</small></span></label>`
   }).join('')
+  const current = report.source === 'build'
+    ? 'Build'
+    : 'Preview'
   const list = rows.map((r, index) => `<details class="row ${r.category} ${r.group}" ${!index && regressions
     ? 'open'
     : ''}>
     <summary><span class="label">${mark(r.category)}<span>${r.now === false
       ? r.issue
       : r.label}<small>${categories[r.category]} · <code>${r.path}</code></small></span></span>
-    ${result(r.was)}${result(r.now)}${glyph('expand')}</summary>
+    ${result('Base', r.was)}${result(current, r.now)}${glyph('expand')}</summary>
     <div class="info"><span>${r.now === false
       ? fix(r.fix)
       : r.now === true
@@ -160,17 +164,15 @@ export function renderArtifact(ctx: Context, report: Report, findings?: Finding[
 <title>Unlighthouse · ${title} · #${ctx.number}</title><style>${css}.row{display:none}${rules}</style></head>
 <body><main><header><strong>${mark()}Unlighthouse</strong><span>${ctx.repository} <b>#${ctx.number}</b></span></header>
 <section class="headline"><div><h1>${title}</h1><div class="context">${glyph('mobile')}Mobile HTML <i>·</i> ${report.complete} of ${report.total} routes compared</div></div>
-<div class="revisions">${glyph('commit')}<code>${ctx.base.slice(0, 7)}</code> → <code>${ctx.sha.slice(0, 7)}</code></div></section>
+<div class="revisions">${glyph('commit')}<code>${baseline.slice(0, 7)}</code> → <code>${ctx.sha.slice(0, 7)}</code></div></section>
 <div class="categories" role="group" aria-label="Filter by category">${byCategory}</div>
 <div class="toolbar"><div class="tabs" role="radiogroup" aria-label="Filter checks">${groups}</div></div>
-<section class="results" aria-label="Check changes"><div class="columns"><span>Check</span><span>Base</span><span>${report.source === 'build'
-  ? 'Build'
-  : 'Preview'}</span></div>${list}
+<section class="results" aria-label="Check changes"><div class="columns"><span>Check</span><span>Base</span><span>${current}</span></div>${list}
 <p class="empty">No matching checks. Change the status or deselect a category.</p></section>
 <footer><span>${keys.length} checks per route · Initial HTML</span><details><summary>Measurement details</summary>
 <p>Unlighthouse compares the initial HTML before JavaScript runs. It does not measure page speed.</p>
-<p>New issues passed on the base and failed on this revision. Existing issues failed on both. Uncompared checks lack an applicable result on one or both versions.</p>
-<p>Base <code>${ctx.base}</code><br>Head <code>${ctx.sha}</code></p></details></footer></main></body></html>`
+<p>New issues passed on the base and failed on this revision. Existing issues failed on both. Fixed checks failed earlier in this PR and now pass. Uncompared means a result was unavailable or the check did not apply.</p>
+<p>Base <code>${baseline}</code><br>Head <code>${ctx.sha}</code></p></details></footer></main></body></html>`
   return html
 }
 

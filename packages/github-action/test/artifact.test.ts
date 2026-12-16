@@ -176,3 +176,13 @@ it('reports the same tracked fixes after reverting a PR to a passing base', asyn
   expect(html.match(/class="row \w+ fixed"/g)).toHaveLength(3)
   expect(html).toContain('Failed earlier in this PR.')
 })
+
+it('labels the actual snapshot even when it predates the PR base', () => {
+  const revision = 'e'.repeat(40)
+  const html = renderArtifact(ctx, compareHtml([page], {
+    pages: [page],
+    revision,
+  }).report)
+  expect(html).toContain(revision)
+  expect(html).not.toContain(ctx.base)
+})
