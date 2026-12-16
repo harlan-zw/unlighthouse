@@ -16,9 +16,9 @@ inputs:
     description: Directory of prerendered HTML files, relative to working-directory.
     required: false
   paths:
-    description: Comma-separated page paths to check in build-dir or on the preview, such as /,/docs,/pricing.
+    description: Automatically choose up to three routes, or supply comma-separated paths to override selection.
     required: false
-    default: /
+    default: auto
   baseline:
     description: Reviewed HTML snapshot file or auto to compare a Vercel preview with the deployed PR base.
     required: false
@@ -108,7 +108,7 @@ runs:
         if [[ -n "$UNLIGHTHOUSE_BUILD_DIR" || -n "$UNLIGHTHOUSE_PREVIEW_URL" ]]; then
           if [[ "$UNLIGHTHOUSE_BASELINE" != auto ]]; then unset GITHUB_TOKEN; fi
           bash "$GITHUB_ACTION_PATH/src/run-html.sh"
-        elif [[ -n "$UNLIGHTHOUSE_BASELINE" || "$UNLIGHTHOUSE_PATHS" != "/" ]]; then
+        elif [[ -n "$UNLIGHTHOUSE_BASELINE" || "$UNLIGHTHOUSE_PATHS" != auto ]]; then
           echo "::error::Set build-dir or preview-url to use paths or baseline."
           exit 1
         else

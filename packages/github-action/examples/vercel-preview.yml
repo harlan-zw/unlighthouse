@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   preview:
-    name: Unlighthouse · /
+    name: Unlighthouse preview
     if: github.event.client_payload.environment == 'preview'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -20,8 +20,6 @@ jobs:
         id: check
         with:
           baseline: auto
-          # If you change this path, update the job name above.
-          paths: /
   comment:
     needs: preview
     if: needs.preview.outputs.report != ''

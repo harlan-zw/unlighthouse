@@ -1,7 +1,7 @@
 import type { Request } from './html-github.ts'
 import type { Check, Report } from './html-report.ts'
 import { currentPull, findPull } from './html-github.ts'
-import { categories, checks, isRoute, keys, profile } from './html-report.ts'
+import { categories, checkResult, checks, isRoute, keys, profile } from './html-report.ts'
 
 interface Context {
   repository: string
@@ -11,6 +11,7 @@ interface Context {
   base?: string
   project?: string
   app?: string
+  publish?: (ctx: Context, report: Report) => Promise<number>
 }
 
 interface Comment { id: number, body: string, user: { login: string, type: string } }
@@ -38,6 +39,16 @@ function parseReport(input: string): Report {
     if (typeof page?.path !== 'string' || !isRoute(page.path) || seen.has(page.path)
       || !keys.every(key => states.has(page[key]))) {
       throw new Error('Invalid page in Unlighthouse HTML report.')
+    }
+    if (page.evidence !== undefined) {
+      for (const key of keys) {
+        const pair = page.evidence?.[key]
+        if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(value => value === null || value === 'notApplicable' || typeof value === 'boolean'))
+          throw new Error('Invalid check evidence.')
+        const [was, now] = pair
+        if (page[key] !== checkResult(was, now))
+          throw new Error('Inconsistent check evidence.')
+      }
     }
     seen.add(page.path)
   }
@@ -235,14 +246,30 @@ export async function updateComment(ctx: Context, input: string, request: Reques
   const { rows, first } = findings(report, ctx, previous)
   if (!rows.length)
     return
-  const body = render(ctx, report, rows, first)
-  if (body === previous?.body)
+  async function current() {
+    const pr = await request(`/pulls/${ctx.number}`) as Parameters<typeof currentPull>[0]
+    return pr.state === 'open' && pr.head.sha === ctx.sha
+      && (!ctx.base || (currentPull(pr, ctx.repository, ctx.sha) && pr.number === ctx.number && pr.base.sha === ctx.base))
+  }
+  let body = render(ctx, report, rows, first)
+  if (body === previous?.body && !ctx.publish)
     return
-  const pr = await request(`/pulls/${ctx.number}`) as Parameters<typeof currentPull>[0]
-  if (pr.state !== 'open' || pr.head.sha !== ctx.sha)
+  if (!await current())
     return
-  if (ctx.base && (!currentPull(pr, ctx.repository, ctx.sha) || pr.number !== ctx.number || pr.base.sha !== ctx.base))
-    return
+  if (ctx.publish && ctx.base && report.pages.length && report.pages.every(page => page.evidence)) {
+    try {
+      const number = await ctx.publish(ctx, report)
+      const url = `https://github.com/${ctx.repository}/pull/${ctx.number}/artifacts/${number}`
+      body += `\n\n**[View report](${url})** &nbsp;·&nbsp; [Enable PR artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts)`
+    }
+    catch (error) {
+      console.warn('::warning::Could not attach the Unlighthouse report. Keeping the comment.', error instanceof Error
+        ? error.message
+        : 'Unknown error')
+    }
+    if (body === previous?.body || !await current())
+      return
+  }
   if (previous)
     await request(`/issues/comments/${previous.id}`, 'PATCH', body)
   else

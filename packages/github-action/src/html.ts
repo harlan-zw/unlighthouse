@@ -1,6 +1,6 @@
-import type { Check, Report, Result } from './html-report.ts'
+import type { Check, Evidence, Observation, Report, Result } from './html-report.ts'
 import { z } from 'zod'
-import { checks, isRoute, keys, mapChecks, profile } from './html-report.ts'
+import { checkResult, checks, isRoute, keys, mapChecks, profile } from './html-report.ts'
 
 // Only static paths have a one-to-one mapping to files. Keep trailing slashes significant.
 const route = z.string().refine(isRoute)
@@ -13,7 +13,7 @@ export function parsePaths(input: string) {
   return result.data
 }
 
-export type Page = { path: string } & Record<Check, boolean | 'notApplicable' | null>
+export type Page = { path: string } & Record<Check, Observation>
 
 export function completePage(page: Page) {
   return keys.every(key => page[key] !== null)
@@ -64,6 +64,8 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
       path: page.path,
       ...mapChecks<Result>(() => 'unknown'),
     }
+    if (baseline)
+      row.evidence = mapChecks<Evidence[Check]>(key => [before?.[key] ?? null, page[key]])
     rows.push(row)
     if (baseline && !before)
       details.push(`- \`${page.path}\` · No matching baseline page`)
@@ -73,11 +75,7 @@ export function compareHtml(pages: Page[], baseline: { pages: Page[] } | null | 
     for (const key of keys) {
       const now = page[key]
       const was = before?.[key]
-      if (typeof now === 'boolean' && typeof was === 'boolean') {
-        row[key] = now
-          ? 'passed'
-          : was ? 'new' : 'existing'
-      }
+      row[key] = checkResult(was, now)
       const label = `- \`${page.path}\` · ${checks[key].label}`
       if (was === null)
         details.push(`${label} · Baseline unavailable`)
