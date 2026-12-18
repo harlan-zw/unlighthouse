@@ -10,6 +10,7 @@ import type {
 } from './types'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseScanId } from '@unlighthouse/contracts'
@@ -50,12 +51,30 @@ function injectRuntimeScripts(html: string, prefix: string, inlineScript: string
 
   if (prefix) {
     html = html
-      .replace(/(href|src)="\/assets\/(.*?)"/g, `$1="${prefix}assets/$2"`)
-      .replace(/(href|src)="\/_nuxt\/(.*?)"/g, `$1="${prefix}_nuxt/$2"`)
-      .replace(/(href|src)="\/_fonts\/(.*?)"/g, `$1="${prefix}_fonts/$2"`)
+      .replace(/(href|src)="\/(?!\/)/g, `$1="${prefix}`)
+      .replace(/(<script type="importmap">[^<]*)/g, importMap => importMap.replace(/"\/_nuxt\//g, `"${prefix}_nuxt/`))
+      .replace(/(window\.__NUXT__\.config=\{.*?\bapp:\{baseURL:)"\/"/, `$1${JSON.stringify(prefix)}`)
   }
 
   return html
+}
+
+async function rewriteRootUrls(root: string): Promise<void> {
+  const nuxtDir = join(root, '_nuxt')
+  const cssFiles = existsSync(nuxtDir)
+    ? (await readdir(nuxtDir)).filter(name => name.endsWith('.css'))
+    : []
+  await Promise.all(cssFiles.map(async (name) => {
+    const path = join(nuxtDir, name)
+    const css = await readFile(path, 'utf-8')
+    await writeFile(path, css.replace(/url\((["']?)\/_nuxt\//g, 'url($1./'), 'utf-8')
+  }))
+
+  const manifestPath = join(root, 'site.webmanifest')
+  if (existsSync(manifestPath)) {
+    const manifest = await readFile(manifestPath, 'utf-8')
+    await writeFile(manifestPath, manifest.replace(/("src":\s*")\/(?!\/)/g, '$1./'), 'utf-8')
+  }
 }
 
 /**
@@ -91,6 +110,8 @@ export async function generateClient(options: GenerateClientOptions = {}, deps: 
     const html = await readFile(path, 'utf-8')
     await writeFile(path, injectRuntimeScripts(html, prefix, inlineScript), 'utf-8')
   }))
+  if (prefix)
+    await rewriteRootUrls(runtimeSettings.generatedClientPath)
 
   // Resolve current scan via runtimeSettings; absent → empty payload.
   const scanId = runtimeSettings.currentScanId
