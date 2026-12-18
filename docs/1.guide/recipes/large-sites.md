@@ -22,10 +22,10 @@ relatedPages:
 
 Scan websites with thousands of pages efficiently. Unlike single-page tools like PageSpeed Insights, Unlighthouse handles large sites with smart sampling, parallel scanning, and configurable limits.
 
-- **Automatic discovery** - Finds all pages via sitemap and crawling
-- **Smart sampling** - Tests representative pages from each template
-- **Parallel scanning** - Multiple Chrome instances for speed
-- **Aggregated results** - Site-wide scores and insights
+- **Automatic discovery**: Finds all pages via sitemap and crawling
+- **Smart sampling**: Tests representative pages from each template
+- **Parallel scanning**: Multiple Chrome instances for speed
+- **Aggregated results**: Site-wide scores and insights
 
 Unlighthouse includes smart defaults for large sites. Understanding these helps balance completeness with performance.
 
@@ -59,7 +59,7 @@ integration API, Unlighthouse will automatically provide this information.
 
 Using the CLI you should follow the [providing route definitions](/guide/guides/route-definitions) guide.
 
-Note: When no route definitions are provided it will match based on URL fragments, i.e `/blog/post-slug-3` will be
+Note: When no route definitions are provided it will match based on URL path segments, i.e `/blog/post-slug-3` will be
 mapped to
 `blog-slug`.
 

@@ -78,12 +78,25 @@ export default defineUnlighthouseConfig({
 
 ### Viewport Settings
 
+Unlighthouse overwrites `puppeteerOptions.defaultViewport` from `scanner.device` and `lighthouseOptions.screenEmulation` during config resolution. To use custom dimensions, override both in `hooks['resolved-config']`:
+
 ```ts
 export default defineUnlighthouseConfig({
-  puppeteerOptions: {
-    defaultViewport: {
-      width: 1920,
-      height: 1080,
+  hooks: {
+    'resolved-config': (config) => {
+      config.lighthouseOptions.screenEmulation = {
+        mobile: false,
+        width: 1920,
+        height: 1080,
+        deviceScaleFactor: 1,
+        disabled: false,
+      }
+      config.puppeteerOptions.defaultViewport = {
+        width: 1920,
+        height: 1080,
+        deviceScaleFactor: 1,
+        isMobile: false,
+      }
     },
   },
 })

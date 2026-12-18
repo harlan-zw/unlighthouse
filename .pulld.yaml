@@ -2,6 +2,8 @@
 # Enables Stage 0 PR Gate, shadow Stage 1 Direction scoring, live Stage 2
 # bundle-cpu checks across packages, and visual-ui checks on the client UI.
 version: 1
+preset: strict
+prConformance: true
 
 review:
   roles:

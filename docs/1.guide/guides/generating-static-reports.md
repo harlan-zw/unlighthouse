@@ -1,6 +1,6 @@
 ---
 title: "Generate Lighthouse Reports"
-description: "Generate static Lighthouse reports for your entire site. Export as HTML, CSV, or JSON. Deploy to Netlify, CloudFlare, or any static host."
+description: "Generate static Lighthouse reports for your entire site. Export as HTML, CSV, or JSON. Deploy to Netlify, Cloudflare, or any static host."
 keywords:
   - lighthouse report
   - lighthouse html report
@@ -78,22 +78,22 @@ If you want to preview the static report you can run `npx sirv-cli .unlighthouse
 
 Note: You will need to host your site using a web server.
 
-### CloudFlare Pages Example
+### Cloudflare Pages Example
 
-You should create a CloudFlare Pages site using [Direct Upload](https://developers.cloudflare.com/pages/platform/direct-upload/).
+You should create a Cloudflare Pages site using [Direct Upload](https://developers.cloudflare.com/pages/platform/direct-upload/).
 
-You will use the [wrangler](https://developers.cloudflare.com/pages/platform/using-wrangler) CLI to upload the static report.
+You will use the [Wrangler CLI](https://developers.cloudflare.com/pages/get-started/direct-upload/#wrangler-cli) to upload the static report.
 
-You will need to init wrangler and configure it for your requirements.
+Create a Pages project with Wrangler. Replace `my-static-report` with your project name in both commands.
 
 ```bash
-wrangler init
+wrangler pages project create my-static-report
 ```
 
-You can then run the following command to generate the static report and upload it to CloudFlare Pages.
+You can then run the following command to generate the static report and upload it to Cloudflare Pages.
 
 ```bash
-unlighthouse-ci --site www.example.com --build-static && wrangler pages publish .unlighthouse
+unlighthouse-ci --site www.example.com --build-static && wrangler pages deploy .unlighthouse --project-name my-static-report
 ```
 
 ### GitHub Actions & Netlify Example
@@ -114,8 +114,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22' # Requires Node.js >= 22.18.0
+
       - name: Install Dependencies
-        run: npm add -g @unlighthouse/cli
+        run: npm install -g @unlighthouse/cli
 
       - name: Unlighthouse assertions and client
         run: unlighthouse-ci --site <your-site> --build-static

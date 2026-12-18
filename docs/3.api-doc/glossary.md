@@ -28,19 +28,20 @@ A route definition maps page files (Vue components, markdown files, etc.) to the
 
 The page component has multiple representations:
 
-1. _static route_ - name matches the path (/about.vue -> /about/),
-2. _dynamic route_ - a query is used to generate a set of paths (/posts/:id.vue -> /posts/my-first-post/)
-3. _catch-all route_ where any missed paths will be caught (/404.vue -> /some-missing-page)
+1. _static route_: name matches the path (/about.vue -> /about/)
+2. _dynamic route_: a query is used to generate a set of paths (/posts/:id.vue -> /posts/my-first-post/)
+3. _catch-all route_: where any missed paths will be caught (/404.vue -> /some-missing-page)
 
 Additional meta-data is provided to give more context of how the mapping behaves, such as which layout to use, which
 asset chunk it belongs to.
 
-Different frameworks represent routes differently, This one is based on Nuxt.js
+Different frameworks represent routes differently. This one is based on Nuxt.js
 
 ```ts
 export interface RouteDefinition {
   name: string
   path: string
+  file?: string
   component?: string
   componentBaseName?: string
   chunkName?: string
@@ -75,7 +76,7 @@ export interface Provider {
 
 ### Route Report
 
-A fairly rigid representation of the puppeteer cluster task results (`extractHtmlPayload`, `runLighthouseTask`),
+A fairly rigid representation of the puppeteer cluster task results (`inspectHtmlTask`, `runLighthouseTask`),
 combined with the normalised route.
 
 ```ts
@@ -84,6 +85,10 @@ export interface UnlighthouseRouteReport {
    * The mapping of tasks with their status.
    */
   tasks: Record<UnlighthouseTask, UnlighthouseTaskStatus>
+  /**
+   * Track how long tasks are taking.
+   */
+  tasksTime?: Partial<Record<UnlighthouseTask, number>>
   /**
    * Path to where the artifacts from a URL scan are saved.
    */
@@ -109,10 +114,12 @@ export interface UnlighthouseRouteReport {
    */
   seo?: {
     alternativeLangDefault?: string
+    alternativeLangDefaultHtml?: string
     title?: string
     description?: string
     internalLinks?: number
     externalLinks?: number
+    htmlSize?: number
     favicon?: string
     og?: {
       description?: string
@@ -203,7 +210,7 @@ For example, different frameworks will resolve files that contain substitutes
 (for example `/posts/[post].vue` may work in one framework but not another).
 
 ```ts
-export interface MockRouter { match: (path: string) => RouteDefinition }
+export interface MockRouter { match: (path: string) => RouteDefinition | false }
 ```
 
 ## Worker
@@ -226,9 +233,9 @@ See [cluster.task(fn)](https://github.com/thomasdondorf/puppeteer-cluster) for m
 export type UnlighthouseTask = 'inspectHtmlTask' | 'runLighthouseTask'
 
 /**
- * Each task ran by unlighthouse (extractHtmlPayload, runLighthouseTask) has a specific status which we can expose.
+ * Each task run by unlighthouse (inspectHtmlTask, runLighthouseTask) has a specific status which we can expose.
  */
-export type UnlighthouseTaskStatus = 'waiting' | 'in-progress' | 'completed' | 'failed'
+export type UnlighthouseTaskStatus = 'waiting' | 'in-progress' | 'completed' | 'failed' | 'ignore' | 'failed-retry'
 ```
 
 ## Client
@@ -247,6 +254,10 @@ export interface UnlighthouseColumn {
    */
   label: string
   /**
+   * Display the column header icon as a warning.
+   */
+  warning?: boolean
+  /**
    * If the user hovers over the label they'll see a tooltip for extra context.
    */
   tooltip?: string
@@ -260,10 +271,12 @@ export interface UnlighthouseColumn {
   key?: string
   /**
    * Column sizing definition, needed for a responsive UI.
+   *
+   * @default 2
    */
-  cols?: Partial<Record<WindiResponsiveClasses, number>>
+  cols?: number
   /**
-   * Can the column can be sorted?
+   * Can the column be sorted?
    *
    * @default false
    */
