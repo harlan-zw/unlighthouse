@@ -5,6 +5,7 @@ import { Toaster } from 'vue-sonner'
 import SidebarShell from '~/components/SidebarShell.vue'
 
 const colorMode = useColorMode()
+const { baseURL } = useRuntimeConfig().app
 const route = useRoute()
 const useIdFunction = () => useId()
 // Keep the shell mounted when site, scan, and agent content changes layouts.
@@ -20,6 +21,42 @@ useHead({
   htmlAttrs: { class: 'dashboard-theme' },
   meta: [
     { name: 'theme-color', content: themeColor },
+  ],
+  // Same keys as `app.head` in nuxt.config, so these replace the root-relative links once the base URL is known.
+  link: [
+    {
+      key: 'favicon-svg',
+      rel: 'icon',
+      type: 'image/svg+xml',
+      href: `${baseURL}favicon.svg`,
+    },
+    {
+      key: 'favicon-ico',
+      rel: 'icon',
+      href: `${baseURL}favicon.ico`,
+      sizes: '32x32',
+    },
+    {
+      key: 'icon-16',
+      rel: 'icon',
+      type: 'image/png',
+      href: `${baseURL}icon-16x16.png`,
+      sizes: '16x16',
+    },
+    {
+      key: 'icon-32',
+      rel: 'icon',
+      type: 'image/png',
+      href: `${baseURL}icon-32x32.png`,
+      sizes: '32x32',
+    },
+    {
+      key: 'apple-touch-icon',
+      rel: 'apple-touch-icon',
+      href: `${baseURL}apple-touch-icon.png`,
+      sizes: '180x180',
+    },
+    { key: 'manifest', rel: 'manifest', href: `${baseURL}site.webmanifest` },
   ],
 })
 
