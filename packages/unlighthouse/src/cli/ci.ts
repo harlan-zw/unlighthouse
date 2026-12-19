@@ -132,10 +132,15 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
           const budget = typeof configuredBudget === 'number'
             ? configuredBudget
             : configuredBudget?.[category as keyof typeof configuredBudget]
-          if (typeof result.score === 'number' && Number.isFinite(result.score)
-            && typeof budget === 'number' && Number.isFinite(budget) && result.score * 100 < budget) {
+          if (typeof result.score !== 'number' || !Number.isFinite(result.score)
+            || typeof budget !== 'number' || !Number.isFinite(budget)) {
+            continue
+          }
+          // 0.57 * 100 is 56.99999999999999, which would fail a budget of 57.
+          const score = Math.round(result.score * 10_000) / 100
+          if (score < budget) {
             budgetFailed = true
-            logger.error(`${r.path} scored ${result.score * 100} for ${category}. Required score: ${budget}.`)
+            logger.error(`${r.path} scored ${score} for ${category}. Required score: ${budget}.`)
           }
         }
         if (!reporter)

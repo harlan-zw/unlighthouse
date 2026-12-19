@@ -236,6 +236,21 @@ describe('runCi', () => {
     expect(state.generated).toHaveBeenCalled()
   })
 
+  it.each([
+    { score: 0.29, budget: 29, code: 0 },
+    { score: 0.57, budget: 57, code: 0 },
+    { score: 0.58, budget: 58, code: 0 },
+    { score: 0.56, budget: 57, code: 1 },
+    { score: 0.565, budget: 57, code: 1 },
+  ])('exits $code for a score of $score against a budget of $budget', async ({ score, budget, code }) => {
+    state.score = score
+    state.budget = budget
+    expect(await runCi({
+      argv: ['node', 'ci'],
+      env: {},
+    })).toBe(code)
+  })
+
   it('applies only configured category budgets', async () => {
     state.score = 0
     state.budget = { seo: 90 }
