@@ -38,16 +38,19 @@ export function parseRobotsTxt(s: string) {
   }
   // read the contents
   for (const line of s.split('\n')) {
-    const sepIndex = line.indexOf(':')
+    // drop comments, whole-line or trailing
+    const commentIndex = line.indexOf('#')
+    const content = commentIndex === -1 ? line : line.substring(0, commentIndex)
+    const sepIndex = content.indexOf(':')
     // may not exist for comments
     if (sepIndex === -1)
       continue
-    // get the rule, pop before the first :
-    const rule = line.substring(0, sepIndex).trim()
-    const val = line.substring(sepIndex + 1).trim()
+    // get the rule, pop before the first :, directive names are case-insensitive
+    const rule = content.substring(0, sepIndex).trim().toLowerCase()
+    const val = content.substring(sepIndex + 1).trim()
 
     switch (rule) {
-      case 'User-agent':
+      case 'user-agent':
         if (createNewGroup) {
           groups.push({
             ...currentGroup,
@@ -64,18 +67,18 @@ export function parseRobotsTxt(s: string) {
         }
         currentGroup.userAgent.push(val)
         break
-      case 'Allow':
+      case 'allow':
         currentGroup.allow.push(val)
         createNewGroup = true
         break
-      case 'Disallow':
+      case 'disallow':
         currentGroup.disallow.push(val)
         createNewGroup = true
         break
-      case 'Sitemap':
+      case 'sitemap':
         sitemaps.push(val)
         break
-      case 'Host':
+      case 'host':
         currentGroup.host = val
         break
     }

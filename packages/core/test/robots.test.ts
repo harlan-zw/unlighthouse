@@ -675,4 +675,20 @@ Sitemap: https://armeriameschieri.com/sitemap.xml
     expect(matchPathToRule('/cart', rules).allow).toBeFalsy()
     expect(matchPathToRule('/my-product', rules).allow).toBeTruthy()
   })
+
+  it('treats directive names as case-insensitive', () => {
+    const parsed = parseRobotsTxt('user-agent: *\ndisallow: /private/\nallow: /private/public\nsitemap: https://example.com/sitemap.xml\n')
+    expect(parsed.sitemaps).toEqual(['https://example.com/sitemap.xml'])
+    expect(parsed.groups).toHaveLength(1)
+    expect(parsed.groups[0].userAgent).toEqual(['*'])
+    expect(parsed.groups[0].disallow).toEqual(['/private/'])
+    expect(matchPathToRule('/private/x', parsed.groups[0]._rules).allow).toBeFalsy()
+  })
+
+  it('ignores trailing comments on directives', () => {
+    const parsed = parseRobotsTxt('User-agent: * # all bots\nDisallow: /admin/ # keep out\nSitemap: https://example.com/sitemap.xml # main\n')
+    expect(parsed.groups[0].userAgent).toEqual(['*'])
+    expect(parsed.groups[0].disallow).toEqual(['/admin/'])
+    expect(parsed.sitemaps).toEqual(['https://example.com/sitemap.xml'])
+  })
 })
