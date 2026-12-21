@@ -3,6 +3,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion-v'
 import { ConfigProvider } from 'reka-ui'
 import { Toaster } from 'vue-sonner'
 import SidebarShell from '~/components/SidebarShell.vue'
+import { faviconApiBaseKey } from '../layers/design-system/app/utils/favicon-fallback'
 
 const colorMode = useColorMode()
 const { baseURL } = useRuntimeConfig().app
@@ -59,6 +60,8 @@ useHead({
     { key: 'manifest', rel: 'manifest', href: `${baseURL}site.webmanifest` },
   ],
 })
+
+provide(faviconApiBaseKey, getRuntimeFaviconBase())
 
 usePageTitle()
 </script>

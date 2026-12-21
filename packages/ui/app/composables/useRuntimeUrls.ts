@@ -53,11 +53,32 @@ export function resolveRuntimeWebsocketUrl(
   return rebaseEmbeddedUrl(embedded?.websocketUrl, location, protocol) ?? configuredUrl
 }
 
+/** Static reports have no API to serve favicons, so they resolve to `null`. */
+export function resolveRuntimeFaviconBase(
+  embedded: EmbeddedRuntimeUrls | undefined,
+  location: BrowserLocation,
+  isStatic: boolean,
+): string | null {
+  if (isStatic)
+    return null
+  return rebaseEmbeddedUrl(embedded?.apiUrl, location, location.protocol) ?? '/api'
+}
+
 export function getRuntimeApiUrl(): string {
   const configuredUrl = useRuntimeConfig().public.unlighthouseApiUrl as string
   if (import.meta.server)
     return configuredUrl
   return resolveRuntimeApiUrl(configuredUrl, window.__unlighthouse_payload?.options, window.location)
+}
+
+export function getRuntimeFaviconBase(): string | null {
+  if (import.meta.server)
+    return '/api'
+  return resolveRuntimeFaviconBase(
+    window.__unlighthouse_payload?.options,
+    window.location,
+    Boolean(window.__unlighthouse_static),
+  )
 }
 
 export function getRuntimeWebsocketUrl(): string {

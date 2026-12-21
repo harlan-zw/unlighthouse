@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, useAttrs, useTemplateRef, watch } from 'vue'
+import { computed, inject, ref, useAttrs, useTemplateRef, watch } from 'vue'
 import { useFaviconBacking } from '../../composables/useFaviconBacking'
-import { faviconFallbackInitial, faviconProxyPath, isBlankFaviconSize } from '../../utils/favicon-fallback'
+import { faviconApiBaseKey, faviconFallbackInitial, faviconProxyPath, isBlankFaviconSize } from '../../utils/favicon-fallback'
 
 // Three conditional root branches below (loading / fallback / favicon) mean
 // Vue's automatic single-root attrs fallthrough is unreliable across SSR vs
@@ -23,7 +23,7 @@ defineOptions({ inheritAttrs: false })
  * Accepts a bare hostname, a full URL, or an `sc-domain:` GSC property; all are
  * normalised to a hostname, so callers don't need to pre-strip.
  *
- * Served through `/api/favicon` (same-origin proxy) so the image can be sampled
+ * Served through the API's `/favicon` (same-origin proxy) so the image can be sampled
  * on a canvas for an adaptive contrast tile — see useFaviconBacking. Favicons
  * whose ink would vanish against the current theme (e.g. a black glyph on the
  * dark sidebar) get a `bg-inverted` tile in that theme only; everything else
@@ -60,7 +60,10 @@ const cleanDomain = computed(() =>
     .replace(/\/.*$/, '')
     .trim(),
 )
-const src = computed(() => faviconProxyPath(cleanDomain.value))
+const apiBase = inject(faviconApiBaseKey, '/api')
+const src = computed(() => apiBase === null
+  ? undefined
+  : faviconProxyPath(cleanDomain.value, apiBase))
 
 // Decorative favicons (the caller already shows the site name as text) go
 // `aria-hidden` so the host isn't announced twice; otherwise expose it as an image.
@@ -89,7 +92,7 @@ watch([cleanDomain, faviconImage], () => {
 watch(cleanDomain, () => { failed.value = false })
 
 const initial = computed(() => faviconFallbackInitial(fallbackLabel, cleanDomain.value))
-const showFallback = computed(() => failed.value || !cleanDomain.value)
+const showFallback = computed(() => failed.value || !cleanDomain.value || !src.value)
 
 // We never touch the favicon — it always renders at full size and pops. The
 // contrast fix is purely a background placed *behind* it, which shows through the

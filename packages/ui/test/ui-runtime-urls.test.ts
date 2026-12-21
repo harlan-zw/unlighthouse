@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   resolveRuntimeApiUrl,
+  resolveRuntimeFaviconBase,
   resolveRuntimeWebsocketUrl,
 } from '../app/composables/useRuntimeUrls'
+import { faviconProxyPath } from '../layers/design-system/app/utils/favicon-fallback'
 
 const remoteLocation = {
   host: 'audit.example.com',
@@ -37,6 +39,29 @@ describe('dashboard runtime URLs', () => {
       remoteLocation,
       true,
     )).toBe('')
+  })
+
+  it('requests favicons from the mounted API path', () => {
+    const base = resolveRuntimeFaviconBase(
+      { apiUrl: 'http://localhost:5678/reports/api' },
+      remoteLocation,
+      false,
+    )
+
+    expect(faviconProxyPath('example.com:8443', base!))
+      .toBe('https://audit.example.com/reports/api/favicon?domain=example.com%3A8443&fallback=blank')
+  })
+
+  it('keeps the same-origin favicon proxy without an embedded API URL', () => {
+    expect(resolveRuntimeFaviconBase(undefined, remoteLocation, false)).toBe('/api')
+  })
+
+  it('has no favicon API in static reports', () => {
+    expect(resolveRuntimeFaviconBase(
+      { apiUrl: 'http://localhost:5678/api' },
+      remoteLocation,
+      true,
+    )).toBeNull()
   })
 
   it('falls back to configured URLs when embedded data is malformed', () => {
