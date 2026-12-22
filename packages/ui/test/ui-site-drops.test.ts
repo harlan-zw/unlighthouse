@@ -64,6 +64,32 @@ describe('site drops', () => {
     expect(categoryDrops([])).toEqual([])
   })
 
+  it('does not call a smaller scan a drop', () => {
+    const sized = (day: number, score: number, routes: number) => {
+      const scan = makeScan(day, { performance: score })
+      return {
+        ...scan,
+        summary: { ...scan.summary!, routes, completed: routes },
+      }
+    }
+    expect(categoryDrops([
+      sized(2, 0.6, 50),
+      sized(1, 0.8, 200),
+    ])).toEqual([])
+    expect(categoryDrops([
+      sized(2, 0.6, 180),
+      sized(1, 0.8, 200),
+    ])).toMatchObject([
+      { from: 80, to: 60 },
+    ])
+    expect(categoryDrops([
+      sized(2, 0.6, 3),
+      sized(1, 0.8, 5),
+    ])).toMatchObject([
+      { from: 80, to: 60 },
+    ])
+  })
+
   it('compares only the same devices, scope, and branch', () => {
     const latest = makeScan(9, { performance: 0.5 }, { ciBranch: 'main' })
     const onMain = makeScan(4, { performance: 0.6 }, { ciBranch: 'main' })

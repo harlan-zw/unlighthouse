@@ -45,18 +45,22 @@ async function expand() {
   document.getElementById(optionsId)?.querySelector('button')?.focus()
 }
 
+const device = computed<Device | 'both'>(() => mobile.value && desktop.value
+  ? 'both'
+  : mobile.value
+    ? 'mobile'
+    : 'desktop')
+const maxRoutes = computed(() => limited.value
+  ? ROUTE_LIMIT
+  : false)
+
 function submit(site: string) {
-  const device: Device | [Device, ...Device[]] = mobile.value && desktop.value
-    ? ['mobile', 'desktop']
-    : mobile.value
-      ? 'mobile'
-      : 'desktop'
   void start(site, {
-    device,
+    device: device.value === 'both'
+      ? ['mobile', 'desktop']
+      : device.value,
     mode: 'site',
-    maxRoutes: limited.value
-      ? ROUTE_LIMIT
-      : undefined,
+    maxRoutes: maxRoutes.value,
   })
 }
 </script>
@@ -92,7 +96,7 @@ function submit(site: string) {
         <OptionPill v-model="mobile" label="Mobile" />
         <OptionPill v-model="desktop" label="Desktop" />
         <OptionPill v-model="limited" :label="`Up to ${ROUTE_LIMIT} routes`" />
-        <UiButton purpose="quiet" class="min-h-11 text-muted sm:min-h-9" @click="openRunScan(url)">
+        <UiButton purpose="quiet" class="min-h-11 text-muted sm:min-h-9" @click="openRunScan(url, { device, maxRoutes })">
           All options
         </UiButton>
       </div>

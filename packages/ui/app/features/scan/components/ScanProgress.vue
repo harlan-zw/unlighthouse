@@ -76,6 +76,8 @@ const headline = computed(() => {
       : 'Finding routes'
   }
 })
+// A failed audit is finished too, so the count and the field agree.
+const finished = computed(() => store.scanned + store.failed)
 const counting = computed(() => store.total > 0 && !['starting', 'discovering', 'error'].includes(store.status))
 const timeLeft = computed(() => {
   if (store.status === 'paused' || store.etaMs == null || !counting.value)
@@ -94,7 +96,7 @@ const running = computed(() => [
 
     <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
       <p class="flex items-baseline gap-3">
-        <span v-if="counting" class="text-count text-highlighted">{{ store.scanned }}</span>
+        <span v-if="counting" class="text-count text-highlighted">{{ finished }}</span>
         <span :class="counting ? 'text-base text-muted' : 'text-site text-highlighted'">{{ headline }}</span>
       </p>
       <p class="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-muted">
@@ -108,7 +110,7 @@ const running = computed(() => [
     <ScanField
       v-if="store.total > 0"
       class="mt-7"
-      :done="store.scanned"
+      :scanned="store.scanned"
       :failed="store.failed"
       :running="store.status === 'paused' ? 0 : store.activeAudits.length"
       :total="store.total"
@@ -119,7 +121,7 @@ const running = computed(() => [
       aria-valuemin="0"
       aria-valuemax="100"
       :aria-valuenow="store.percent"
-      :aria-valuetext="`${store.scanned} of ${store.total} audits`"
+      :aria-valuetext="`${finished} of ${store.total} audits, ${store.failed} failed`"
       class="sr-only"
     />
 

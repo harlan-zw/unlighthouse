@@ -4,8 +4,8 @@ export type FieldCell = 'done' | 'failed' | 'running' | 'waiting'
 export const MAX_FIELD_CELLS = 240
 
 export interface ScanFieldInput {
-  /** Finished audits, including failed ones. */
-  done: number
+  /** Audits with a result. The engine counts failed ones apart. */
+  scanned: number
   failed: number
   running: number
   total: number
@@ -24,9 +24,9 @@ export function scanField(input: ScanFieldInput): { cells: FieldCell[], perCell:
   const total = Math.max(0, Math.floor(input.total))
   const perCell = Math.max(1, Math.ceil(total / MAX_FIELD_CELLS))
   const count = Math.ceil(total / perCell)
-  const finished = Math.min(count, Math.floor(input.done / perCell))
   // A failure is never rounded away.
-  const failed = Math.min(finished, Math.ceil(input.failed / perCell))
+  const failed = Math.min(count, Math.ceil(input.failed / perCell))
+  const finished = Math.min(count, Math.max(failed, Math.floor((input.scanned + input.failed) / perCell)))
   const running = Math.min(count - finished, Math.ceil(input.running / perCell))
   const cells = Array.from({ length: count }, (_, index): FieldCell => {
     if (index < finished - failed)

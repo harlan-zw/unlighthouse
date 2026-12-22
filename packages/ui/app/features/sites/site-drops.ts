@@ -21,9 +21,15 @@ function toScore100(score: number): number {
   return Math.round(score * 100)
 }
 
+/** Scores over 50 routes and over 200 routes describe different pages. */
+function similarSize(a: ScanRow, b: ScanRow): boolean {
+  const [small, large] = [a.summary?.completed ?? 0, b.summary?.completed ?? 0].sort((x, y) => x - y) as [number, number]
+  return large - small <= 2 || small / large >= 0.8
+}
+
 /**
  * The newest completed scan and the older ones it can be compared with, newest
- * first. A different device set, scope, or branch measures something else, so
+ * first. A different device set, scope, route count, or branch measures something else, so
  * its scores would show a drop that never happened.
  */
 export function comparableScans(scans: readonly ScanRow[]): ScanRow[] {
@@ -37,6 +43,7 @@ export function comparableScans(scans: readonly ScanRow[]): ScanRow[] {
   return completed
     .filter(scan =>
       scan.mode === latest.mode
+      && similarSize(scan, latest)
       && devicesForScan(scan).sort().join() === devices
       && (!latest.ciBranch || scan.ciBranch === latest.ciBranch))
     .slice(0, TREND_SCANS)

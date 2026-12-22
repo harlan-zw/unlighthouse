@@ -146,13 +146,10 @@ function edit(row: SiteHomeRow) {
       </section>
 
       <section v-if="steady.length" class="mt-10 sm:mt-12" aria-labelledby="steady-sites">
-        <div class="flex min-h-9 items-center justify-between gap-3">
+        <div>
           <h2 id="steady-sites" class="text-sm! font-emphasis text-muted" :class="isStatic && !dropped.length ? 'sr-only' : ''">
             {{ dropped.length ? 'Steady' : 'Sites' }}
           </h2>
-          <UiButton v-if="!isStatic" purpose="quiet" size="sm" class="-mr-2.5 min-h-11 text-muted lg:min-h-9" @click="registry.openAdd()">
-            Add site
-          </UiButton>
         </div>
         <ul class="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <li v-for="row in steady" :key="row.key" class="flex min-w-0">
@@ -165,6 +162,11 @@ function edit(row: SiteHomeRow) {
         </ul>
       </section>
     </template>
+
+    <!-- Outside the lists, so it is there with no sites, or when every site dropped. -->
+    <UiButton v-if="!isStatic && !loadError && !isLoading" purpose="quiet" size="sm" class="mt-4 -ml-2.5 min-h-11 text-muted lg:min-h-9" icon="add" @click="registry.openAdd()">
+      Add site
+    </UiButton>
 
     <SiteFormModal v-if="!isStatic" :registry="registry" />
   </div>

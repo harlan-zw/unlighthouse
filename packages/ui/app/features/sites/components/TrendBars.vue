@@ -122,7 +122,9 @@ function onScrub(row: number, index: number | null) {
               Measure
             </th>
             <th v-for="t in times" :key="t" scope="col">
-              {{ fmtTimestamp(t, 'short') }}
+              {{ fmtTimestamp(t, 'short') }}<template v-if="releases?.get(t)">
+                , {{ releases.get(t) }}
+              </template>
             </th>
           </tr>
         </thead>

@@ -56,7 +56,7 @@ const showScopeBar = computed(() => Boolean(
   || scanMeta.value?.throttle === true
   || scanMeta.value?.ciBranch
   || layerBreakdown.value.label
-  || failedCount.value > 0
+  || (failedCount.value > 0 && !showLiveView.value)
   || (!isStatic && scanIsComplete.value && !currentScanIsActive.value)
   || (hasMultipleDevices.value && scanHasResults.value && !currentScanIsActive.value),
 ))
@@ -133,7 +133,7 @@ const heroCategories = computed<HeroCategory[]>(() =>
         <!-- The only place that names the layer, unless a scan mixed them. -->
         <span v-if="layerBreakdown.label" class="px-1 text-sm text-muted">{{ layerBreakdown.label }}</span>
         <NuxtLink
-          v-if="failedCount > 0"
+          v-if="failedCount > 0 && !showLiveView"
           :to="deviceFilter ? { path: `${scanBase}/routes`, query: { f: 'failed', device: deviceFilter } } : `${scanBase}/routes?f=failed`"
           class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
         >

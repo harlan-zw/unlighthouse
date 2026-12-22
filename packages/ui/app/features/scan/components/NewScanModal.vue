@@ -3,7 +3,7 @@ import NewScanForm from '~/features/scan/components/NewScanForm.vue'
 
 const route = useRoute()
 const isStatic = useIsStatic()
-const { isOpen, prefilledUrl, closeRunScan } = useRunScanModal()
+const { isOpen, prefilledUrl, preset, closeRunScan } = useRunScanModal()
 
 useCloseOnNavigation(() => route.fullPath, () => {
   if (isOpen.value)
@@ -17,6 +17,7 @@ useCloseOnNavigation(() => route.fullPath, () => {
       <NewScanForm
         v-if="isOpen"
         :initial-url="prefilledUrl"
+        :preset="preset ?? undefined"
         in-modal
         focused
         @cancel="closeRunScan"

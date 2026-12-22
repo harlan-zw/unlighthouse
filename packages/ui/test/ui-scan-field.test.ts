@@ -4,7 +4,7 @@ import { fieldColumns, MAX_FIELD_CELLS, scanField } from '../app/features/scan/s
 describe('scan field', () => {
   it('draws one spark per audit', () => {
     expect(scanField({
-      done: 3,
+      scanned: 2,
       failed: 1,
       running: 1,
       total: 6,
@@ -21,9 +21,31 @@ describe('scan field', () => {
     })
   })
 
+  it('draws failures the engine counts apart from results', () => {
+    const count = (cells: string[], state: string) => cells.filter(cell => cell === state).length
+    const some = scanField({
+      scanned: 6,
+      failed: 4,
+      running: 0,
+      total: 10,
+    }).cells
+    expect([
+      count(some, 'done'),
+      count(some, 'failed'),
+      count(some, 'waiting'),
+    ]).toEqual([6, 4, 0])
+    const all = scanField({
+      scanned: 0,
+      failed: 10,
+      running: 0,
+      total: 10,
+    }).cells
+    expect(count(all, 'failed')).toBe(10)
+  })
+
   it('groups a large scan and still shows a single failure', () => {
     const { cells, perCell } = scanField({
-      done: 1200,
+      scanned: 1200,
       failed: 1,
       running: 4,
       total: 2408,
@@ -42,13 +64,13 @@ describe('scan field', () => {
 
   it('stays within bounds before discovery and past the total', () => {
     expect(scanField({
-      done: 0,
+      scanned: 0,
       failed: 0,
       running: 0,
       total: 0,
     }).cells).toEqual([])
     expect(scanField({
-      done: 9,
+      scanned: 9,
       failed: 0,
       running: 3,
       total: 4,
