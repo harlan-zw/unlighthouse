@@ -1,8 +1,9 @@
-/* Unlighthouse Chromatic Strobe surface & primary seam: Warm Chalk (light),
+/* Unlighthouse Chromatic Strobe surface & primary seam: White (light),
    Warm Obsidian (dark), and Signal Emerald primary (zero legacy violet).
+   The sparks are the only colour on the canvas, so light mode is plain white.
    Respects the DS depth ladder:
-   - L0 canvas:   --ui-bg (Warm Chalk #F7F6F2 / Warm Obsidian #07080A)
-   - L1 cards:    --ui-card-bg (--ui-bg-elevated: Warm Paper #FCFBF9 / #11141B)
+   - L0 canvas:   --ui-bg (White #FFFFFF / Warm Obsidian #07080A)
+   - L1 cards:    --ui-card-bg (White with a hairline / --ui-bg-elevated #11141B)
    - L2 emphasis: --ui-card-bg-emphasis (#FFFFFF / lifted obsidian)
    - L3 overlays: --ui-overlay-bg (#FFFFFF / lifted obsidian above L1)
    - Controls:    --ui-input-bg / --ui-control-bg (#FFFFFF light; sunken/elevated dark)
@@ -31,21 +32,22 @@
   --selection-hl: oklch(68% 0.16 160);
   --selection-hl2: oklch(62% 0.17 168);
   --selection-pool: oklch(50% 0.16 164 / 0.45);
-  --ui-bg: #F7F6F2;
-  --ui-bg-sunken: #EFECE6;
-  --ui-bg-muted: #F2EFEA;
-  --ui-bg-elevated: #FCFBF9;
-  --ui-bg-accented: #E6E2D9;
+  --ui-bg: #FFFFFF;
+  --ui-bg-sunken: #F4F4F5;
+  --ui-bg-muted: #F7F7F8;
+  --ui-bg-elevated: #F4F4F5;
+  --ui-bg-accented: #E4E4E7;
   --ui-bg-inverted: #111316;
-  --ui-card-bg: var(--ui-bg-elevated);
-  --ui-card-bg-subtle: color-mix(in oklab, var(--ui-bg-elevated) 65%, var(--ui-bg));
+  --ui-card-radius: 1.25rem;
+  --ui-card-bg: #FFFFFF;
+  --ui-card-bg-subtle: var(--ui-bg-muted);
   --ui-card-bg-emphasis: #FFFFFF;
   --ui-overlay-bg: #FFFFFF;
-  --ui-datalist-bg: var(--ui-bg-elevated);
-  --ui-stat-card-bg: var(--ui-bg-elevated);
-  --ui-stat-legible-bg: var(--ui-bg-elevated);
-  --ui-strip-bg: var(--ui-bg-elevated);
-  --ui-empty-bg: var(--ui-bg-elevated);
+  --ui-datalist-bg: var(--ui-card-bg);
+  --ui-stat-card-bg: var(--ui-card-bg);
+  --ui-stat-legible-bg: var(--ui-card-bg);
+  --ui-strip-bg: var(--ui-card-bg);
+  --ui-empty-bg: var(--ui-bg-muted);
   --ui-input-bg: #FFFFFF;
   --ui-control-bg: #FFFFFF;
   --ui-hover-bg: color-mix(in oklab, var(--ui-bg-accented) 55%, transparent);
@@ -91,6 +93,57 @@
   --ui-table-bg: var(--ui-card-bg);
 }
 
+/* Mona Sans is the plain-figure sibling of the DS default, Hubot Sans, which
+   draws every zero slashed. The type axes match, so the DS roles carry over. */
+:root {
+  --font-sans: 'Mona Sans', sans-serif;
+  --font-display: 'Mona Sans', sans-serif;
+  --font-title: 'Mona Sans', sans-serif;
+}
+
+/* Launch type: the wide Mona Sans cut. It marks what the page is about, once:
+   the page statement and each site name. Dense report pages keep the DS roles. */
+:root {
+  --wght-launch: 440;
+  --wdth-launch: 118%;
+  --size-launch: 2.5rem;
+  --size-site: 1.3125rem;
+}
+
+@media (width >= 40rem) {
+  :root {
+    --size-launch: 3.75rem;
+  }
+}
+
+.dashboard-theme .text-launch {
+  font-variant-numeric: normal;
+  font-size: var(--size-launch);
+  font-weight: var(--wght-launch);
+  font-stretch: var(--wdth-launch);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.dashboard-theme .text-site {
+  font-variant-numeric: normal;
+  font-size: var(--size-site);
+  font-weight: var(--wght-launch);
+  font-stretch: 112%;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.ul-wordmark {
+  font-family: 'Bricolage Grotesque', var(--font-display);
+  font-weight: 800;
+  font-stretch: normal;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 /* Match sticky table headers to their enclosing card or bordered frame so
    headers inside L1 cards do not paint an L0 canvas stripe across the top. */
 [data-ui-card],
@@ -115,7 +168,7 @@
 }
 
 /* Lift UiChip count/status pills inside light-mode cards from L0 bg-default to
-   --ui-control-bg so chips inside Warm Paper cards do not render as beige boxes.
+   --ui-control-bg so chips inside white cards do not render as grey boxes.
    Dark mode keeps bg-default so chips stay distinct from the L1 card fill. */
 :root:not(.dark) [data-ui-card] span.inline-flex.items-center.font-medium.whitespace-nowrap.rounded-md.border.bg-default {
   background-color: var(--ui-control-bg);

@@ -11,6 +11,11 @@ export default defineAppConfig({
       neutral: 'zinc',
       pro: 'emerald',
     },
+    button: {
+      slots: {
+        base: 'rounded-full cursor-pointer disabled:cursor-not-allowed aria-disabled:cursor-not-allowed',
+      },
+    },
     accordion: {
       slots: {
         trigger: 'text-highlighted hover:bg-(--ui-hover-bg) focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--ui-border-accented)',

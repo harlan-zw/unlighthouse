@@ -19,7 +19,7 @@ const confirm = useConfirm()
 const { scoreToColor, scoreToLabel } = createScoreColorHelpers()
 
 const FaviconC = resolveComponent('UiFavicon')
-const SparklineC = resolveComponent('UiSparkline')
+const SparkColumnsC = resolveComponent('UiSparkColumns')
 const ChipC = resolveComponent('UiChip')
 const TooltipC = resolveComponent('UiTooltip')
 const TableDashC = resolveComponent('UiTableDash')
@@ -111,15 +111,8 @@ function retryLoad() {
   refreshSites()
 }
 
-const { scoreToRingColor } = createScoreColorHelpers()
-function score100Color(v: number | null): string | undefined {
-  if (v == null)
-    return undefined
-  const band = scoreBand(v / 100)
-  return band === 'average' || band === 'poor'
-    ? scoreToRingColor(v / 100)
-    : undefined
-}
+// One column per scan: `buildRow` keeps the newest 12.
+const TREND_COLUMNS = 12
 
 // Sites table
 const baseCatCols: Array<{ key: Category, label: string }> = [
@@ -156,14 +149,15 @@ const columns = computed<UiTableColumn<SiteHomeRow>[]>(() => {
     enableSorting: false,
     align: 'left',
     cell: ({ row }) => row.original.series.length >= 2
-      ? h(SparklineC, {
+      ? h(SparkColumnsC, {
           data: row.original.series,
-          color: score100Color(row.original.avg != null
-            ? row.original.avg * 100
-            : null),
-          width: '100%',
+          columns: TREND_COLUMNS,
+          tone: scoreBand(row.original.avg) === 'poor'
+            ? 'error'
+            : 'neutral',
+          width: row.original.series.length * 8,
           height: 20,
-          preserveAspectRatio: 'none',
+          ariaLabel: `Overall score, oldest first: ${row.original.series.join(', ')}`,
         })
       : h(TableDashC, { class: 'text-xs' }),
   }

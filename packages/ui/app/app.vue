@@ -14,7 +14,7 @@ const primaryLayout = computed(() => ['default', 'site', 'scan'].includes(String
 
 const themeColor = computed(() => colorMode.value === 'dark'
   ? '#07080A'
-  : '#F7F6F2')
+  : '#FFFFFF')
 
 // On <html> so the DS compound selectors (.light.dashboard-theme / .dark.dashboard-theme)
 // match alongside the color-mode class @nuxtjs/color-mode sets there.

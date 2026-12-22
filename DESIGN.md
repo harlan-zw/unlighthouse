@@ -6,8 +6,8 @@ theme:
   neutral: zinc
   radius: 0.5rem
   fonts:
-    sans: Hubot Sans
-    display: Hubot Sans
+    sans: Mona Sans
+    display: Mona Sans
     mono: Fira Code
 ---
 
@@ -18,6 +18,18 @@ Canonical patterns for the Unlighthouse dashboard. Components enforce most rules
 These rules implement Unlighthouse's design principle: **minimal, editorial, data legibility over visual theatrics.** Chrome stays monochrome and quiet so audit scores, severity, and metric identity do the talking. When a design choice trades clarity for polish, clarity wins.
 
 The design principle as a tradeoff: **we prioritize data legibility over visual impact.**
+
+### Attention budget
+
+Attention is the scarce resource. Each view spends it in this order:
+
+1. **One action.** One primary CTA per view. On the home screen it is `ScanBar`.
+2. **What got worse.** A drop, a new issue, or a score below 50 may take size or colour.
+3. **Everything steady.** Healthy and unchanged items shrink to identity: favicon, name, mark.
+
+- Say each score once per item. `ScoreMark` or numbers, not both, unless the numbers are the exception.
+- The sparks are the only decoration on the canvas. All other chrome stays neutral.
+- Fold options that keep their default into one line of text.
 
 ---
 
@@ -131,10 +143,19 @@ ui: { colors: { primary: 'emerald', neutral: 'zinc', pro: 'emerald' } }
 ```
 
 App tokens override the canonical layer without changing the mirror.
-`packages/ui/app/assets/css/brand.css` defines Warm Chalk (`#F2EFE8`), Warm Obsidian (`#07080A`), and Signal Emerald (`#10B981`).
-`Brand` pairs the product name with `UnlighthouseMark`, the Chromatic Spark Strobe vector asset.
+`packages/ui/app/assets/css/brand.css` defines the White canvas (`#FFFFFF`), Warm Obsidian (`#07080A`), and Signal Emerald (`#10B981`).
+`Brand` pairs the lowercase `unlighthouse` wordmark (Bricolage Grotesque 800, as on unlighthouse.dev) with `UnlighthouseMark`, the Chromatic Spark Strobe vector asset.
 The mark uses five sparks above 20px and three sparks at smaller sizes.
 Its chromatic colors are registered brand assets.
+
+### Sparks as data
+
+Each spark is one category, in the fixed order of `SPARK_ORDER`: Agentic Browsing, Accessibility, Performance, Best Practices, SEO.
+
+- `ScoreMark` draws the brand mark from scores. Each spark scales linearly from zero. A perfect site draws the logo.
+- A category without a score has no spark. Missing is not zero.
+- `CategorySpark` marks one category beside its name or number. Never rely on its hue alone: pair it with a visible label, a column head, or hidden text.
+- Spark hues identify a category. They never mean pass or fail.
 
 - **Primary CTAs** resolve to inverted neutral (`bg-inverted` / `text-inverted`), near-white on dark and dark slate on light. The "lit from above" Vercel / Linear pattern. The CTA reads as a typographic moment, not a colored splash.
 - **Signal Emerald** supplies the primary and `pro` token scales. Standard CTAs retain inverted neutral styling.
@@ -175,10 +196,10 @@ Use neutral tokens for decoration.
 
 | Token | Font | Usage |
 |-------|------|-------|
-| `--font-sans` / `--font-display` | Hubot Sans (variable, wght 200 to 900, wdth 75 to 125%) | Body, UI, headings |
+| `--font-sans` / `--font-display` | Mona Sans (variable, wght 400 to 700, wdth 75 to 125%) | Body, UI, headings |
 | `--font-mono` | Fira Code | URLs, route paths, status codes, raw audit output |
 
-Hubot Sans is a single variable family driving both body and display via axis tokens; there is no separate display font. Avoid the top 5 web fonts (Inter, Roboto, Open Sans, Lato, Montserrat) and bare `system-ui`.
+Mona Sans is a single variable family driving both body and display via axis tokens; there is no separate display font. It replaces the mirrored layer's Hubot Sans at the app seam, because Hubot Sans slashes every zero. Bricolage Grotesque sets the wordmark only. Avoid the top 5 web fonts (Inter, Roboto, Open Sans, Lato, Montserrat) and bare `system-ui`.
 
 **Type axes** (`:root` in `css/global.css`, the single source of truth):
 
@@ -191,6 +212,8 @@ Hubot Sans is a single variable family driving both body and display via axis to
 
 `.dashboard-theme` overrides the size tokens to a denser tier (title 1rem / heading 0.8125rem / sub 0.75rem) and sets tabular numerals globally. Use the semantic text classes (`.text-title`, `.text-heading`, `.text-subheading`, `.numerals-display`, `.eyebrow`) so context retunes them automatically.
 
+**Launch type** (`brand.css`): `.text-launch` sets the one page statement on the home screen. `.text-site` sets site names and lead counts. Both use the wide cut and proportional figures. Report pages never use them.
+
 Use `tabular-nums` / `.numerals-display` on every columnar or hero number: scores, durations, byte counts, and percentages. Type scale is rem-fixed; this is application UI, so avoid `clamp()` fluid scales in dashboard text. With chrome stripped of saturation, typography carries the hierarchy color used to provide; lean on size, weight, and width axes.
 
 ---
@@ -199,8 +222,8 @@ Use `tabular-nums` / `.numerals-display` on every columnar or hero number: score
 
 Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.** `UiAtmosphere` is the sole exception for focused threshold surfaces such as onboarding; it never appears behind audit data. Hierarchy follows a light-from-above depth ladder defined in `packages/ui/app/assets/css/brand.css`:
 
-- **L0 canvas (`--ui-bg`):** Warm Chalk (`#F2EFE8`) in light, Warm Obsidian (`#07080A`) in dark.
-- **L1 cards (`--ui-card-bg`):** Warm Paper (`#FAF8F4`) in light, `#11141B` in dark. Use default `<UiCard>`; avoid `variant="surface"` or gray boxes (`bg-muted`, `bg-default/60`) nested inside lifted cards. Separate grouped fields with hairline dividers (`border-t border-default`) instead of boxed sub-containers.
+- **L0 canvas (`--ui-bg`):** White (`#FFFFFF`) in light, Warm Obsidian (`#07080A`) in dark.
+- **L1 cards (`--ui-card-bg`):** White with a hairline border in light, `#11141B` in dark. Use default `<UiCard>`; avoid `variant="surface"` or gray boxes (`bg-muted`, `bg-default/60`) nested inside lifted cards. Separate grouped fields with hairline dividers (`border-t border-default`) instead of boxed sub-containers.
 - **L2 emphasis (`--ui-card-bg-emphasis`):** `#FFFFFF` in light, lifted obsidian in dark. Max one per page.
 - **L3 overlays (`--ui-overlay-bg`):** `#FFFFFF` in light, lifted obsidian in dark for floating tooltips, popovers, dropdowns, and chart tooltips. Modals use `--ui-card-bg`; slideovers that host cards stay on `--ui-bg`.
 - **Controls & hover (`--ui-input-bg`, `--ui-control-bg`, `--ui-hover-bg`, `--ui-segmented-*`):** Inputs and secondary buttons render `#FFFFFF` in light mode and sunken/elevated obsidian in dark mode. Interactive rows and buttons inside cards use `hover:bg-(--ui-hover-bg)` (never `hover:bg-elevated`, which matches L1 cards, or `hover:bg-muted`, which darkens in dark mode). Segmented controls recess the track (`--ui-segmented-track-bg`) and lift the active tile (`--ui-segmented-active-bg`).
@@ -219,7 +242,7 @@ Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build an
 
 `.dashboard-theme` remaps `--elevation-raised` to `--elevation-flat`, so dashboard cards resolve to a hairline ring and sit flat instead of floating. `--shadow-focus` is the standalone focus ring, orthogonal to the ladder.
 
-**Radius:** `--ui-radius: 0.5rem`. `rounded-full` for dots, avatars, and status pills; `rounded-md` for badges, buttons, and inputs; `rounded-lg` for cards, panels, modals, tooltips, and popovers. `rounded-xl` and `rounded-2xl` are absent by design; if a surface looks soft, drop a tier.
+**Radius:** `--ui-radius: 0.5rem`. Two shapes carry the identity: buttons, `ScanBar`, and `OptionPill` are pills (`rounded-full`); cards use `--ui-card-radius` (`1.25rem`). Inputs, badges, tooltips, and popovers inside report pages keep `rounded-md` or `rounded-lg`. Never set `rounded-xl` or `rounded-2xl` by hand; use the card token.
 
 ---
 
@@ -258,7 +281,9 @@ Hover/toggle 150 to 200ms standard; enter 200ms standard; leave 100 to 150ms exi
 
 ## Data visualization
 
-Charts and sparklines come from the DS layer (`UiSparkline`, `UiStat` / `UiStats`, `UiTrend`, `UiTable*`), plus the chart-frame helpers (`UiChartFrame`, `UiChartTooltip`, `useChartHover`, `useChartBrush`, `useChartTickPlan`). Series colors resolve through `dataVizColors`; metric and score colors resolve through `useScoreColor`. A sparkline without a legend uses a neutral token. Distribution histograms color bars by threshold band via the semantic palette. Never hand-roll a chart primitive the layer already ships.
+**A sparkline trend is always bars.** Use `UiSparkColumns`, oldest scan first, one column per scan, on a zero baseline. Tint only the last column, and only when it needs action. Never use `UiSparkline` for a trend.
+
+Charts and sparklines come from the DS layer (`UiSparkColumns`, `UiStat` / `UiStats`, `UiTrend`, `UiTable*`), plus the chart-frame helpers (`UiChartFrame`, `UiChartTooltip`, `useChartHover`, `useChartBrush`, `useChartTickPlan`). Series colors resolve through `dataVizColors`; metric and score colors resolve through `useScoreColor`. A sparkline without a legend uses a neutral token. Distribution histograms color bars by threshold band via the semantic palette. Never hand-roll a chart primitive the layer already ships.
 
 ---
 
@@ -288,7 +313,7 @@ Rules not enforced by components:
 - No hardcoded hex / rgb / rgba in templates; status color goes through `semanticColors` / `dataVizColors` / `useScoreColor`. Inline `:style` for *computed geometry* (width / height / left) or *sourced colors* is fine.
 - No `bg-white` / `text-black`, no `backdrop-blur`, no glass or mesh. Decorative gradients are restricted to canonical `UiAtmosphere` threshold surfaces.
 - No drop shadows on cards beyond the elevation presets; overlays use `--elevation-popover`.
-- No `rounded-xl` / `rounded-2xl`; cards `rounded-lg`, controls `rounded-md`.
+- No `rounded-xl` / `rounded-2xl`; cards use `--ui-card-radius`, buttons are pills, inputs `rounded-md`.
 - No emoji in UI copy. No bouncy easing beyond `--ease-spring`.
 - `font-mono` + `truncate` + `UiTooltip` for URLs / selectors / routes in tables.
 - Numeric columns right-aligned, `tabular-nums`. Tap targets ≥ 44×44px on mobile. Body text ≥ 14px (prefer 16px). Contrast AA minimum.
@@ -306,9 +331,9 @@ Rules not enforced by components:
 - **DS layer is a canonical mirror, not editable in-tree.** `packages/ui/layers/design-system` is copied one-way from `nuxtseo.com`. Adopt it as-is; never add Unlighthouse-specific components there (a resync wipes them). App UI lives in `app/components/` (cross-feature) or `app/features/*/components/` (feature-local, explicit import).
 - **Atmosphere at the front door only.** Onboarding retains `UiFocusedSurface` and maps its twilight gradient to neutral ash locally. Audit data surfaces remain quiet.
 - **Light + dark via `system`.** The dashboard is an SPA (`ssr: false`) with `colorMode.preference: 'system'`. Every surface resolves through semantic tokens; no per-mode class pairs.
-- **Chromatic Spark Strobe identity.** App tokens use emerald and zinc, with Warm Chalk and Warm Obsidian surfaces. Standard CTAs invert to neutral (`bg-inverted`).
+- **Chromatic Spark Strobe identity.** App tokens use emerald and zinc, with White and Warm Obsidian surfaces. The sparks are the only colour on the canvas. Standard CTAs invert to neutral (`bg-inverted`).
 - **`UiButton` uses purpose.** `cta / secondary / quiet / danger / link` map to fixed color and variant pairs.
-- **Hubot Sans is the only family.** One variable font (wght 200 to 900, wdth 75 to 125%) drives body and display via axis tokens; Fira Code for mono. No separate display family.
+- **Mona Sans is the only text family.** One variable font drives body and display via axis tokens; Fira Code for mono. The wordmark is the single exception.
 - **Two-tier elevation in CSS vars.** Components reference `--elevation-*` presets only; `.dashboard-theme` remaps `raised → flat` so dense data surfaces sit on a hairline ring.
 - **`.dashboard-theme` must wrap the app root.** It was applied nowhere, so every card rendered at editorial elevation/type scale; `packages/ui/app/app.vue` now wraps `NuxtLayout`/`NuxtPage` in it, inside `UApp`.
 - **Text budget and disclosure.** Keep card headers, section headers, and controls free of inline prose descriptions or decorative eyebrows. Move methodology, score formulas, and scope caveats into `UiHelpLabel` or collapsed `UiDisclosure`.

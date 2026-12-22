@@ -16,6 +16,60 @@ export const CATEGORY_SPARKS: Record<Category, SparkRole> = {
   'agentic-browsing': 'anchor',
 }
 
+/** Left to right order of the sparks, shared by the brand mark and every score mark. */
+export const SPARK_ORDER = [
+  'agentic-browsing',
+  'accessibility',
+  'performance',
+  'best-practices',
+  'seo',
+] as const satisfies readonly Category[]
+
+export const CATEGORY_LABELS: Record<Category, string> = {
+  'agentic-browsing': 'Agentic Browsing',
+  'accessibility': 'Accessibility',
+  'performance': 'Performance',
+  'best-practices': 'Best Practices',
+  'seo': 'SEO',
+}
+
+export type CategoryScores = Partial<Record<Category, number | null>>
+
+export interface ScoreSpark {
+  category: Category
+  role: SparkRole
+  d: string
+}
+
+/**
+ * The brand mark drawn from 0 to 1 scores. Each spark scales linearly from its
+ * centre, so a perfect site draws the logo. A category without a score has no
+ * spark, because missing is not zero.
+ */
+export function scoreSparks(scores: CategoryScores): ScoreSpark[] {
+  return SPARK_ORDER.flatMap((category, index) => {
+    const score = scores[category]
+    if (score == null)
+      return []
+    const scale = Math.min(1, Math.max(0, score))
+    return [
+      {
+        category,
+        role: CATEGORY_SPARKS[category],
+        d: sparkPath(76 + index * 26, 128, 54 * scale, 98 * scale),
+      },
+    ]
+  })
+}
+
+/** Text equivalent of a score mark, such as "Performance 61, SEO 90". */
+export function scoresLabel(scores: CategoryScores): string {
+  const parts = SPARK_ORDER.flatMap(category => scores[category] == null
+    ? []
+    : [`${CATEGORY_LABELS[category]} ${Math.round(scores[category]! * 100)}`])
+  return parts.join(', ') || 'No scores yet'
+}
+
 const TAB_TO_CATEGORY: Record<string, Category> = {
   'Performance metrics': 'performance',
   'cwv': 'performance',

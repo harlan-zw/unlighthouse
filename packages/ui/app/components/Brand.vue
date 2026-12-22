@@ -15,10 +15,10 @@ const markSize = computed(() => {
 
 const wordmarkClass = computed(() => {
   switch (size) {
-    case 'lg': return 'text-title text-highlighted'
-    case 'sm': return 'text-xs font-semibold text-highlighted'
+    case 'lg': return 'text-3xl'
+    case 'sm': return 'text-base'
     case 'md':
-    default: return 'text-sm font-semibold text-highlighted'
+    default: return 'text-xl'
   }
 })
 </script>
@@ -26,8 +26,8 @@ const wordmarkClass = computed(() => {
 <template>
   <span class="inline-flex items-center gap-2">
     <UnlighthouseMark :size="markSize" />
-    <component :is="tag" :class="wordmarkClass">
-      Unlighthouse
+    <component :is="tag" class="ul-wordmark text-highlighted" :class="wordmarkClass">
+      unlighthouse
     </component>
     <slot />
   </span>
