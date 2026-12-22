@@ -9,6 +9,7 @@ import { estimateScanDuration } from '~/features/scan/estimate'
 import {
   effectivePageCount,
   recommendPageLimit,
+  requestedRouteLimit,
 } from '~/features/scan/recommendations'
 import { useStartScan } from '~/features/scan/start-scan'
 import { siteSlug } from '~/utils/site'
@@ -418,7 +419,7 @@ async function handleSubmit() {
       ? sampleSize.value
       : undefined,
     maxRoutes: scanMode.value === 'site'
-      ? pageLimitValue.value ?? false
+      ? requestedRouteLimit(pageLimit.value)
       : undefined,
     categories,
     ciBuild,
