@@ -97,6 +97,18 @@ describe('resolveConfig', () => {
     expect(config.scanner?.throttle).toBe(true)
     expect(config.lighthouseOptions?.throttling).toEqual({ cpuSlowdownMultiplier: 2 })
   })
+  it.each(['mobile', 'desktop'] as const)('leaves the simulated %s throttling profile to the auditor', async (device) => {
+    const { config } = await resolveConfig({
+      cwd: freshCwd(),
+      env: {},
+      overrides: {
+        site: 'https://example.com',
+        scanner: { device },
+      },
+    })
+    expect(config.lighthouseOptions?.throttlingMethod).toBe('simulate')
+    expect(config.lighthouseOptions?.throttling).toBeUndefined()
+  })
   it.each(['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000'])('honors explicit throttling for %s', async (site) => {
     const { config } = await resolveConfig({
       cwd: freshCwd(),

@@ -63,6 +63,7 @@ describe('createCdpConnectAuditor', () => {
       device: 'desktop',
       lighthouseFlags: {
         onlyCategories: ['agentic-browsing'],
+        throttlingMethod: 'simulate',
       },
     })
 
@@ -73,6 +74,7 @@ describe('createCdpConnectAuditor', () => {
       expect.objectContaining({
         onlyCategories: ['agentic-browsing'],
         formFactor: 'desktop',
+        throttling: expect.objectContaining({ rttMs: 40, throughputKbps: 10240 }),
       }),
       undefined,
       page,
