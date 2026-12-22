@@ -19,8 +19,25 @@ pnpm add -D unlighthouse@beta
 pnpm exec unlighthouse-ci --site https://example.com --build-static --reporter json
 ```
 
-Publish the generated client directory as static files.
-Keep the complete directory so report assets remain available.
+The runner prints the report directory as `Built static report at <path>`.
+
+## Publish the report
+
+Upload the complete directory to a static host such as GitHub Pages, Netlify, Cloudflare Pages, or S3.
+The report includes its scan data and needs no Unlighthouse server.
+Open it through a web server, rather than from the file system.
+
+The directory also holds the scan storage. Restrict access to the host if your results are private.
+
+### Host under a sub-path
+
+Set `--router-prefix` when the report is not at the domain root, as with GitHub Pages project sites:
+
+```sh
+pnpm exec unlighthouse-ci --site https://example.com --build-static --router-prefix /reports/
+```
+
+Serve the directory at the same path, such as `https://example.com/reports/`.
 
 ## Programmatic export
 
