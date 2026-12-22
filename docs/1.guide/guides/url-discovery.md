@@ -57,5 +57,5 @@ Browser-backed audits (`riplh` Layer 2 escalation or `--auditor local`) still re
 
 ## Route names
 
-Configure [Route Definitions](/guide/guides/route-definitions) to match URLs to framework page templates.
-Dynamic templates need concrete URLs from another seed source or the crawler.
+Configure [Route Definitions](/guide/guides/route-definitions) to match URLs to framework page files.
+Dynamic page files need concrete URLs from another seed source or the crawler.

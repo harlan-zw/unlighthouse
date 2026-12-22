@@ -1,6 +1,6 @@
 # Glossary
 
-Scope: dashboard navigation. Terms follow existing routes, contracts, and the requested Browse and Agents modes.
+Scope: dashboard navigation and route grouping. Terms follow existing routes, contracts, and the requested Browse and Agents modes.
 
 ## Map
 
@@ -8,13 +8,14 @@ Scope: dashboard navigation. Terms follow existing routes, contracts, and the re
 | --- | --- | --- | --- | --- | --- |
 | Site | Workspace | sites.list | Sites | Many | Site |
 | Scan | Site | history.list | Scans | Many | Scan |
+| Route family | Scan | `routeName` in scan.results | Scans | Many | Route family |
 | Check | Workspace | pack.list | Scans | Many registered checks | Check |
 | Browse | Workspace | Sidebar navigation | UI | One mode | Browse |
 | Agents | Workspace | Agent setup page | UI | One mode | Agents |
 | MCP | Agents | packages/mcp | MCP | One transport | MCP |
 | Skill | Agents | SKILL.md instructions | UI | One setup | Skill |
 
-Collisions: none in the navigation scope.
+Collisions: a Route family groups routes. A category groups audits.
 
 ## Terms
 
@@ -29,6 +30,12 @@ Collisions: none in the navigation scope.
 **Use for:** scan history, progress, and results.
 **Never:** session when referring to a Scan.
 **Casing:** Scan in headings, scan in prose.
+
+### Route family
+**Is:** a set of routes that match the same route definition, such as every blog post.
+**Use for:** the group option and the column on the Routes page. A family groups routes only. It has no page or ranking of its own. Keep public field names (`routeName`, `templateGroups`) unchanged.
+**Never:** template, template group, or category when referring to a Route family.
+**Casing:** Route family in headings, route family in prose.
 
 ### Check
 **Is:** a registered Unlighthouse analysis that inspects scan results and produces a check report.

@@ -1,12 +1,14 @@
 import type { SortingState } from '@tanstack/vue-table'
 import type { Device } from '@unlighthouse/contracts'
 import type { ExecutionLayer } from '~/features/scan/riplh'
+import type { RouteGrouping } from '~/features/scan/route-families'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { watchDebounced } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { extractRiplhRouteFields } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
+import { isRouteGrouping, hasRouteFamilies as rowsHaveRouteFamilies } from '~/features/scan/route-families'
 import { scanRouteLink } from '~/features/scan/route-links'
 import { restrainedCwvColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
 import { comparisonForLoadedScan } from '~/features/sites/history-baselines'
@@ -56,7 +58,6 @@ interface RouteSummary {
 }
 
 const ROUTES_PAGE_SIZE = 500
-export const UNMATCHED_TEMPLATE_FILTER = '__unmatched__'
 
 export const QUICK_FILTERS = [
   { key: 'all', label: 'All' },
@@ -97,7 +98,7 @@ export const OPTIONAL_HIDDEN_COLS = new Set([
 export const COLUMN_LABELS = {
   thumbnail: 'Thumbnail',
   path: 'Path',
-  routeName: 'Template',
+  routeName: 'Route family',
   device: 'Device',
   auditor: 'Auditor',
   executionLayer: 'Layer',
@@ -221,26 +222,16 @@ function passesQuickFilter(row: RouteRow, quick: RouteQuickFilter): boolean {
 
 export function filterRouteRows(
   rows: readonly RouteRow[],
-  filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter, template?: string },
+  filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter },
 ): RouteRow[] {
   const needle = filters.q.trim().toLowerCase()
-  const template = filters.template?.trim() ?? ''
   return rows.filter((row) => {
     if (filters.device !== 'all' && row.device !== filters.device)
       return false
-    if (template) {
-      if (template === UNMATCHED_TEMPLATE_FILTER) {
-        if (row.routeName)
-          return false
-      }
-      else if (row.routeName !== template) {
-        return false
-      }
-    }
     if (needle) {
       const pathMatch = (row.path || row.url).toLowerCase().includes(needle)
-      const templateMatch = (row.routeName ?? '').toLowerCase().includes(needle)
-      if (!pathMatch && !templateMatch)
+      const familyMatch = (row.routeName ?? '').toLowerCase().includes(needle)
+      if (!pathMatch && !familyMatch)
         return false
     }
     return passesQuickFilter(row, filters.quick)
@@ -284,7 +275,7 @@ function summarizeRoutes(rows: RouteRow[]): RouteSummary {
   }
 }
 
-function routeFilterQuery(filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter, template: string, sorting: SortingState }): Record<string, string> {
+function routeFilterQuery(filters: { q: string, device: RouteDeviceFilter, quick: RouteQuickFilter, grouping: RouteGrouping, sorting: SortingState }): Record<string, string> {
   const query: Record<string, string> = {}
   if (filters.q.trim())
     query.q = filters.q.trim()
@@ -292,8 +283,8 @@ function routeFilterQuery(filters: { q: string, device: RouteDeviceFilter, quick
     query.device = filters.device
   if (filters.quick !== 'all')
     query.f = filters.quick
-  if (filters.template.trim())
-    query.template = filters.template.trim()
+  if (filters.grouping !== 'none')
+    query.group = filters.grouping
   const sort = filters.sorting[0]
   if (sort)
     query.sort = `${sort.id}:${sort.desc ? 'desc' : 'asc'}`
@@ -463,6 +454,7 @@ export function useScanRoutesTable() {
   const hasMultipleAuditors = computed(() => new Set(allRows.value.map(row => row.auditor).filter((a): a is string => a != null)).size > 1)
   const hasExecutionLayers = computed(() => allRows.value.some(row => row.executionLayer != null))
   const hasTimingMs = computed(() => allRows.value.some(row => row.timingMs != null))
+  const hasRouteFamilies = computed(() => rowsHaveRouteFamilies(allRows.value))
   const hasFailedRows = computed(() => allRows.value.some(row => Boolean(row.hasRuntimeError)))
 
   const q = ref(queryString(route.query.q))
@@ -470,13 +462,15 @@ export function useScanRoutesTable() {
   const quick = ref<RouteQuickFilter>(isRouteQuickFilter(rawQuick)
     ? rawQuick
     : 'all')
-  const templateFilter = ref(queryString(route.query.template))
+  const rawGrouping = queryString(route.query.group)
+  const grouping = ref<RouteGrouping>(isRouteGrouping(rawGrouping)
+    ? rawGrouping
+    : 'none')
 
   const baseFiltered = computed(() => filterRouteRows(allRows.value, {
     q: q.value,
     device: deviceFilter.value,
     quick: 'all',
-    template: templateFilter.value,
   }))
   const quickCounts = computed(() => computeQuickFilterCounts(baseFiltered.value))
 
@@ -484,14 +478,12 @@ export function useScanRoutesTable() {
     q: q.value,
     device: deviceFilter.value,
     quick: quick.value,
-    template: templateFilter.value,
   }))
 
   const hasActiveFilters = computed(() => Boolean(
     q.value.trim()
     || quick.value !== 'all'
-    || deviceFilter.value !== 'all'
-    || templateFilter.value.trim(),
+    || deviceFilter.value !== 'all',
   ))
 
   const showAllMetrics = ref(false)
@@ -504,7 +496,7 @@ export function useScanRoutesTable() {
         q: q.value,
         device: deviceFilter.value,
         quick: quick.value,
-        template: templateFilter.value,
+        grouping: grouping.value,
         sorting: sorting.value,
       }),
     })
@@ -513,7 +505,7 @@ export function useScanRoutesTable() {
   watch([
     deviceFilter,
     quick,
-    templateFilter,
+    grouping,
     sorting,
   ], syncRouteQuery, { deep: true })
   watchDebounced(q, syncRouteQuery, { debounce: 300, maxWait: 600 })
@@ -527,10 +519,13 @@ export function useScanRoutesTable() {
       quick.value = next
   })
 
-  watch(() => route.query.template, (val) => {
-    const next = queryString(val)
-    if (templateFilter.value !== next)
-      templateFilter.value = next
+  watch(() => route.query.group, (val) => {
+    const raw = queryString(val)
+    const next = isRouteGrouping(raw)
+      ? raw
+      : 'none'
+    if (grouping.value !== next)
+      grouping.value = next
   })
 
   watch(() => route.query.device, (val) => {
@@ -546,7 +541,6 @@ export function useScanRoutesTable() {
     q.value = ''
     quick.value = 'all'
     deviceFilter.value = 'all'
-    templateFilter.value = ''
     syncRouteQuery()
   }
 
@@ -630,11 +624,12 @@ export function useScanRoutesTable() {
     hasMultipleAuditors,
     hasExecutionLayers,
     hasTimingMs,
+    hasRouteFamilies,
     hasFailedRows,
     q,
     deviceFilter,
     quick,
-    templateFilter,
+    grouping,
     quickCounts,
     filtered,
     hasActiveFilters,

@@ -9,6 +9,7 @@ import { buildMetricSummaryRows } from '~/features/scan/metric-stats'
 import { executionLayerChipProps, formatAuditDuration } from '~/features/scan/riplh'
 import { visibleRouteColumns } from '~/features/scan/route-columns'
 import { createScreenshotUrl } from '~/features/scan/route-context'
+import { groupRoutesByFamily, NO_ROUTE_FAMILY_LABEL } from '~/features/scan/route-families'
 import {
   computeHiddenDefaultColumns,
   EXTRA_PERFORMANCE_COLS,
@@ -19,7 +20,6 @@ import {
   routeColumnLabel,
   routeThumbKey,
   SCORE_COLS,
-  UNMATCHED_TEMPLATE_FILTER,
   useScanRoutesTable,
 } from '~/features/scan/routes-table'
 import { cwvBand, scoreBand } from '~/utils/scoring'
@@ -40,10 +40,11 @@ const {
   hasMultipleAuditors,
   hasExecutionLayers,
   hasTimingMs,
+  hasRouteFamilies,
   q,
   deviceFilter,
   quick,
-  templateFilter,
+  grouping,
   quickCounts,
   filtered,
   hasActiveFilters,
@@ -85,11 +86,33 @@ function bandToMetricStatus(band: ReturnType<typeof scoreBand>): 'good' | 'ni' |
 const mobile = useMediaQuery('(max-width: 767px)')
 const columnChoices = ref<Record<string, boolean>>({})
 
-const templateFilterLabel = computed(() =>
-  templateFilter.value === UNMATCHED_TEMPLATE_FILTER
-    ? 'Unmatched routes'
-    : templateFilter.value,
-)
+const groupedByFamily = computed(() =>
+  grouping.value === 'family' && hasRouteFamilies.value && filtered.value.length > 0)
+
+// Ungrouped is one table without a heading, so both views share the markup.
+const tableGroups = computed(() => {
+  if (!groupedByFamily.value) {
+    return [
+      {
+        key: 'all',
+        heading: null,
+        label: 'Routes',
+        rows: filtered.value,
+      },
+    ]
+  }
+  return groupRoutesByFamily(filtered.value).map(({ family, rows }) => {
+    const heading = family ?? NO_ROUTE_FAMILY_LABEL
+    return {
+      key: family === null
+        ? 'no-family'
+        : `family:${family}`,
+      heading,
+      label: `Routes: ${heading}`,
+      rows,
+    }
+  })
+})
 
 const visibleQuickFilters = computed(() =>
   QUICK_FILTERS
@@ -305,7 +328,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
     {
       id: 'routeName',
       accessorFn: (row: RouteRow) => row.routeName ?? '',
-      header: 'Template',
+      header: 'Route family',
       headClass: 'w-28',
       cell: ({ row }) => row.original.routeName
         ? h('span', { class: 'font-mono text-xs text-muted truncate block max-w-28' }, row.original.routeName)
@@ -500,12 +523,17 @@ const visibleIds = computed(() => visibleRouteColumns(
   hiddenDefaultCols.value,
 ))
 
-const tableRef = ref<{ table: { setColumnVisibility: (visibility: Record<string, boolean>) => void } } | null>(null)
-watch([tableRef, visibleIds], ([instance, ids]) => {
-  instance?.table.setColumnVisibility(Object.fromEntries(allColumns.value.map(column => [
+const tableRefs = ref<{ table: { setColumnVisibility: (visibility: Record<string, boolean>) => void } }[]>([])
+watch([
+  () => [...tableRefs.value],
+  visibleIds,
+], ([instances, ids]) => {
+  const visibility = Object.fromEntries(allColumns.value.map(column => [
     columnId(column),
     ids.includes(columnId(column)),
-  ])))
+  ]))
+  for (const instance of instances)
+    instance?.table.setColumnVisibility(visibility)
 }, { flush: 'post', immediate: true })
 
 const hiddenSort = computed(() => sorting.value.find(sort => !visibleIds.value.includes(sort.id)))
@@ -605,26 +633,25 @@ const columnToggleItems = computed(() => [
         type="search"
         placeholder="Filter routes…"
         autocomplete="off"
-        aria-label="Filter routes by path or template"
+        aria-label="Filter routes by path or route family"
         class="flex-1 max-w-xs min-w-[180px]"
         :ui="{ base: 'min-h-11 lg:min-h-8' }"
       />
 
       <UiTogglePill v-model="quick" size="xs" :options="visibleQuickFilters" label="Quick filter" />
 
-      <UiChip
-        v-if="templateFilter"
-        purpose="tag"
-        size="sm"
-        mono
-        removable
-        :label="`template filter ${templateFilterLabel}`"
-        @remove="templateFilter = ''"
-      >
-        {{ templateFilterLabel }}
-      </UiChip>
-
       <div class="flex-1" />
+
+      <UiTogglePill
+        v-if="hasRouteFamilies"
+        v-model="grouping"
+        size="sm"
+        label="Group routes"
+        :options="[
+          { value: 'none', label: 'Ungrouped' },
+          { value: 'family', label: 'By route family' },
+        ]"
+      />
 
       <UiTogglePill
         v-if="hasMultipleDevices"
@@ -658,74 +685,79 @@ const columnToggleItems = computed(() => [
       {{ routeColumnLabel(hiddenSort.id) }}: {{ hiddenSort.desc ? 'descending' : 'ascending' }}
     </p>
 
-    <UiTable
-      ref="tableRef"
-      v-model:sorting="sorting"
-      class="min-w-0 max-w-full"
-      label="Routes"
-      :columns="allColumns"
-      :data="filtered"
-      :size="density === 'compact' ? 'sm' : 'md'"
-      enable-sorting
-      :page-size="500"
-      row-clickable
-      @row-click="openRoute"
-    >
-      <template #actions="{ row }">
-        <div class="inline-flex items-center justify-end gap-0.5">
-          <UiTooltip text="Open page" trigger-as="child">
-            <UiButton
-              purpose="quiet"
-              size="xs"
-              icon="external"
-              :to="row.url"
-              external
-              target="_blank"
-              rel="noopener noreferrer"
-              :aria-label="`Open ${row.path || row.url}`"
-              class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
-              @click.stop
-            />
-          </UiTooltip>
-          <UiTooltip v-if="!isStatic" text="Rescan route" trigger-as="child">
-            <UiButton
-              purpose="quiet"
-              size="xs"
-              icon="refresh"
-              :loading="rescanningKey === `${row.url}::${row.device}`"
-              :aria-label="`Rescan ${row.path || row.url}`"
-              class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
-              @click.stop="rescanRoute(row)"
-            />
-          </UiTooltip>
-        </div>
-      </template>
-
-      <template #empty>
-        <UiEmptyState
-          v-if="store.isActive"
-          icon="activity"
-          title="Routes will appear as they are scanned…"
-          compact
-        />
-        <UiEmptyState
-          v-else-if="hasActiveFilters"
-          icon="search-x"
-          title="No routes match the current filter."
-          compact
+    <div class="space-y-6">
+      <section v-for="group in tableGroups" :key="group.key" class="min-w-0" :aria-label="group.heading ?? undefined">
+        <UiSectionHeader v-if="group.heading" :title="group.heading" :badge="group.rows.length" />
+        <UiTable
+          ref="tableRefs"
+          v-model:sorting="sorting"
+          class="min-w-0 max-w-full"
+          :label="group.label"
+          :columns="allColumns"
+          :data="group.rows"
+          :size="density === 'compact' ? 'sm' : 'md'"
+          enable-sorting
+          :page-size="500"
+          row-clickable
+          @row-click="openRoute"
         >
-          <UiButton purpose="secondary" size="xs" icon="filter-remove" @click="clearFilters">
-            Clear filters
-          </UiButton>
-        </UiEmptyState>
-        <UiEmptyState
-          v-else
-          icon="search-x"
-          title="No routes found."
-          compact
-        />
-      </template>
-    </UiTable>
+          <template #actions="{ row }">
+            <div class="inline-flex items-center justify-end gap-0.5">
+              <UiTooltip text="Open page" trigger-as="child">
+                <UiButton
+                  purpose="quiet"
+                  size="xs"
+                  icon="external"
+                  :to="row.url"
+                  external
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :aria-label="`Open ${row.path || row.url}`"
+                  class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
+                  @click.stop
+                />
+              </UiTooltip>
+              <UiTooltip v-if="!isStatic" text="Rescan route" trigger-as="child">
+                <UiButton
+                  purpose="quiet"
+                  size="xs"
+                  icon="refresh"
+                  :loading="rescanningKey === `${row.url}::${row.device}`"
+                  :aria-label="`Rescan ${row.path || row.url}`"
+                  class="min-h-11 min-w-11 p-0 justify-center lg:min-h-7 lg:min-w-7"
+                  @click.stop="rescanRoute(row)"
+                />
+              </UiTooltip>
+            </div>
+          </template>
+
+          <template #empty>
+            <UiEmptyState
+              v-if="store.isActive"
+              icon="activity"
+              title="Routes will appear as they are scanned…"
+              compact
+            />
+            <UiEmptyState
+              v-else-if="hasActiveFilters"
+              icon="search-x"
+              title="No routes match the current filter."
+              compact
+            >
+              <UiButton purpose="secondary" size="xs" icon="filter-remove" @click="clearFilters">
+                Clear filters
+              </UiButton>
+            </UiEmptyState>
+            <UiEmptyState
+              v-else
+              icon="search-x"
+              title="No routes found."
+              compact
+            />
+          </template>
+        </UiTable>
+      </section>
+    </div>
 
     <p v-if="truncated" class="text-xs text-muted">
       Showing the first {{ allRows.length }} of {{ total }} routes.

@@ -1,6 +1,6 @@
 ---
 title: "Route Definitions"
-description: "Map Nuxt and Next.js page directories to route templates with routeDefinitions."
+description: "Map Nuxt and Next.js page directories to URL patterns and route families with routeDefinitions."
 navigation:
   title: "Route Definitions"
 relatedPages:
@@ -12,7 +12,9 @@ relatedPages:
     title: Configuration
 ---
 
-Route definitions map framework page files to URL templates and route names.
+Route definitions map framework page files to URL patterns and route names.
+Routes that share a route name form a route family.
+The Routes page can group its list by route family.
 
 ## Nuxt pages
 
@@ -31,7 +33,7 @@ export default defineUnlighthouseConfig({
 
 `pagesDir` resolves relative to your project root.
 Static page files can supply concrete seed URLs.
-Dynamic page files supply templates for matching discovered URLs.
+Dynamic page files supply patterns for matching discovered URLs.
 
 ## Next.js pages
 

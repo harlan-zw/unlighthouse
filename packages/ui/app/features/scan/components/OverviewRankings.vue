@@ -3,7 +3,6 @@ import type { OverviewReport } from '@unlighthouse/contracts/packs'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { computed, h } from 'vue'
 import { NuxtLink, UiTableDash, UiTableMetricCell, UiTooltip } from '#components'
-import { formatNumber } from '#layers/design-system/app/composables/formatting'
 import { shouldOpenInSlideover } from '~/composables/useRouteInspector'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
 import { routeParamString } from '~/features/scan/route-context'
@@ -23,7 +22,6 @@ const route = useRoute()
 const router = useRouter()
 const { openInspect } = useRouteInspector()
 type WorstRoute = OverviewReport['worstRoutes'][number]
-type TemplateGroup = OverviewReport['templateGroups'][number]
 
 function scoreMetricStatus(score: number | null | undefined): 'good' | 'ni' | 'poor' | 'neutral' {
   const band = scoreBand(score)
@@ -44,9 +42,7 @@ function formatScoreDisplay(score: number | null | undefined): string | null {
 
 const resolvedScanId = computed(() => props.scanId || routeParamString(route.params.scanId) || '')
 const routes = computed(() => props.summary?.worstRoutes ?? [])
-const groups = computed(() => props.summary?.templateGroups ?? [])
-const showTemplates = computed(() => Boolean(props.summary) && groups.value.length >= 2)
-const showCategoryColumn = computed(() => !showTemplates.value && routes.value.some(r => r.category != null))
+const showCategoryColumn = computed(() => routes.value.some(r => r.category != null))
 
 const CATEGORY_LABELS: Record<string, string> = {
   'performance': 'Performance',
@@ -80,22 +76,6 @@ function inspectWorstRoute(entry: WorstRoute) {
   })
 }
 
-function templateRouteDestination(group: TemplateGroup) {
-  const query: Record<string, string> = {
-    template: group.routeName ?? '__unmatched__',
-  }
-  if (props.device)
-    query.device = props.device
-  return {
-    path: `${props.scanBase}/routes`,
-    query,
-  }
-}
-
-function openTemplateGroup(group: TemplateGroup) {
-  void router.push(templateRouteDestination(group))
-}
-
 const showDeviceColumn = computed(() => {
   if (props.device)
     return false
@@ -109,7 +89,7 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
     {
       accessorKey: 'url',
       header: 'Route',
-      cellClass: showTemplates.value ? 'max-w-[10.5rem] sm:max-w-44' : 'max-w-[10.5rem] sm:max-w-md lg:max-w-xl',
+      cellClass: 'max-w-[10.5rem] sm:max-w-md lg:max-w-xl',
       cell: ({ row }) => {
         const entry = row.original
         const path = overviewRoutePath(entry.url)
@@ -164,85 +144,31 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
   })
   return cols
 })
-
-const groupColumns: UiTableColumn<TemplateGroup>[] = [
-  {
-    accessorKey: 'routeName',
-    header: 'Template',
-    cellClass: 'max-w-44',
-    cell: ({ row }) => h(UiTooltip, { text: row.original.routeName ?? 'Unmatched routes', triggerAs: 'child' }, {
-      default: () => h(NuxtLink, {
-        to: templateRouteDestination(row.original),
-        class: 'block truncate font-mono text-sm text-highlighted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented',
-      }, {
-        default: () => row.original.routeName ?? 'Unmatched routes',
-      }),
-    }),
-  },
-  {
-    accessorKey: 'routes',
-    header: 'Routes',
-    numeric: true,
-    cell: ({ row }) => h('span', { class: 'text-sm tabular-nums' }, formatNumber(row.original.routes)),
-  },
-  {
-    accessorKey: 'avgScore',
-    header: 'Score',
-    numeric: true,
-    cell: ({ row }) => h(UiTableMetricCell, {
-      value: row.original.avgScore,
-      display: formatScoreDisplay(row.original.avgScore),
-      status: scoreMetricStatus(row.original.avgScore),
-      indicator: 'dot',
-    }),
-  },
-]
 </script>
 
 <template>
-  <section class="min-w-0 space-y-3" aria-label="Scan rankings">
-    <div class="grid min-w-0 grid-cols-1 gap-3" :class="showTemplates ? 'xl:grid-cols-2' : ''">
-      <UiCard class="min-w-0 max-w-full" size="sm" flush title="Lowest overall scores">
-        <div v-if="!summary" class="p-3 sm:p-4">
-          <UiLoadingState :rows="3" />
-        </div>
-        <div v-else class="relative" :aria-busy="loading">
-          <UiRefreshHairline v-if="loading" />
-          <UiTable
-            v-if="routes.length"
-            size="sm"
-            :columns="routeColumns"
-            :data="routes"
-            :row-id="row => `${row.url}:${row.device}`"
-            row-clickable
-            label="Lowest overall scores"
-            disable-pagination
-            class="min-w-0 max-w-full"
-            :class="loading && 'opacity-60 transition-opacity'"
-            @row-click="inspectWorstRoute"
-          />
-          <UiEmptyState v-else icon="search-x" title="No scored routes in this view." compact />
-        </div>
-      </UiCard>
-
-      <UiCard v-if="showTemplates" class="min-w-0 max-w-full" size="sm" flush title="Template groups">
-        <div class="relative" :aria-busy="loading">
-          <UiRefreshHairline v-if="loading" />
-          <UiTable
-            v-if="groups.length"
-            size="sm"
-            :columns="groupColumns"
-            :data="groups"
-            :row-id="row => row.routeName ?? 'unmatched'"
-            row-clickable
-            label="Template groups"
-            disable-pagination
-            class="min-w-0 max-w-full"
-            :class="loading && 'opacity-60 transition-opacity'"
-            @row-click="openTemplateGroup"
-          />
-        </div>
-      </UiCard>
-    </div>
+  <section class="min-w-0" aria-label="Scan rankings">
+    <UiCard class="min-w-0 max-w-full" size="sm" flush title="Lowest overall scores">
+      <div v-if="!summary" class="p-3 sm:p-4">
+        <UiLoadingState :rows="3" />
+      </div>
+      <div v-else class="relative" :aria-busy="loading">
+        <UiRefreshHairline v-if="loading" />
+        <UiTable
+          v-if="routes.length"
+          size="sm"
+          :columns="routeColumns"
+          :data="routes"
+          :row-id="row => `${row.url}:${row.device}`"
+          row-clickable
+          label="Lowest overall scores"
+          disable-pagination
+          class="min-w-0 max-w-full"
+          :class="loading && 'opacity-60 transition-opacity'"
+          @row-click="inspectWorstRoute"
+        />
+        <UiEmptyState v-else icon="search-x" title="No scored routes in this view." compact />
+      </div>
+    </UiCard>
   </section>
 </template>
