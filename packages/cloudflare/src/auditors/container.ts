@@ -91,7 +91,10 @@ export function createContainerLighthouseAuditor(opts: ContainerLighthouseOption
         : opts.container.get(opts.container.idFromName(name))
       const body: LighthouseAuditRequest = {
         url: req.url,
-        config: req.lighthouseConfig,
+        // Lighthouse uses its default config only when none is given. An empty object has no artifacts to gather.
+        config: Object.keys(req.lighthouseConfig).length > 0
+          ? req.lighthouseConfig
+          : undefined,
         flags: req.lighthouseFlags,
         device: req.device,
       }
