@@ -2,17 +2,19 @@
 import NewScanModal from '~/features/scan/components/NewScanModal.vue'
 import { routeParamString } from '~/features/scan/route-context'
 import { resolveSiteUrl } from '~/features/sites/site-url'
+import { useScanStore } from '~/stores/scan'
 
 const route = useRoute()
 const colorMode = useColorMode()
 const isStatic = useIsStatic()
 const { healthy } = useBackendHealth()
 const { openRunScan } = useRunScanModal()
+const store = useScanStore()
 const { data: sitesData } = useApiQuery('sites.list', () => ({}))
 
-// The home screen carries the scan bar, so the header leaves the action to it.
+// The home screen carries the scan bar, and only one scan can run at a time.
 const isHome = computed(() => route.path === '/')
-const showRunScan = computed(() => !isStatic && !isHome.value && route.path !== '/scan/new')
+const showRunScan = computed(() => !isStatic && !isHome.value && route.path !== '/scan/new' && !store.isActive)
 const siteUrl = computed(() => {
   const siteId = routeParamString(route.params.siteId)
   return siteId

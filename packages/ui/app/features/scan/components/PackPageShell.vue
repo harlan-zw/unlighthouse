@@ -232,7 +232,7 @@ const caveatLine = computed(() => ready.value
         kind="subnav"
         :links="checkTabLinks"
         aria-label="Checks"
-        class="min-w-0 flex-1"
+        class="min-w-0"
       >
         <template #leading="{ link }">
           <CategorySpark
@@ -271,7 +271,7 @@ const caveatLine = computed(() => ready.value
       </UDropdownMenu>
     </div>
 
-    <UiPageHeader class="pack-page-header" :title="title" flush stack-actions-on-mobile>
+    <UiPageHeader class="pack-page-header" :title="title" flush :border="false" stack-actions-on-mobile>
       <template #actions>
         <div v-if="hasMultipleDevices || $slots.actions" class="flex flex-wrap items-center gap-3">
           <UiTogglePill

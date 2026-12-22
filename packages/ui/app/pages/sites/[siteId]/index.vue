@@ -7,7 +7,6 @@ import { cwvBand } from '~/utils/scoring'
 definePageMeta({ layout: 'site' })
 
 const {
-  slug,
   siteUrl,
   siteName,
   hasBoth,
@@ -24,7 +23,6 @@ const {
   deleteScan,
   canCompare,
   compareLatest,
-  latestComparison,
   comparisonForPair,
   loading,
   isEmpty,
@@ -40,7 +38,6 @@ usePageTitle(computed(() => {
 }))
 const isStatic = useIsStatic()
 const { openRunScan } = useRunScanModal()
-const compareHref = computed(() => latestComparison.value?.to ?? `/sites/${encodeURIComponent(slug)}/compare`)
 // Hold the metrics card's place while its reports load, so the scores do not jump.
 const vitalsPending = computed(() => vitalsStatus.value === 'pending' && !hasVitalsTrend.value && hasScoreTrend.value)
 const scoreBars = computed(() => scoreSeries.value.map(series => ({
@@ -115,18 +112,7 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
 
       <!-- Scans -->
       <section class="space-y-2" :aria-label="hasTrends ? 'Scans' : undefined">
-        <UiSectionHeader v-if="hasTrends" title="Scans" :badge="pairs.length" class="mb-0">
-          <template v-if="!isStatic && pairs.length >= 2" #actions>
-            <UiButton
-              purpose="link"
-              size="xs"
-              icon="compare"
-              :to="compareHref"
-            >
-              Compare scans
-            </UiButton>
-          </template>
-        </UiSectionHeader>
+        <UiSectionHeader v-if="hasTrends" title="Scans" :badge="pairs.length" class="mb-0" />
         <SiteHistoryTable
           :pairs="pairs"
           :readonly="isStatic"

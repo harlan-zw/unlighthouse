@@ -30,6 +30,8 @@ Attention is the scarce resource. Each view spends it in this order:
 - Say each score once per item. `ScoreMark` or numbers, not both, unless the numbers are the exception.
 - The sparks are the only decoration on the canvas. All other chrome stays neutral.
 - Fold options that keep their default into one line of text.
+- Hide a column when every row says the same thing. A normal state, such as `Complete`, is not news.
+- Say what to fix before where it hurts: issues come before the lowest scores.
 
 ---
 
@@ -155,6 +157,7 @@ Each spark is one category, in the fixed order of `SPARK_ORDER`: Agentic Browsin
 - `ScoreMark` draws the brand mark from scores. Each spark scales linearly from zero. A perfect site draws the logo.
 - A category without a score has no spark. Missing is not zero.
 - `CategorySpark` marks one category beside its name or number. Never rely on its hue alone: pair it with a visible label, a column head, or hidden text.
+- `ScanField` draws a running scan: one spark per audit, lit as it lands. It replaces a progress bar on the overview. Sparks there are neutral, because the category is not the point.
 - Spark hues identify a category. They never mean pass or fail.
 
 - **Primary CTAs** resolve to inverted neutral (`bg-inverted` / `text-inverted`), near-white on dark and dark slate on light. The "lit from above" Vercel / Linear pattern. The CTA reads as a typographic moment, not a colored splash.
@@ -275,7 +278,7 @@ Motion-v is imported directly in components (`import { m } from 'motion-v'`); th
 --ease-exit:     cubic-bezier(0.4, 0, 1, 1);
 ```
 
-Hover/toggle 150 to 200ms standard; enter 200ms standard; leave 100 to 150ms exit; reveal-with-overshoot 400ms spring. No animation over 400ms in dashboard surfaces. Stagger only on initial load, never on data refresh. `prefers-reduced-motion` collapses entrances to instant opacity. Focus uses `focus-visible:ring-2`, never `focus:`.
+Hover/toggle 150 to 200ms standard; enter 200ms standard; leave 100 to 150ms exit; reveal-with-overshoot 400ms spring. No animation over 400ms in dashboard surfaces. The one flourish is `ScoreMark` opening once when a scan's scores arrive (`bloom`). Stagger only on initial load, never on data refresh. `prefers-reduced-motion` collapses entrances to instant opacity. Focus uses `focus-visible:ring-2`, never `focus:`.
 
 ---
 

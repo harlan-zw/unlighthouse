@@ -3,9 +3,11 @@ import type { CategoryScores } from '~/utils/brand-spark'
 import { scoresLabel, scoreSparks } from '~/utils/brand-spark'
 
 // The brand mark as a score graphic: one spark per category, scaled by score.
-const { scores, width = 88 } = defineProps<{
+const { scores, width = 88, bloom = false } = defineProps<{
   scores: CategoryScores
   width?: number
+  /** Open the sparks from their centres once, when the scores arrive. */
+  bloom?: boolean
 }>()
 
 const sparks = computed(() => scoreSparks(scores))
@@ -23,11 +25,12 @@ const label = computed(() => scoresLabel(scores))
     class="ul-score-mark shrink-0 block"
   >
     <path
-      v-for="s in sparks"
+      v-for="(s, i) in sparks"
       :key="s.category"
       :d="s.d"
       class="ul-score-spark"
-      :class="`ul-score-spark--${s.role}`"
+      :class="[`ul-score-spark--${s.role}`, bloom ? 'ul-score-spark--bloom' : '']"
+      :style="bloom ? { animationDelay: `${i * 45}ms`, transformOrigin: `${s.cx}px 128px` } : undefined"
     />
   </svg>
 </template>
@@ -39,6 +42,23 @@ const label = computed(() => scoresLabel(scores))
 
 .ul-score-spark {
   mix-blend-mode: var(--ul-spark-blend, multiply);
+}
+
+.ul-score-spark--bloom {
+  animation: ul-bloom 400ms var(--ease-spring) backwards;
+}
+
+@keyframes ul-bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ul-score-spark--bloom {
+    animation: none;
+  }
 }
 
 .ul-score-spark--anchor {

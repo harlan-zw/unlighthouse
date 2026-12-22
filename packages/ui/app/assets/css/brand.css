@@ -131,6 +131,40 @@
 /* Chips share the pill shape of buttons and fields. UiChip has no radius seam. */
 .dashboard-theme span.inline-flex.items-center.font-medium.whitespace-nowrap.rounded-md {
   border-radius: 9999px;
+  corner-shape: round;
+}
+
+/* One corner for every card, stat strip, and framed table. The DS squircle pulls
+   the same radius in to about half, which split the page into two shapes. */
+.dashboard-theme :is([data-ui-card], [data-ui='UiStats'].border, [data-ui='UiTable'][data-bordered], [data-ui='UiEmptyState']) {
+  border-radius: var(--ui-card-radius);
+  corner-shape: round;
+}
+
+/* The header paints its own background, so its corners follow the frame. */
+.dashboard-theme [data-ui='UiTable'][data-bordered] thead tr:first-child > :first-child {
+  border-start-start-radius: calc(var(--ui-card-radius) - 1px);
+}
+
+.dashboard-theme [data-ui='UiTable'][data-bordered] thead tr:first-child > :last-child {
+  border-start-end-radius: calc(var(--ui-card-radius) - 1px);
+}
+
+/* A flush table lines up with the title of the card that holds it. */
+.dashboard-theme [data-ui-card] [data-ui='UiTable'] :is(th, td):first-child {
+  padding-inline-start: 1rem;
+}
+
+.dashboard-theme [data-ui-card] [data-ui='UiTable'] :is(th, td):last-child {
+  padding-inline-end: 1rem;
+}
+
+/* Quiet labels: sentence case at a readable size. */
+.dashboard-theme {
+  --ui-label-case: none;
+  --ui-label-size: 0.75rem;
+  --ui-label-weight: 500;
+  --ui-label-tracking: 0;
 }
 
 /* The DS tints the top edge of popovers with the brand hue. */

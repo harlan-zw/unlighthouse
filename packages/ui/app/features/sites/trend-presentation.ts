@@ -42,7 +42,9 @@ export function performanceTrendSeries(label: string, observations: Array<TrendO
   return [
     ...new Set(observations.filter(point => point.v !== null).map(point => point.source)),
   ].map(source => ({
-    label: `${label} · ${performanceSourceLabel(source)}`,
+    label: source === 'unavailable'
+      ? label
+      : `${label} · ${performanceSourceLabel(source)}`,
     points: observations.map(point => ({
       t: point.t,
       v: point.source === source

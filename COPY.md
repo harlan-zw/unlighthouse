@@ -16,6 +16,7 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Dropped sites | Dropped since the last scan | Home |
 | Unchanged sites | Steady | Home |
 | Full scan form | All options | Home scan options |
+| Live results | Just audited | Scan Overview, running scan |
 | Site collection | Sites | Navigation, breadcrumbs, home title |
 | Agent setup | Agents | Header, page title |
 | Agent connection | MCP | Setup navigation, setup panel |

@@ -504,7 +504,7 @@ const markScores = computed<CategoryScores>(() => Object.fromEntries(scores.valu
                 <template #default="{ item: audit }">
                   <div class="flex items-center gap-2 text-left text-sm">
                     <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
-                    <span class="text-muted">{{ audit.title || audit.id }}</span>
+                    <AuditTitle class="text-muted" :title="audit.title || audit.id" />
                     <span v-if="audit.displayValue" class="text-muted text-sm tabular-nums ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
                     </span>
@@ -540,7 +540,7 @@ const markScores = computed<CategoryScores>(() => Object.fromEntries(scores.valu
               <UiDisclosure v-for="group in cat.otherGroups" :key="group.label" :label="group.label" :count="group.audits.length">
                 <div class="divide-y divide-default">
                   <div v-for="audit in group.audits" :key="audit.id" class="space-y-1 py-2 text-sm text-muted">
-                    <p>{{ audit.title || audit.id }}</p>
+                    <p><AuditTitle :title="audit.title || audit.id" /></p>
                     <p v-if="audit.displayValue" class="text-xs">
                       {{ audit.displayValue }}
                     </p>
@@ -595,7 +595,7 @@ const markScores = computed<CategoryScores>(() => Object.fromEntries(scores.valu
               <template #default="{ item: audit }">
                 <div class="flex items-center gap-2 text-left text-sm">
                   <UiSeverityDot :severity="severityColor(audit.severity)" :label="audit.severity ?? undefined" class="shrink-0 capitalize" />
-                  <span>{{ audit.title || audit.id }}</span>
+                  <AuditTitle :title="audit.title || audit.id" />
                   <span v-if="audit.displayValue" class="text-muted text-xs tabular-nums ml-auto mr-4 shrink-0">
                     {{ audit.displayValue }}
                   </span>
@@ -662,7 +662,7 @@ const markScores = computed<CategoryScores>(() => Object.fromEntries(scores.valu
                 <template #default="{ item: audit }">
                   <div class="flex items-center gap-2 text-left text-sm">
                     <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
-                    <span class="text-muted">{{ audit.title || audit.id }}</span>
+                    <AuditTitle class="text-muted" :title="audit.title || audit.id" />
                     <span v-if="audit.displayValue" class="text-muted text-sm tabular-nums ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
                     </span>
@@ -700,7 +700,7 @@ const markScores = computed<CategoryScores>(() => Object.fromEntries(scores.valu
             <UiDisclosure v-for="group in cat.otherGroups" :key="group.label" :label="group.label" :count="group.audits.length">
               <div class="divide-y divide-default">
                 <div v-for="audit in group.audits" :key="audit.id" class="space-y-1 py-2 text-sm text-muted">
-                  <p>{{ audit.title || audit.id }}</p>
+                  <p><AuditTitle :title="audit.title || audit.id" /></p>
                   <p v-if="audit.displayValue" class="text-xs">
                     {{ audit.displayValue }}
                   </p>

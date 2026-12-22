@@ -449,10 +449,17 @@ export function useScanRoutesTable() {
   const truncated = computed(() => (scanResults.value?.total ?? 0) > (scanResults.value?.items.length ?? 0))
   const prevMap = computed(() => prevData.value?.scores ?? null)
   const previousDevice = computed(() => prevData.value?.device)
-  const hasPrev = computed(() => (prevMap.value?.size ?? 0) > 0)
+  // Compare with the previous scan only when something moved.
+  const hasPrev = computed(() => allRows.value.some((row) => {
+    const previous = row.device === previousDevice.value
+      ? prevMap.value?.get(`${row.device}:${row.path || row.url}`)
+      : null
+    const current = overallRouteScore(row)
+    return previous != null && current != null && previous !== current
+  }))
   const hasMultipleDevices = computed(() => new Set(allRows.value.map(row => row.device)).size > 1)
   const hasMultipleAuditors = computed(() => new Set(allRows.value.map(row => row.auditor).filter((a): a is string => a != null)).size > 1)
-  const hasExecutionLayers = computed(() => allRows.value.some(row => row.executionLayer != null))
+  const hasExecutionLayers = computed(() => new Set(allRows.value.map(row => row.executionLayer).filter(Boolean)).size > 1)
   const hasTimingMs = computed(() => allRows.value.some(row => row.timingMs != null))
   const hasRouteFamilies = computed(() => rowsHaveRouteFamilies(allRows.value))
   const hasFailedRows = computed(() => allRows.value.some(row => Boolean(row.hasRuntimeError)))

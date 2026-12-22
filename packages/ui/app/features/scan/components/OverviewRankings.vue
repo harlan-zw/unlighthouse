@@ -2,7 +2,7 @@
 import type { OverviewReport } from '@unlighthouse/contracts/packs'
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import { computed, h } from 'vue'
-import { NuxtLink, UiTableDash, UiTableMetricCell, UiTooltip } from '#components'
+import { NuxtLink, UiIcon, UiTableDash, UiTableMetricCell, UiTooltip } from '#components'
 import { shouldOpenInSlideover } from '~/composables/useRouteInspector'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
 import { routeParamString } from '~/features/scan/route-context'
@@ -78,7 +78,7 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
     {
       accessorKey: 'url',
       header: 'Route',
-      cellClass: 'max-w-[10.5rem] sm:max-w-md lg:max-w-xl',
+      cellClass: 'max-w-[10.5rem] sm:max-w-md lg:max-w-0 lg:w-full',
       cell: ({ row }) => {
         const entry = row.original
         const path = overviewRoutePath(entry.url)
@@ -103,7 +103,8 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
       },
     },
   ]
-  if (showCategoryColumn.value) {
+  // A column where every row says the same thing tells the reader nothing.
+  if (showCategoryColumn.value && new Set(routes.value.map(row => row.category)).size > 1) {
     cols.push({
       accessorKey: 'category',
       header: 'Lowest category',
@@ -116,8 +117,22 @@ const routeColumns = computed<UiTableColumn<WorstRoute>[]>(() => {
   if (showDeviceColumn.value) {
     cols.push({
       accessorKey: 'device',
-      header: 'Device',
-      cell: ({ row }) => h('span', { class: 'text-sm text-muted capitalize' }, row.original.device ?? props.device ?? 'Unknown device'),
+      header: () => h('span', { class: 'sr-only' }, 'Device'),
+      cell: ({ row }) => {
+        const device = row.original.device ?? props.device
+        return device
+          ? h(UiIcon, {
+              'name': device === 'mobile'
+                ? 'smartphone'
+                : 'monitor',
+              'class': 'size-4 text-muted',
+              'role': 'img',
+              'aria-label': device === 'mobile'
+                ? 'Mobile'
+                : 'Desktop',
+            })
+          : h(UiTableDash)
+      },
     })
   }
   cols.push({

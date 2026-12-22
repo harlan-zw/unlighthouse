@@ -47,7 +47,8 @@ function originOf(url: string): string {
 }
 
 function completedScans(scans: ScanRow[]): ScanRow[] {
-  return scans.filter(scan => scan.summary && (scan.summary.completed ?? 0) > 0)
+  // A running scan writes a partial summary. Keep the last full result until it ends.
+  return scans.filter(scan => !isActiveScanStatus(scan.status) && scan.status !== 'paused' && (scan.summary?.completed ?? 0) > 0)
 }
 
 function pendingState(scan: ScanRow | null): SiteHomeRowData['pending'] {

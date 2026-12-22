@@ -27,6 +27,12 @@ describe('trend presentation', () => {
       ],
     ])
   })
+  it('leaves an unknown source out of the label', () => {
+    expect(performanceTrendSeries('LCP', [
+      { t: 1, v: 900, source: 'unavailable' },
+    ]).map(s => s.label)).toEqual(['LCP'])
+  })
+
   it('orders measured points and drops gaps instead of drawing them as zero', () => {
     expect(observedPoints([
       { t: 3, v: 44 },

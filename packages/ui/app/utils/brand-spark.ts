@@ -49,6 +49,8 @@ export type CategoryScores = Partial<Record<Category, number | null>>
 export interface ScoreSpark {
   category: Category
   role: SparkRole
+  /** Horizontal centre in the 256 unit box. */
+  cx: number
   d: string
 }
 
@@ -63,11 +65,13 @@ export function scoreSparks(scores: CategoryScores): ScoreSpark[] {
     if (score == null)
       return []
     const scale = Math.min(1, Math.max(0, score))
+    const cx = 76 + index * 26
     return [
       {
         category,
         role: CATEGORY_SPARKS[category],
-        d: sparkPath(76 + index * 26, 128, 54 * scale, 98 * scale),
+        cx,
+        d: sparkPath(cx, 128, 54 * scale, 98 * scale),
       },
     ]
   })

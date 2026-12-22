@@ -19,7 +19,9 @@ const { series, label, max, releases } = defineProps<{
 }>()
 
 const TRACK = 40
-const COLUMN = 14
+/** Few scans get wide columns, many scans get narrow ones. */
+const RUN = 300
+const COLUMN = { min: 9, max: 30 }
 // UiSparkColumns reads anything below 1 as 1, which would flatten CLS.
 const PRECISION = 1000
 
@@ -35,6 +37,7 @@ const rows = computed(() => series.map((item, row) => {
   return {
     ...item,
     points,
+    width: points.length * Math.min(COLUMN.max, Math.max(COLUMN.min, RUN / points.length)),
     height: max && peak
       ? Math.max(2, Math.round(TRACK * Math.min(1, peak / max)))
       : TRACK,
@@ -85,7 +88,7 @@ function onScrub(row: number, index: number | null) {
           <UiSparkColumns
             :data="row.points.map(point => point.v * PRECISION)"
             :columns="row.points.length"
-            :width="row.points.length * COLUMN"
+            :width="row.width"
             :height="row.height"
             :tone="row.latestPoor ? 'error' : 'neutral'"
             interactive

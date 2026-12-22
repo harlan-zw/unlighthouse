@@ -249,10 +249,10 @@ const showToolbar = computed(() => Boolean(props.title) || severityOptions.value
     >
       <template #default="{ item: finding }">
         <div class="flex items-center gap-3 text-left flex-1 min-w-0 text-sm">
-          <UiChip purpose="status" :status="severityVariant(finding.severity)" class="shrink-0 capitalize">
+          <UiChip purpose="status" :status="severityVariant(finding.severity)" class="w-20 shrink-0 justify-center capitalize">
             {{ finding.severity }}
           </UiChip>
-          <span class="truncate">{{ cleanAuditTitle(finding.title, finding.auditId) }}</span>
+          <AuditTitle :title="finding.title || finding.auditId || ''" class="truncate" />
           <span v-if="finding.routeCount != null" class="text-xs text-muted shrink-0 ml-auto tabular-nums">
             {{ finding.routeCount }} route{{ finding.routeCount === 1 ? '' : 's' }}
           </span>

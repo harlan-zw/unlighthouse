@@ -37,7 +37,7 @@ const scores = computed<CategoryScores>(() => Object.fromEntries(categories.map(
     class="grid gap-x-10 gap-y-6 rounded-(--ui-card-radius) border border-default bg-(--ui-card-bg) p-5 sm:p-6 lg:grid-cols-[minmax(20rem,auto)_1fr] lg:items-center"
   >
     <div class="flex items-center gap-5">
-      <ScoreMark :scores="scores" :width="112" />
+      <ScoreMark :scores="scores" :width="124" bloom />
       <div class="min-w-0 flex-1">
         <p class="flex items-baseline gap-2.5">
           <span class="text-count" :class="restrainedScoreColor(overall)">{{ overall == null ? '—' : Math.round(overall * 100) }}</span>

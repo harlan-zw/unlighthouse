@@ -51,8 +51,6 @@ const {
   filtered,
   hasActiveFilters,
   showAllMetrics,
-  summary,
-  score100Color,
   sorting,
   density,
   rescanningKey,
@@ -458,6 +456,9 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
     ...PERFORMANCE_COLS,
     ...EXTRA_PERFORMANCE_COLS,
   ]) {
+    // A static scan measures no CLS or TBT. A column of dashes says nothing.
+    if (allRows.value.length && !allRows.value.some(row => row[m.key] != null))
+      continue
     cols.push({
       id: m.key,
       accessorFn: (row: RouteRow) => (row[m.key] as number | null) ?? undefined,
@@ -560,72 +561,6 @@ const columnToggleItems = computed(() => [
   <QueryError v-if="resultsError" :error="resultsError" :on-retry="refresh" />
 
   <div v-else class="route-results space-y-3">
-    <!-- Compact summary strip (header tabs live in SiteWorkspaceHeader) -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <template v-if="filtered.length">
-          <span class="inline-flex items-baseline gap-1.5">
-            <span class="font-semibold tabular-nums text-default">
-              {{ summary.count }}<span v-if="filtered.length !== total" class="font-normal text-muted"> / {{ total }}</span>
-            </span>
-            <span class="text-xs text-muted">routes</span>
-          </span>
-          <span class="text-dimmed" aria-hidden="true">·</span>
-          <span class="inline-flex items-center gap-1.5 text-xs text-muted">
-            <span class="size-2 rounded-full" :style="{ backgroundColor: score100Color(summary.avg) }" aria-hidden="true" />
-            avg <span class="font-semibold tabular-nums text-default">{{ summary.avg ?? '—' }}</span>
-          </span>
-          <template v-if="quick === 'all'">
-            <span class="text-dimmed" aria-hidden="true">·</span>
-            <span class="text-xs tabular-nums text-muted">
-              <span>{{ summary.pass }}</span> pass ·
-              <span>{{ summary.needs }}</span> warn ·
-              <span :class="summary.poor > 0 ? 'text-error font-medium' : ''">{{ summary.poor }}</span> poor
-            </span>
-          </template>
-          <template v-else-if="quick === 'failing'">
-            <span class="text-dimmed" aria-hidden="true">·</span>
-            <span class="text-xs text-muted">below 90</span>
-          </template>
-          <template v-else-if="quick === 'poor-cwv'">
-            <span class="text-dimmed" aria-hidden="true">·</span>
-            <span class="text-xs text-muted">poor performance metrics</span>
-          </template>
-          <template v-else-if="quick === 'failed'">
-            <span class="text-dimmed" aria-hidden="true">·</span>
-            <span class="text-xs text-error">failed</span>
-          </template>
-        </template>
-        <span v-else-if="total > 0" class="text-xs text-muted tabular-nums">
-          0 / {{ total }} routes
-        </span>
-      </div>
-      <UiButton
-        v-if="filtered.length"
-        purpose="quiet"
-        size="xs"
-        :aria-expanded="showAllMetrics"
-        aria-controls="route-extra-metrics"
-        class="min-h-11 lg:min-h-6"
-        @click="showAllMetrics = !showAllMetrics"
-      >
-        {{ showAllMetrics ? 'Hide metrics' : 'Show metrics' }}
-      </UiButton>
-    </div>
-
-    <!-- Compact 7-row CWV summary table, collapsed by default -->
-    <UiCard v-if="filtered.length && showAllMetrics" id="route-extra-metrics" size="sm" flush>
-      <UiTable
-        size="sm"
-        disable-pagination
-        label="Performance metrics summary"
-        :columns="metricSummaryColumns"
-        :data="metricSummaryRows"
-        row-id="key"
-        class="min-w-0 max-w-full"
-      />
-    </UiCard>
-
     <!-- Toolbar -->
     <div class="flex items-center gap-2 flex-wrap">
       <UiInput
@@ -667,6 +602,18 @@ const columnToggleItems = computed(() => [
         ]"
       />
 
+      <UiButton
+        v-if="filtered.length"
+        purpose="secondary"
+        size="sm"
+        :aria-expanded="showAllMetrics"
+        aria-controls="route-extra-metrics"
+        class="min-h-11 lg:min-h-8"
+        @click="showAllMetrics = !showAllMetrics"
+      >
+        {{ showAllMetrics ? 'Hide metrics' : 'Show metrics' }}
+      </UiButton>
+
       <UDropdownMenu :items="columnToggleItems" :content="{ align: 'end' }" :ui="{ content: 'w-44' }">
         <UiButton purpose="secondary" size="sm" icon="sliders" label="Select columns" />
       </UDropdownMenu>
@@ -682,6 +629,23 @@ const columnToggleItems = computed(() => [
         />
       </UiTooltip>
     </div>
+
+    <!-- Compact 7-row CWV summary table, collapsed by default -->
+    <UiCard v-if="filtered.length && showAllMetrics" id="route-extra-metrics" size="sm" flush>
+      <UiTable
+        size="sm"
+        disable-pagination
+        label="Performance metrics summary"
+        :columns="metricSummaryColumns"
+        :data="metricSummaryRows"
+        row-id="key"
+        class="min-w-0 max-w-full"
+      />
+    </UiCard>
+
+    <p v-if="filtered.length && filtered.length !== total" class="text-sm text-muted" role="status">
+      {{ filtered.length }} of {{ total }} routes
+    </p>
 
     <p v-if="hiddenSort" class="text-sm text-muted">
       {{ routeColumnLabel(hiddenSort.id) }}: {{ hiddenSort.desc ? 'descending' : 'ascending' }}

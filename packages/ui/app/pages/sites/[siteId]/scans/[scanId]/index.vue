@@ -130,9 +130,8 @@ const heroCategories = computed<HeroCategory[]>(() =>
         <UiChip v-if="scanMeta?.ciBranch" purpose="tag" size="xs" icon="git" mono>
           {{ scanMeta.ciBranch }}
         </UiChip>
-        <UiChip v-if="layerBreakdown.label" purpose="count" size="xs" tabular>
-          {{ layerBreakdown.label }}
-        </UiChip>
+        <!-- The only place that names the layer, unless a scan mixed them. -->
+        <span v-if="layerBreakdown.label" class="px-1 text-sm text-muted">{{ layerBreakdown.label }}</span>
         <NuxtLink
           v-if="failedCount > 0"
           :to="deviceFilter ? { path: `${scanBase}/routes`, query: { f: 'failed', device: deviceFilter } } : `${scanBase}/routes?f=failed`"
@@ -182,22 +181,12 @@ const heroCategories = computed<HeroCategory[]>(() =>
     </template>
 
     <template v-if="!showLiveView && scanHasResults">
-      <OverviewRankings
-        v-if="!scanSummaryError"
-        :summary="scanSummary"
-        :scan-id="scanId"
-        :scan-base="scanBase"
-        :device="deviceFilter || undefined"
-        :has-multiple-devices="hasMultipleDevices"
-        :loading="scanSummaryStatus === 'pending'"
-      />
-
       <nav
         v-if="packIssueSummaries.length"
         aria-label="Issues by check"
         class="flex flex-wrap items-center gap-2"
       >
-        <span class="text-xs font-medium text-muted mr-0.5">Issues by check</span>
+        <span class="mr-1 text-sm text-muted">Issues by check</span>
         <NuxtLink
           v-for="pack in packIssueSummaries"
           :key="pack.name"
@@ -216,18 +205,30 @@ const heroCategories = computed<HeroCategory[]>(() =>
         </NuxtLink>
       </nav>
 
-      <OverviewCwvFixes
-        :issues="topIssues"
-        :unavailable="topIssuesUnavailable"
-        :has-flagged-checks="packIssueSummaries.length > 0"
-        :pack-labels="packLabels"
-        :error="topIssuesError"
-        :status="topIssuesStatus"
-        :scan-id="scanId"
-        :scan-base="scanBase"
-        :device="deviceFilter || undefined"
-        :on-retry="refreshTopIssues"
-      />
+      <!-- What to fix first, then where it hurts most. -->
+      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+        <OverviewCwvFixes
+          :issues="topIssues"
+          :unavailable="topIssuesUnavailable"
+          :has-flagged-checks="packIssueSummaries.length > 0"
+          :pack-labels="packLabels"
+          :error="topIssuesError"
+          :status="topIssuesStatus"
+          :scan-id="scanId"
+          :scan-base="scanBase"
+          :device="deviceFilter || undefined"
+          :on-retry="refreshTopIssues"
+        />
+        <OverviewRankings
+          v-if="!scanSummaryError"
+          :summary="scanSummary"
+          :scan-id="scanId"
+          :scan-base="scanBase"
+          :device="deviceFilter || undefined"
+          :has-multiple-devices="hasMultipleDevices"
+          :loading="scanSummaryStatus === 'pending'"
+        />
+      </div>
     </template>
 
     <!-- Results error / loading -->

@@ -136,6 +136,9 @@ const isLiveScan = computed(() =>
   && Boolean(resolvedScanId.value && store.scanId === resolvedScanId.value && (store.isActive || store.status === 'paused')),
 )
 
+// The overview shows the scan itself, so the header stays quiet there.
+const onLiveOverview = computed(() => tabs.value.some(tab => tab.id === 'overview' && tab.isActive(route.path)))
+
 const liveStatusLabel = computed(() => {
   if (store.status === 'paused')
     return `Paused ${store.percent}%`
@@ -196,14 +199,7 @@ const tabCountByLabel = computed(() => {
             :scan-id="resolvedScanId"
             :started-at="scanMetaData?.startedAt ?? resolvedScanRow?.startedAt ?? null"
           />
-          <UiChip
-            v-if="deviceLabel"
-            purpose="count"
-            size="xs"
-            :icon="deviceLabel === 'desktop' ? 'monitor' : deviceLabel === 'both' ? 'layers' : 'smartphone'"
-          >
-            {{ deviceLabel }}
-          </UiChip>
+          <span v-if="deviceLabel === 'mobile' || deviceLabel === 'desktop'" class="text-sm text-muted">{{ deviceLabel === 'mobile' ? 'Mobile' : 'Desktop' }} only</span>
           <UiChip v-if="isThrottled" purpose="tag" size="xs">
             Throttled
           </UiChip>
@@ -211,18 +207,13 @@ const tabCountByLabel = computed(() => {
       </div>
 
       <div v-if="isLiveScan" class="flex flex-wrap items-center gap-2">
-        <span
-          role="status"
-          aria-live="polite"
-          class="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-xs font-medium text-highlighted tabular-nums"
+        <NuxtLink
+          v-if="!onLiveOverview"
+          :to="tabs[0]?.to ?? ''"
+          class="inline-flex min-h-11 items-center gap-2 rounded-full border border-default px-3.5 text-sm text-highlighted transition-colors hover:border-accented lg:min-h-9"
         >
-          <UiHealthDot
-            :health="store.status === 'paused' ? 'attention' : 'healthy'"
-            size="sm"
-            :pulse="store.isActive"
-          />
-          <span>{{ liveStatusLabel }}</span>
-        </span>
+          <span role="status" aria-live="polite">{{ liveStatusLabel }}</span>
+        </NuxtLink>
         <ScanActions />
       </div>
     </div>

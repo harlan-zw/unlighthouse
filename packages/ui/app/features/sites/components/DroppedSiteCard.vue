@@ -20,7 +20,7 @@ const hidden = computed(() => row.drops.length - shown.value.length)
     data-site-card
     class="relative grid items-center gap-x-10 gap-y-6 rounded-(--ui-card-radius) border border-default bg-(--ui-card-bg) p-6 transition-colors hover:border-accented has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-(--ui-text-highlighted) sm:p-8 lg:grid-cols-[auto_1fr_auto]"
   >
-    <ScoreMark :scores="row.cats" :width="128" class="max-lg:-ml-2" />
+    <ScoreMark :scores="row.cats" bloom :width="128" class="max-lg:-ml-2" />
     <div class="min-w-0">
       <h3 class="flex items-start gap-2.5">
         <UiFavicon :domain="row.slug" :size="20" decorative class="mt-[3px] shrink-0" />
