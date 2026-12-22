@@ -244,11 +244,9 @@ function splitOnce(value: string, separator: string): [string, string] {
 export function pickOptions(options: CiOptions | CliOptions, env: NodeJS.ProcessEnv = process.env): UserConfig {
   const picked: Omit<UserConfig, 'site' | 'root'> = {
     scanner: {},
-    urls: [],
   }
   const scanner: NonNullable<UserConfig['scanner']> = {}
   picked.scanner = scanner
-  picked.urls = []
 
   // D-043: `--host` / UNLIGHTHOUSE_HOST override the loopback bind default.
   // defu deep-merges this over `server` defaults so port/open survive.
