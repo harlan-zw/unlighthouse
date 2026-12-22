@@ -2,7 +2,7 @@ import type { ScanRouteRow, ScanRow } from '@unlighthouse/contracts/drizzle'
 import type { Assertion, AssertionResult, ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import { assertions as assertionsTable, scanRoutes, scans } from '@unlighthouse/contracts/drizzle'
 import { ScanRouteSchema } from '@unlighthouse/contracts/types/atoms'
-import { and, desc, eq, ne } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, ne } from 'drizzle-orm'
 import { chunkRowsByBindLimit } from '../storage/drizzle/bind-chunks'
 import { asDrizzleDatabase } from '../storage/drizzle/types'
 import { evaluateAssertions, isRouteCategory } from './policy'
@@ -30,21 +30,33 @@ export async function evaluateAndStoreAssertions(
   const sqlDb = asDrizzleDatabase(db)
   const routeRows = await sqlDb.select<ScanRouteRow>().from(scanRoutes).where(eq(scanRoutes.scanId, scanId))
 
-  let baseRouteRows: ScanRouteRow[] = []
+  const baseRouteRows: ScanRouteRow[] = []
   if (assertionConfigs.some(assertion => assertion.type === 'maxRegression')) {
     const [currentScan] = await sqlDb.select<ScanRow>().from(scans).where(eq(scans.scanId, scanId)).limit(1)
     if (currentScan) {
-      const [previousScan] = await sqlDb.select<ScanRow>()
+      const previousScans = await sqlDb.select<ScanRow>()
         .from(scans)
         .where(and(
           eq(scans.site, currentScan.site),
           eq(scans.status, 'complete'),
+          isNotNull(scans.summary),
           ne(scans.scanId, scanId),
         ))
         .orderBy(desc(scans.completedAt))
-        .limit(1)
-      if (previousScan)
-        baseRouteRows = await sqlDb.select<ScanRouteRow>().from(scanRoutes).where(eq(scanRoutes.scanId, previousScan.scanId))
+        .limit(100)
+      for (const device of new Set(routeRows.map(row => row.device))) {
+        const previousScan = previousScans.find(({ device: primary, summary }) =>
+          (summary?.completed ?? 0) > 0
+          && (summary?.devices?.length
+            ? summary.devices.some(candidate => candidate === device)
+            : primary === device))
+        if (previousScan) {
+          baseRouteRows.push(...await sqlDb.select<ScanRouteRow>().from(scanRoutes).where(and(
+            eq(scanRoutes.scanId, previousScan.scanId),
+            eq(scanRoutes.device, device),
+          )))
+        }
+      }
     }
   }
 
