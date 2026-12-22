@@ -2,6 +2,7 @@
 import type { UiTabLink } from '#layers/design-system/app/components/element/UiTabs.vue'
 import { parseScanId } from '@unlighthouse/contracts/types/atoms'
 import ScanSwitcher from '~/features/navigation/components/ScanSwitcher.vue'
+import SiteSwitcher from '~/features/navigation/components/SiteSwitcher.vue'
 import { buildWorkspaceTabs, resolveWorkspaceScanId } from '~/features/navigation/workspace-header'
 import ScanActions from '~/features/scan/components/ScanActions.vue'
 import { routeParamString } from '~/features/scan/route-context'
@@ -176,19 +177,19 @@ const tabCountByLabel = computed(() => {
 </script>
 
 <template>
-  <header v-if="slug" class="space-y-2">
+  <header v-if="slug" class="space-y-3 pt-2 sm:pt-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <NuxtLink
           :to="`/sites/${encodedSlug}`"
-          class="inline-flex min-h-11 lg:min-h-0 min-w-0 items-center gap-2 rounded-md px-1 py-1 text-sm font-semibold text-highlighted hover:text-default transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+          class="inline-flex min-h-11 min-w-0 items-center gap-2.5 rounded-md text-highlighted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--ui-text-highlighted) lg:min-h-9"
         >
-          <UiFavicon :domain="slug" :size="16" decorative class="shrink-0" />
-          <span class="truncate">{{ siteName }}</span>
+          <UiFavicon :domain="slug" :size="20" decorative class="shrink-0" />
+          <HostName :host="siteName" class="text-site min-w-0" />
         </NuxtLink>
+        <SiteSwitcher :site-id="slug" :site-name="siteName" />
 
         <template v-if="resolvedScanId">
-          <span class="text-dimmed shrink-0" aria-hidden="true">/</span>
           <ScanSwitcher
             :site-id="slug"
             :site-url="siteUrl"
@@ -213,7 +214,7 @@ const tabCountByLabel = computed(() => {
         <span
           role="status"
           aria-live="polite"
-          class="inline-flex items-center gap-1.5 rounded-md border border-default bg-elevated px-2 py-1 text-xs font-medium text-highlighted tabular-nums"
+          class="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-xs font-medium text-highlighted tabular-nums"
         >
           <UiHealthDot
             :health="store.status === 'paused' ? 'attention' : 'healthy'"

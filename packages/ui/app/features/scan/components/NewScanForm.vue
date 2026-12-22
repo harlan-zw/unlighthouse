@@ -4,29 +4,23 @@ import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
 import type { PageLimitPreference } from '~/features/scan/recommendations'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { useDebounceFn } from '@vueuse/core'
-import { toast } from 'vue-sonner'
 import { estimateScanDuration } from '~/features/scan/estimate'
 import {
   effectivePageCount,
   recommendPageLimit,
 } from '~/features/scan/recommendations'
-import { scanLinkPath } from '~/features/scan/scan-links'
-import { useScanStore } from '~/stores/scan'
+import { useStartScan } from '~/features/scan/start-scan'
 import { siteSlug } from '~/utils/site'
-import { formatDisplayUrl, normalizeSiteUrl } from '~/utils/site-url'
+import { normalizeSiteUrl } from '~/utils/site-url'
 
 const props = withDefaults(defineProps<{
   initialUrl?: string
-  hideCancel?: boolean
   cancelTo?: string
-  emphasis?: boolean
   focused?: boolean
   inModal?: boolean
 }>(), {
   initialUrl: '',
-  hideCancel: false,
   cancelTo: '/',
-  emphasis: false,
   focused: false,
   inModal: false,
 })
@@ -48,9 +42,10 @@ type PreviewState
 
 const router = useRouter()
 const api = useApi()
-const store = useScanStore()
 const isStatic = useIsStatic()
 const UiCardC = resolveComponent('UiCard')
+
+const { loading, submitError, start } = useStartScan(result => emit('started', result))
 
 const { data: sitesData } = useApiQuery(
   'sites.list',
@@ -65,8 +60,6 @@ const siteUrl = ref(props.initialUrl)
 const siteUrlError = ref('')
 const device = ref<Device | 'both'>('both')
 const scanMode = ref<'site' | 'page'>('site')
-const loading = ref(false)
-const submitError = ref('')
 const preview = ref<PreviewState>({ _tag: 'Idle' })
 const pageLimit = ref<PageLimitPreference>({ _tag: 'Automatic', value: null })
 let previewRequestId = 0
@@ -390,7 +383,6 @@ function handleCancel() {
 }
 
 async function handleSubmit() {
-  submitError.value = ''
   if (!validateSiteUrl(true)) {
     await nextTick()
     focusUrlInput()
@@ -414,42 +406,18 @@ async function handleSubmit() {
     ? undefined
     : selectedCategories.value
 
-  loading.value = true
-  try {
-    const result = await store.startScan(url, {
-      device: deviceValue,
-      mode: scanMode.value,
-      sampleSize: sampleSize.value > 1
-        ? sampleSize.value
-        : undefined,
-      maxRoutes: scanMode.value === 'site'
-        ? pageLimitValue.value ?? undefined
-        : undefined,
-      categories,
-      ciBuild,
-    })
-    toast.success('Scan started', {
-      description: formatDisplayUrl(url),
-    })
-    emit('started', { scanId: result.scanId, site: url })
-    router.push(scanLinkPath(encodeURIComponent(siteSlug(url)), result.scanId))
-  }
-  catch (error) {
-    if (error instanceof Error && error.name === 'ACTIVE_SCAN_CONFLICT') {
-      toast.error('Scan already running', { description: 'Open the active scan or cancel it before starting another.' })
-      if (store.scanId) {
-        emit('started', { scanId: store.scanId, site: store.site || url })
-        router.push(scanLinkPath(encodeURIComponent(siteSlug(store.site || url)), store.scanId))
-      }
-    }
-    else {
-      const message = normalizeApiError(error).message.replace(/[.\s]+$/, '')
-      submitError.value = `${message}. Check the URL and retry.`
-    }
-  }
-  finally {
-    loading.value = false
-  }
+  await start(url, {
+    device: deviceValue,
+    mode: scanMode.value,
+    sampleSize: sampleSize.value > 1
+      ? sampleSize.value
+      : undefined,
+    maxRoutes: scanMode.value === 'site'
+      ? pageLimitValue.value ?? undefined
+      : undefined,
+    categories,
+    ciBuild,
+  })
 }
 </script>
 
@@ -465,7 +433,7 @@ async function handleSubmit() {
     </UiButton>
   </UiEmptyState>
 
-  <component :is="inModal ? 'div' : UiCardC" v-else v-bind="inModal ? {} : { size: 'sm', emphasis }">
+  <component :is="inModal ? 'div' : UiCardC" v-else v-bind="inModal ? {} : {}">
     <form class="space-y-4" @submit.prevent="handleSubmit">
       <div class="space-y-2">
         <UFormField
@@ -688,7 +656,7 @@ async function handleSubmit() {
                   :disabled="selectedCategories.length === 1 && selectedCategories.includes(cat.value)"
                 >
                 <span
-                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-default bg-transparent px-3 py-1 text-xs text-muted transition-colors hover:border-accented hover:bg-(--ui-hover-bg) hover:text-default peer-checked:border-accented peer-checked:bg-(--ui-segmented-active-bg) peer-checked:text-highlighted peer-checked:font-medium peer-checked:shadow-(--elevation-flat) peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
+                  class="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-full border border-default bg-transparent px-3.5 py-1 text-xs text-muted transition-colors hover:border-accented hover:bg-(--ui-hover-bg) hover:text-default peer-checked:border-accented peer-checked:bg-(--ui-segmented-active-bg) peer-checked:text-highlighted peer-checked:font-medium peer-checked:shadow-(--elevation-flat) peer-focus-visible:ring-2 peer-focus-visible:ring-accented"
                 >
                   <UiIcon :name="selectedCategories.includes(cat.value) ? 'check' : cat.icon" class="size-3.5 shrink-0" aria-hidden="true" />
                   <span>{{ cat.label }}</span>
@@ -720,7 +688,7 @@ async function handleSubmit() {
 
       <UiAlert
         v-if="submitError"
-        class="onboarding-scan-alert"
+        class="scan-start-alert"
         status="error"
         title="Scan could not start"
         :description="submitError"
@@ -729,11 +697,9 @@ async function handleSubmit() {
       />
 
       <div
-        class="flex items-center gap-2 border-t border-default pt-3"
-        :class="hideCancel ? '' : 'justify-end'"
+        class="flex items-center justify-end gap-2 border-t border-default pt-4"
       >
         <UiButton
-          v-if="!hideCancel"
           type="button"
           purpose="secondary"
           size="md"
@@ -751,7 +717,6 @@ async function handleSubmit() {
           :disabled="!canRunScan"
           :aria-busy="loading"
           :aria-describedby="normalizedUrl ? 'site-scope-status' : undefined"
-          :block="hideCancel"
         >
           {{ loading ? 'Starting scan…' : 'Run scan' }}
         </UiButton>

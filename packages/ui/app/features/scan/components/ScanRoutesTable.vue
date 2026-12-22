@@ -3,6 +3,7 @@ import type { SegmentedBarItem } from '#layers/design-system/app/components/data
 import type { UiTableColumn } from '#layers/design-system/app/shared/table'
 import type { MetricSummaryRow } from '~/features/scan/metric-stats'
 import type { RouteRow } from '~/features/scan/routes-table'
+import type { scoreBand } from '~/utils/scoring'
 import { useMediaQuery } from '@vueuse/core'
 import { shouldOpenInSlideover } from '~/composables/useRouteInspector'
 import { buildMetricSummaryRows } from '~/features/scan/metric-stats'
@@ -22,7 +23,8 @@ import {
   SCORE_COLS,
   useScanRoutesTable,
 } from '~/features/scan/routes-table'
-import { cwvBand, scoreBand } from '~/utils/scoring'
+import { scoreMetricStatus } from '~/features/scan/score-restraint'
+import { cwvBand } from '~/utils/scoring'
 import { formatDisplayUrl } from '~/utils/site-url'
 
 const { fmtTimestamp } = createFormatters()
@@ -411,7 +413,7 @@ const allColumns = computed<UiTableColumn<RouteRow>[]>(() => {
           display: score == null
             ? null
             : String(Math.round(score * 100)),
-          status: bandToMetricStatus(scoreBand(score)),
+          status: scoreMetricStatus(score),
           indicator: 'dot',
         })
       },
@@ -577,7 +579,7 @@ const columnToggleItems = computed(() => [
             <span class="text-dimmed" aria-hidden="true">·</span>
             <span class="text-xs tabular-nums text-muted">
               <span>{{ summary.pass }}</span> pass ·
-              <span :class="summary.needs > 0 ? 'text-warning font-medium' : ''">{{ summary.needs }}</span> warn ·
+              <span>{{ summary.needs }}</span> warn ·
               <span :class="summary.poor > 0 ? 'text-error font-medium' : ''">{{ summary.poor }}</span> poor
             </span>
           </template>

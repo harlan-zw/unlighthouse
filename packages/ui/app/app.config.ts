@@ -1,10 +1,4 @@
 export default defineAppConfig({
-  designSystem: {
-    atmosphere: {
-      grain: true,
-      bloomMask: true,
-    },
-  },
   ui: {
     colors: {
       primary: 'emerald',
@@ -64,7 +58,7 @@ export default defineAppConfig({
     input: {
       slots: {
         root: 'w-full',
-        base: 'w-full rounded-md bg-(--ui-input-bg) placeholder:text-dimmed focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
+        base: 'w-full rounded-full px-3.5 bg-(--ui-input-bg) placeholder:text-dimmed focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
       },
       defaultVariants: {
         color: 'neutral',
@@ -85,7 +79,7 @@ export default defineAppConfig({
     },
     select: {
       slots: {
-        base: 'w-full rounded-md bg-(--ui-input-bg) focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
+        base: 'w-full rounded-full px-3.5 bg-(--ui-input-bg) focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
         content: 'ui-popover-content bg-(--ui-overlay-bg) ring-accented',
       },
       defaultVariants: {
@@ -107,7 +101,7 @@ export default defineAppConfig({
     },
     selectMenu: {
       slots: {
-        base: 'w-full rounded-md bg-(--ui-input-bg) focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
+        base: 'w-full rounded-full px-3.5 bg-(--ui-input-bg) focus-visible:outline-2 focus-visible:outline-(--ui-border-accented)',
       },
       defaultVariants: {
         color: 'neutral',

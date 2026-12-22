@@ -1,7 +1,7 @@
 import type { ScanId } from '@unlighthouse/contracts'
 import type { CwvReport } from '@unlighthouse/contracts/packs'
-import type { TrendMarker, TrendSeries } from '~/features/sites/components/TrendChart.vue'
 import type { DevicePair, ScanRow } from '~/features/sites/scan-pairs'
+import type { TrendSeries } from '~/features/sites/trend-presentation'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { CwvReportSchema } from '@unlighthouse/contracts/packs'
 import { computed, ref, watch } from 'vue'
@@ -11,36 +11,26 @@ import { scanLinkPath } from '~/features/scan/scan-links'
 import { comparisonForLoadedScan, latestLoadedComparison } from '~/features/sites/history-baselines'
 import { devicesForScan, pairScans, scoreSummaryForDevice } from '~/features/sites/scan-pairs'
 import { originOf, resolveSiteUrl } from '~/features/sites/site-url'
-import { hasMeaningfulTrendSeries, performanceTrendSeries } from '~/features/sites/trend-presentation'
+import { hasMeaningfulTrend, performanceTrendSeries } from '~/features/sites/trend-presentation'
+import { CATEGORY_LABELS, SPARK_ORDER } from '~/utils/brand-spark'
 import { siteSlug } from '~/utils/site'
 
 type SiteDevice = 'mobile' | 'desktop'
-
-const SCORE_SERIES = [
-  { key: 'performance', label: 'Performance', color: 'var(--ul-spark-emerald)' },
-  { key: 'accessibility', label: 'Accessibility', color: 'var(--ul-spark-cyan)' },
-  { key: 'seo', label: 'SEO', color: 'var(--ul-spark-coral)' },
-  { key: 'best-practices', label: 'Best Practices', color: 'var(--ul-spark-amber)' },
-  { key: 'agentic-browsing', label: 'Agentic', color: 'var(--ul-spark-anchor)' },
-] as const
 
 const VITALS = [
   {
     key: 'lcp',
     label: 'LCP',
-    color: cwvMetricColors.lcp.color,
     fmt: (value: number) => formatMs(value),
   },
   {
     key: 'cls',
     label: 'CLS',
-    color: cwvMetricColors.cls.color,
     fmt: (value: number) => formatMetricValue(value, ''),
   },
   {
     key: 'tbt',
     label: 'TBT',
-    color: cwvMetricColors.tbt.color,
     fmt: (value: number) => formatMs(value),
   },
 ] as const
@@ -118,35 +108,24 @@ export function useSiteOverview() {
       .slice(-30),
   )
 
-  const showReleases = ref(true)
-  const releaseMarkers = computed<TrendMarker[]>(() => {
-    const markers: TrendMarker[] = []
-    let prevCommit: string | null = null
-    for (const scan of trendScans.value) {
-      const commit = scan.ciCommit
-      if (commit && commit !== prevCommit) {
-        markers.push({
-          t: new Date(scan.startedAt).getTime(),
-          label: commit.slice(0, 7),
-          title: [
+  /** Commit and branch per scan time, so a trend can say which release moved it. */
+  const releases = computed(() => new Map(trendScans.value.flatMap(scan => scan.ciCommit
+    ? [
+        [
+          new Date(scan.startedAt).getTime(),
+          [
             scan.ciBranch,
-            commit.slice(0, 7),
-            scan.ciCommitMessage,
-          ].filter(Boolean).join(' · '),
-        })
-      }
-      if (commit)
-        prevCommit = commit
-    }
-    return markers
-  })
-  const hasReleases = computed(() => releaseMarkers.value.length > 0)
+            scan.ciCommit.slice(0, 7),
+          ].filter(Boolean).join(' '),
+        ] as const,
+      ]
+    : [])))
 
-  const scoreSeries = computed<TrendSeries[]>(() => SCORE_SERIES.map(series => ({
-    label: series.label,
-    color: series.color,
+  const scoreSeries = computed<TrendSeries[]>(() => SPARK_ORDER.map(category => ({
+    label: CATEGORY_LABELS[category],
+    category,
     points: trendScans.value.map((scan) => {
-      const raw = scoreSummaryForDevice(scan, effectiveDevice.value)?.scoresByCategory[series.key]
+      const raw = scoreSummaryForDevice(scan, effectiveDevice.value)?.scoresByCategory[category]
       return {
         t: new Date(scan.startedAt).getTime(),
         v: raw == null
@@ -154,8 +133,8 @@ export function useSiteOverview() {
           : Math.round(raw * 100),
       }
     }),
-  })))
-  const hasScoreTrend = computed(() => hasMeaningfulTrendSeries(scoreSeries.value))
+  })).filter(series => hasMeaningfulTrend(series.points)))
+  const hasScoreTrend = computed(() => scoreSeries.value.length > 0)
 
   // Composite: one `pack.run` per trend scan, fanned out. Per-scan `.catch`
   // drops a scan whose pack failed rather than failing the whole chart — an
@@ -189,13 +168,13 @@ export function useSiteOverview() {
     },
   )
 
-  function vitalsSeries(metricKey: string, label: string, color: string): TrendSeries[] {
-    return performanceTrendSeries(label, color, (vitalsData.value ?? []).map((entry) => {
-      const metric = entry.report.metrics.find(item => item.metric === metricKey)
+  const vitals = computed(() => VITALS.flatMap(vital =>
+    performanceTrendSeries(vital.label, (vitalsData.value ?? []).map((entry) => {
+      const metric = entry.report.metrics.find(item => item.metric === vital.key)
       return { t: entry.t, v: metric?.p75 ?? null, source: metric?.source ?? 'unavailable' }
     }))
-  }
-  const vitals = computed(() => VITALS.filter(metric => hasMeaningfulTrendSeries(vitalsSeries(metric.key, metric.label, metric.color))))
+      .filter(series => hasMeaningfulTrend(series.points))
+      .map(series => ({ ...series, metric: vital.key, format: vital.fmt }))))
   const hasVitalsTrend = computed(() => vitals.value.length > 0)
 
   const pairs = computed<DevicePair[]>(() => pairScans(allScans.value))
@@ -256,14 +235,11 @@ export function useSiteOverview() {
     refreshHistory,
     hasBoth,
     deviceFilter,
-    showReleases,
-    releaseMarkers,
-    hasReleases,
+    releases,
     scoreSeries,
     hasScoreTrend,
     vitalsStatus,
     vitals,
-    vitalsSeries,
     hasVitalsTrend,
     pairs,
     openPair,

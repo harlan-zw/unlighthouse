@@ -8,6 +8,15 @@ describe('normalizeSiteUrl', () => {
     expect(normalizeSiteUrl('http://localhost:3000')).toBe('http://localhost:3000/')
   })
 
+  it('assumes http for a local address, because dev servers rarely serve https', () => {
+    expect(normalizeSiteUrl('localhost:3000')).toBe('http://localhost:3000/')
+    expect(normalizeSiteUrl('127.0.0.1:4517/docs')).toBe('http://127.0.0.1:4517/docs')
+    expect(normalizeSiteUrl('app.localhost')).toBe('http://app.localhost/')
+    expect(normalizeSiteUrl('[::1]:3000')).toBe('http://[::1]:3000/')
+    expect(normalizeSiteUrl('https://localhost:3000')).toBe('https://localhost:3000/')
+    expect(normalizeSiteUrl('localhost.example.com')).toBe('https://localhost.example.com/')
+  })
+
   it('rejects malformed and non-web URLs', () => {
     expect(normalizeSiteUrl('https://')).toBeNull()
     expect(normalizeSiteUrl('ftp://example.com')).toBeNull()

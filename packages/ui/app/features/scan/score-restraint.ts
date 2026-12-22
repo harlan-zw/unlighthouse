@@ -2,16 +2,16 @@ import { semanticColors } from '../../../layers/design-system/app/composables/se
 import { cwvBand, scoreBand } from '../../utils/scoring'
 
 /**
- * Map a 0-1 Lighthouse score to a restrained text class. Passing scores stay
- * neutral so warnings and failures carry the visual signal.
+ * Map a 0-1 Lighthouse score to a restrained text class. Passing scores and
+ * middling scores stay neutral, so a poor score carries the visual signal alone.
  */
 export function restrainedScoreColor(
   score: number | null | undefined,
   passClass: 'text-highlighted' | 'text-default' = 'text-highlighted',
 ): string {
   switch (scoreBand(score)) {
-    case 'good': return passClass
-    case 'average': return 'text-warning'
+    case 'good':
+    case 'average': return passClass
     case 'poor': return 'text-error'
     default: return 'text-muted'
   }
@@ -38,7 +38,7 @@ export function restrainedScoreFillColor(
 ): string {
   switch (scoreBand(score)) {
     case 'good': return 'var(--ui-border-accented)'
-    case 'average': return semanticColors.warning.color
+    case 'average': return 'var(--ui-text-muted)'
     case 'poor': return semanticColors.error.color
     default: return emptyColor
   }
@@ -54,5 +54,14 @@ export function restrainedCwvColor(metric: string, value: number | null | undefi
     case 'average': return 'text-warning'
     case 'poor': return 'text-error'
     default: return 'text-muted'
+  }
+}
+
+/** Table cell status for a 0-1 score. A middling score is a plain numeral. */
+export function scoreMetricStatus(score: number | null | undefined): 'good' | 'poor' | 'neutral' {
+  switch (scoreBand(score)) {
+    case 'good': return 'good'
+    case 'poor': return 'poor'
+    default: return 'neutral'
   }
 }

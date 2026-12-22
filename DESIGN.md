@@ -47,7 +47,7 @@ Primitives must render with prop fixtures alone: no `useFetch`, no API client, n
 
 ### 2. App-global (`packages/ui/app/components/`)
 
-Unlighthouse-wide components shared across two or more unrelated features. Auto-imported under their bare name (`<AppSidebar>`, `<QueryError>`, `<SidebarShell>`). This is where a feature component graduates to once a second feature needs it.
+Unlighthouse-wide components shared across two or more unrelated features. Auto-imported under their bare name (`<AppShell>`, `<QueryError>`, `<ScoreMark>`). This is where a feature component graduates to once a second feature needs it.
 
 ### 3. Feature-local (`packages/ui/app/features/<feature>/components/`)
 
@@ -182,7 +182,7 @@ Saturated color in chrome is permitted only when it encodes information. Source 
 | Chart series identity | `dataVizColors` (`vizColorMap`) |
 | Lighthouse score → color / label | `useScoreColor()` (app): `scoreToColor`, `scoreToRingColor`, `scoreToLabel` |
 
-Lighthouse thresholds: `>= 0.9` success, `>= 0.5` warning, `< 0.5` error.
+Lighthouse thresholds: `>= 0.9` good, `>= 0.5` middling, `< 0.5` poor. **Only a poor score takes a hue.** Good and middling scores are plain numerals. Metric thresholds (LCP, CLS, TBT), severity labels, and compare deltas keep their colours.
 
 ### Color budget
 
@@ -210,9 +210,9 @@ Mona Sans is a single variable family driving both body and display via axis tok
 --size-title: 1.5rem; --size-heading: 1.125rem; --size-subheading: 1rem;
 ```
 
-`.dashboard-theme` overrides the size tokens to a denser tier (title 1rem / heading 0.8125rem / sub 0.75rem) and sets tabular numerals globally. Use the semantic text classes (`.text-title`, `.text-heading`, `.text-subheading`, `.numerals-display`, `.eyebrow`) so context retunes them automatically.
+`.dashboard-theme` overrides the size tokens (title 1.3125rem / heading 1rem / sub 0.75rem) and sets tabular numerals globally. Use the semantic text classes (`.text-title`, `.text-heading`, `.text-subheading`, `.numerals-display`, `.eyebrow`) so context retunes them automatically.
 
-**Launch type** (`brand.css`): `.text-launch` sets the one page statement on the home screen. `.text-site` sets site names and lead counts. Both use the wide cut and proportional figures. Report pages never use them.
+**Launch type** (`brand.css`): `.text-launch` sets the one page statement on the home screen. `.text-site` sets site names and lead counts. Both use the wide cut and proportional figures. `.text-count` sets a number that got worse, or the one lead average of a scan. Report pages use `.text-site` for the site name and lead scores only.
 
 Use `tabular-nums` / `.numerals-display` on every columnar or hero number: scores, durations, byte counts, and percentages. Type scale is rem-fixed; this is application UI, so avoid `clamp()` fluid scales in dashboard text. With chrome stripped of saturation, typography carries the hierarchy color used to provide; lean on size, weight, and width axes.
 
@@ -220,7 +220,7 @@ Use `tabular-nums` / `.numerals-display` on every columnar or hero number: score
 
 ## Surfaces, elevation & radius
 
-Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.** `UiAtmosphere` is the sole exception for focused threshold surfaces such as onboarding; it never appears behind audit data. Hierarchy follows a light-from-above depth ladder defined in `packages/ui/app/assets/css/brand.css`:
+Flat tinted surfaces. **No backdrop blur, glass, mesh, or hand-rolled gradient backgrounds.**  Hierarchy follows a light-from-above depth ladder defined in `packages/ui/app/assets/css/brand.css`:
 
 - **L0 canvas (`--ui-bg`):** White (`#FFFFFF`) in light, Warm Obsidian (`#07080A`) in dark.
 - **L1 cards (`--ui-card-bg`):** White with a hairline border in light, `#11141B` in dark. Use default `<UiCard>`; avoid `variant="surface"` or gray boxes (`bg-muted`, `bg-default/60`) nested inside lifted cards. Separate grouped fields with hairline dividers (`border-t border-default`) instead of boxed sub-containers.
@@ -242,7 +242,7 @@ Depth lives in CSS vars (not Tailwind `shadow-*`, which would inline at build an
 
 `.dashboard-theme` remaps `--elevation-raised` to `--elevation-flat`, so dashboard cards resolve to a hairline ring and sit flat instead of floating. `--shadow-focus` is the standalone focus ring, orthogonal to the ladder.
 
-**Radius:** `--ui-radius: 0.5rem`. Two shapes carry the identity: buttons, `ScanBar`, and `OptionPill` are pills (`rounded-full`); cards use `--ui-card-radius` (`1.25rem`). Inputs, badges, tooltips, and popovers inside report pages keep `rounded-md` or `rounded-lg`. Never set `rounded-xl` or `rounded-2xl` by hand; use the card token.
+**Radius:** `--ui-radius: 0.5rem`. Buttons, chips, and single-line fields are pills (`rounded-full`). Cards use `--ui-card-radius` (`1.25rem`). Segmented controls (`UiTogglePill`, `UiTabs`) keep the DS rounded rectangle, because `UiTabs` fixes that shape. Code blocks, tooltips, and popovers use `rounded-md` or `rounded-lg`. Never set `rounded-xl` or `rounded-2xl` by hand; use the card token.
 
 ---
 
@@ -265,7 +265,7 @@ Standard CTAs use inverted neutral tokens.
 
 ## Spacing, density & motion
 
-4pt base grid: `1 2 3 4 6 8 12 16`. Avoid `5 7 9 10 11`. Density tokens (`--density-card-padding`, `--density-element-gap`, `--density-section-gap`) are the central knobs consumed by `UiCard`: tune there, not per-page. Dashboards use the compact end; reserve generous spacing (`py-12`+) for onboarding and marketing surfaces.
+4pt base grid: `1 2 3 4 6 8 12 16`. Avoid `5 7 9 10 11`. Density tokens (`--density-card-padding`, `--density-element-gap`, `--density-section-gap`) are the central knobs consumed by `UiCard`: tune there, not per-page. Dashboards use the compact end; reserve generous spacing (`py-12`+) for the home screen.
 
 Motion-v is imported directly in components (`import { m } from 'motion-v'`); there is no Nuxt module in this version. Easing tokens:
 
@@ -281,7 +281,7 @@ Hover/toggle 150 to 200ms standard; enter 200ms standard; leave 100 to 150ms exi
 
 ## Data visualization
 
-**A sparkline trend is always bars.** Use `UiSparkColumns`, oldest scan first, one column per scan, on a zero baseline. Tint only the last column, and only when it needs action. Never use `UiSparkline` for a trend.
+**A sparkline trend is always bars.** Use `UiSparkColumns`, oldest scan first, one column per scan, on a zero baseline. Tint only the last column, and only when it needs action. For full history use `TrendBars`: one row per measure, scores on a shared 0 to 100 scale. Never use `UiSparkline` for a trend.
 
 Charts and sparklines come from the DS layer (`UiSparkColumns`, `UiStat` / `UiStats`, `UiTrend`, `UiTable*`), plus the chart-frame helpers (`UiChartFrame`, `UiChartTooltip`, `useChartHover`, `useChartBrush`, `useChartTickPlan`). Series colors resolve through `dataVizColors`; metric and score colors resolve through `useScoreColor`. A sparkline without a legend uses a neutral token. Distribution histograms color bars by threshold band via the semantic palette. Never hand-roll a chart primitive the layer already ships.
 
@@ -311,9 +311,9 @@ Rules not enforced by components:
 - Check the DS layer before hand-rolling any primitive (sparkline, ring, stat, skeleton, table).
 - No `text-gray-*` / `slate-*` / `zinc-*` / `stone-*` literals: use semantic `--ui-*` tokens. Both light and dark must resolve.
 - No hardcoded hex / rgb / rgba in templates; status color goes through `semanticColors` / `dataVizColors` / `useScoreColor`. Inline `:style` for *computed geometry* (width / height / left) or *sourced colors* is fine.
-- No `bg-white` / `text-black`, no `backdrop-blur`, no glass or mesh. Decorative gradients are restricted to canonical `UiAtmosphere` threshold surfaces.
+- No `bg-white` / `text-black`, no `backdrop-blur`, no glass or mesh. No decorative gradients.
 - No drop shadows on cards beyond the elevation presets; overlays use `--elevation-popover`.
-- No `rounded-xl` / `rounded-2xl`; cards use `--ui-card-radius`, buttons are pills, inputs `rounded-md`.
+- No `rounded-xl` / `rounded-2xl`; cards use `--ui-card-radius`, buttons, chips, and single-line fields are pills.
 - No emoji in UI copy. No bouncy easing beyond `--ease-spring`.
 - `font-mono` + `truncate` + `UiTooltip` for URLs / selectors / routes in tables.
 - Numeric columns right-aligned, `tabular-nums`. Tap targets ≥ 44×44px on mobile. Body text ≥ 14px (prefer 16px). Contrast AA minimum.
@@ -323,13 +323,13 @@ Rules not enforced by components:
 
 ## Design Decisions
 
-- **Persistent dashboard shell.** AppSidebar and the header stay mounted across Browse, Sites, Scans, and Agents. Compare and onboarding use dedicated layouts.
-- **Site switching belongs in the header.** Search by site name or host. Keep the scan section on the destination site's latest scan. Discard source scan IDs and route IDs. If no scan exists, open site history.
-- **Canonical navigation refresh.** Shell, navigation, tabs, terminal, and contrast tokens follow nuxtseo.com commit `f944d7773bf4c2a76097f8166f8fc075950e1b1e`. Preserve Unlighthouse assets and existing atmosphere tokens. The shell permits skip-link focus. The terminal uses purpose-driven buttons.
+- **One header, no sidebar.** `AppShell` stays mounted on every page: mark, Agents, colour mode, and one `Run scan` action. The home screen omits that action because `ScanBar` is there. Every page shares one width, so the header never moves.
+- **Site switching sits beside the site name.** `SiteSwitcher` filters by name or host from nine sites up. It keeps the section on the other site's latest scan and drops scan and route IDs. If no scan exists, it opens site history.
+- **Canonical navigation refresh.** Tabs, terminal, and contrast tokens follow nuxtseo.com commit `f944d7773bf4c2a76097f8166f8fc075950e1b1e`. Preserve Unlighthouse assets and existing atmosphere tokens. The terminal uses purpose-driven buttons.
 - **Agents setup uses local tools.** MCP runs through stdio. Skill instructions save manually as SKILL.md. Setup commands use the original project root and installed v1 executable.
 
 - **DS layer is a canonical mirror, not editable in-tree.** `packages/ui/layers/design-system` is copied one-way from `nuxtseo.com`. Adopt it as-is; never add Unlighthouse-specific components there (a resync wipes them). App UI lives in `app/components/` (cross-feature) or `app/features/*/components/` (feature-local, explicit import).
-- **Atmosphere at the front door only.** Onboarding retains `UiFocusedSurface` and maps its twilight gradient to neutral ash locally. Audit data surfaces remain quiet.
+- **The home screen is the front door.** There is no onboarding page. With no sites, home shows only the scan bar. `UiAtmosphere` is unused.
 - **Light + dark via `system`.** The dashboard is an SPA (`ssr: false`) with `colorMode.preference: 'system'`. Every surface resolves through semantic tokens; no per-mode class pairs.
 - **Chromatic Spark Strobe identity.** App tokens use emerald and zinc, with White and Warm Obsidian surfaces. The sparks are the only colour on the canvas. Standard CTAs invert to neutral (`bg-inverted`).
 - **`UiButton` uses purpose.** `cta / secondary / quiet / danger / link` map to fixed color and variant pairs.

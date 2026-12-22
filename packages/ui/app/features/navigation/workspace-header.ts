@@ -1,6 +1,17 @@
+import type { Device } from '@unlighthouse/contracts'
 import type { ScanRow } from '../sites/scan-pairs'
-import type { SidebarActiveScan } from './sidebar-tree'
 import { siteSlug } from '../../utils/site'
+
+export interface WorkspaceActiveScan {
+  scanId: string | null
+  site: string | null
+  status: string
+  device?: Device | null
+  startedAt?: string | null
+  percent: number
+  isActive: boolean
+  isFinished: boolean
+}
 
 export interface WorkspaceTab {
   id: 'overview' | 'routes' | 'checks' | 'history' | 'compare'
@@ -21,7 +32,7 @@ export function resolveWorkspaceScanId(params: {
   queryCurrent?: string
   slug: string
   scans: readonly ScanRow[]
-  activeScan?: SidebarActiveScan | null
+  activeScan?: WorkspaceActiveScan | null
 }): string | undefined {
   if (params.routeScanId)
     return params.routeScanId

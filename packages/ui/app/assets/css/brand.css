@@ -93,12 +93,54 @@
   --ui-table-bg: var(--ui-card-bg);
 }
 
+/* Plain greys. The DS dashboard ramp leans mauve, which tints every quiet line of
+   text and competes with the sparks. */
+:root {
+  --ui-dashboard-neutral-50: var(--color-zinc-50);
+  --ui-dashboard-neutral-100: var(--color-zinc-100);
+  --ui-dashboard-neutral-200: var(--color-zinc-200);
+  --ui-dashboard-neutral-300: var(--color-zinc-300);
+  --ui-dashboard-neutral-400: var(--color-zinc-400);
+  --ui-dashboard-neutral-500: var(--color-zinc-500);
+  --ui-dashboard-neutral-600: var(--color-zinc-600);
+  --ui-dashboard-neutral-700: var(--color-zinc-700);
+  --ui-dashboard-neutral-800: var(--color-zinc-800);
+  --ui-dashboard-neutral-900: var(--color-zinc-900);
+  --ui-dashboard-neutral-950: var(--color-zinc-950);
+  --ui-dashboard-light-text-dimmed: var(--color-zinc-600);
+  --ui-dashboard-dark-text-dimmed: var(--color-zinc-400);
+  --ui-dashboard-dark-text-muted: var(--color-zinc-400);
+}
+
 /* Mona Sans is the plain-figure sibling of the DS default, Hubot Sans, which
    draws every zero slashed. The type axes match, so the DS roles carry over. */
 :root {
   --font-sans: 'Mona Sans', sans-serif;
   --font-display: 'Mona Sans', sans-serif;
   --font-title: 'Mona Sans', sans-serif;
+}
+
+/* Titles speak at the size of a site name, in one calm weight. */
+.dashboard-theme {
+  --wght-title: 460;
+  --wdth-heading: 104%;
+  --size-title: 1.3125rem;
+  --size-heading: 1rem;
+}
+
+/* Chips share the pill shape of buttons and fields. UiChip has no radius seam. */
+.dashboard-theme span.inline-flex.items-center.font-medium.whitespace-nowrap.rounded-md {
+  border-radius: 9999px;
+}
+
+/* The DS tints the top edge of popovers with the brand hue. */
+.dashboard-theme {
+  --elevation-popover: var(--_depth-ambient-high), var(--_depth-bevel);
+}
+
+/* A selected row is a place, not a status, so it takes no hue. */
+.dashboard-theme [data-ui='UiTable'] tbody > tr[data-state='selected'] > :is(th, td) {
+  background: color-mix(in oklab, var(--ui-bg-accented) 70%, var(--ui-card-bg));
 }
 
 /* Launch type: the wide Mona Sans cut. It marks what the page is about, once:
@@ -133,6 +175,16 @@
   font-stretch: 112%;
   letter-spacing: -0.015em;
   line-height: 1.2;
+}
+
+/* The size of a number that got worse. Nothing else on the home screen is a number. */
+.dashboard-theme .text-count {
+  font-size: 2.75rem;
+  font-weight: var(--wght-launch);
+  font-stretch: 108%;
+  font-variant-numeric: normal;
+  letter-spacing: -0.02em;
+  line-height: 0.85;
 }
 
 .ul-wordmark {

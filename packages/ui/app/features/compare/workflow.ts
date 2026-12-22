@@ -187,7 +187,7 @@ export function useCompareWorkflow() {
     },
   )
 
-  // Site registry lookup (cached across SidebarShell/AppSidebar) to resolve the
+  // Site registry lookup (cached across the shell) to resolve the
   // canonical `site` origin URL for site-scoped history queries.
   const { data: sitesData, error: sitesError, status: sitesStatus } = useApiQuery('sites.list', () => ({}))
   const registeredSite = computed(() =>

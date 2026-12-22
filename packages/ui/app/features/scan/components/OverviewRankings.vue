@@ -7,7 +7,7 @@ import { shouldOpenInSlideover } from '~/composables/useRouteInspector'
 import { overviewRoutePath } from '~/features/scan/overview-diagnostics'
 import { routeParamString } from '~/features/scan/route-context'
 import { scanRouteLink } from '~/features/scan/route-links'
-import { scoreBand } from '~/utils/scoring'
+import { scoreMetricStatus } from '~/features/scan/score-restraint'
 
 const props = defineProps<{
   summary?: OverviewReport
@@ -22,17 +22,6 @@ const route = useRoute()
 const router = useRouter()
 const { openInspect } = useRouteInspector()
 type WorstRoute = OverviewReport['worstRoutes'][number]
-
-function scoreMetricStatus(score: number | null | undefined): 'good' | 'ni' | 'poor' | 'neutral' {
-  const band = scoreBand(score)
-  if (band === 'good')
-    return 'good'
-  if (band === 'average')
-    return 'ni'
-  if (band === 'poor')
-    return 'poor'
-  return 'neutral'
-}
 
 function formatScoreDisplay(score: number | null | undefined): string | null {
   return score == null

@@ -33,6 +33,17 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   'seo': 'SEO',
 }
 
+/** Sort anything keyed by category into the order of the sparks. Unknown keys go last. */
+export function inSparkOrder<T extends { id: string }>(items: readonly T[]): T[] {
+  const rank = (id: string) => {
+    const index = (SPARK_ORDER as readonly string[]).indexOf(id)
+    return index === -1
+      ? SPARK_ORDER.length
+      : index
+  }
+  return [...items].sort((a, b) => rank(a.id) - rank(b.id))
+}
+
 export type CategoryScores = Partial<Record<Category, number | null>>
 
 export interface ScoreSpark {

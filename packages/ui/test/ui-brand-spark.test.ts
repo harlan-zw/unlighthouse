@@ -4,6 +4,7 @@ import {
   CATEGORY_SPARKS,
   categorySparkForKey,
   categorySparkForTab,
+  inSparkOrder,
   scoresLabel,
   scoreSparks,
   sparkPath,
@@ -104,6 +105,21 @@ describe('score sparks', () => {
 
   it('leaves out a category without a score, but keeps a zero score', () => {
     expect(scoreSparks({ performance: null, seo: 0 }).map(spark => spark.category)).toEqual(['seo'])
+  })
+
+  it('sorts keyed items into spark order and keeps unknown ones last', () => {
+    expect(inSparkOrder([
+      { id: 'pwa' },
+      { id: 'seo' },
+      { id: 'performance' },
+      { id: 'agentic-browsing' },
+    ]).map(item => item.id))
+      .toEqual([
+        'agentic-browsing',
+        'performance',
+        'seo',
+        'pwa',
+      ])
   })
 
   it('describes the scores in text', () => {

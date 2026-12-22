@@ -13,7 +13,7 @@ const QUERY_STALE_MS = 30_000
 // Handles root `/` auto-landing:
 // - `?all=1` stays on `/`
 // - active scan lands on that scan
-// - 0 sites and 0 scans (live) goes to /onboarding
+// - 0 sites and 0 scans stays on `/`, which leads with the scan bar
 // - 1 merged origin auto-lands on its latest scan (or site overview)
 export default defineNuxtRouteMiddleware(async (to) => {
   // SPA only (ssr: false); skip the server pass entirely.
@@ -25,11 +25,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return
 
   const store = useScanStore()
-  const isStatic = useIsStatic()
   if (store.isActive && store.scanId && store.site) {
     const activeTarget = resolveRootLanding({
       showAll: false,
-      isStatic,
       sites: [],
       scans: [],
       activeScan: { scanId: store.scanId, site: store.site },
@@ -68,7 +66,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
       : findActiveHistoryScan(historyRes.items)
     const target = resolveRootLanding({
       showAll: false,
-      isStatic,
       sites: sitesRes.sites,
       scans: historyRes.items,
       activeScan,
