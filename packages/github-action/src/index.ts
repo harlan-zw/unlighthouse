@@ -57,8 +57,13 @@ export function parseBooleanInput(raw: string | undefined, fallback: boolean): b
 export function buildCliArgs(inputs: ActionInputs, compareOutputPath: string | null): string[] {
   const args: string[] = ['--site', inputs.site, '--no-open']
 
-  if (inputs.device && inputs.device.trim() !== '')
-    args.push('--device', inputs.device.trim())
+  const device = inputs.device?.trim()
+  if (device) {
+    args.push('--device', device)
+    // v0 releases, including the current `latest`, ignore `--device` and scan mobile.
+    if (device === 'desktop')
+      args.push('--desktop')
+  }
 
   if (inputs.budget && inputs.budget.trim() !== '')
     args.push('--budget', inputs.budget.trim())
