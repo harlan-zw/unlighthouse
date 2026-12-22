@@ -277,7 +277,7 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
         logOperationalWarn('cli.compare_baseline_missing', null, { target, scanId, branch }, logger)
       }
       else {
-        const comparison = await compareScans(db, baseScanId, scanId)
+        const comparison = await compareScans(db, baseScanId, scanId, unlighthouse.resolvedConfig.ci?.comparison?.thresholds)
         logger.info(`Comparison vs scan ${baseScanId.slice(0, 8)}: ${comparison.improved} improved, ${comparison.regressed} regressed, ${comparison.unchanged} unchanged, ${comparison.newUrls} new urls, ${comparison.removedUrls} removed urls.`)
 
         if (options.compareOutput) {
