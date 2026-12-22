@@ -158,9 +158,9 @@ In an expanded report, numeric audit columns such as LCP show the measured value
 Here's an example of `csvExpanded` output:
 
 ```csv
-URL,Score,Performance,Accessibility,Best Practices,SEO,FCP,LCP,CLS,FID,TBT,Color Contrast,Headings,Image Alts,Link Names,Errors,Inspector Issues,Images Responsive,Image Aspect Ratio,Indexable
-"/",98,100,100,100,92,140.98,279.17,0,68.82,0,1,1,1,1,1,1,1,1,1
-"/blog",97,100,97,100,92,149.49,271.21,0,51.46,0,0,1,1,1,1,1,1,1,1
+URL,Score,Performance,Accessibility,Best Practices,SEO,FCP,LCP,CLS,FID,TBT,SI,Color Contrast,Headings,Image Alts,Link Names,Errors,Inspector Issues,Images Responsive,Image Aspect Ratio,Indexable
+"/",98,100,100,100,92,140.98,279.17,0,68.82,0,152.36,1,1,1,1,1,1,1,1,1
+"/blog",97,100,97,100,92,149.49,271.21,0,51.46,0,163.02,0,1,1,1,1,1,1,1,1
 ```
 
 ## JSON Reports
