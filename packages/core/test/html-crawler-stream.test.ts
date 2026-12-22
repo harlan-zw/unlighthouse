@@ -134,7 +134,10 @@ describe('hTML crawler', () => {
   it.each([
     {
       name: 'counts an allowed redirect target toward maxRoutes',
-      home: { status: 302, headers: { location: '/docs' } },
+      home: {
+        status: 302,
+        headers: { location: '/docs' },
+      },
       audits: ['/docs'],
       skipped: [],
     },
