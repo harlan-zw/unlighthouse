@@ -147,7 +147,9 @@ function replaceUrlLists(config: UnlighthouseConfig, overrides: UnlighthouseConf
         ? { include: scanner.include }
         : {}),
       ...(scanner?.exclude?.length
-        ? { exclude: scanner.exclude }
+        ? {
+            exclude: [...scanner.exclude],
+          }
         : {}),
     },
   }

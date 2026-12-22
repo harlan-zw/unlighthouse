@@ -152,7 +152,7 @@ describe('resolveConfig', () => {
       scanner: {
         sitemap: ['/b.xml'],
         include: ['/blog'],
-        exclude: ['/api'],
+        exclude: ['/api', '/cdn-cgi/*'],
       },
     })
     expect(await resolveWith({
@@ -163,7 +163,7 @@ describe('resolveConfig', () => {
       scanner: {
         sitemap: ['/a.xml'],
         include: ['/docs'],
-        exclude: ['/admin'],
+        exclude: ['/admin', '/cdn-cgi/*'],
       },
     })
   })
