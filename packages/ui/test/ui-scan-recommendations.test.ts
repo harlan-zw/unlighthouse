@@ -3,6 +3,7 @@ import {
   effectivePageCount,
   RECOMMENDED_PAGE_LIMIT,
   recommendPageLimit,
+  requestedRouteLimit,
 } from '../app/features/scan/recommendations'
 
 describe('scan recommendations', () => {
@@ -33,5 +34,12 @@ describe('scan recommendations', () => {
 
     expect(preference).toEqual({ _tag: 'User', value: null })
     expect(effectivePageCount(800, preference)).toBe(800)
+  })
+
+  it('lifts the limit only when the user chose every page', () => {
+    expect(requestedRouteLimit({ _tag: 'User', value: null })).toBe(false)
+    expect(requestedRouteLimit({ _tag: 'User', value: 25 })).toBe(25)
+    expect(requestedRouteLimit({ _tag: 'Automatic', value: 100 })).toBe(100)
+    expect(requestedRouteLimit({ _tag: 'Automatic', value: null })).toBeUndefined()
   })
 })
