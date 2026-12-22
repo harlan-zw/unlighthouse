@@ -589,7 +589,12 @@ export function createCloudflareApp(env: CloudflareEnv, opts: CreateCloudflareAp
           mode: startBody?.mode === 'page'
             ? 'page'
             : 'site',
-          config: ctx.config,
+          config: startBody?.maxRoutes
+            ? {
+                ...ctx.config,
+                scanner: { ...ctx.config.scanner, maxRoutes: startBody.maxRoutes },
+              }
+            : ctx.config,
           startedAt: new Date(startedAtMs).toISOString(),
           startedAtMs,
         }
