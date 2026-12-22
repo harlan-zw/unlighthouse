@@ -1,6 +1,6 @@
 import type { UserConfig } from '@unlighthouse/contracts'
 import type { Pack } from '@unlighthouse/contracts/packs'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isUnlighthouseError } from '@unlighthouse/contracts/errors'
@@ -125,6 +125,47 @@ describe('resolveConfig', () => {
   })
   afterEach(() => {
     vi.unstubAllEnvs()
+  })
+
+  it('replaces configured URL lists with explicit overrides', async () => {
+    const cwd = freshCwd()
+    writeFileSync(join(cwd, 'unlighthouse.config.mjs'), `export default {
+      site: 'https://example.com',
+      urls: ['/', '/about'],
+      scanner: { sitemap: ['/a.xml'], include: ['/docs'], exclude: ['/admin'] },
+    }`)
+    const resolveWith = async (overrides: UserConfig) => (await resolveConfig({
+      cwd,
+      configFile: 'unlighthouse.config',
+      overrides,
+    })).config
+
+    expect(await resolveWith({
+      urls: ['/checkout'],
+      scanner: {
+        sitemap: ['/b.xml'],
+        include: ['/blog'],
+        exclude: ['/api'],
+      },
+    })).toMatchObject({
+      urls: ['/checkout'],
+      scanner: {
+        sitemap: ['/b.xml'],
+        include: ['/blog'],
+        exclude: ['/api'],
+      },
+    })
+    expect(await resolveWith({
+      urls: [],
+      scanner: {},
+    })).toMatchObject({
+      urls: ['/', '/about'],
+      scanner: {
+        sitemap: ['/a.xml'],
+        include: ['/docs'],
+        exclude: ['/admin'],
+      },
+    })
   })
 
   it('empty overrides + temp cwd → returns validated defaultConfig', async () => {

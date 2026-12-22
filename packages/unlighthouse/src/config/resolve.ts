@@ -130,6 +130,29 @@ function ensureScanner(config: MutableHostConfig): ScannerConfig {
   return config.scanner
 }
 
+/** defu concatenates arrays, but an explicit URL list replaces the configured one. */
+function replaceUrlLists(config: UnlighthouseConfig, overrides: UnlighthouseConfig | undefined): UnlighthouseConfig {
+  const { urls, scanner } = overrides ?? {}
+  return {
+    ...config,
+    ...(Array.isArray(urls) && urls.length
+      ? { urls }
+      : {}),
+    scanner: {
+      ...config.scanner,
+      ...(Array.isArray(scanner?.sitemap)
+        ? { sitemap: scanner.sitemap }
+        : {}),
+      ...(scanner?.include?.length
+        ? { include: scanner.include }
+        : {}),
+      ...(scanner?.exclude?.length
+        ? { exclude: scanner.exclude }
+        : {}),
+    },
+  }
+}
+
 function toC12Overrides(overrides: ConfigOverrides | undefined): ResolvableConfig<UnlighthouseConfig> | undefined {
   // c12 types each layer as the final config shape, but host overrides are
   // pre-merge user input. The merged value is validated by UnlighthouseConfigSchema below.
@@ -329,7 +352,7 @@ export async function resolveConfig(opts: ResolveConfigOptions = {}): Promise<Re
     dotenv: true,
   })
 
-  const merged = applyHostRules(config, cwd, env)
+  const merged = applyHostRules(replaceUrlLists(config, opts.overrides as UnlighthouseConfig | undefined), cwd, env)
   const legacyHooks = (merged as UserConfig).hooks
   if (legacyHooks && Object.keys(legacyHooks).length > 0) {
     throw new UnlighthouseError({
