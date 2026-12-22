@@ -1,3 +1,4 @@
+import type { ResolvedUserConfig } from '@unlighthouse/contracts'
 import type { ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { LighthouseReportCategory } from '../index.ts'
 import type { CiOptions, UnlighthouseRouteReport } from './types'
@@ -6,6 +7,7 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { parseScanId } from '@unlighthouse/contracts/types/atoms'
+import { readGitMeta } from '@unlighthouse/core'
 import { compareScans, formatComparisonMarkdown, getComparisonSummary } from '@unlighthouse/core/comparison'
 import { decompressLhr, loadRouteContract } from '@unlighthouse/core/report'
 import { createConsola } from 'consola'
@@ -51,6 +53,15 @@ function reportRouteFor(row: { path: string, url: string }): UnlighthouseRouteRe
   }
 }
 
+function resolveCiBuild(build: NonNullable<ResolvedUserConfig['ci']>['build'], env: NodeJS.ProcessEnv) {
+  const git = readGitMeta()
+  return {
+    branch: build?.branch || env.GITHUB_REF_NAME || env.CI_COMMIT_REF_NAME || git.branch || undefined,
+    hash: build?.commit || env.GITHUB_SHA || env.CI_COMMIT_SHA || git.commit || undefined,
+    message: build?.commitMessage || git.message || undefined,
+  }
+}
+
 /** Run CI and return the desired process exit code. Importing this module is inert. */
 export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
   const env = entry.env ?? process.env
@@ -85,11 +96,12 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
     // Await the session's completion contract directly. A pending hook promise
     // does not keep Node alive, so a failed scan could previously let the CI
     // process exit 0 without producing its report.
-    const session = await unlighthouse.start(
-      deviceOverride && deviceOverride.length > 0
+    const session = await unlighthouse.start({
+      ...(deviceOverride?.length
         ? { device: deviceOverride }
-        : undefined,
-    )
+        : {}),
+      ciBuild: resolveCiBuild(unlighthouse.resolvedConfig.ci?.build, env),
+    })
     const { scanId } = session
     const { summary } = await session.done
     const completedCount = summary.completed
