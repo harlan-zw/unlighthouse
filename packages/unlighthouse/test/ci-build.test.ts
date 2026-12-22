@@ -14,7 +14,7 @@ vi.mock('../src/index.ts', () => ({
   createUnlighthouseHost: async () => ({
     resolvedConfig: {
       site: 'https://example.com',
-      ci: { build: state.build },
+      ci: { reporter: false, build: state.build },
     },
     start: state.start,
     handlerCtx: {
