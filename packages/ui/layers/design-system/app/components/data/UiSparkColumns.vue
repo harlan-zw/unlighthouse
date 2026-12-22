@@ -92,8 +92,12 @@ const SIZE = {
 const preset = computed(() => SIZE[size])
 const cssWidth = computed(() => width ?? preset.value.w)
 const cssHeight = computed(() => height ?? preset.value.h)
-const vbW = computed(() => typeof cssWidth.value === 'number' ? cssWidth.value : preset.value.w)
-const vbH = computed(() => typeof cssHeight.value === 'number' ? cssHeight.value : preset.value.h)
+const vbW = computed(() => typeof cssWidth.value === 'number'
+  ? cssWidth.value
+  : preset.value.w)
+const vbH = computed(() => typeof cssHeight.value === 'number'
+  ? cssHeight.value
+  : preset.value.h)
 
 /** Fold the series into at most `columns` buckets, newest bucket last and whole. */
 const buckets = computed<number[]>(() => {
@@ -107,7 +111,9 @@ const buckets = computed<number[]>(() => {
   for (let end = remainder || per; end <= values.length; end += per) {
     const slice = values.slice(Math.max(0, end - per), end)
     const sum = slice.reduce((acc, v) => acc + v, 0)
-    out.push(inverted ? sum / slice.length : sum)
+    out.push(inverted
+      ? sum / slice.length
+      : sum)
   }
   return out
 })
@@ -136,10 +142,16 @@ const rects = computed(() => {
   // caller's hope.
   const gap = preset.value.gap
   const natural = (vbW.value - gap * (n - 1)) / n
-  const gapW = natural >= 1 ? gap : Math.max(0, (vbW.value - n) / Math.max(1, n - 1))
-  const colW = natural >= 1 ? natural : (vbW.value - gapW * (n - 1)) / n
+  const gapW = natural >= 1
+    ? gap
+    : Math.max(0, (vbW.value - n) / Math.max(1, n - 1))
+  const colW = natural >= 1
+    ? natural
+    : (vbW.value - gapW * (n - 1)) / n
   const track = vbH.value
-  const max = inverted ? floor : Math.max(...buckets.value, 1)
+  const max = inverted
+    ? floor
+    : Math.max(...buckets.value, 1)
   return buckets.value.map((value, index) => {
     // Rank: #1 fills the track, the floor keeps a stub. Count: scaled to the row's own maximum.
     const ratio = inverted
