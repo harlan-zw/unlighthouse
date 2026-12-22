@@ -45,6 +45,16 @@ it('records the CI branch and commit, and falls back to git', async () => {
   })
 })
 
+it('records the source branch of a pull request', async () => {
+  await runCi({
+    argv: ['node', 'ci'],
+    env: { GITHUB_HEAD_REF: 'feature', GITHUB_REF_NAME: '12/merge' },
+  })
+  expect(state.start).toHaveBeenCalledWith({
+    ciBuild: { branch: 'feature', hash: 'git-commit', message: 'git message' },
+  })
+})
+
 it('prefers ci.build over the CI environment', async () => {
   state.build = { branch: 'release', commit: 'config-commit', commitMessage: 'config message' }
   await runCi({

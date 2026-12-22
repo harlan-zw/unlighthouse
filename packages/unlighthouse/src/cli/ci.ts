@@ -53,10 +53,11 @@ function reportRouteFor(row: { path: string, url: string }): UnlighthouseRouteRe
   }
 }
 
-function resolveCiBuild(build: NonNullable<ResolvedUserConfig['ci']>['build'], env: NodeJS.ProcessEnv) {
-  const git = readGitMeta()
+function resolveCiBuild({ ci, root }: ResolvedUserConfig, env: NodeJS.ProcessEnv) {
+  const build = ci?.build
+  const git = readGitMeta(root)
   return {
-    branch: build?.branch || env.GITHUB_REF_NAME || env.CI_COMMIT_REF_NAME || git.branch || undefined,
+    branch: build?.branch || env.GITHUB_HEAD_REF || env.GITHUB_REF_NAME || env.CI_COMMIT_REF_NAME || git.branch || undefined,
     hash: build?.commit || env.GITHUB_SHA || env.CI_COMMIT_SHA || git.commit || undefined,
     message: build?.commitMessage || git.message || undefined,
   }
@@ -100,7 +101,7 @@ export async function runCi(entry: CiEntryOptions = {}): Promise<number> {
       ...(deviceOverride?.length
         ? { device: deviceOverride }
         : {}),
-      ciBuild: resolveCiBuild(unlighthouse.resolvedConfig.ci?.build, env),
+      ciBuild: resolveCiBuild(unlighthouse.resolvedConfig, env),
     })
     const { scanId } = session
     const { summary } = await session.done
