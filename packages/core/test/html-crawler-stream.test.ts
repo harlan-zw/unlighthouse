@@ -100,6 +100,37 @@ describe('hTML crawler', () => {
     finally { await site.close() }
   })
 
+  it('reads links from a start page outside the route policy without using up maxRoutes', async () => {
+    const site = await fixture({
+      '/': '<a href="/docs">Docs</a><a href="/blog">Blog</a>',
+      '/docs': '<a href="/docs/intro">Intro</a><a href="/">Home</a>',
+      '/docs/intro': '<p>Intro</p>',
+    })
+    const allows = (url: string) => new URL(url).pathname.startsWith('/docs')
+    const run = async (noFollow: boolean) => {
+      const audits: string[] = []
+      for await (const _event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        startUrl: site.origin,
+        allows,
+        noFollow,
+        maxRoutes: 2,
+        audit: async (url) => {
+          if (allows(url))
+            audits.push(new URL(url).pathname)
+        },
+      })) { /* Drain. */ }
+      return audits
+    }
+    try {
+      expect(await run(false)).toEqual(['/docs', '/docs/intro'])
+      expect(site.requests).toEqual(['/', '/docs', '/docs/intro'])
+      expect(await run(true)).toEqual([])
+      expect(site.requests).toHaveLength(3)
+    }
+    finally { await site.close() }
+  })
+
   it('discovers canonical and x-default targets while skipping localized duplicate audits', async () => {
     const site = await fixture({
       '/': '<a href="/fr">French</a>',
