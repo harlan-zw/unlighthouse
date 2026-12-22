@@ -225,7 +225,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       scanId: globalThis.crypto.randomUUID(),
       signal,
     }
-    const limit = Math.max(0, Math.min(opts.maxRequests ?? 1000, runOpts.maxRoutes ?? 1000))
+    const limit = Math.max(0, Math.min(opts.maxRequests ?? Number.POSITIVE_INFINITY, runOpts.maxRoutes ?? 1000))
     const events: CrawlEvent[] = []
     const pending: string[] = []
     const discovered = new Set<string>()
