@@ -23,6 +23,7 @@ vi.mock('../src/index.ts', () => ({
     resolvedConfig: {
       site: 'https://example.com',
       ci: {
+        reporter: false,
         comparison: {
           thresholds: { lcp: 2000 },
         },
