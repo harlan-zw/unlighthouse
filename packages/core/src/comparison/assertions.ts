@@ -45,11 +45,10 @@ export async function evaluateAndStoreAssertions(
         .orderBy(desc(scans.completedAt))
         .limit(100)
       for (const device of new Set(routeRows.map(row => row.device))) {
-        const previousScan = previousScans.find(({ device: primary, summary }) =>
-          (summary?.completed ?? 0) > 0
-          && (summary?.devices?.length
-            ? summary.devices.some(candidate => candidate === device)
-            : primary === device))
+        const previousScan = previousScans.find((scan) => {
+          const devices: string[] = scan.summary?.devices ?? [scan.device]
+          return (scan.summary?.completed ?? 0) > 0 && devices.includes(device)
+        })
         if (previousScan) {
           baseRouteRows.push(...await sqlDb.select<ScanRouteRow>().from(scanRoutes).where(and(
             eq(scanRoutes.scanId, previousScan.scanId),
