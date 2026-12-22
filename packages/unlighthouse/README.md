@@ -1,9 +1,9 @@
 <p align="center">
   <a href="https://unlighthouse.dev">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/harlan-zw/unlighthouse/v1/.github/banner-dark.webp">
-      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/harlan-zw/unlighthouse/v1/.github/banner-light.webp">
-      <img alt="Unlighthouse: Lighthouse for your entire site. Scan every page of your site with Google Lighthouse audits." src="https://raw.githubusercontent.com/harlan-zw/unlighthouse/v1/.github/banner-light.webp" width="100%">
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/harlan-zw/unlighthouse/main/.github/banner-dark.webp">
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/harlan-zw/unlighthouse/main/.github/banner-light.webp">
+      <img alt="Unlighthouse: Lighthouse for your entire site. Scan every page of your site with Google Lighthouse audits." src="https://raw.githubusercontent.com/harlan-zw/unlighthouse/main/.github/banner-light.webp" width="100%">
     </picture>
   </a>
 </p>
