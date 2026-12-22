@@ -46,12 +46,17 @@ describe('riplh default auditor and CLI flags', () => {
     { name: 'local', warnings: 0 },
   ] as const)('warns $warnings time(s) about Lighthouse plugins with the $name auditor', ({ name, warnings }) => {
     const warn = vi.fn()
-    const logger: { warn: typeof warn, withTag: () => unknown } = { warn, withTag: () => logger }
+    const logger = {
+      warn,
+      withTag: (): unknown => logger,
+    }
     resolveAuditor({
       config: {
         site: 'https://example.test',
         auditor: { name },
-        lighthouseOptions: { plugins: ['lighthouse-plugin-example'] },
+        lighthouseOptions: {
+          plugins: ['lighthouse-plugin-example'],
+        },
       },
       logger: logger as never,
     })
