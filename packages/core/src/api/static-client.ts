@@ -223,7 +223,11 @@ export async function buildStaticSnapshot(opts: {
       : {}),
     packRuns,
     sites,
-    config,
+    // The payload ships to the browser, so list fields here instead of spreading config, which holds credentials.
+    config: {
+      site: config.site,
+      scanner: { throttle: config.scanner?.throttle },
+    },
     version: opts.version,
   }
 }
