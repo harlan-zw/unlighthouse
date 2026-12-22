@@ -14,6 +14,21 @@ afterEach(() => {
 })
 
 describe('argsToInput JSON and flag normalization', () => {
+  it('reads a route limit as a number, or false for no limit', () => {
+    const { input } = commands['scan.start']
+    const parse = (maxRoutes: string) => input.safeParse(argsToInput(input, { site: 'https://example.com', maxRoutes }))
+    expect(parse('50')).toMatchObject({
+      success: true,
+      data: { maxRoutes: 50 },
+    })
+    expect(parse('false')).toMatchObject({
+      success: true,
+      data: { maxRoutes: false },
+    })
+    expect(parse('lots').success).toBe(false)
+    expect(parse('').success).toBe(false)
+  })
+
   it('parses JSON-encoded object, record, and array-of-objects flags', () => {
     expect(argsToInput(commands['compare.run'].input, {
       baseScanId: 'scan-a',
