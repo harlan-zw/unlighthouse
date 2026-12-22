@@ -112,6 +112,32 @@ describe('issue counts', () => {
     expect(countIssues(reports({}), null)).toEqual({ issues: null, added: null, fixed: null })
   })
 
+  it('does not read an empty or broken report as a clean check', () => {
+    const empty = {
+      ...lighthouse('a11y'),
+      routesAnalysed: 0,
+    }
+    expect(countIssues(reports({
+      'a11y-quick-wins': { report: empty },
+    }), null).issues).toBeNull()
+    expect(countIssues(reports({
+      'seo-basics': {
+        report: { findings: 'broken' },
+      },
+    }), null).issues).toBeNull()
+    // Without this, every issue would read as new.
+    expect(countIssues(
+      reports({
+        'a11y-quick-wins': {
+          report: lighthouse('a11y', 'label'),
+        },
+      }),
+      reports({
+        'a11y-quick-wins': { report: empty },
+      }),
+    )).toEqual({ issues: 1, added: null, fixed: null })
+  })
+
   it('ignores file findings, because a hashed file name changes on every deploy', () => {
     const file = (hash: string) => ({
       findings: [

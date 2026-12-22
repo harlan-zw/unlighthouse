@@ -19,7 +19,7 @@ import { PackIssueCounts, PackList, PackRunCmd, PackSummaries } from '@unlightho
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { z } from 'zod'
-import { builtInPacks, countIssues, extractTopIssuesFromReports, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
+import { builtInPacks, countIssues, countsRules, extractTopIssuesFromReports, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
 import { createPackReconcileCtx } from '../../packs/reconcile-context'
 import { isScanOwnedBlobKey } from '../../storage/artifact-keys'
 
@@ -305,7 +305,8 @@ async function versionedReports(scanId: ScanId, ctx: Parameters<typeof packRun.r
     return null
   const runs = await ctx.storage.packRuns.listForScan(scanId)
   const reports = new Map<string, VersionedReport>()
-  await Promise.all((ctx.packs?.list() ?? Object.values(builtInPacks)).map(async (pack) => {
+  const checks = (ctx.packs?.list() ?? Object.values(builtInPacks)).filter(pack => countsRules(pack.name))
+  await Promise.all(checks.map(async (pack) => {
     const selected = selectPackRun(runs, pack.name, pack.version, { scanDevice: scan.device, scanDevices: scan.summary?.devices })
     if (!selected)
       return
@@ -322,13 +323,20 @@ async function versionedReports(scanId: ScanId, ctx: Parameters<typeof packRun.r
 export const packIssueCounts: Handler<typeof PackIssueCounts> = {
   command: PackIssueCounts,
   async run(input, ctx) {
+    // The base of one scan can be listed as a scan too. Read each one once.
+    const loaded = new Map<ScanId, ReturnType<typeof versionedReports>>()
+    const load = (scanId: ScanId) => {
+      const reports = loaded.get(scanId) ?? versionedReports(scanId, ctx)
+      loaded.set(scanId, reports)
+      return reports
+    }
     const counts: Array<{ scanId: ScanId, issues: number | null, added: number | null, fixed: number | null }> = []
     for (let start = 0; start < input.scans.length; start += ISSUE_COUNT_CONCURRENCY) {
       const batch = await Promise.all(input.scans.slice(start, start + ISSUE_COUNT_CONCURRENCY).map(async ({ scanId, baseScanId }) => {
         const [current, base] = await Promise.all([
-          versionedReports(scanId, ctx),
+          load(scanId),
           baseScanId
-            ? versionedReports(baseScanId, ctx)
+            ? load(baseScanId)
             : null,
         ])
         return current && {

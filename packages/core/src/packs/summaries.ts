@@ -541,7 +541,7 @@ export function extractTopIssuesFromReports(
 // repeats `insights`. `images` and `js-bundle` key findings by file URL, and a
 // hashed file name changes on every deploy, so each deploy would read as every
 // issue fixed and every issue new.
-const NOT_RULE_CHECKS = new Set([
+const NOT_RULE_CHECKS: ReadonlySet<string> = new Set([
   'overview',
   'cwv',
   'crux',
@@ -555,6 +555,11 @@ const LIGHTHOUSE_CHECKS = new Set([
   'agentic-browsing',
   'insights',
 ])
+
+/** Whether a check reports failed rules, so callers can skip loading the others. */
+export function countsRules(packName: string): boolean {
+  return !NOT_RULE_CHECKS.has(packName)
+}
 
 export interface VersionedReport {
   packVersion: string
@@ -573,6 +578,11 @@ function rulesIn(reports: ReadonlyMap<string, VersionedReport>, packNames: Itera
   return new Set([...packNames].flatMap(name => failedRules(name, reports.get(name)?.report)))
 }
 
+/** A report that measured nothing found no rules, which is not the same as passing. */
+function measured(reports: ReadonlyMap<string, VersionedReport> | null, packName: string): boolean {
+  return summarizePackReport(packName, reports?.get(packName)?.report ?? null).status !== 'no-data'
+}
+
 /** Count failed rules, and what changed since a base scan. */
 export function countIssues(
   current: ReadonlyMap<string, VersionedReport>,
@@ -580,12 +590,12 @@ export function countIssues(
 ): { issues: number | null, added: number | null, fixed: number | null } {
   const checks = [
     ...current.keys(),
-  ].filter(name => !NOT_RULE_CHECKS.has(name))
+  ].filter(name => countsRules(name) && measured(current, name))
   if (!checks.length)
     return { issues: null, added: null, fixed: null }
   const issues = rulesIn(current, checks).size
   // A new version of a check can find different rules on the same page.
-  const shared = checks.filter(name => base?.get(name)?.packVersion === current.get(name)!.packVersion)
+  const shared = checks.filter(name => base?.get(name)?.packVersion === current.get(name)!.packVersion && measured(base, name))
   if (!base || !shared.length)
     return { issues, added: null, fixed: null }
   const now = rulesIn(current, shared)
