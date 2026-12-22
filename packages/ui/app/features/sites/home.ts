@@ -67,7 +67,8 @@ function pendingState(scan: ScanRow | null): SiteHomeRowData['pending'] {
 
 function buildRow(input: SiteHomeInput, scans: ScanRow[]): SiteHomeRow {
   const completed = completedScans(scans)
-  const latest = completed[0] ?? null
+  // A cancelled scan holds part of the site. Use it only when nothing finished.
+  const latest = completed.find(scan => scan.status === 'complete') ?? completed[0] ?? null
   const newest = scans[0] ?? null
   const comparable = comparableScans(scans)
   const data: SiteHomeRowData = {

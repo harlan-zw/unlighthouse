@@ -53,7 +53,7 @@ Unlighthouse-wide components shared across two or more unrelated features. Auto-
 
 ### 3. Feature-local (`packages/ui/app/features/<feature>/components/`)
 
-Components scoped to a single feature (`scan`, `sites`, `compare`, `dashboard`). **Not auto-imported**: import them explicitly (`import ScoreRing from '~/features/scan/components/ScoreRing.vue'`). The explicit import signals that the component is feature-private; promote to app-global only when a second, unrelated feature imports it.
+Components scoped to a single feature (`scan`, `sites`, `compare`, `dashboard`). **Not auto-imported**: import them explicitly (`import ScoreHero from '~/features/scan/components/ScoreHero.vue'`). The explicit import signals that the component is feature-private; promote to app-global only when a second, unrelated feature imports it.
 
 ### Placement decision
 

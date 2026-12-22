@@ -5,14 +5,14 @@ import { sparkPath } from '~/utils/brand-spark'
 
 // The scan as a field of sparks, one per audit. Each lights up when its audit
 // lands, so the picture is the progress and never a decoration beside it.
-const { done, failed, running, total } = defineProps<{
-  done: number
+const { scanned, failed, running, total } = defineProps<{
+  scanned: number
   failed: number
   running: number
   total: number
 }>()
 
-const field = computed(() => scanField({ done, failed, running, total }))
+const field = computed(() => scanField({ scanned, failed, running, total }))
 const root = useTemplateRef<HTMLElement>('root')
 const { width } = useElementSize(root)
 /** Narrowest pitch that keeps neighbouring sparks apart. */

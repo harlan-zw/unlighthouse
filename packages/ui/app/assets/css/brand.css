@@ -141,6 +141,18 @@
   corner-shape: round;
 }
 
+/* Safari and Firefox lack `corner-shape`, so UiCard clips itself to a 12px squircle
+   with an inline style and draws a matching outline. Undo both, or those browsers
+   show a second card shape. */
+.dashboard-theme [data-ui-card] {
+  clip-path: none !important;
+  border-color: var(--ui-border) !important;
+}
+
+.dashboard-theme [data-ui-card] + svg {
+  display: none;
+}
+
 /* The header paints its own background, so its corners follow the frame. */
 .dashboard-theme [data-ui='UiTable'][data-bordered] thead tr:first-child > :first-child {
   border-start-start-radius: calc(var(--ui-card-radius) - 1px);

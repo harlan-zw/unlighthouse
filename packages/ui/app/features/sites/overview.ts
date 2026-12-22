@@ -116,6 +116,7 @@ export function useSiteOverview() {
           [
             scan.ciBranch,
             scan.ciCommit.slice(0, 7),
+            scan.ciCommitMessage?.split('\n')[0],
           ].filter(Boolean).join(' '),
         ] as const,
       ]

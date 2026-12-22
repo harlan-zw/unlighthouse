@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import NewScanModal from '~/features/scan/components/NewScanModal.vue'
 import { routeParamString } from '~/features/scan/route-context'
-import { resolveSiteUrl } from '~/features/sites/site-url'
+import { originOf, resolveSiteUrl } from '~/features/sites/site-url'
 import { useScanStore } from '~/stores/scan'
 
 const route = useRoute()
 const colorMode = useColorMode()
+const { unlighthouseVersion } = useRuntimeConfig().public
 const isStatic = useIsStatic()
 const { healthy } = useBackendHealth()
 const { openRunScan } = useRunScanModal()
 const store = useScanStore()
 const { data: sitesData } = useApiQuery('sites.list', () => ({}))
+const { data: historyData } = useApiQuery('history.list', () => ({ page: 1, pageSize: 200 }))
 
 // The home screen carries the scan bar, and only one scan can run at a time.
 const isHome = computed(() => route.path === '/')
@@ -18,9 +20,19 @@ const showRunScan = computed(() => !isStatic && !isHome.value && route.path !== 
 const siteUrl = computed(() => {
   const siteId = routeParamString(route.params.siteId)
   return siteId
-    ? resolveSiteUrl(siteId, sitesData.value?.sites ?? [])
+    // A removed site is only in history, which holds the scheme it was scanned with.
+    ? resolveSiteUrl(siteId, [
+        ...(sitesData.value?.sites ?? []),
+        ...(historyData.value?.items ?? []).map(scan => ({ url: originOf(scan.site) ?? scan.site })),
+      ])
     : undefined
 })
+const agentsLink = computed(() => siteUrl.value
+  ? {
+      path: '/agents',
+      query: { site: siteUrl.value },
+    }
+  : '/agents')
 const isDark = computed(() => colorMode.value === 'dark')
 
 function toggleColorMode() {
@@ -55,7 +67,7 @@ function toggleColorMode() {
           <UiButton
             v-if="!isStatic"
             purpose="quiet"
-            to="/agents"
+            :to="agentsLink"
             class="min-h-11 lg:min-h-9"
             :aria-current="route.path === '/agents' ? 'page' : undefined"
           >
@@ -76,6 +88,15 @@ function toggleColorMode() {
       <main id="main-content" tabindex="-1" class="pb-16 outline-none">
         <slot />
       </main>
+      <footer v-if="isHome" class="flex items-center gap-4 pb-8 text-sm text-muted">
+        <span>v{{ unlighthouseVersion }}</span>
+        <a
+          href="https://github.com/harlan-zw/unlighthouse"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex min-h-11 items-center rounded-full hover:text-highlighted focus-visible:outline-2 focus-visible:outline-(--ui-text-highlighted)"
+        >GitHub</a>
+      </footer>
     </div>
     <NewScanModal v-if="!isStatic" />
   </div>

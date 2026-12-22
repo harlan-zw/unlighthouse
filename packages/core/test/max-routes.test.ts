@@ -25,7 +25,11 @@ describe('per-run route limit', () => {
     expect(audited).toEqual(['https://example.com/a', 'https://example.com/b'])
   })
 
-  it('maps a run override onto crawler maxRoutes', async () => {
+  it.each([
+    { override: 100, received: 100 },
+    { override: false as const, received: undefined },
+    { override: undefined, received: 200 },
+  ])('maps a run override of $override onto crawler maxRoutes', async ({ override, received }) => {
     let receivedMaxRoutes: number | undefined
     const core = createUnlighthouseCore({
       config: {
@@ -56,9 +60,9 @@ describe('per-run route limit', () => {
     })
 
     await core.run({
-      overrides: { maxRoutes: 100 },
+      overrides: { maxRoutes: override },
     }).done
 
-    expect(receivedMaxRoutes).toBe(100)
+    expect(receivedMaxRoutes).toBe(received)
   })
 })

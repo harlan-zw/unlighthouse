@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Category, Device } from '@unlighthouse/contracts'
 import type { UnlighthouseClient } from '@unlighthouse/contracts/client'
+import type { RunScanPreset } from '~/composables/useRunScanModal'
 import type { PageLimitPreference } from '~/features/scan/recommendations'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { useDebounceFn } from '@vueuse/core'
@@ -18,6 +19,8 @@ const props = withDefaults(defineProps<{
   cancelTo?: string
   focused?: boolean
   inModal?: boolean
+  /** Choices made before the form opened. */
+  preset?: RunScanPreset
 }>(), {
   initialUrl: '',
   cancelTo: '/',
@@ -58,10 +61,12 @@ const knownSites = computed(() => sitesData.value?.sites ?? [])
 
 const siteUrl = ref(props.initialUrl)
 const siteUrlError = ref('')
-const device = ref<Device | 'both'>('both')
+const device = ref<Device | 'both'>(props.preset?.device ?? 'both')
 const scanMode = ref<'site' | 'page'>('site')
 const preview = ref<PreviewState>({ _tag: 'Idle' })
-const pageLimit = ref<PageLimitPreference>({ _tag: 'Automatic', value: null })
+const pageLimit = ref<PageLimitPreference>(props.preset
+  ? { _tag: 'User', value: props.preset.maxRoutes || null }
+  : { _tag: 'Automatic', value: null })
 let previewRequestId = 0
 let activePreviewUrl: string | null = null
 
@@ -413,7 +418,7 @@ async function handleSubmit() {
       ? sampleSize.value
       : undefined,
     maxRoutes: scanMode.value === 'site'
-      ? pageLimitValue.value ?? undefined
+      ? pageLimitValue.value ?? false
       : undefined,
     categories,
     ciBuild,

@@ -44,6 +44,14 @@ const scored = computed(() => SPARK_ORDER.filter(category => row.cats[category] 
         </UiTooltip>
       </h3>
       <SiteStatusLine :row="row" :live-percent="livePercent" :issues="issueNews(issues)" class="mt-1" />
+      <!-- A tooltip needs a pointer that hovers, so touch gets the scores in place. -->
+      <ul v-if="scored.length" class="mt-2 hidden flex-wrap gap-x-3 gap-y-1 text-xs text-default [@media(hover:none)]:flex">
+        <li v-for="category in scored" :key="category" class="flex items-center gap-1">
+          <CategorySpark :category="category" :size="11" />
+          <span class="sr-only">{{ CATEGORY_LABELS[category] }}</span>
+          <span :class="row.cats[category]! < 0.5 ? 'text-error' : ''">{{ Math.round(row.cats[category]! * 100) }}</span>
+        </li>
+      </ul>
     </div>
     <ScoreMark v-if="scored.length" :scores="row.cats" :width="64" />
     <slot name="menu" />
