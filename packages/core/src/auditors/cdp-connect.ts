@@ -90,7 +90,9 @@ export function createCdpConnectAuditor(opts: CdpConnectOptions): Auditor {
           output: 'json' as const,
           logLevel: 'error' as const,
           ...(auditOpts.lighthouseFlags?.throttlingMethod === 'simulate'
-            ? { throttling: getThrottling(formFactor) }
+            ? {
+                throttling: getThrottling(formFactor),
+              }
             : {}),
           ...(auditOpts.lighthouseFlags ?? {}),
           formFactor,
