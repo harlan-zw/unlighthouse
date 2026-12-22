@@ -39,10 +39,12 @@ export default defineUnlighthouseConfig({
 Explicit URLs stop link following.
 Legacy dynamic sampling and custom sampling do not control the v1 scan pipeline.
 
-## Name route templates
+## Group routes into families
 
-Use [Route Definitions](/guide/guides/route-definitions) to match concrete URLs to framework page templates.
-Templates do not replace the concrete URLs needed for dynamic pages.
+Use [Route Definitions](/guide/guides/route-definitions) to match concrete URLs to framework page files.
+Routes that match the same page file form a route family.
+The Routes page can group its list by route family.
+Route definitions do not replace the concrete URLs needed for dynamic pages.
 
 ## Keep performance measurements reliable
 

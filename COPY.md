@@ -27,14 +27,9 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Audited route count | Audited routes | Scan Overview |
 | Route ranking | Lowest overall scores | Scan Overview |
 | Route ranking scope | Up to 5 audited routes, ranked by overall score. | Scan Overview |
-| Overall score | Overall score | Route and template rankings |
-| Templates | Template groups | Scan Overview |
-| Template ranking scope | Up to 5 groups, ranked by average overall score. | Scan Overview |
-| Route count | Routes | Template ranking |
-| Unmatched group | Unmatched routes | Template ranking |
+| Overall score | Overall score | Route ranking |
 | Score basis | Overall score averages Performance, Accessibility, SEO, and Best Practices when scores exist. | Scan Overview |
 | Empty route ranking | No scored routes in this view. | Scan Overview |
-| Empty template ranking | No template groups in this view. | Scan Overview |
 | Unknown device | Unknown device | Route ranking |
 | Fix ranking | Lighthouse insights | Scan Overview |
 | Savings scope | Maximum estimated savings on one route. Estimates are not additive. | Scan Overview |
@@ -55,6 +50,11 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Performance metrics | Performance metrics | Mixed metric headings and cwv check |
 | Performance history | Performance metrics history | Comparison summary |
 | Performance comparison | Performance metrics comparison | Comparison table |
+| Route grouping control | Group routes | Routes table accessible name |
+| Ungrouped routes | Ungrouped | Routes table, default |
+| Grouped routes | By route family | Routes table, shown only when a route has a family |
+| Missing route family | No route family | Routes table group heading |
+| Route family column | Route family | Routes table |
 | Poor performance filter | Poor performance metrics | Routes table |
 | Below 90 filter | Below 90 | Routes table |
 | Below 90 scope | At least one category score below 90 | Routes table |

@@ -88,7 +88,7 @@ npx skilld add unlighthouse
 
 Unlighthouse includes ten built-in checks:
 
-- `overview`: sub-1KB summary with category averages, score distribution, worst routes, and template groups
+- `overview`: sub-1KB summary with category averages, score distribution, worst routes, and route families
 - `cwv`: performance metrics across audited URLs with source and coverage
 - `crux`: Chrome User Experience Report field metrics joined per route
 - `images`: image optimization findings and estimated byte savings
