@@ -143,10 +143,10 @@ function replaceUrlLists(config: UnlighthouseConfig, overrides: UnlighthouseConf
       ...(Array.isArray(scanner?.sitemap)
         ? { sitemap: scanner.sitemap }
         : {}),
-      ...(scanner?.include?.length
+      ...(Array.isArray(scanner?.include) && scanner.include.length
         ? { include: scanner.include }
         : {}),
-      ...(scanner?.exclude?.length
+      ...(Array.isArray(scanner?.exclude) && scanner.exclude.length
         ? {
             exclude: [...scanner.exclude],
           }
