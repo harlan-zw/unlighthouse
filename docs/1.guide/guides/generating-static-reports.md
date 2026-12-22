@@ -27,7 +27,11 @@ Upload the complete directory to a static host such as GitHub Pages, Netlify, Cl
 The report includes its scan data and needs no Unlighthouse server.
 Open it through a web server, rather than from the file system.
 
-The directory also holds the scan storage. Restrict access to the host if your results are private.
+::warning
+`assets/payload.js` contains your resolved config, including `auth`, `cookies`, `extraHeaders`, browser storage values, and API keys. The directory also holds the scan storage. If the scan used credentials, do not publish the report on a public host.
+::
+
+GitHub Pages branch deployments skip the `_nuxt` directory by default. Add an empty `.nojekyll` file to the root of the published branch.
 
 ### Host under a sub-path
 
