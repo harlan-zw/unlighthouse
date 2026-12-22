@@ -45,15 +45,19 @@ export async function evaluateAndStoreAssertions(
         .orderBy(desc(scans.completedAt))
         .limit(100)
       for (const device of new Set(routeRows.map(row => row.device))) {
-        const previousScan = previousScans.find((scan) => {
+        for (const scan of previousScans) {
           const devices: string[] = scan.summary?.devices ?? [scan.device]
-          return (scan.summary?.completed ?? 0) > 0 && devices.includes(device)
-        })
-        if (previousScan) {
-          baseRouteRows.push(...await sqlDb.select<ScanRouteRow>().from(scanRoutes).where(and(
-            eq(scanRoutes.scanId, previousScan.scanId),
+          if (!scan.summary?.completed || !devices.includes(device))
+            continue
+          const rows = await sqlDb.select<ScanRouteRow>().from(scanRoutes).where(and(
+            eq(scanRoutes.scanId, scan.scanId),
             eq(scanRoutes.device, device),
-          )))
+          ))
+          // One device of a matrix scan can fail on every route.
+          if (rows.length) {
+            baseRouteRows.push(...rows)
+            break
+          }
         }
       }
     }
