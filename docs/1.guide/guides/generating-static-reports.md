@@ -28,7 +28,9 @@ The report includes its scan data and needs no Unlighthouse server.
 Open it through a web server, rather than from the file system.
 
 ::warning
-`assets/payload.js` contains your resolved config, including `auth`, `cookies`, `extraHeaders`, browser storage values, and API keys. The directory also holds the scan storage. If the scan used credentials, do not publish the report on a public host.
+The directory also holds the scan storage. Restrict access to the host if your results are private.
+
+Reports built with v1.0.0-beta.7 or earlier v1 betas contain your resolved config, including `auth`, `cookies`, `extraHeaders`, browser storage values, and API keys. If a scan used credentials, rebuild its report with a newer version before publishing.
 ::
 
 GitHub Pages branch deployments skip the `_nuxt` directory by default. Add an empty `.nojekyll` file to the root of the published branch.
