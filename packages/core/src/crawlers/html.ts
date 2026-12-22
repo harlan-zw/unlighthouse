@@ -358,6 +358,13 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         : runOpts.allows)
       if (signal.aborted)
         return
+      if (input === startKey && (result._tag === 'Err' || result._tag === 'Download')) {
+        opts.logger?.warn?.(`Could not read links from the start page ${input}`, result._tag === 'Err'
+          ? result.error
+          : result.message)
+        emit({ type: 'url-skipped', url: input, reason: 'excluded' })
+        return
+      }
       if (result._tag === 'Skip') {
         emit({ type: 'url-skipped', url: input, reason: 'excluded' })
         return
@@ -384,6 +391,8 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       }
       opts.onHtmlFetched?.(result.doc)
       const url = result.url
+      if (input === startKey && runOpts.allows?.(url))
+        discovered.add(normaliseUrl(url) ?? url)
       const inputKey = normaliseUrl(input) ?? input
       if (seedKeys.has(inputKey)) {
         // When a seed redirects to its canonical host (e.g. www.example.com →
