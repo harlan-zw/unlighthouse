@@ -621,7 +621,7 @@ function createSession(deps: SessionDeps): CrawlSession {
       // Skip auditing localized (x-default alternate) duplicates. Defaults true.
       ignoreI18nPages: deps.config.scanner?.ignoreI18nPages ?? true,
       maxRoutes: deps.config.scanner?.maxRoutes === false
-        ? undefined
+        ? Number.POSITIVE_INFINITY
         : deps.config.scanner?.maxRoutes,
       signal,
     })
