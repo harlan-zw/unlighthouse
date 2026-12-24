@@ -159,6 +159,47 @@ describe('resolveConfig', () => {
     vi.unstubAllEnvs()
   })
 
+  it('replaces configured URL lists with explicit overrides', async () => {
+    const cwd = freshCwd()
+    writeFileSync(join(cwd, 'unlighthouse.config.mjs'), `export default {
+      site: 'https://example.com',
+      urls: ['/', '/about'],
+      scanner: { sitemap: ['/a.xml'], include: ['/docs'], exclude: ['/admin'] },
+    }`)
+    const resolveWith = async (overrides: UserConfig) => (await resolveConfig({
+      cwd,
+      configFile: 'unlighthouse.config',
+      overrides,
+    })).config
+
+    expect(await resolveWith({
+      urls: ['/checkout'],
+      scanner: {
+        sitemap: ['/b.xml'],
+        include: ['/blog'],
+        exclude: ['/api'],
+      },
+    })).toMatchObject({
+      urls: ['/checkout'],
+      scanner: {
+        sitemap: ['/b.xml'],
+        include: ['/blog'],
+        exclude: ['/api', '/cdn-cgi/*'],
+      },
+    })
+    expect(await resolveWith({
+      urls: [],
+      scanner: {},
+    })).toMatchObject({
+      urls: ['/', '/about'],
+      scanner: {
+        sitemap: ['/a.xml'],
+        include: ['/docs'],
+        exclude: ['/admin', '/cdn-cgi/*'],
+      },
+    })
+  })
+
   it('empty overrides + temp cwd → returns validated defaultConfig', async () => {
     const cwd = freshCwd()
     const { config } = await resolveConfig({ cwd })
