@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { SiteHomeRow } from '~/features/sites/home'
+import type { IssueCount } from '~/features/sites/issue-line'
 import SiteStatusLine from '~/features/sites/components/SiteStatusLine.vue'
+import { issueSummary } from '~/features/sites/issue-line'
 import { CATEGORY_LABELS } from '~/utils/brand-spark'
 
 // A site that got worse: the only card on the home screen that shows numbers.
-const { row, to, livePercent = null } = defineProps<{
+const { row, to, livePercent = null, issues = null } = defineProps<{
   row: SiteHomeRow
   to: string
   livePercent?: number | null
+  issues?: IssueCount | null
 }>()
 
 const MAX_DROPS = 3
@@ -28,7 +31,7 @@ const hidden = computed(() => row.drops.length - shown.value.length)
           <HostName :host="row.name" />
         </NuxtLink>
       </h3>
-      <SiteStatusLine :row="row" :live-percent="livePercent" class="mt-2" />
+      <SiteStatusLine :row="row" :live-percent="livePercent" :issues="issueSummary(issues)" class="mt-2" />
     </div>
     <div class="flex flex-wrap items-end gap-x-10 gap-y-5">
       <dl class="flex flex-wrap gap-x-10 gap-y-5">

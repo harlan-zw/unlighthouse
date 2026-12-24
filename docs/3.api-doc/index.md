@@ -112,7 +112,7 @@ Inspect all registered command schemas and routes at runtime with `manifest`, or
 ## Checks
 
 Built-in checks reconcile scan results into typed reports, including `overview`, `cwv`, `crux`, `images`, `js-bundle`, `a11y-quick-wins`, `seo-basics`, `best-practices`, `insights`, and `agentic-browsing`.
-Run checks via `pack.list`, `pack.summaries`, and `pack.run`, or register custom checks through `packs` in config or `createUnlighthouseHost({ packs })`.
+Run checks via `pack.list`, `pack.summaries`, `pack.issueCounts`, and `pack.run`, or register custom checks through `packs` in config or `createUnlighthouseHost({ packs })`.
 
 ## Low-level adapters
 

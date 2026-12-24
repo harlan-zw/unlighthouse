@@ -1,11 +1,11 @@
-import type { Category } from '@unlighthouse/contracts'
+import type { Category, ScanId } from '@unlighthouse/contracts'
 import type { Site } from '~/features/sites/registry'
 import type { ScanRow } from '~/features/sites/scan-pairs'
 import type { CategoryDrop } from '~/features/sites/site-drops'
 import { computed, watch } from 'vue'
 import { scanLinkPath } from '~/features/scan/scan-links'
 import { isActiveScanStatus } from '~/features/sites/landing'
-import { categoryDrops } from '~/features/sites/site-drops'
+import { categoryDrops, comparableScans } from '~/features/sites/site-drops'
 import { originOf as parseOrigin } from '~/features/sites/site-url'
 import { useScanStore } from '~/stores/scan'
 import { siteSlug } from '~/utils/site'
@@ -27,6 +27,8 @@ interface SiteHomeRowData {
   group: string | null
   cats: Partial<Record<Category, number>>
   drops: CategoryDrop[]
+  /** The latest full scan and the one its issues are compared with. */
+  issueScans: { scanId: ScanId, baseScanId?: ScanId } | null
   lastAt: string | null
   /** State of the newest scan when it has no results to show. */
   pending: 'running' | 'paused' | 'failed' | 'empty' | null
@@ -68,6 +70,7 @@ function buildRow(input: SiteHomeInput, scans: ScanRow[]): SiteHomeRow {
   // A cancelled scan holds part of the site. Use it only when nothing finished.
   const latest = completed.find(scan => scan.status === 'complete') ?? completed[0] ?? null
   const newest = scans[0] ?? null
+  const comparable = comparableScans(scans)
   const data: SiteHomeRowData = {
     key: input.site?.id ?? originOf(input.url),
     name: input.name,
@@ -76,6 +79,9 @@ function buildRow(input: SiteHomeInput, scans: ScanRow[]): SiteHomeRow {
     group: input.group,
     cats: latest?.summary?.scoresByCategory ?? {},
     drops: categoryDrops(scans),
+    issueScans: comparable[0]
+      ? { scanId: comparable[0].scanId, baseScanId: comparable[1]?.scanId }
+      : null,
     lastAt: (pendingState(newest)
       ? newest
       : latest)?.startedAt ?? null,
@@ -89,7 +95,10 @@ function buildRow(input: SiteHomeInput, scans: ScanRow[]): SiteHomeRow {
     : { ...data, registered: false, site: null }
 }
 
-export function useSitesHome() {
+/** The most scans one count request accepts. */
+const MAX_COUNTED_SCANS = 200
+
+export function useSitesHome({ withIssues = false }: { withIssues?: boolean } = {}) {
   const store = useScanStore()
 
   const { data: histResp, status: historyStatus, error: historyError, refresh: refreshHistory } = useApiQuery(
@@ -160,6 +169,18 @@ export function useSitesHome() {
     ]
   })
 
+  // Counts arrive after the list, and the list never waits for them.
+  const issueScans = computed(() => rows.value.flatMap(row => row.issueScans ?? []).slice(0, MAX_COUNTED_SCANS))
+  const { data: issueCounts } = useApiQuery('pack.issueCounts', () => ({ scans: issueScans.value }), {
+    enabled: computed(() => withIssues && issueScans.value.length > 0),
+  })
+  const countByScan = computed(() => new Map(issueCounts.value?.counts.map(count => [count.scanId, count])))
+  function issuesOf(row: SiteHomeRow) {
+    return row.issueScans
+      ? countByScan.value.get(row.issueScans.scanId) ?? null
+      : null
+  }
+
   const isLoading = computed(() => historyStatus.value === 'pending' && !rows.value.length)
   const droppedRows = computed(() => rows.value.filter(row => row.drops.length))
   const steadyRows = computed(() => rows.value.filter(row => !row.drops.length))
@@ -187,6 +208,7 @@ export function useSitesHome() {
     rows,
     droppedRows,
     steadyRows,
+    issuesOf,
     livePercent,
     siteLink,
   }

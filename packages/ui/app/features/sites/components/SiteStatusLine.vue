@@ -2,7 +2,12 @@
 import type { SiteHomeRow } from '~/features/sites/home'
 
 // The one line under a site name: what is happening now, or when it last ran.
-const { row, livePercent } = defineProps<{ row: SiteHomeRow, livePercent: number | null }>()
+const { row, livePercent, issues = null } = defineProps<{
+  row: SiteHomeRow
+  livePercent: number | null
+  /** Issue text to lead with, when there is something to say. */
+  issues?: string | null
+}>()
 
 const running = computed(() => row.pending === 'running' || row.pending === 'paused' || livePercent != null)
 const label = computed(() => row.pending === 'paused'
@@ -33,6 +38,7 @@ const label = computed(() => row.pending === 'paused'
     <span v-if="row.name !== row.slug" class="mr-1">{{ row.slug }} ·</span>
     <span v-if="row.pending === 'failed'" class="text-error">Scan failed </span>
     <span v-else-if="row.pending === 'empty'" class="text-error">No routes audited </span>
+    <span v-if="issues && !row.pending" class="mr-1 text-default">{{ issues }} ·</span>
     <UiRelativeTime v-if="row.lastAt" :date="row.lastAt" format="long" />
     <template v-else>
       Not scanned

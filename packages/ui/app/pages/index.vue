@@ -27,9 +27,10 @@ const {
   rows,
   droppedRows,
   steadyRows,
+  issuesOf,
   livePercent,
   siteLink,
-} = useSitesHome()
+} = useSitesHome({ withIssues: true })
 
 // A scan can start and finish on another page, and the cached list would hide it.
 onMounted(() => {
@@ -136,7 +137,7 @@ function edit(row: SiteHomeRow) {
         </h2>
         <ul class="mt-4 grid gap-4">
           <li v-for="row in dropped" :key="row.key">
-            <DroppedSiteCard :row="row" :to="siteLink(row)" :live-percent="livePercent(row)">
+            <DroppedSiteCard :row="row" :to="siteLink(row)" :live-percent="livePercent(row)" :issues="issuesOf(row)">
               <template v-if="!isStatic" #menu>
                 <SiteMenu :row="row" @edit="edit(row)" @remove="requestRemove(row)" @register="registry.registerDirect(row)" />
               </template>
@@ -153,7 +154,7 @@ function edit(row: SiteHomeRow) {
         </div>
         <ul class="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <li v-for="row in steady" :key="row.key" class="flex min-w-0">
-            <SiteTile :row="row" :to="siteLink(row)" :live-percent="livePercent(row)">
+            <SiteTile :row="row" :to="siteLink(row)" :live-percent="livePercent(row)" :issues="issuesOf(row)">
               <template v-if="!isStatic" #menu>
                 <SiteMenu :row="row" @edit="edit(row)" @remove="requestRemove(row)" @register="registry.registerDirect(row)" />
               </template>

@@ -12,12 +12,14 @@
 // `refresh: true`.
 
 import type { Pack, PackRun } from '@unlighthouse/contracts/packs'
+import type { ScanId } from '@unlighthouse/contracts/types/atoms'
+import type { VersionedReport } from '../../packs/summaries'
 import type { Handler } from './types'
-import { PackList, PackRunCmd, PackSummaries } from '@unlighthouse/contracts/commands'
+import { PackIssueCounts, PackList, PackRunCmd, PackSummaries } from '@unlighthouse/contracts/commands'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { z } from 'zod'
-import { builtInPacks, extractTopIssuesFromReports, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
+import { builtInPacks, countIssues, countsRules, extractTopIssuesFromReports, getPack, isCwvStaticUnavailable, selectPackRun, summarizePackReport } from '../../packs/index'
 import { createPackReconcileCtx } from '../../packs/reconcile-context'
 import { isScanOwnedBlobKey } from '../../storage/artifact-keys'
 
@@ -291,5 +293,59 @@ export const packSummaries: Handler<typeof PackSummaries> = {
     const topIssues = extractTopIssuesFromReports(hydrated)
 
     return PackSummaries.output.parse({ packs, topIssues })
+  },
+}
+
+/** Scans read at once, so a long site list does not open every report together. */
+const ISSUE_COUNT_CONCURRENCY = 8
+
+async function versionedReports(scanId: ScanId, ctx: Parameters<typeof packRun.run>[1]): Promise<Map<string, VersionedReport> | null> {
+  const scan = await ctx.storage.scans.get(scanId)
+  if (!scan)
+    return null
+  const runs = await ctx.storage.packRuns.listForScan(scanId)
+  const reports = new Map<string, VersionedReport>()
+  const checks = (ctx.packs?.list() ?? Object.values(builtInPacks)).filter(pack => countsRules(pack.name))
+  await Promise.all(checks.map(async (pack) => {
+    const selected = selectPackRun(runs, pack.name, pack.version, { scanDevice: scan.device, scanDevices: scan.summary?.devices })
+    if (!selected)
+      return
+    const report = await loadCachedReport(scanId, selected, ctx).catch((err) => {
+      logOperationalWarn('pack.cached_report_invalid', err, { scanId, packName: selected.packName, packVersion: selected.packVersion })
+      return null
+    })
+    if (report !== null)
+      reports.set(pack.name, { packVersion: selected.packVersion, report })
+  }))
+  return reports
+}
+
+export const packIssueCounts: Handler<typeof PackIssueCounts> = {
+  command: PackIssueCounts,
+  async run(input, ctx) {
+    // The base of one scan can be listed as a scan too. Read each one once.
+    const loaded = new Map<ScanId, ReturnType<typeof versionedReports>>()
+    const load = (scanId: ScanId) => {
+      const reports = loaded.get(scanId) ?? versionedReports(scanId, ctx)
+      loaded.set(scanId, reports)
+      return reports
+    }
+    const counts: Array<{ scanId: ScanId, issues: number | null, added: number | null, fixed: number | null }> = []
+    for (let start = 0; start < input.scans.length; start += ISSUE_COUNT_CONCURRENCY) {
+      const batch = await Promise.all(input.scans.slice(start, start + ISSUE_COUNT_CONCURRENCY).map(async ({ scanId, baseScanId }) => {
+        const [current, base] = await Promise.all([
+          load(scanId),
+          baseScanId
+            ? load(baseScanId)
+            : null,
+        ])
+        return current && {
+          scanId,
+          ...countIssues(current, base),
+        }
+      }))
+      counts.push(...batch.filter(count => count !== null))
+    }
+    return PackIssueCounts.output.parse({ counts })
   },
 }

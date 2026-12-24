@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { SiteHomeRow } from '~/features/sites/home'
+import type { IssueCount } from '~/features/sites/issue-line'
 import SiteStatusLine from '~/features/sites/components/SiteStatusLine.vue'
+import { issueNews, issueSummary } from '~/features/sites/issue-line'
 import { CATEGORY_LABELS, SPARK_ORDER } from '~/utils/brand-spark'
 
 // A steady site: who it is and its mark. The scores wait for hover or focus.
-const { row, to, livePercent = null } = defineProps<{
+const { row, to, livePercent = null, issues = null } = defineProps<{
   row: SiteHomeRow
   to: string
   livePercent?: number | null
+  issues?: IssueCount | null
 }>()
 
 const scored = computed(() => SPARK_ORDER.filter(category => row.cats[category] != null))
@@ -36,10 +39,11 @@ const scored = computed(() => SPARK_ORDER.filter(category => row.cats[category] 
               <span class="flex-1 pr-6">{{ CATEGORY_LABELS[category] }}</span>
               <span class="tabular-nums" :class="row.cats[category]! < 0.5 ? 'text-error' : ''">{{ Math.round(row.cats[category]! * 100) }}</span>
             </span>
+            <span v-if="issueSummary(issues)" class="mt-1.5 block border-t border-default pt-1.5">{{ issueSummary(issues) }}</span>
           </template>
         </UiTooltip>
       </h3>
-      <SiteStatusLine :row="row" :live-percent="livePercent" class="mt-1" />
+      <SiteStatusLine :row="row" :live-percent="livePercent" :issues="issueNews(issues)" class="mt-1" />
       <!-- A tooltip needs a pointer that hovers, so touch gets the scores in place. -->
       <ul v-if="scored.length" class="mt-2 hidden flex-wrap gap-x-3 gap-y-1 text-xs text-default [@media(hover:none)]:flex">
         <li v-for="category in scored" :key="category" class="flex items-center gap-1">

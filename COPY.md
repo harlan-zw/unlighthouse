@@ -14,6 +14,8 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Product | Unlighthouse | Brand header, page titles, agent instructions |
 | Home headline | Scan a whole site | Home |
 | Dropped sites | Dropped since the last scan | Home |
+| Issue count | {issues} issues, {added} new, {fixed} fixed | Home, dropped site and site scores |
+| New issues | {added} new issues | Home, steady site |
 | Unchanged sites | Steady | Home |
 | Full scan form | All options | Home scan options |
 | Live results | Just audited | Scan Overview, running scan |
