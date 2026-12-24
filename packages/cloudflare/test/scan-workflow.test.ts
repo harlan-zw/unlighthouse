@@ -166,6 +166,28 @@ describe('scan Workflow', () => {
     })
   })
 
+  it('stops queueing page links at maxRoutes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<a href="/a">A</a><a href="/b">B</a><a href="/c">C</a>', {
+      headers: { 'content-type': 'text/html' },
+    })))
+    try {
+      const audit = vi.fn(async () => ({ scanned: 1, failed: 0 }))
+      const result = await createWorkflow(audit).run(event({
+        ...params(),
+        mode: 'site',
+        config: {
+          scanner: { sitemap: false, maxRoutes: 2 },
+        },
+      }), new FakeWorkflowStep() as never)
+
+      expect(result.discovered).toBe(2)
+      expect(audit).toHaveBeenCalledTimes(2)
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('normalizes URLs before deduplicating initial seeds and discovered page links', async () => {
     const fetchMock = vi.fn(async () => new Response(`
       <a href="https://example.com/">Home</a>

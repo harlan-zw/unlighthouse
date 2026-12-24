@@ -10,6 +10,10 @@ export const MAX_CLOUDFLARE_SCAN_QUEUE = 200
 export const MAX_LINK_DISCOVERY_HTML_BYTES = 2 * 1024 * 1024
 export const DEFAULT_LINK_DISCOVERY_TIMEOUT_MS = 15_000
 
+export function resolveScanQueueLimit(config: UnlighthouseConfig): number {
+  return Math.min(MAX_CLOUDFLARE_SCAN_QUEUE, config.scanner?.maxRoutes || MAX_CLOUDFLARE_SCAN_QUEUE)
+}
+
 function buildAllows(config: UnlighthouseConfig): (url: string) => boolean {
   const filter = createFilter({
     include: config.scanner?.include,
@@ -114,10 +118,11 @@ export async function discoverCloudflareScanUrls(
   }
 
   const allows = buildAllows(config)
+  const limit = resolveScanQueueLimit(config)
   const urls: string[] = []
   const seen = new Set<string>()
   for await (const seed of fuseSeedsDedup(seedSources).seeds()) {
-    if (urls.length >= MAX_CLOUDFLARE_SCAN_QUEUE)
+    if (urls.length >= limit)
       break
     const canonical = normaliseUrl(seed.url) ?? seed.url
     if (seen.has(canonical) || !allows(canonical))

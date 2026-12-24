@@ -91,6 +91,27 @@ describe('createCloudflareApp — allowedTargets SSRF hook', () => {
     expect(res.status).toBe(429)
   })
 
+  it('passes the requested maxRoutes to the scan Workflow', async () => {
+    const create = vi.fn(async (_options: { params: { config: unknown } }) => ({ id: 'workflow' }))
+    const env = {
+      ...buildEnv(rateLimiterStub({ ok: true, resetAt: 0 })),
+      SCAN_WORKFLOW: { create } as unknown as CloudflareEnv['SCAN_WORKFLOW'],
+    }
+    await migrate(env.DB)
+    const app = createCloudflareApp(env, appOptions(() => true))
+
+    const res = await app.fetch(new Request('https://worker.example/api/scan/start', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ site: 'https://example.com', maxRoutes: 10 }),
+    }), env, execCtx)
+
+    expect(res.status).toBe(200)
+    expect(create.mock.calls[0]![0].params.config).toMatchObject({
+      scanner: { maxRoutes: 10 },
+    })
+  })
+
   it('authenticates before reaching host policy or the limiter', async () => {
     const env = buildEnv(rateLimiterStub({ ok: false, resetAt: Date.now() + 60_000 }))
     const allowedTargets = vi.fn(() => true)
