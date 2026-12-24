@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Scan every page of your site with Google Lighthouse audits.
+  Scan every page of your site with Lighthouse.
 </p>
 
 <p align="center">
