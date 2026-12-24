@@ -229,6 +229,33 @@ describe('buildStaticSnapshot → createStaticClient round-trip', () => {
     expect(pack.cache).toBe('hit')
   })
 
+  it('keeps credentials out of the embedded config', async () => {
+    const storage = memoryStorage()
+    await storage.scans.create(makeScan())
+
+    const snapshot = await buildStaticSnapshot({
+      storage,
+      scanId: SCAN_ID,
+      config: testConfig({
+        googleApiKey: 'secret-api-key',
+        auth: { username: 'admin', password: 'secret-password' },
+        extraHeaders: { Authorization: 'secret-header' },
+        localStorage: { token: 'secret-storage' },
+        lighthouseOptions: {
+          extraHeaders: { Authorization: 'secret-header' },
+        },
+        scanner: { throttle: false },
+      }),
+      packs: [],
+    })
+
+    expect(JSON.stringify(snapshot)).not.toContain('secret-')
+    expect(snapshot.config).toEqual({
+      site: 'https://example.com',
+      scanner: { throttle: false },
+    })
+  })
+
   it('includes spilled pack report blobs using the PackRun contract key', async () => {
     const storage = memoryStorage()
     const reportBlobKey = `scans/${SCAN_ID}/packs/cwv-1.0.0.json`
