@@ -25,7 +25,7 @@ if (import.meta.main) {
   if (report._tag === 'Err')
     throw new Error(`Cannot publish the demo: ${report.reason}.`)
   if (!process.env.GITHUB_OUTPUT)
-    throw new Error('GITHUB_OUTPUT is required to publish the demo.')
+    throw new Error('GITHUB_OUTPUT is required to publish the demo. Run this script in GitHub Actions.')
 
   const directory = resolve('dist-demo')
   // The offline snapshot contains the report data. Local storage stays local.
