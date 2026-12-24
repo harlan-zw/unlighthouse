@@ -71,6 +71,29 @@ export default defineUnlighthouseConfig({
 })
 ```
 
+## Plugins
+
+Install the plugin and `lighthouse` in your project, then list the plugin in `lighthouseOptions.plugins`:
+
+```ts
+import { defineUnlighthouseConfig } from 'unlighthouse/config'
+
+export default defineUnlighthouseConfig({
+  site: 'https://example.com',
+  auditor: { name: 'local' },
+  lighthouseOptions: {
+    plugins: ['lighthouse-plugin-example'],
+  },
+})
+```
+
+Plugins need the `local` auditor. The default `riplh` auditor skips them and logs a warning.
+Run Unlighthouse from the project directory so Lighthouse can find the plugin.
+If you set `onlyCategories`, include the plugin name in the list.
+
+Each plugin adds a category named after its package to the route report and CI exports.
+The dashboard tables do not add a column for it.
+
 ## Agentic Browsing (Lighthouse 13)
 
 Lighthouse 13 adds the `agentic-browsing` category, which measures how well a page can be driven by AI agents. Unlighthouse scans it by default and surfaces it as a fifth score alongside performance, accessibility, best-practices, and SEO.

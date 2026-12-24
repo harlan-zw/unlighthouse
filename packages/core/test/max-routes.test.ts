@@ -1,6 +1,6 @@
 import type { CrawlerRunOptions, SeedSource } from '@unlighthouse/contracts'
 import { createUnlighthouseCore } from '@unlighthouse/core'
-import { parallelMapCrawler } from '@unlighthouse/core/crawlers'
+import { htmlCrawler, parallelMapCrawler } from '@unlighthouse/core/crawlers'
 import { memoryStorage } from '@unlighthouse/core/storage/memory'
 import { describe, expect, it } from 'vitest'
 
@@ -25,16 +25,43 @@ describe('per-run route limit', () => {
     expect(audited).toEqual(['https://example.com/a', 'https://example.com/b'])
   })
 
+  it.each([1001, Number.POSITIVE_INFINITY])('crawls past 1000 routes with maxRoutes %s', async (maxRoutes) => {
+    const seeds: SeedSource = {
+      async* seeds() {
+        for (let index = 0; index < 1001; index++)
+          yield { url: `https://example.com/${index}`, source: 'test' }
+      },
+    }
+    let audited = 0
+
+    for await (const _event of htmlCrawler({
+      concurrency: 50,
+      fetch: async () => new Response('<p>Page</p>', {
+        headers: { 'content-type': 'text/html' },
+      }),
+    }).run({
+      seeds,
+      maxRoutes,
+      noFollow: true,
+      audit: async () => { audited++ },
+    })) {
+      // Drain the adapter event stream.
+    }
+
+    expect(audited).toBe(1001)
+  })
+
   it.each([
-    { override: 100, received: 100 },
-    { override: false as const, received: undefined },
-    { override: undefined, received: 200 },
-  ])('maps a run override of $override onto crawler maxRoutes', async ({ override, received }) => {
+    { configured: 200 as const, override: 100, expected: 100 },
+    { configured: 200 as const, override: false as const, expected: Number.POSITIVE_INFINITY },
+    { configured: 200 as const, override: undefined, expected: 200 },
+    { configured: false as const, override: undefined, expected: Number.POSITIVE_INFINITY },
+  ])('maps maxRoutes $configured with override $override onto the crawler', async ({ configured, override, expected }) => {
     let receivedMaxRoutes: number | undefined
     const core = createUnlighthouseCore({
       config: {
         site: 'https://example.com',
-        scanner: { maxRoutes: 200 },
+        scanner: { maxRoutes: configured },
       },
       auditor: {
         capabilities: {
@@ -63,6 +90,6 @@ describe('per-run route limit', () => {
       overrides: { maxRoutes: override },
     }).done
 
-    expect(receivedMaxRoutes).toBe(received)
+    expect(receivedMaxRoutes).toBe(expected)
   })
 })

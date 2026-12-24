@@ -153,8 +153,8 @@ that have already shipped; add a new tag for every class change.
 
 The scan Workflow is package-owned and the binding is app-owned. Its durable
 steps retain only small URL/counter outputs; Lighthouse artifacts remain in
-D1/R2. The queue is capped at 200 routes and the binding permits 1,024 steps;
-the worst-case scan stays below that ceiling without placing artifacts in
-Workflow state.
+D1/R2. The queue is capped at 200 routes, or at `scanner.maxRoutes` when that is
+lower. The binding permits 1,024 steps; the worst-case scan stays below that
+ceiling without placing artifacts in Workflow state.
 Pause, resume, and termination use native Workflow controls and immediately
 mirror status to D1 for the polling dashboard.

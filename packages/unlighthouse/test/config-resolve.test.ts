@@ -1,11 +1,12 @@
 import type { UserConfig } from '@unlighthouse/contracts'
 import type { Pack } from '@unlighthouse/contracts/packs'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isUnlighthouseError } from '@unlighthouse/contracts/errors'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { pickOptions } from '../src/cli/util'
 import { resolveConfig } from '../src/config/resolve'
 
 function freshCwd(): string {
@@ -67,6 +68,25 @@ describe('resolveConfig', () => {
     })
     expect(config.ci?.reporterConfig?.columns).toEqual(columns)
   })
+  it('keeps a urls provider from the config file until --urls replaces it', async () => {
+    const cwd = freshCwd()
+    writeFileSync(join(cwd, 'unlighthouse.config.mjs'), `export default { site: 'https://example.com', urls: () => ['/a'] }`)
+
+    const { config } = await resolveConfig({
+      cwd,
+      configFile: 'unlighthouse.config',
+      overrides: pickOptions({} as Parameters<typeof pickOptions>[0], {}),
+    })
+    expect(typeof config.urls).toBe('function')
+
+    const { config: overridden } = await resolveConfig({
+      cwd,
+      configFile: 'unlighthouse.config',
+      overrides: pickOptions({ urls: '/b' } as Parameters<typeof pickOptions>[0], {}),
+    })
+    expect(overridden.urls).toEqual(['/b'])
+  })
+
   it('rejects legacy hooks instead of silently discarding callbacks', async () => {
     await expect(resolveConfig({
       cwd: freshCwd(),
@@ -97,6 +117,18 @@ describe('resolveConfig', () => {
     expect(config.scanner?.throttle).toBe(true)
     expect(config.lighthouseOptions?.throttling).toEqual({ cpuSlowdownMultiplier: 2 })
   })
+  it.each(['mobile', 'desktop'] as const)('leaves the simulated %s throttling profile to the auditor', async (device) => {
+    const { config } = await resolveConfig({
+      cwd: freshCwd(),
+      env: {},
+      overrides: {
+        site: 'https://example.com',
+        scanner: { device },
+      },
+    })
+    expect(config.lighthouseOptions?.throttlingMethod).toBe('simulate')
+    expect(config.lighthouseOptions?.throttling).toBeUndefined()
+  })
   it.each(['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000'])('honors explicit throttling for %s', async (site) => {
     const { config } = await resolveConfig({
       cwd: freshCwd(),
@@ -125,6 +157,47 @@ describe('resolveConfig', () => {
   })
   afterEach(() => {
     vi.unstubAllEnvs()
+  })
+
+  it('replaces configured URL lists with explicit overrides', async () => {
+    const cwd = freshCwd()
+    writeFileSync(join(cwd, 'unlighthouse.config.mjs'), `export default {
+      site: 'https://example.com',
+      urls: ['/', '/about'],
+      scanner: { sitemap: ['/a.xml'], include: ['/docs'], exclude: ['/admin'] },
+    }`)
+    const resolveWith = async (overrides: UserConfig) => (await resolveConfig({
+      cwd,
+      configFile: 'unlighthouse.config',
+      overrides,
+    })).config
+
+    expect(await resolveWith({
+      urls: ['/checkout'],
+      scanner: {
+        sitemap: ['/b.xml'],
+        include: ['/blog'],
+        exclude: ['/api'],
+      },
+    })).toMatchObject({
+      urls: ['/checkout'],
+      scanner: {
+        sitemap: ['/b.xml'],
+        include: ['/blog'],
+        exclude: ['/api', '/cdn-cgi/*'],
+      },
+    })
+    expect(await resolveWith({
+      urls: [],
+      scanner: {},
+    })).toMatchObject({
+      urls: ['/', '/about'],
+      scanner: {
+        sitemap: ['/a.xml'],
+        include: ['/docs'],
+        exclude: ['/admin', '/cdn-cgi/*'],
+      },
+    })
   })
 
   it('empty overrides + temp cwd → returns validated defaultConfig', async () => {

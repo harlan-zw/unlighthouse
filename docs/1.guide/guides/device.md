@@ -102,4 +102,5 @@ export default defineUnlighthouseConfig({
 
 ::note
 Throttling is automatically enabled for production sites and disabled for localhost and CI environments by default.
+Each device uses its own network profile. Set `lighthouseOptions.throttling` to apply one profile to every device.
 ::

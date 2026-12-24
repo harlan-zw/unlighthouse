@@ -90,11 +90,16 @@ async function runAudit(reuse = false): Promise<void> {
 }
 
 function setTarget(value: string): void {
+  const url = value.startsWith('http')
+    ? URL.parse(value)
+    : null
+  // A bare path resolves against the dev server, so a URL on any other origin stays whole.
+  const isLocal = value === hostLocation.value?.href || url?.origin === context.value?.origin
   // `tab:<id>` names a tab whose URL the host cannot read yet.
   pageInput.value = value.startsWith('tab:')
     ? ''
-    : value.startsWith('http')
-      ? (URL.parse(value)?.pathname ?? value) + (URL.parse(value)?.search ?? '')
+    : url && isLocal
+      ? url.pathname + url.search
       : value
   target.value = value
 }

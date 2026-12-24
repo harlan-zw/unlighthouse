@@ -615,12 +615,13 @@ function createSession(deps: SessionDeps): CrawlSession {
       // excluded sections of the site (the designed `allows` hook that was
       // never wired — `scanner.include`/`exclude` were silently ignored).
       allows,
+      startUrl: site,
       // Page mode / explicit urls: audit only the seeds, don't follow links.
       noFollow,
       // Skip auditing localized (x-default alternate) duplicates. Defaults true.
       ignoreI18nPages: deps.config.scanner?.ignoreI18nPages ?? true,
       maxRoutes: deps.config.scanner?.maxRoutes === false
-        ? undefined
+        ? Number.POSITIVE_INFINITY
         : deps.config.scanner?.maxRoutes,
       signal,
     })

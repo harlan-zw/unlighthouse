@@ -225,7 +225,7 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       scanId: globalThis.crypto.randomUUID(),
       signal,
     }
-    const limit = Math.max(0, Math.min(opts.maxRequests ?? 1000, runOpts.maxRoutes ?? 1000))
+    const limit = Math.max(0, Math.min(opts.maxRequests ?? Number.POSITIVE_INFINITY, runOpts.maxRoutes ?? 1000))
     const events: CrawlEvent[] = []
     const pending: string[] = []
     const discovered = new Set<string>()
@@ -261,8 +261,25 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         opts.logger?.warn?.('Seed source cleanup failed', error)
       })
     }
+    const noFollow = Boolean(runOpts.noFollow ?? opts.noFollow)
+    const startKey = noFollow || !runOpts.startUrl || !runOpts.allows || runOpts.allows(runOpts.startUrl)
+      ? undefined
+      : normaliseUrl(runOpts.startUrl)
+    let startQueued = false
     const enqueue = (raw: string, from?: string, seed = false) => {
-      if (signal.aborted || discovered.size >= limit || (runOpts.allows && !runOpts.allows(raw)))
+      if (signal.aborted || discovered.size >= limit)
+        return
+      if (seed && startKey && !startQueued && normaliseUrl(raw) === startKey) {
+        // Left out of `discovered` so a page that is not audited does not use up maxRoutes.
+        startQueued = true
+        emit({ type: 'url-discovered', url: raw, from })
+        allowedHosts.add(new URL(startKey).host)
+        seedKeys.add(startKey)
+        pending.push(startKey)
+        wake()
+        return
+      }
+      if (runOpts.allows && !runOpts.allows(raw))
         return
       // Invalid seeds remain fatal configuration errors, rather than empty scans.
       const key = normaliseUrl(raw) ?? raw
@@ -303,7 +320,6 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
         closeIterator()
       wake()
     }
-    const noFollow = Boolean(runOpts.noFollow ?? opts.noFollow)
     const runAuditAndDelay = async (url: string, duplicate = false) => {
       const key = normaliseUrl(url) ?? url
       if (!audited.has(key) && !duplicate) {
@@ -337,9 +353,18 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       }
     }
     const visit = async (input: string) => {
-      const result = await fetchHtml(input, signal, runOpts.allows)
+      const result = await fetchHtml(input, signal, input === startKey
+        ? undefined
+        : runOpts.allows)
       if (signal.aborted)
         return
+      if (input === startKey && (result._tag === 'Err' || result._tag === 'Download')) {
+        opts.logger?.warn?.(`Could not read links from the start page ${input}`, result._tag === 'Err'
+          ? result.error
+          : result.message)
+        emit({ type: 'url-skipped', url: input, reason: 'excluded' })
+        return
+      }
       if (result._tag === 'Skip') {
         emit({ type: 'url-skipped', url: input, reason: 'excluded' })
         return
@@ -366,6 +391,8 @@ export function htmlCrawler(opts: HtmlCrawlerOptions = {}): Crawler {
       }
       opts.onHtmlFetched?.(result.doc)
       const url = result.url
+      if (input === startKey && runOpts.allows?.(url))
+        discovered.add(normaliseUrl(url) ?? url)
       const inputKey = normaliseUrl(input) ?? input
       if (seedKeys.has(inputKey)) {
         // When a seed redirects to its canonical host (e.g. www.example.com →
