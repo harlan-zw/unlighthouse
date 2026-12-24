@@ -1,8 +1,8 @@
 {
   "name": "unlighthouse",
   "type": "module",
-  "version": "1.0.0-beta.7",
-  "description": "Delightfully scan your entire website with Google Lighthouse. Navigate your performance, accessibility and SEO.",
+  "version": "1.0.0-beta.8",
+  "description": "Scan every page of your site with Lighthouse.",
   "license": "MIT",
   "homepage": "https://github.com/harlan-zw/unlighthouse#readme",
   "repository": {

@@ -1,7 +1,7 @@
 {
   "name": "@unlighthouse/devframe",
   "type": "module",
-  "version": "1.0.0-beta.7",
+  "version": "1.0.0-beta.8",
   "description": "Lighthouse scores, Core Web Vitals, and failing audits for the page you are developing, in Vite DevTools, Nuxt DevTools, and any devframe hub.",
   "license": "MIT",
   "homepage": "https://github.com/harlan-zw/unlighthouse/tree/main/packages/devframe#readme",
