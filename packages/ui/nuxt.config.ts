@@ -61,6 +61,24 @@ export default defineNuxtConfig({
     fallback: 'dark',
     classSuffix: '',
   },
+  // The wordmark shares its face with unlighthouse.dev. Nothing else uses it.
+  fonts: {
+    families: [
+      {
+        name: 'Mona Sans',
+        weights: ['400 700'],
+        stretch: '75% 125%',
+        styles: ['normal'],
+        global: true,
+      },
+      {
+        name: 'Bricolage Grotesque',
+        weights: [800],
+        styles: ['normal'],
+        global: true,
+      },
+    ],
+  },
   icon: {
     aliases: iconAliasMap(),
     // packages/ui is a generated SPA. Pre-bundle known icons so reports render

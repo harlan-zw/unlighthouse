@@ -130,3 +130,15 @@ export function formatScanSwitcherLabel(
   parts.push(score)
   return parts.join(' · ')
 }
+
+/** Keep the section when moving to another site. Scan and route IDs stay behind. */
+export function siteSwitchDestination(
+  route: { path: string, query?: LocationQueryRaw },
+  siteId: string,
+  latestScanId: string | null,
+): RouteLocationRaw {
+  const encodedSite = encodeURIComponent(siteId)
+  if (!latestScanId || /^\/sites\/[^/]+\/?$/.test(route.path))
+    return { path: `/sites/${encodedSite}` }
+  return scanSwitchDestination(route, siteId, latestScanId)
+}

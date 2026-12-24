@@ -12,14 +12,16 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Asset | String | Where it goes |
 | --- | --- | --- |
 | Product | Unlighthouse | Brand header, page titles, agent instructions |
+| Home headline | Scan a whole site | Home |
+| Dropped sites | Dropped since the last scan | Home |
+| Unchanged sites | Steady | Home |
+| Full scan form | All options | Home scan options |
+| Live results | Just audited | Scan Overview, running scan |
 | Site collection | Sites | Navigation, breadcrumbs, home title |
-| Browse mode | Browse | Sidebar mode, return navigation |
-| Agent mode | Agents | Sidebar mode, page title |
+| Agent setup | Agents | Header, page title |
 | Agent connection | MCP | Setup navigation, setup panel |
 | Agent guidance | Skill | Setup navigation, setup panel |
-| Scan action | Run scan | Sidebar, site actions, scan form |
-| Close navigation | Close navigation menu | Mobile drawer close button |
-| Navigation drawer title | Navigation menu | Mobile drawer accessible title |
+| Scan action | Run scan | Home, header, site actions, scan form |
 | Report action | View report | Scan history, scan links |
 | Copy action | Copy instructions | Agent setup controls |
 | Setup prompt disclosure | View setup prompt | Agent setup disclosure |

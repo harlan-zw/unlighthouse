@@ -55,6 +55,7 @@ interface ZodInternal {
     innerType?: ZodInternal
     element?: ZodInternal
     options?: ZodInternal[]
+    values?: unknown[]
     out?: ZodInternal
   }
   description?: string
@@ -90,6 +91,17 @@ function isComplexJsonField(base: ZodInternal | undefined): boolean {
     return elementKind !== undefined && JSON_ARRAY_ELEMENT_TYPES.has(elementKind)
   }
   return false
+}
+
+/** Text that a union spells as a number or `false`. Anything else stays text for Zod to judge. */
+function unionScalar(base: ZodInternal | undefined, text: string): string | number | false {
+  const options = (base?.def?.options ?? []).map(option => unwrap(option).base?.def)
+  const trimmed = text.trim()
+  if (trimmed === 'false' && options.some(def => def?.type === 'literal' && def.values?.includes(false)))
+    return false
+  if (trimmed !== '' && Number.isFinite(Number(trimmed)) && options.some(def => def?.type === 'number'))
+    return Number(trimmed)
+  return text
 }
 
 function unionHasArrayBranch(base: ZodInternal | undefined): boolean {
@@ -216,6 +228,8 @@ export function argsToInput(input: z.ZodType, args: Record<string, unknown>): Re
         value = parseJsonFlag(key, value)
       else if (value.includes(',') && unionHasArrayBranch(base))
         value = value.split(',').map(s => s.trim()).filter(Boolean)
+      else
+        value = unionScalar(base, value)
     }
     out[key] = value
   }

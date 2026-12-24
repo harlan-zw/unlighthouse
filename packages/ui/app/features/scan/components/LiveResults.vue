@@ -2,17 +2,18 @@
 import type { RecentRoute } from '~/features/scan/progress-state'
 import { toast } from 'vue-sonner'
 import { useRouteInspector } from '~/composables/useRouteInspector'
-import { executionLayerChipProps, formatAuditDuration, shortRoutePath } from '~/features/scan/riplh'
+import { shortRoutePath } from '~/features/scan/riplh'
 import { useScanBase } from '~/features/scan/route-context'
-import { restrainedScoreColor, restrainedScoreFillColor } from '~/features/scan/score-restraint'
+import { restrainedScoreColor } from '~/features/scan/score-restraint'
 import { useScanStore } from '~/stores/scan'
 
 const store = useScanStore()
 const { scoreToLabel } = createScoreColorHelpers()
 const { scanId } = useScanBase()
 const { openInspect } = useRouteInspector()
-const { fmtRelTime: ageLabel } = createFormatters()
 
+/** Enough to see the scan move. The Routes page has the rest. */
+const VISIBLE = 10
 const filter = ref<'all' | 'failed'>('all')
 const failedCount = computed(() => store.recentRoutes.filter(r => r.status === 'failed').length)
 watch(failedCount, (count) => {
@@ -58,81 +59,67 @@ function rowTooltip(route: RecentRoute): string {
     return `${route.url} (${route.errorMessage})`
   return route.url
 }
-
-function dotColor(route: RecentRoute): string {
-  if (route.status === 'failed')
-    return semanticColors.error.color
-  return restrainedScoreFillColor(route.score)
-}
 </script>
 
 <template>
-  <UiCard v-if="store.recentRoutes.length" size="sm" variant="subtle" flush title="Live results" title-tag="h2">
-    <template #actions>
-      <div class="flex items-center gap-2">
-        <UiTogglePill
-          v-if="failedCount > 0"
-          v-model="filter"
-          size="xs"
-          :options="filterOptions"
-          label="Filter live results"
-        />
-        <UiChip v-if="filter !== 'failed'" purpose="count" size="xs" tabular>
-          {{ displayedRoutes.length }}
-        </UiChip>
-      </div>
-    </template>
-    <div class="divide-y divide-default max-h-80 overflow-y-auto">
-      <UiTooltip
-        v-for="r in displayedRoutes"
-        :key="`${r.url}:${r.device ?? ''}:${r.timestamp}`"
-        :text="rowTooltip(r)"
-        side="top"
-        size="lg"
-        trigger-as="child"
-      >
+  <section v-if="store.recentRoutes.length" aria-labelledby="live-results">
+    <div class="flex min-h-9 items-center justify-between gap-3">
+      <h2 id="live-results" class="text-heading text-highlighted">
+        Just audited
+      </h2>
+      <UiTogglePill
+        v-if="failedCount > 0"
+        v-model="filter"
+        size="xs"
+        :options="filterOptions"
+        label="Filter live results"
+      />
+    </div>
+    <TransitionGroup tag="ul" name="ul-live" class="relative mt-2 divide-y divide-default border-t border-default">
+      <li v-for="r in displayedRoutes.slice(0, VISIBLE)" :key="`${r.url}:${r.device ?? ''}:${r.timestamp}`">
         <button
           type="button"
-          class="flex min-h-11 sm:min-h-0 w-full items-center gap-2 px-3 py-2 sm:px-4 text-left cursor-pointer transition-colors hover:bg-(--ui-hover-bg) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accented"
+          class="flex min-h-11 w-full cursor-pointer items-center gap-4 px-1 text-left transition-colors hover:bg-(--ui-hover-bg) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-text-highlighted)"
+          :title="rowTooltip(r)"
           :aria-label="`Open ${r.url}`"
           @click="openRoute(r)"
         >
-          <span
-            class="size-1.5 rounded-full shrink-0"
-            :style="{ backgroundColor: dotColor(r) }"
-            aria-hidden="true"
-          />
-          <span class="font-mono text-xs truncate flex-1 min-w-0">{{ shortRoutePath(r.url) }}</span>
+          <span class="min-w-0 flex-1 truncate font-mono text-sm text-default">{{ shortRoutePath(r.url) }}</span>
           <UiIcon
             v-if="r.device"
             :name="r.device === 'mobile' ? 'smartphone' : 'monitor'"
-            class="size-3.5 text-muted shrink-0"
+            class="size-4 shrink-0 text-muted"
             :aria-label="r.device"
           />
-          <UiChip
-            v-if="executionLayerChipProps(r.layer)"
-            :purpose="executionLayerChipProps(r.layer)!.purpose"
-            :status="executionLayerChipProps(r.layer)!.status"
-            size="xs"
-            mono
-            class="shrink-0"
-          >
-            {{ executionLayerChipProps(r.layer)!.label }}
-          </UiChip>
-          <span v-if="r.durationMs != null" class="text-xs text-dimmed tabular-nums shrink-0 w-12 text-right">
-            {{ formatAuditDuration(r.durationMs) }}
-          </span>
-          <UiChip v-if="r.status === 'failed'" purpose="status" status="error" size="xs" mono class="shrink-0">
-            {{ r.errorCode || 'FAILED' }}
-          </UiChip>
-          <span v-else class="text-xs tabular-nums shrink-0 w-8 text-right font-bold" :class="restrainedScoreColor(r.score)">
-            {{ scoreToLabel(r.score) }}
-          </span>
-          <span class="text-xs text-muted tabular-nums shrink-0 w-14 text-right">
-            {{ ageLabel(r.timestamp) }}
-          </span>
+          <span v-if="r.status === 'failed'" class="shrink-0 text-sm text-error">{{ r.errorCode || 'Failed' }}</span>
+          <span v-else class="text-site w-10 shrink-0 text-right text-base!" :class="restrainedScoreColor(r.score)">{{ scoreToLabel(r.score) }}</span>
         </button>
-      </UiTooltip>
-    </div>
-  </UiCard>
+      </li>
+    </TransitionGroup>
+  </section>
 </template>
+
+<style scoped>
+.ul-live-enter-active,
+.ul-live-move {
+  transition:
+    transform 200ms var(--ease-standard),
+    opacity 200ms var(--ease-standard);
+}
+
+.ul-live-enter-from {
+  opacity: 0;
+  transform: translateY(-0.5rem);
+}
+
+.ul-live-leave-active {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ul-live-enter-active,
+  .ul-live-move {
+    transition: none;
+  }
+}
+</style>

@@ -1,24 +1,21 @@
 <script setup lang="ts">
 import SiteHistoryTable from '~/features/sites/components/SiteHistoryTable.vue'
-import TrendChart from '~/features/sites/components/TrendChart.vue'
+import TrendBars from '~/features/sites/components/TrendBars.vue'
 import { useSiteOverview } from '~/features/sites/overview'
+import { cwvBand } from '~/utils/scoring'
 
 definePageMeta({ layout: 'site' })
 
 const {
-  slug,
   siteUrl,
   siteName,
   hasBoth,
   deviceFilter,
-  showReleases,
-  releaseMarkers,
-  hasReleases,
+  releases,
   scoreSeries,
   hasScoreTrend,
   vitalsStatus,
   vitals,
-  vitalsSeries,
   hasVitalsTrend,
   pairs,
   openPair,
@@ -26,7 +23,6 @@ const {
   deleteScan,
   canCompare,
   compareLatest,
-  latestComparison,
   comparisonForPair,
   loading,
   isEmpty,
@@ -42,7 +38,16 @@ usePageTitle(computed(() => {
 }))
 const isStatic = useIsStatic()
 const { openRunScan } = useRunScanModal()
-const compareHref = computed(() => latestComparison.value?.to ?? `/sites/${encodeURIComponent(slug)}/compare`)
+// Hold the metrics card's place while its reports load, so the scores do not jump.
+const vitalsPending = computed(() => vitalsStatus.value === 'pending' && !hasVitalsTrend.value && hasScoreTrend.value)
+const scoreBars = computed(() => scoreSeries.value.map(series => ({
+  ...series,
+  isPoor: (value: number) => value < 50,
+})))
+const vitalBars = computed(() => vitals.value.map(series => ({
+  ...series,
+  isPoor: (value: number) => cwvBand(series.metric, value) === 'poor',
+})))
 const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
 </script>
 
@@ -63,7 +68,7 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2 min-w-0">
           <h1 class="text-heading text-default">
-            {{ hasTrends ? 'Performance trends' : 'Scans' }}
+            {{ hasTrends ? 'History' : 'Scans' }}
           </h1>
           <UiChip v-if="!hasTrends" purpose="count" size="xs" tabular>
             {{ pairs.length }}
@@ -85,9 +90,6 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
             <UiButton v-if="canCompare" purpose="secondary" size="sm" icon="compare" class="min-h-11 sm:min-h-8" @click="compareLatest">
               Compare latest two
             </UiButton>
-            <UiButton purpose="cta" size="sm" class="min-h-11 sm:min-h-8" @click="openRunScan(siteUrl)">
-              Run scan
-            </UiButton>
           </template>
         </div>
       </div>
@@ -98,65 +100,19 @@ const hasTrends = computed(() => hasScoreTrend.value || hasVitalsTrend.value)
         title="Trend charts appear after 2 completed scans for this device."
       />
 
-      <template v-else>
-        <!-- Score trend -->
-        <UiCard v-if="hasScoreTrend" size="sm" title="Category scores over time" title-tag="h2">
-          <template v-if="hasReleases" #actions>
-            <USwitch
-              :model-value="showReleases"
-              label="Show releases"
-              size="sm"
-              @update:model-value="(v: boolean) => showReleases = v"
-            />
-          </template>
-          <TrendChart label="Category scores over time" :series="scoreSeries" :y-min="0" :y-max="100" :height="170" :markers="showReleases ? releaseMarkers : []" />
+      <div v-else class="grid items-start gap-4" :class="hasScoreTrend && (hasVitalsTrend || vitalsPending) ? 'xl:grid-cols-2' : ''">
+        <UiCard v-if="hasScoreTrend" title="Category scores over time" title-tag="h2" :header-border="false">
+          <TrendBars label="Category scores over time" :series="scoreBars" :max="100" :releases="releases" />
         </UiCard>
-
-        <!-- Web vitals trend -->
-        <UiCard v-if="hasVitalsTrend" size="sm" title="Performance metrics history" title-tag="h2">
-          <template v-if="vitalsStatus === 'pending' || (!hasScoreTrend && hasReleases)" #actions>
-            <div class="flex flex-wrap items-center gap-3">
-              <span v-if="vitalsStatus === 'pending'" class="text-xs text-muted inline-flex items-center gap-1">
-                <UiIcon name="loading" class="size-3.5 motion-safe:animate-spin" /> Loading performance metrics
-              </span>
-              <USwitch
-                v-if="!hasScoreTrend && hasReleases"
-                :model-value="showReleases"
-                label="Show releases"
-                size="sm"
-                @update:model-value="(v: boolean) => showReleases = v"
-              />
-            </div>
-          </template>
-          <div class="grid gap-4 lg:grid-cols-3">
-            <div v-for="m in vitals" :key="m.key">
-              <TrendChart
-                :series="vitalsSeries(m.key, m.label, m.color)"
-                :label="`${m.label}, p75 across measured URLs over time`"
-                :format="m.fmt"
-                :show-legend="true"
-                :height="110"
-                :markers="showReleases ? releaseMarkers : []"
-              />
-            </div>
-          </div>
+        <UiCard v-if="hasVitalsTrend" title="Performance metrics history" title-tag="h2" :header-border="false">
+          <TrendBars label="Performance metrics, p75 across measured URLs" :series="vitalBars" :releases="releases" />
         </UiCard>
-      </template>
+        <UiSkeleton v-else-if="vitalsPending" class="h-64 w-full rounded-(--ui-card-radius)" role="status" aria-label="Loading performance metrics" />
+      </div>
 
       <!-- Scans -->
       <section class="space-y-2" :aria-label="hasTrends ? 'Scans' : undefined">
-        <UiSectionHeader v-if="hasTrends" title="Scans" :badge="pairs.length" class="mb-0">
-          <template v-if="!isStatic && pairs.length >= 2" #actions>
-            <UiButton
-              purpose="link"
-              size="xs"
-              icon="compare"
-              :to="compareHref"
-            >
-              Compare scans
-            </UiButton>
-          </template>
-        </UiSectionHeader>
+        <UiSectionHeader v-if="hasTrends" title="Scans" :badge="pairs.length" class="mb-0" />
         <SiteHistoryTable
           :pairs="pairs"
           :readonly="isStatic"

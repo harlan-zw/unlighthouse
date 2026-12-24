@@ -32,7 +32,11 @@ export const ScanStart = defineCommand({
     mode: z.enum(['site', 'page']).default('site').optional(),
     device: z.union([DeviceSchema, DeviceMatrixSchema]).optional(),
     sampleSize: z.number().int().min(1).max(10).optional(),
-    maxRoutes: z.number().int().positive().optional(),
+    // False scans every route. Omit it to use the limit in the host config.
+    maxRoutes: z.union([
+      z.number().int().positive(),
+      z.literal(false),
+    ]).optional(),
     categories: z.array(CategorySchema).optional(),
     auditor: z.string().optional(),
     ciBuild: z

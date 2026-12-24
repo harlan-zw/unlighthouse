@@ -18,6 +18,13 @@ export function recommendPageLimit(
   }
 }
 
+/** The limit to send. Only a chosen "All" lifts it; without a choice the host config decides. */
+export function requestedRouteLimit(preference: PageLimitPreference): number | false | undefined {
+  return preference.value ?? (preference._tag === 'User'
+    ? false
+    : undefined)
+}
+
 export function effectivePageCount(
   discoveredUrlCount: number,
   preference: PageLimitPreference,

@@ -65,7 +65,7 @@ export function isKnownDashboardPath(path: string): boolean {
   const normalized = pathname.length > 1
     ? pathname.replace(/\/+$/, '')
     : pathname
-  if (normalized === '/' || normalized === '/agents' || normalized === '/onboarding' || normalized === '/scan/new')
+  if (normalized === '/' || normalized === '/agents' || normalized === '/scan/new')
     return true
   return /^\/sites\/[^/]+(?:\/compare|\/scans\/[^/]+(?:\/(?:overview|routes)|\/route(?:\/.*)?|\/packs\/[^/]+)?)?$/.test(normalized)
 }

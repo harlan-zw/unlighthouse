@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { FactItem } from '#layers/design-system/app/components/data/UiFactsGrid.vue'
+import type { CategoryScores } from '~/utils/brand-spark'
 import { formatGroupedNumber, useHumanFriendlyNumber } from '#layers/design-system/app/composables/formatting'
 import CategorySpark from '~/components/CategorySpark.vue'
-import ScoreRing from '~/features/scan/components/ScoreRing.vue'
 import { formatInsightSavings } from '~/features/scan/pack-presentation'
 import { executionLayerChipProps } from '~/features/scan/riplh'
 import { useRouteDetail } from '~/features/scan/route-detail'
@@ -149,29 +149,7 @@ const measurementFacts = computed<FactItem[]>(() => {
   return items
 })
 
-const scoreFillerClasses = computed(() => {
-  const n = scores.value.length
-  if (!n)
-    return []
-  const mobileFill = (2 - (n % 2)) % 2
-  const smFill = (4 - (n % 4)) % 4
-  const lgCols = n >= 5 && !props.inSlideover
-    ? 5
-    : 4
-  const lgFill = (lgCols - (n % lgCols)) % lgCols
-  const maxFill = Math.max(mobileFill, smFill, lgFill)
-  return Array.from({ length: maxFill }, (_, i) => [
-    i < mobileFill
-      ? 'block'
-      : 'hidden',
-    i < smFill
-      ? 'sm:block'
-      : 'sm:hidden',
-    i < lgFill
-      ? 'lg:block'
-      : 'lg:hidden',
-  ].join(' '))
-})
+const markScores = computed<CategoryScores>(() => Object.fromEntries(scores.value.map(score => [score.id, score.score])))
 </script>
 
 <template>
@@ -341,34 +319,21 @@ const scoreFillerClasses = computed(() => {
         </ul>
       </UiAlert>
 
-      <!-- Unified Category Scores horizontal strip -->
-      <UiCard v-if="scores.length" size="sm" flush>
-        <div
-          class="grid grid-cols-2 sm:grid-cols-4 gap-px bg-(--ui-border)"
-          :class="scores.length >= 5 && !inSlideover ? 'lg:grid-cols-5' : ''"
-        >
-          <div v-for="s in scores" :key="s.id" class="flex items-center gap-3 bg-(--ui-card-bg) px-3 py-2 sm:px-4 min-w-0">
-            <ScoreRing v-if="s.categoryScoreDisplayMode === 'gauge'" :score="s.score" size="sm" class="shrink-0" />
-            <div v-else class="flex size-10 shrink-0 items-center justify-center rounded-full border border-default">
-              <CategorySpark :category="s.id" :size="18" />
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 text-xs font-medium text-default min-w-0">
-                <CategorySpark v-if="s.categoryScoreDisplayMode === 'gauge'" :category="s.id" :size="13" />
+      <!-- Category scores, in the order of the sparks in the mark -->
+      <UiCard v-if="scores.length" size="sm">
+        <div class="flex items-center gap-6">
+          <ScoreMark :scores="markScores" :width="72" class="max-sm:hidden" />
+          <dl class="grid flex-1 grid-cols-2 gap-x-4 gap-y-3" :class="inSlideover ? 'sm:grid-cols-3' : 'sm:grid-cols-5'">
+            <div v-for="s in scores" :key="s.id" class="min-w-0">
+              <dt class="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+                <CategorySpark :category="s.id" :size="13" />
                 <span class="truncate">{{ s.id === 'agentic-browsing' ? 'Agentic' : s.label }}</span>
-              </div>
-              <div v-if="s.categoryScoreDisplayMode === 'fraction'" class="numerals-display text-sm font-bold" :class="scoreToColor(s.score)">
+              </dt>
+              <dd class="text-site mt-1 text-2xl!" :class="scoreToColor(s.score)">
                 {{ categoryScoreLabel(s) }}
-              </div>
+              </dd>
             </div>
-          </div>
-          <div
-            v-for="(fillerClass, i) in scoreFillerClasses"
-            :key="`score-filler-${i}`"
-            aria-hidden="true"
-            class="bg-(--ui-card-bg)"
-            :class="fillerClass"
-          />
+          </dl>
         </div>
       </UiCard>
 
@@ -539,7 +504,7 @@ const scoreFillerClasses = computed(() => {
                 <template #default="{ item: audit }">
                   <div class="flex items-center gap-2 text-left text-sm">
                     <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
-                    <span class="text-muted">{{ audit.title || audit.id }}</span>
+                    <AuditTitle class="text-muted" :title="audit.title || audit.id" />
                     <span v-if="audit.displayValue" class="text-muted text-sm tabular-nums ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
                     </span>
@@ -575,7 +540,7 @@ const scoreFillerClasses = computed(() => {
               <UiDisclosure v-for="group in cat.otherGroups" :key="group.label" :label="group.label" :count="group.audits.length">
                 <div class="divide-y divide-default">
                   <div v-for="audit in group.audits" :key="audit.id" class="space-y-1 py-2 text-sm text-muted">
-                    <p>{{ audit.title || audit.id }}</p>
+                    <p><AuditTitle :title="audit.title || audit.id" /></p>
                     <p v-if="audit.displayValue" class="text-xs">
                       {{ audit.displayValue }}
                     </p>
@@ -630,7 +595,7 @@ const scoreFillerClasses = computed(() => {
               <template #default="{ item: audit }">
                 <div class="flex items-center gap-2 text-left text-sm">
                   <UiSeverityDot :severity="severityColor(audit.severity)" :label="audit.severity ?? undefined" class="shrink-0 capitalize" />
-                  <span>{{ audit.title || audit.id }}</span>
+                  <AuditTitle :title="audit.title || audit.id" />
                   <span v-if="audit.displayValue" class="text-muted text-xs tabular-nums ml-auto mr-4 shrink-0">
                     {{ audit.displayValue }}
                   </span>
@@ -697,7 +662,7 @@ const scoreFillerClasses = computed(() => {
                 <template #default="{ item: audit }">
                   <div class="flex items-center gap-2 text-left text-sm">
                     <UiIcon name="check" class="size-3.5 text-muted shrink-0" />
-                    <span class="text-muted">{{ audit.title || audit.id }}</span>
+                    <AuditTitle class="text-muted" :title="audit.title || audit.id" />
                     <span v-if="audit.displayValue" class="text-muted text-sm tabular-nums ml-auto mr-4 shrink-0">
                       {{ audit.displayValue }}
                     </span>
@@ -735,7 +700,7 @@ const scoreFillerClasses = computed(() => {
             <UiDisclosure v-for="group in cat.otherGroups" :key="group.label" :label="group.label" :count="group.audits.length">
               <div class="divide-y divide-default">
                 <div v-for="audit in group.audits" :key="audit.id" class="space-y-1 py-2 text-sm text-muted">
-                  <p>{{ audit.title || audit.id }}</p>
+                  <p><AuditTitle :title="audit.title || audit.id" /></p>
                   <p v-if="audit.displayValue" class="text-xs">
                     {{ audit.displayValue }}
                   </p>

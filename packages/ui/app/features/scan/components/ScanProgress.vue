@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import type { UiStatProps } from '#layers/design-system/app/shared/stat'
-import { formatActiveAuditLayer, formatAuditDuration, shortRoutePath } from '~/features/scan/riplh'
-import { restrainedScoreColor } from '~/features/scan/score-restraint'
+import ScanField from '~/features/scan/components/ScanField.vue'
+import { shortRoutePath } from '~/features/scan/riplh'
 import { useScanStore } from '~/stores/scan'
 
 const store = useScanStore()
-const { scoreToLabel } = createScoreColorHelpers()
 
 const now = ref<number | null>(null)
 let tickHandle: ReturnType<typeof setInterval> | null = null
@@ -67,145 +65,69 @@ const etaLabel = computed(() => {
   return formatDurationHelper(ms)
 })
 
-const cardEmphasis = computed<'error' | 'warning' | 'neutral' | false>(() => {
-  if (store.status === 'error')
-    return 'error'
-  if (store.status === 'paused')
-    return 'warning'
-  if (store.isActive)
-    return 'neutral'
-  return false
+const headline = computed(() => {
+  switch (store.status) {
+    case 'starting': return 'Starting the scan'
+    case 'discovering': return 'Finding routes'
+    case 'paused': return 'Paused'
+    case 'error': return 'Scan stopped'
+    default: return store.total > 0
+      ? `of ${store.total} audits`
+      : 'Finding routes'
+  }
+})
+// A failed audit is finished too, so the count and the field agree.
+const finished = computed(() => store.scanned + store.failed)
+const counting = computed(() => store.total > 0 && !['starting', 'discovering', 'error'].includes(store.status))
+const timeLeft = computed(() => {
+  if (store.status === 'paused' || store.etaMs == null || !counting.value)
+    return null
+  return `About ${etaLabel.value} left`
 })
 
-const meterTone = computed<'neutral' | 'warning' | 'error'>(() => {
-  if (store.status === 'error')
-    return 'error'
-  if (store.status === 'paused')
-    return 'warning'
-  return 'neutral'
-})
-
-const statusHealth = computed<'healthy' | 'attention' | 'issues' | 'unknown'>(() => {
-  if (store.status === 'error')
-    return 'issues'
-  if (store.status === 'paused')
-    return 'attention'
-  if (store.isActive || store.status === 'complete')
-    return 'healthy'
-  return 'unknown'
-})
-
-const summaryStats = computed<UiStatProps[]>(() => [
-  {
-    title: 'Audited',
-    value: store.total > 0
-      ? `${store.scanned}/${store.total}`
-      : String(store.scanned),
-    size: 'sm',
-    animatedValue: false,
-  },
-  {
-    title: 'Failed',
-    value: store.failed,
-    size: 'sm',
-    valueClass: store.failed > 0
-      ? 'text-error'
-      : undefined,
-    animatedValue: false,
-  },
-  {
-    title: 'Avg Perf',
-    value: store.avgPerfScore != null
-      ? scoreToLabel(store.avgPerfScore)
-      : '—',
-    size: 'sm',
-    valueClass: restrainedScoreColor(store.avgPerfScore),
-    animatedValue: false,
-  },
-  {
-    title: 'Elapsed',
-    value: elapsedLabel.value,
-    size: 'sm',
-    animatedValue: false,
-  },
-  {
-    title: 'ETA',
-    value: etaLabel.value,
-    size: 'sm',
-    animatedValue: false,
-  },
+const running = computed(() => [
+  ...new Set(store.activeAudits.map(audit => shortRoutePath(audit.url))),
 ])
-
-const activeAuditLines = computed(() => {
-  const current = now.value
-  if (current == null)
-    return []
-  return store.activeAudits.map((audit) => {
-    const path = shortRoutePath(audit.url)
-    const layer = formatActiveAuditLayer(audit.layer) ?? audit.auditor
-    const dur = formatAuditDuration(Math.max(0, current - audit.startedAt))
-    const parts = [path]
-    if (audit.device)
-      parts.push(audit.device)
-    if (layer)
-      parts.push(layer)
-    parts.push(dur)
-    return parts.join(' · ')
-  })
-})
-
-const runningNowSummary = computed(() => activeAuditLines.value.join(', '))
 </script>
 
 <template>
-  <UiCard size="sm" :emphasis="cardEmphasis">
-    <div class="space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <UiHealthDot
-            :health="statusHealth"
-            size="sm"
-            :pulse="store.isActive"
-            :label="`Scan ${store.status}`"
-          />
-          <h2 class="text-sm font-strong text-default">
-            Scan progress
-          </h2>
-          <UiChip v-if="store.skipped > 0" purpose="count" size="xs" tabular class="shrink-0">
-            {{ store.skipped }} skipped
-          </UiChip>
-        </div>
-        <span class="text-sm font-medium tabular-nums shrink-0">{{ store.percent }}%</span>
-      </div>
+  <section aria-label="Scan progress" class="rounded-(--ui-card-radius) border border-default bg-(--ui-card-bg) p-5 sm:p-8">
+    <UiAlert v-if="store.error" class="mb-6" status="error" title="Scan error" :description="store.error" />
 
-      <UiAlert v-if="store.error" status="error" title="Scan error" :description="store.error" />
-
-      <UiMeter
-        :value="store.percent"
-        :max="100"
-        :tone="meterTone"
-        size="sm"
-        label="Scan progress"
-        :value-text="`${store.percent}%`"
-        progress
-      />
-
-      <UiStats variant="inline" layout="grid" class="gap-3" :data="summaryStats" />
-
-      <UiTooltip v-if="activeAuditLines.length" :text="runningNowSummary" side="top" size="lg" trigger-as="child">
-        <div class="flex items-center gap-2 text-xs text-muted min-w-0 border-t border-default pt-2">
-          <UiIcon
-            :name="store.status === 'paused' ? 'pause' : 'loading'"
-            class="size-3 shrink-0"
-            :class="store.status === 'paused' ? 'text-warning' : 'motion-safe:animate-spin text-info'"
-            aria-hidden="true"
-          />
-          <span class="font-medium text-default shrink-0 tabular-nums">
-            Running ({{ activeAuditLines.length }}):
-          </span>
-          <span class="font-mono truncate">{{ runningNowSummary }}</span>
-        </div>
-      </UiTooltip>
+    <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+      <p class="flex items-baseline gap-3">
+        <span v-if="counting" class="text-count text-highlighted">{{ finished }}</span>
+        <span :class="counting ? 'text-base text-muted' : 'text-site text-highlighted'">{{ headline }}</span>
+      </p>
+      <p class="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-muted">
+        <span v-if="store.failed" class="text-error">{{ store.failed }} failed</span>
+        <span v-if="store.skipped">{{ store.skipped }} skipped</span>
+        <span>{{ elapsedLabel }} elapsed</span>
+        <span v-if="timeLeft" class="text-default">{{ timeLeft }}</span>
+      </p>
     </div>
-  </UiCard>
+
+    <ScanField
+      v-if="store.total > 0"
+      class="mt-7"
+      :scanned="store.scanned"
+      :failed="store.failed"
+      :running="store.status === 'paused' ? 0 : store.activeAudits.length"
+      :total="store.total"
+    />
+    <div
+      role="progressbar"
+      aria-label="Scan progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      :aria-valuenow="store.percent"
+      :aria-valuetext="`${finished} of ${store.total} audits, ${store.failed} failed`"
+      class="sr-only"
+    />
+
+    <!-- Holds one line, so the card does not jump as audits come and go. -->
+    <div class="mt-6 h-5 overflow-hidden font-mono text-xs leading-5 text-muted">
+      <span class="block truncate">{{ running.join(', ') }}</span>
+    </div>
+  </section>
 </template>

@@ -1,6 +1,6 @@
 import type { Scan } from '@unlighthouse/contracts'
 import { describe, expect, it } from 'vitest'
-import { formatScanSwitcherLabel, partitionPackLinks, scanSwitchDestination } from '../app/features/navigation/pack-triage'
+import { formatScanSwitcherLabel, partitionPackLinks, scanSwitchDestination, siteSwitchDestination } from '../app/features/navigation/pack-triage'
 import { buildWorkspaceTabs, resolveWorkspaceScanId } from '../app/features/navigation/workspace-header'
 
 const packInputs = [
@@ -262,5 +262,25 @@ describe('site workspace header navigation', () => {
       'checks',
       'history',
     ])
+  })
+})
+
+describe('site switch destination', () => {
+  it('keeps the section on the latest scan of the other site', () => {
+    expect(siteSwitchDestination({
+      path: '/sites/a.com/scans/old/routes',
+      query: { device: 'mobile', q: 'x' },
+    }, 'b.com', 'new'))
+      .toEqual({
+        path: '/sites/b.com/scans/new/routes',
+        query: { device: 'mobile' },
+      })
+    expect(siteSwitchDestination({ path: '/sites/a.com/scans/old/route/%2Fabout' }, 'b.com', 'new'))
+      .toEqual({ path: '/sites/b.com/scans/new/routes' })
+  })
+
+  it('opens history from history, or when the site has no scan', () => {
+    expect(siteSwitchDestination({ path: '/sites/a.com' }, 'localhost:3000', 'new')).toEqual({ path: '/sites/localhost%3A3000' })
+    expect(siteSwitchDestination({ path: '/sites/a.com/scans/old' }, 'b.com', null)).toEqual({ path: '/sites/b.com' })
   })
 })

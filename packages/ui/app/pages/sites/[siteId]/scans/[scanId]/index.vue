@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import type { ScoreSummaryCategory } from '#layers/design-system/app/components/data/UiScoreSummaryBand.vue'
 import type { SegmentedBarItem } from '#layers/design-system/app/components/data/UiSegmentedBar.vue'
+import type { HeroCategory } from '~/features/scan/components/ScoreHero.vue'
 import LiveResults from '~/features/scan/components/LiveResults.vue'
 import OverviewCwvFixes from '~/features/scan/components/OverviewCwvFixes.vue'
 import OverviewRankings from '~/features/scan/components/OverviewRankings.vue'
 import ScanProgress from '~/features/scan/components/ScanProgress.vue'
 import ScanStatusBadge from '~/features/scan/components/ScanStatusBadge.vue'
+import ScoreHero from '~/features/scan/components/ScoreHero.vue'
 import { useScanOverview } from '~/features/scan/overview'
 
 definePageMeta({ layout: 'scan' })
-
-const router = useRouter()
 
 const {
   scanId,
@@ -57,17 +56,10 @@ const showScopeBar = computed(() => Boolean(
   || scanMeta.value?.throttle === true
   || scanMeta.value?.ciBranch
   || layerBreakdown.value.label
-  || failedCount.value > 0
+  || (failedCount.value > 0 && !showLiveView.value)
   || (!isStatic && scanIsComplete.value && !currentScanIsActive.value)
   || (hasMultipleDevices.value && scanHasResults.value && !currentScanIsActive.value),
 ))
-
-const overallScore100 = computed(() => {
-  const avg = scanSummary.value?.avgScore
-  return avg == null
-    ? null
-    : Math.round(avg * 100)
-})
 
 const heroSummaryText = computed(() => {
   const total = scanSummary.value?.routesScanned ?? 0
@@ -96,28 +88,20 @@ const heroSegments = computed<SegmentedBarItem[]>(() => {
   }))
 })
 
-const summaryCategories = computed<ScoreSummaryCategory[]>(() =>
-  visibleCategories.value.map(cat => ({
-    key: cat.key,
-    label: cat.label,
-    score: cat.score == null
-      ? null
-      : Math.round(cat.score * 100),
-    displayValue: categoryScoreLabel(cat),
+const heroCategories = computed<HeroCategory[]>(() =>
+  visibleCategories.value.map(category => ({
+    key: category.key,
+    label: category.label,
+    score: category.score,
+    display: categoryScoreLabel(category),
+    to: {
+      path: `${scanBase.value}/${category.path}`,
+      query: deviceFilter.value
+        ? { device: deviceFilter.value }
+        : {},
+    },
   })),
 )
-
-function onSelectCategory(key: string) {
-  const target = visibleCategories.value.find(c => c.key === key)
-  if (!target)
-    return
-  void router.push(deviceFilter.value
-    ? {
-        path: `${scanBase.value}/${target.path}`,
-        query: { device: deviceFilter.value },
-      }
-    : `${scanBase.value}/${target.path}`)
-}
 </script>
 
 <template>
@@ -146,11 +130,10 @@ function onSelectCategory(key: string) {
         <UiChip v-if="scanMeta?.ciBranch" purpose="tag" size="xs" icon="git" mono>
           {{ scanMeta.ciBranch }}
         </UiChip>
-        <UiChip v-if="layerBreakdown.label" purpose="count" size="xs" tabular>
-          {{ layerBreakdown.label }}
-        </UiChip>
+        <!-- The only place that names the layer, unless a scan mixed them. -->
+        <span v-if="layerBreakdown.label" class="px-1 text-sm text-muted">{{ layerBreakdown.label }}</span>
         <NuxtLink
-          v-if="failedCount > 0"
+          v-if="failedCount > 0 && !showLiveView"
           :to="deviceFilter ? { path: `${scanBase}/routes`, query: { f: 'failed', device: deviceFilter } } : `${scanBase}/routes?f=failed`"
           class="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
         >
@@ -185,39 +168,25 @@ function onSelectCategory(key: string) {
     <ScanProgress v-if="showLiveView" />
     <LiveResults v-if="showLiveView" />
 
-    <!-- Shared Hero Band (site score gauge + segmented distribution + hairline category meters) -->
     <template v-if="scanSummary">
-      <UiScoreSummaryBand
-        v-if="summaryCategories.length"
-        :overall-score="overallScore100"
-        overall-label="Site average"
-        :summary-text="heroSummaryText"
+      <ScoreHero
+        v-if="heroCategories.length"
+        :overall="scanSummary.avgScore"
+        :summary="heroSummaryText"
         :segments="heroSegments"
-        :categories="summaryCategories"
-        :loading="scanSummaryStatus === 'pending' && !scanSummary"
+        :categories="heroCategories"
         @select-segment="onSelectDistributionBand"
-        @select-category="onSelectCategory"
       />
       <UiSummaryStrip v-else status="neutral" title="Run routes to calculate category scores." />
     </template>
 
     <template v-if="!showLiveView && scanHasResults">
-      <OverviewRankings
-        v-if="!scanSummaryError"
-        :summary="scanSummary"
-        :scan-id="scanId"
-        :scan-base="scanBase"
-        :device="deviceFilter || undefined"
-        :has-multiple-devices="hasMultipleDevices"
-        :loading="scanSummaryStatus === 'pending'"
-      />
-
       <nav
         v-if="packIssueSummaries.length"
         aria-label="Issues by check"
         class="flex flex-wrap items-center gap-2"
       >
-        <span class="text-xs font-medium text-muted mr-0.5">Issues by check</span>
+        <span class="mr-1 text-sm text-muted">Issues by check</span>
         <NuxtLink
           v-for="pack in packIssueSummaries"
           :key="pack.name"
@@ -236,27 +205,39 @@ function onSelectCategory(key: string) {
         </NuxtLink>
       </nav>
 
-      <OverviewCwvFixes
-        :issues="topIssues"
-        :unavailable="topIssuesUnavailable"
-        :has-flagged-checks="packIssueSummaries.length > 0"
-        :pack-labels="packLabels"
-        :error="topIssuesError"
-        :status="topIssuesStatus"
-        :scan-id="scanId"
-        :scan-base="scanBase"
-        :device="deviceFilter || undefined"
-        :on-retry="refreshTopIssues"
-      />
+      <!-- What to fix first, then where it hurts most. -->
+      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+        <OverviewCwvFixes
+          :issues="topIssues"
+          :unavailable="topIssuesUnavailable"
+          :has-flagged-checks="packIssueSummaries.length > 0"
+          :pack-labels="packLabels"
+          :error="topIssuesError"
+          :status="topIssuesStatus"
+          :scan-id="scanId"
+          :scan-base="scanBase"
+          :device="deviceFilter || undefined"
+          :on-retry="refreshTopIssues"
+        />
+        <OverviewRankings
+          v-if="!scanSummaryError"
+          :summary="scanSummary"
+          :scan-id="scanId"
+          :scan-base="scanBase"
+          :device="deviceFilter || undefined"
+          :has-multiple-devices="hasMultipleDevices"
+          :loading="scanSummaryStatus === 'pending'"
+        />
+      </div>
     </template>
 
     <!-- Results error / loading -->
     <QueryError v-if="scanSummaryError" :error="scanSummaryError" :on-retry="refreshSummary" />
-    <UiScoreSummaryBand
+    <ScoreHero
       v-else-if="!scanSummary && !showLiveView && scanHasResults"
-      :overall-score="null"
-      overall-label="Site average"
-      summary-text=""
+      :overall="null"
+      summary=""
+      :segments="[]"
       :categories="[]"
       loading
     />
