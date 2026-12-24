@@ -512,7 +512,7 @@ export interface ResolvedUserConfig {
      * Defaults fall back to common CI env vars when unset.
      */
     build?: {
-      /** Git branch name. Defaults to GITHUB_REF_NAME / CI_COMMIT_REF_NAME env. */
+      /** Git branch name. Defaults to GITHUB_HEAD_REF / GITHUB_REF_NAME / CI_COMMIT_REF_NAME env. */
       branch?: string
       /** Git commit SHA. Defaults to GITHUB_SHA / CI_COMMIT_SHA env. */
       commit?: string
