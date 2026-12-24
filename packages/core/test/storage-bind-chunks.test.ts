@@ -115,6 +115,57 @@ describe('d1-safe bulk persistence', () => {
     expect((sizes.get(assertions) ?? []).every(size => size * 8 <= 100)).toBe(true)
   })
 
+  it('takes the maxRegression baseline from the latest usable scan of the same device', async () => {
+    const { db } = createDatabase()
+    const rows = drizzleStorage({ driver: db })
+    const seed = async (name: string, device: 'mobile' | 'desktop', minute: number, lcp: number | null) => {
+      const scanId = testScanId(name)
+      const completed = lcp === null
+        ? 0
+        : 1
+      await rows.scans.create({
+        scanId,
+        site: testUrl('https://example.com'),
+        mode: 'site',
+        device,
+        status: 'complete',
+        startedAt: `2026-01-01T00:0${minute}:00.000Z`,
+        completedAt: `2026-01-01T00:0${minute}:30.000Z`,
+        ciBranch: null,
+        ciCommit: null,
+        ciCommitMessage: null,
+        summary: {
+          routes: 1,
+          completed,
+          failed: 1 - completed,
+          scoreAverage: null,
+          scoresByCategory: {},
+          durationMs: 1,
+          devices: [device],
+        },
+      })
+      if (lcp !== null) {
+        await rows.routes.putBatch(scanId, device, [
+          {
+            ...metric(0, 0.9),
+            lcp,
+          },
+        ])
+      }
+      return scanId
+    }
+    await seed('mobile-base', 'mobile', 1, 1_000)
+    await seed('mobile-failed', 'mobile', 2, null)
+    await seed('desktop-base', 'desktop', 3, 1_000)
+    const currentId = await seed('mobile-current', 'mobile', 4, 3_000)
+
+    const [result] = await evaluateAndStoreAssertions(db, currentId, [
+      { type: 'maxRegression', metric: 'lcp', value: 500 },
+    ])
+
+    expect(result).toMatchObject({ passed: false, actual: 2_000 })
+  })
+
   it('preserves device identity in materialised comparison diffs', async () => {
     const { db } = createDatabase()
     const rows = drizzleStorage({ driver: db })
