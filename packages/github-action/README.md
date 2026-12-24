@@ -254,7 +254,7 @@ Use one report per pull request. The comment job expects the standard GitHub Act
 
 ## Scan a URL
 
-Comparisons require the v1 CLI. Set `unlighthouse-version` to `beta` or a specific v1 release.
+Comparisons and `mobile,desktop` scans require the v1 CLI. Set `unlighthouse-version` to `beta` or a specific v1 release.
 
 ```yaml
 # .github/workflows/perf.yml
