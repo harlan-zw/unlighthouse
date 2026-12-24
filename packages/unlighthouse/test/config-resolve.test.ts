@@ -1,11 +1,12 @@
 import type { UserConfig } from '@unlighthouse/contracts'
 import type { Pack } from '@unlighthouse/contracts/packs'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isUnlighthouseError } from '@unlighthouse/contracts/errors'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { pickOptions } from '../src/cli/util'
 import { resolveConfig } from '../src/config/resolve'
 
 function freshCwd(): string {
@@ -67,6 +68,25 @@ describe('resolveConfig', () => {
     })
     expect(config.ci?.reporterConfig?.columns).toEqual(columns)
   })
+  it('keeps a urls provider from the config file until --urls replaces it', async () => {
+    const cwd = freshCwd()
+    writeFileSync(join(cwd, 'unlighthouse.config.mjs'), `export default { site: 'https://example.com', urls: () => ['/a'] }`)
+
+    const { config } = await resolveConfig({
+      cwd,
+      configFile: 'unlighthouse.config',
+      overrides: pickOptions({} as Parameters<typeof pickOptions>[0], {}),
+    })
+    expect(typeof config.urls).toBe('function')
+
+    const { config: overridden } = await resolveConfig({
+      cwd,
+      configFile: 'unlighthouse.config',
+      overrides: pickOptions({ urls: '/b' } as Parameters<typeof pickOptions>[0], {}),
+    })
+    expect(overridden.urls).toEqual(['/b'])
+  })
+
   it('rejects legacy hooks instead of silently discarding callbacks', async () => {
     await expect(resolveConfig({
       cwd: freshCwd(),
