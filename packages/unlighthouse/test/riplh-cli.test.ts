@@ -41,6 +41,28 @@ describe('riplh default auditor and CLI flags', () => {
     expect(localAuditor.capabilities.supportsThrottling).toBe(true)
   })
 
+  it.each([
+    { name: 'riplh', warnings: 1 },
+    { name: 'local', warnings: 0 },
+  ] as const)('warns $warnings time(s) about Lighthouse plugins with the $name auditor', ({ name, warnings }) => {
+    const warn = vi.fn()
+    const logger = {
+      warn,
+      withTag: (): unknown => logger,
+    }
+    resolveAuditor({
+      config: {
+        site: 'https://example.test',
+        auditor: { name },
+        lighthouseOptions: {
+          plugins: ['lighthouse-plugin-example'],
+        },
+      },
+      logger: logger as never,
+    })
+    expect(warn).toHaveBeenCalledTimes(warnings)
+  })
+
   it('parses --auditor and --layer in root CLI and CI CLI', () => {
     const rootOpts = parseRootArgs([
       '--site',
