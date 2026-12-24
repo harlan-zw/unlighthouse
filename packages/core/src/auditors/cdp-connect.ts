@@ -5,7 +5,7 @@ import type puppeteer from 'puppeteer-core'
 import type { LighthouseRuntime } from './lighthouse-runtime'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { CDP_CONNECT_CATEGORIES } from './categories'
-import { getScreenEmulation, getUserAgent } from './lighthouse-config'
+import { getScreenEmulation, getThrottling, getUserAgent } from './lighthouse-config'
 import { attachExtractedRouteData } from './lighthouse-report'
 import { loadLighthouseRuntime } from './lighthouse-runtime'
 
@@ -89,6 +89,11 @@ export function createCdpConnectAuditor(opts: CdpConnectOptions): Auditor {
         const flags = {
           output: 'json' as const,
           logLevel: 'error' as const,
+          ...(auditOpts.lighthouseFlags?.throttlingMethod === 'simulate'
+            ? {
+                throttling: getThrottling(formFactor),
+              }
+            : {}),
           ...(auditOpts.lighthouseFlags ?? {}),
           formFactor,
           screenEmulation: getScreenEmulation(formFactor),

@@ -198,15 +198,8 @@ function applyHostRules(input: UnlighthouseConfig, cwd: string, env: NodeJS.Proc
       }
     }
     else {
+      // Auditors pick the profile per device, since one scan can cover both.
       lh.throttlingMethod = 'simulate'
-      lh.throttling = {
-        rttMs: 150,
-        throughputKbps: 1.6 * 1024,
-        requestLatencyMs: 150 * 4,
-        downloadThroughputKbps: 1.6 * 1024,
-        uploadThroughputKbps: 750,
-        cpuSlowdownMultiplier: 1,
-      }
     }
     ensureScanner(config).throttle = lh.throttlingMethod === 'simulate'
   }
