@@ -72,6 +72,19 @@ describe('buildCliArgs', () => {
     expect(args[args.indexOf('--device') + 1]).toBe('mobile,desktop')
   })
 
+  it('adds the v0 `--desktop` flag for a desktop scan only', () => {
+    expect(buildCliArgs({ ...base, device: ' desktop ' }, null)).toEqual([
+      '--site',
+      'https://example.com',
+      '--no-open',
+      '--device',
+      'desktop',
+      '--desktop',
+    ])
+    expect(buildCliArgs(base, null)).not.toContain('--desktop')
+    expect(buildCliArgs({ ...base, device: 'mobile,desktop' }, null)).not.toContain('--desktop')
+  })
+
   it('appends `--compare` + `--compare-output` only when `compareWith` is set', () => {
     const withCompare = buildCliArgs({ ...base, compareWith: 'latest' }, '/tmp/x.md')
     expect(withCompare).toContain('--compare')

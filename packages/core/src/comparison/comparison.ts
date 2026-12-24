@@ -8,7 +8,7 @@ import { and, eq } from 'drizzle-orm'
 import { MetricDiffSchema } from '../report/types'
 import { chunkRowsByBindLimit } from '../storage/drizzle/bind-chunks'
 import { asDrizzleDatabase } from '../storage/drizzle/types'
-import { compareRoutes, routeIdentityKey } from './policy'
+import { compareRoutes, isRouteCategory, routeIdentityKey } from './policy'
 
 function toScanRoutes(rows: ScanRouteRow[]): ScanRoute[] {
   return rows.map(row => ScanRouteSchema.parse(row))
@@ -183,26 +183,29 @@ interface ComparisonSummaryLike {
   }>
 }
 
-const METRIC_LABELS: Record<string, { label: string, unit: string, scale?: number }> = {
-  lcp: { label: 'LCP', unit: 'ms' },
-  cls: { label: 'CLS', unit: '', scale: 1000 },
-  tbt: { label: 'TBT', unit: 'ms' },
-  fcp: { label: 'FCP', unit: 'ms' },
-  si: { label: 'SI', unit: 'ms' },
-  ttfb: { label: 'TTFB', unit: 'ms' },
-  inp: { label: 'INP', unit: 'ms' },
-  performanceScore: { label: 'Perf', unit: '' },
-  accessibilityScore: { label: 'A11y', unit: '' },
-  bestPracticesScore: { label: 'BP', unit: '' },
-  seoScore: { label: 'SEO', unit: '' },
+const METRIC_LABELS: Record<string, { label: string, unit: string }> = {
+  'lcp': { label: 'LCP', unit: 'ms' },
+  'cls': { label: 'CLS', unit: '' },
+  'tbt': { label: 'TBT', unit: 'ms' },
+  'fcp': { label: 'FCP', unit: 'ms' },
+  'si': { label: 'SI', unit: 'ms' },
+  'ttfb': { label: 'TTFB', unit: 'ms' },
+  'inp': { label: 'INP', unit: 'ms' },
+  'performance': { label: 'Perf', unit: '' },
+  'accessibility': { label: 'A11y', unit: '' },
+  'best-practices': { label: 'BP', unit: '' },
+  'seo': { label: 'SEO', unit: '' },
+  'agentic-browsing': { label: 'Agentic', unit: '' },
 }
 
 function formatValue(name: string, value: number): string {
   const meta = METRIC_LABELS[name]
   if (!meta)
     return String(value)
-  if (meta.scale)
-    return (value / meta.scale).toFixed(3)
+  if (isRouteCategory(name))
+    return String(Math.round(value * 100))
+  if (name === 'cls')
+    return value.toFixed(3)
   return `${Math.round(value)}${meta.unit}`
 }
 

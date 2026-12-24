@@ -58,6 +58,31 @@ describe('container Lighthouse auditor', () => {
     }))
   })
 
+  it('omits the config when the caller supplies none', async () => {
+    const fetch = vi.fn(async (_input: string, _init?: { body: string }) => ({
+      ok: false,
+      status: 503,
+      text: async () => '',
+      json: async () => ({}),
+    }))
+    const auditor = createContainerLighthouseAuditor({
+      container: {
+        getByName: () => ({ fetch }),
+        idFromName: name => name,
+        get: () => ({ fetch }),
+      },
+      token: 'shared-token',
+    })
+
+    await expect(auditor.audit('https://example.com/', undefined, { device: 'mobile' })).rejects.toThrow()
+
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body)).toEqual({
+      url: 'https://example.com/',
+      flags: {},
+      device: 'mobile',
+    })
+  })
+
   it('supports the classic Durable Object namespace lookup', async () => {
     const stub: ContainerStubLike = {
       fetch: async () => ({

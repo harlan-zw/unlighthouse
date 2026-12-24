@@ -94,7 +94,7 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
         const isRecent = !Number.isNaN(ms) && (Date.now() - ms) < 86_400_000
         return h('span', { class: 'inline-flex items-baseline gap-1.5 text-xs whitespace-nowrap tabular-nums' }, isRecent
           ? [
-              h(UiRelativeTimeC, { date: row.original.startedAt, format: 'narrow', class: 'font-medium text-default' }),
+              h(UiRelativeTimeC, { date: row.original.startedAt, format: 'narrow', class: 'inline-block font-medium text-default first-letter:uppercase' }),
               h('span', { class: 'text-dimmed' }, shortTs),
             ]
           : [
@@ -180,17 +180,22 @@ const columns = computed<UiTableColumn<DevicePair>[]>(() => {
     ...(hasDurations.value
       ? [durationColumn]
       : []),
-    {
-      id: 'status',
-      header: 'Status',
-      enableSorting: false,
-      align: 'center',
-      headClass: 'w-24',
-      cell: ({ row }) => {
-        const s = statusForPair(row.original)
-        return h(UiStatusBadgeC, { status: s.status, label: s.label, class: 'capitalize' })
-      },
-    },
+    // Every scan completes unless something went wrong, so the column appears only then.
+    ...(props.pairs.some(pair => statusForPair(pair).status !== 'success')
+      ? [
+{
+  id: 'status',
+  header: 'Status',
+  enableSorting: false,
+  align: 'center',
+  headClass: 'w-24',
+  cell: ({ row }) => {
+    const s = statusForPair(row.original)
+    return h(UiStatusBadgeC, { status: s.status, label: s.label, class: 'capitalize' })
+  },
+} satisfies UiTableColumn<DevicePair>,
+        ]
+      : []),
   ]
 })
 

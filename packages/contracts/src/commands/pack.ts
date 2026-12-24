@@ -108,6 +108,31 @@ export const TopIssueItemSchema = z.object({
 
 export type TopIssueItem = z.infer<typeof TopIssueItemSchema>
 
+// ── pack.issueCounts ────────────────────────────────────────────────────────
+// A dashboard lists many sites at once, so one call covers every scan it shows.
+export const PackIssueCounts = defineCommand({
+  name: 'pack.issueCounts',
+  description: 'Count the distinct failed rules in each scan from cached check results. Pass baseScanId to also count the rules that are new or fixed since that scan.',
+  input: z.object({
+    scans: z.array(z.object({
+      scanId: ScanIdSchema,
+      baseScanId: ScanIdSchema.optional(),
+    })).min(1).max(200),
+  }),
+  output: z.object({
+    // Scans that no longer exist are left out, so one deleted scan cannot fail the page.
+    counts: z.array(z.object({
+      scanId: ScanIdSchema,
+      // Null when the scan has no cached check results. Missing is not zero.
+      issues: z.number().int().nonnegative().nullable(),
+      // Null without a base scan, or when no check ran in the same version on both.
+      added: z.number().int().nonnegative().nullable(),
+      fixed: z.number().int().nonnegative().nullable(),
+    })),
+  }),
+  mcp: { hidden: true },
+})
+
 export const PackSummaries = defineCommand({
   name: 'pack.summaries',
   description: 'Summarize cached check results for a scan without running reconcilers. Pass scanId from history.list and optional device to scope a matrix scan.',

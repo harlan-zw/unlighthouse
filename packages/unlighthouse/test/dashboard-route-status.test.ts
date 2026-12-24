@@ -5,7 +5,6 @@ describe('dashboard SPA route status', () => {
   it.each([
     '/',
     '/agents',
-    '/onboarding',
     '/scan/new',
     '/scan/new?url=https%3A%2F%2Fexample.com%2F',
     '/sites/example.com',

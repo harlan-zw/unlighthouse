@@ -29,6 +29,8 @@ export interface CrawlerRunOptions {
   audit: (url: string, ctx: CrawlCtx) => Promise<void>
   /** Inline Policy shape; defer the Policy port until a second adapter ships. */
   allows?: (url: string) => boolean
+  /** Fetch this seed for its links even when `allows` rejects it. Core still skips its audit. */
+  startUrl?: string
   /** Page mode: audit only the seeded URLs, don't follow discovered links. */
   noFollow?: boolean
   /**

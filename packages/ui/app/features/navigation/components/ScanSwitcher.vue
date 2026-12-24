@@ -102,7 +102,7 @@ function isActiveItem(item: unknown): boolean {
     <UiTooltip :text="triggerTooltip" side="bottom" trigger-as="child">
       <button
         type="button"
-        class="inline-flex min-h-11 lg:min-h-7 items-center gap-1 rounded-md px-2 py-1 font-mono text-xs text-muted transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
+        class="inline-flex min-h-11 lg:min-h-7 items-center gap-1 rounded-full px-3 py-1 text-sm text-muted transition-colors hover:bg-(--ui-hover-bg) hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented cursor-pointer"
         aria-label="Switch scan"
       >
         <span class="truncate max-w-36">{{ triggerLabel }}</span>
@@ -114,5 +114,5 @@ function isActiveItem(item: unknown): boolean {
       <UiIcon v-if="isActiveItem(item)" name="check" class="size-3.5 text-highlighted shrink-0" aria-hidden="true" />
     </template>
   </UDropdownMenu>
-  <span v-else class="px-1 font-mono text-xs text-muted">{{ triggerLabel }}</span>
+  <span v-else class="px-1 text-sm text-muted">{{ triggerLabel }}</span>
 </template>

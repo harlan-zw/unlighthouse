@@ -12,14 +12,18 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Asset | String | Where it goes |
 | --- | --- | --- |
 | Product | Unlighthouse | Brand header, page titles, agent instructions |
+| Home headline | Scan a whole site | Home |
+| Dropped sites | Dropped since the last scan | Home |
+| Issue count | {issues} issues, {added} new, {fixed} fixed | Home, dropped site and site scores |
+| New issues | {added} new issues | Home, steady site |
+| Unchanged sites | Steady | Home |
+| Full scan form | All options | Home scan options |
+| Live results | Just audited | Scan Overview, running scan |
 | Site collection | Sites | Navigation, breadcrumbs, home title |
-| Browse mode | Browse | Sidebar mode, return navigation |
-| Agent mode | Agents | Sidebar mode, page title |
+| Agent setup | Agents | Header, page title |
 | Agent connection | MCP | Setup navigation, setup panel |
 | Agent guidance | Skill | Setup navigation, setup panel |
-| Scan action | Run scan | Sidebar, site actions, scan form |
-| Close navigation | Close navigation menu | Mobile drawer close button |
-| Navigation drawer title | Navigation menu | Mobile drawer accessible title |
+| Scan action | Run scan | Home, header, site actions, scan form |
 | Report action | View report | Scan history, scan links |
 | Copy action | Copy instructions | Agent setup controls |
 | Setup prompt disclosure | View setup prompt | Agent setup disclosure |
@@ -27,14 +31,9 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Audited route count | Audited routes | Scan Overview |
 | Route ranking | Lowest overall scores | Scan Overview |
 | Route ranking scope | Up to 5 audited routes, ranked by overall score. | Scan Overview |
-| Overall score | Overall score | Route and template rankings |
-| Templates | Template groups | Scan Overview |
-| Template ranking scope | Up to 5 groups, ranked by average overall score. | Scan Overview |
-| Route count | Routes | Template ranking |
-| Unmatched group | Unmatched routes | Template ranking |
+| Overall score | Overall score | Route ranking |
 | Score basis | Overall score averages Performance, Accessibility, SEO, and Best Practices when scores exist. | Scan Overview |
 | Empty route ranking | No scored routes in this view. | Scan Overview |
-| Empty template ranking | No template groups in this view. | Scan Overview |
 | Unknown device | Unknown device | Route ranking |
 | Fix ranking | Lighthouse insights | Scan Overview |
 | Savings scope | Maximum estimated savings on one route. Estimates are not additive. | Scan Overview |
@@ -55,6 +54,11 @@ This file records reused dashboard strings. Existing copy rules in DESIGN.md rem
 | Performance metrics | Performance metrics | Mixed metric headings and cwv check |
 | Performance history | Performance metrics history | Comparison summary |
 | Performance comparison | Performance metrics comparison | Comparison table |
+| Route grouping control | Group routes | Routes table accessible name |
+| Ungrouped routes | Ungrouped | Routes table, default |
+| Grouped routes | By route family | Routes table, shown only when a route has a family |
+| Missing route family | No route family | Routes table group heading |
+| Route family column | Route family | Routes table |
 | Poor performance filter | Poor performance metrics | Routes table |
 | Below 90 filter | Below 90 | Routes table |
 | Below 90 scope | At least one category score below 90 | Routes table |

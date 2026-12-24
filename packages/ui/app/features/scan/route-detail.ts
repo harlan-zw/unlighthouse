@@ -17,6 +17,7 @@ import { createScreenshotUrl, getScanId } from '~/features/scan/route-context'
 import { parseRecordedRouteUrl, routeDetailPath } from '~/features/scan/route-links'
 import { restrainedCwvColor, restrainedScoreColor } from '~/features/scan/score-restraint'
 import { useScanStore } from '~/stores/scan'
+import { inSparkOrder } from '~/utils/brand-spark'
 
 type DeviceFilter = '' | 'mobile' | 'desktop'
 type RouteGetOutput = CommandOutput<typeof RouteGet>
@@ -504,7 +505,7 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
   const scores = computed(() => {
     const categorySummaries = routeData.value?.categories
     if (categorySummaries?.length) {
-      return categorySummaries
+      return inSparkOrder(categorySummaries)
         .filter(category => category.score != null)
         .map<RouteScoreSummary>(category => ({
           id: category.id,
@@ -583,7 +584,7 @@ export function useRouteDetail(options: UseRouteDetailOptions = {}) {
     if (!categories || !audits)
       return []
 
-    return categories.map((category) => {
+    return inSparkOrder(categories).map((category) => {
       const groups = groupPageAudits(audits, category.auditRefs)
 
       return {

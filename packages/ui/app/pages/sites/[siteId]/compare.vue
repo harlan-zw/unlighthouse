@@ -34,7 +34,7 @@ import { performanceSourceLabel } from '~/features/scan/pack-presentation'
 import { scanLinkPath } from '~/features/scan/scan-links'
 import { formatDisplayUrl } from '~/utils/site-url'
 
-definePageMeta({ layout: 'site', fluid: true })
+definePageMeta({ layout: 'site' })
 
 const isStatic = useIsStatic()
 const { openRunScan } = useRunScanModal()
@@ -888,7 +888,7 @@ const singleScanCategoryStats = computed<UiStatProps[]>(() =>
                   v-for="chip in statusFilterChips"
                   :key="chip.value"
                   type="button"
-                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
+                  class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-full border px-3 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accented"
                   :class="statusFilter === chip.value
                     ? 'border-accented bg-(--ui-segmented-active-bg) text-highlighted font-medium shadow-(--elevation-flat)'
                     : 'border-default bg-transparent text-muted hover:bg-(--ui-hover-bg) hover:text-default'"

@@ -17,7 +17,6 @@ export interface ActiveScanCandidate {
 
 export interface RootLandingInput {
   showAll: boolean
-  isStatic: boolean
   sites: ReadonlyArray<{ url: string }>
   scans: ReadonlyArray<ScanRow>
   activeScan?: ActiveScanCandidate | null
@@ -43,9 +42,6 @@ export function resolveRootLanding(input: RootLandingInput): string | null {
   const active = input.activeScan ?? findActiveHistoryScan(input.scans)
   if (active?.scanId && active.site)
     return scanLinkPath(encodeURIComponent(siteSlug(active.site)), active.scanId)
-
-  if (input.sites.length === 0 && input.scans.length === 0)
-    return input.isStatic ? null : '/onboarding'
 
   const origins = new Set<string>()
   for (const site of input.sites)

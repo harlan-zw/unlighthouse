@@ -2,19 +2,15 @@
 import { domAnimation, LazyMotion, MotionConfig } from 'motion-v'
 import { ConfigProvider } from 'reka-ui'
 import { Toaster } from 'vue-sonner'
-import SidebarShell from '~/components/SidebarShell.vue'
 import { faviconApiBaseKey } from '../layers/design-system/app/utils/favicon-fallback'
 
 const colorMode = useColorMode()
 const { baseURL } = useRuntimeConfig().app
-const route = useRoute()
 const useIdFunction = () => useId()
-// Keep the shell mounted when site, scan, and agent content changes layouts.
-const primaryLayout = computed(() => ['default', 'site', 'scan'].includes(String(route.meta.layout || 'default')))
 
 const themeColor = computed(() => colorMode.value === 'dark'
   ? '#07080A'
-  : '#F7F6F2')
+  : '#FFFFFF')
 
 // On <html> so the DS compound selectors (.light.dashboard-theme / .dark.dashboard-theme)
 // match alongside the color-mode class @nuxtjs/color-mode sets there.
@@ -71,11 +67,12 @@ usePageTitle()
     <LazyMotion :features="domAnimation">
       <MotionConfig reduced-motion="user">
         <UApp :tooltip="{ delayDuration: 0 }">
-          <component :is="primaryLayout ? SidebarShell : 'div'">
+          <!-- Outside the layouts, so the shell stays mounted between them. -->
+          <AppShell>
             <NuxtLayout>
               <NuxtPage />
             </NuxtLayout>
-          </component>
+          </AppShell>
           <Toaster position="bottom-right" close-button :theme="colorMode.value === 'dark' ? 'dark' : 'light'" />
         </UApp>
       </MotionConfig>

@@ -31,7 +31,6 @@ describe('root auto-landing resolution', () => {
   it('stays on / when ?all=1 is requested', () => {
     expect(resolveRootLanding({
       showAll: true,
-      isStatic: false,
       sites: [
         { url: 'https://example.com/' },
       ],
@@ -41,19 +40,9 @@ describe('root auto-landing resolution', () => {
     })).toBeNull()
   })
 
-  it('sends brand-new live installs with zero sites and zero scans to /onboarding', () => {
+  it('keeps a brand-new install on /, which leads with the scan bar', () => {
     expect(resolveRootLanding({
       showAll: false,
-      isStatic: false,
-      sites: [],
-      scans: [],
-    })).toBe('/onboarding')
-  })
-
-  it('keeps static reports with zero sites and zero scans on /', () => {
-    expect(resolveRootLanding({
-      showAll: false,
-      isStatic: true,
       sites: [],
       scans: [],
     })).toBeNull()
@@ -79,7 +68,6 @@ describe('root auto-landing resolution', () => {
 
     expect(resolveRootLanding({
       showAll: false,
-      isStatic: false,
       sites: [
         { url: 'https://example.com/' },
         { url: 'https://other.test/' },
@@ -104,7 +92,6 @@ describe('root auto-landing resolution', () => {
 
     expect(resolveRootLanding({
       showAll: false,
-      isStatic: true,
       sites: [
         { url: 'https://example.com' },
       ],
@@ -121,14 +108,12 @@ describe('root auto-landing resolution', () => {
 
     expect(resolveRootLanding({
       showAll: false,
-      isStatic: false,
       sites: [],
       scans: [cancelledScan],
     })).toBe('/sites/example.com/scans/cancelled-1')
 
     expect(resolveRootLanding({
       showAll: false,
-      isStatic: false,
       sites: [
         { url: 'https://example.com/' },
       ],
@@ -139,7 +124,6 @@ describe('root auto-landing resolution', () => {
   it('stays on / when multiple distinct origins exist across sites and history', () => {
     expect(resolveRootLanding({
       showAll: false,
-      isStatic: false,
       sites: [
         { url: 'https://example.com/' },
       ],

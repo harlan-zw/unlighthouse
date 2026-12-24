@@ -27,7 +27,7 @@ No single audit mode sees everything. Use these three layers together:
 | Layer | Command / Flags | What it catches |
 | --- | --- | --- |
 | 1. Sitewide fast sweep (default) | `--auditor riplh --layer auto` | Audits 150+ routes in seconds via static Layer 1 plus Chrome Layer 2 escalation. Finds sitewide SEO, contrast tokens, heading order, labels, links, and agentic-browsing gaps. |
-| 2. Template Chrome Lighthouse 13 | `--auditor local --urls "/,/docs/..."` | Runs full local Chrome Lighthouse on 1 to 2 representative URLs per template. Catches rendered syntax-token contrast, full LCP breakdown, unused JS, and network payload weight. |
+| 2. Route family Chrome Lighthouse 13 | `--auditor local --urls "/,/docs/..."` | Runs full local Chrome Lighthouse on 1 to 2 representative URLs per route family. Catches rendered syntax-token contrast, full LCP breakdown, unused JS, and network payload weight. |
 | 3. Real-user CrUX field data | Built-in origin proxy (zero config), or `CRUX_API_KEY` / `GOOGLE_API_KEY` for per-URL CrUX | Joins field p75 LCP, CLS, and INP against lab verdicts to expose **Lab vs Field gaps** (`goodLabPoorField`, `poorLabGoodField`, `aligned`), and saves 25-week `scan_crux` history. |
 
 Other auditor options:
@@ -53,7 +53,7 @@ CRUX_API_KEY="$CRUX_API_KEY" npx unlighthouse scan start --site https://example.
 ### 2. Triage compactly first
 
 ```bash
-# Sub-1KB overview: category averages, distribution, worst 5 routes, template groups
+# Sub-1KB overview: category averages, distribution, worst 5 routes, route families
 npx unlighthouse scan summary --scanId <scanId> --site https://example.com
 
 # Issue counts across all 10 built-in Checks
@@ -90,9 +90,9 @@ npx unlighthouse query sql --site https://example.com --limit 25 \
   --sql "SELECT path, score_performance, lcp, cls FROM scan_routes ORDER BY lcp DESC"
 ```
 
-### 4. Spot-check templates with full Chrome Lighthouse
+### 4. Spot-check route families with full Chrome Lighthouse
 
-Run `unlighthouse-ci --auditor local` on one representative URL per template (add `--throttle` when auditing `localhost` to reproduce mobile 4G LCP):
+Run `unlighthouse-ci --auditor local` on one representative URL per route family (add `--throttle` when auditing `localhost` to reproduce mobile 4G LCP):
 
 ```bash
 npx unlighthouse-ci --site https://example.com --auditor local \
@@ -106,7 +106,7 @@ npx unlighthouse-ci --site https://example.com --auditor local \
 npx unlighthouse route audits --scanId <scanId> --url https://example.com/pricing --site https://example.com --category accessibility
 ```
 
-Fix shared tokens, layouts, and components first so one change clears entire template groups.
+Fix shared tokens, layouts, and components first so one change clears entire route families.
 Before fixing `seo-basics` `is-crawlable` findings, verify whether the routes intentionally carry `noindex` (for example, duplicate beta docs).
 
 ### 6. Re-scan and compare until clean

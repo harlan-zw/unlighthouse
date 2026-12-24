@@ -12,7 +12,7 @@ import { d1R2Storage } from '../storage/d1-r2'
 import {
   discoverCloudflarePageLinks,
   discoverCloudflareScanUrls,
-  MAX_CLOUDFLARE_SCAN_QUEUE,
+  resolveScanQueueLimit,
 } from './discovery'
 
 const LIFECYCLE_STEP_CONFIG = {
@@ -133,6 +133,7 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
   ): Promise<ScanWorkflowResult> {
     const params = event.payload
     const lifecycle = this.lifecycle(params)
+    const queueLimit = resolveScanQueueLimit(params.config)
 
     try {
       await step.do(
@@ -175,7 +176,7 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
         return null
       })
 
-      for (let index = 0; index < urls.length && index < MAX_CLOUDFLARE_SCAN_QUEUE; index++) {
+      for (let index = 0; index < urls.length && index < queueLimit; index++) {
         const url = urls[index]
         if (!url)
           continue
@@ -219,7 +220,7 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
           failed += result.failed
         }
 
-        if (initial.linkDiscovery && result?.scanned && urls.length < MAX_CLOUDFLARE_SCAN_QUEUE) {
+        if (initial.linkDiscovery && result?.scanned && urls.length < queueLimit) {
           let links: string[] = []
           try {
             links = await step.do(indexedStep('links', index), LINK_STEP_CONFIG, () => {
@@ -238,7 +239,7 @@ export class ScanWorkflow extends WorkflowEntrypoint<ScanWorkflowEnv, ScanWorkfl
           }
 
           for (const rawLink of links) {
-            if (urls.length >= MAX_CLOUDFLARE_SCAN_QUEUE)
+            if (urls.length >= queueLimit)
               break
             const link = normaliseUrl(rawLink) ?? rawLink
             if (known.has(link))

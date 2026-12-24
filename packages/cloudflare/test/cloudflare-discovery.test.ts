@@ -40,6 +40,30 @@ describe('cloudflare scan discovery', () => {
     expect(initial.linkDiscovery).toBe(true)
   })
 
+  it.each([
+    { maxRoutes: 2, expected: 2 },
+    { maxRoutes: 500, expected: 200 },
+    { maxRoutes: false as const, expected: 200 },
+  ])('queues $expected sitemap URLs with maxRoutes $maxRoutes', async ({ maxRoutes, expected }) => {
+    const locs = Array.from({ length: 300 }, (_, index) => `<url><loc>https://example.com/${index}</loc></url>`)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      `<urlset>${locs.join('')}</urlset>`,
+      {
+        headers: { 'content-type': 'application/xml' },
+      },
+    )))
+
+    const { urls } = await discoverCloudflareScanUrls({
+      site: 'https://example.com',
+      mode: 'site',
+      config: {
+        scanner: { maxRoutes },
+      },
+    })
+
+    expect(urls).toHaveLength(expected)
+  })
+
   it('keeps only same-origin page links, passes an AbortSignal timeout, and disables automatic redirects', async () => {
     const fetchMock = vi.fn(async () => new Response(`
       <a href="/about#team">About</a>

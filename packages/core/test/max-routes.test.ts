@@ -53,6 +53,8 @@ describe('per-run route limit', () => {
 
   it.each([
     { configured: 200 as const, override: 100, expected: 100 },
+    { configured: 200 as const, override: false as const, expected: Number.POSITIVE_INFINITY },
+    { configured: 200 as const, override: undefined, expected: 200 },
     { configured: false as const, override: undefined, expected: Number.POSITIVE_INFINITY },
   ])('maps maxRoutes $configured with override $override onto the crawler', async ({ configured, override, expected }) => {
     let receivedMaxRoutes: number | undefined

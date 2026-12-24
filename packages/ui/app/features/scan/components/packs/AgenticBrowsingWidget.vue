@@ -121,8 +121,8 @@ function fractionClass(passed: number | undefined, total: number | undefined): s
   switch (scoreBand(passed != null
     ? passed / total
     : null)) {
-    case 'good': return 'text-default'
-    case 'average': return 'text-warning'
+    case 'good':
+    case 'average': return 'text-default'
     default: return 'text-error'
   }
 }

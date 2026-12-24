@@ -1,3 +1,5 @@
+const LOCAL_AUTHORITY = /^(?:(?:[a-z\d-]+\.)*localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])(?::\d+)?(?:[/?#]|$)/i
+
 /** Normalize the scheme-optional URL accepted by dashboard forms. */
 export function normalizeSiteUrl(value: string): string | null {
   const input = value.trim()
@@ -7,7 +9,9 @@ export function normalizeSiteUrl(value: string): string | null {
     return null
   const candidate = /^https?:\/\//i.test(input)
     ? input
-    : `https://${input}`
+    : `${LOCAL_AUTHORITY.test(input)
+      ? 'http'
+      : 'https'}://${input}`
   // URL parsing is not consistent across our runtimes here: Chromium
   // percent-encodes spaces in a hostname while Node rejects them, and both
   // silently strip tabs/newlines from an authority. Reject raw whitespace in

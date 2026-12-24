@@ -41,10 +41,10 @@ The spine of the model is a three-level hierarchy: a **Site** has many **Scans**
 **Route** — one audited URL within a scan, together with its scores and metrics. A route is identified by the combination of **scan + URL + device** — so the same URL audited on mobile and desktop is two routes, not one, and their results never collapse together.
 **Not:** a bare URL (device is part of a route's identity), and not a Seed (a Seed is an *input* URL; a Route is an *audited* result).
 
-**Route name** — an optional label grouping URLs that share a template or definition (e.g. a blog-post route matching many posts). A hint carried from discovery, not a required field.
+**Route name** — an optional label shared by URLs that match one route definition (e.g. a blog-post route matching many posts). A hint carried from discovery, not a required field.
 
-**Template group** — routes bucketed by their shared template (via route name), so a summary can say "the blog-post template regressed" instead of listing 400 URLs. The unit of the layered overview, not a stored entity.
-**Not:** a category — a template group buckets *routes*; a category buckets *audits*.
+**Route family** — the routes that share one route name, such as every blog post. A way to group the routes list, not a top-level or stored entity. The `overview` report exposes the same buckets as `templateGroups`.
+**Not:** a category — a route family groups *routes*; a category groups *audits*.
 
 ## Devices & modes
 

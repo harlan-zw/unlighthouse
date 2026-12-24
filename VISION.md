@@ -18,7 +18,7 @@
 
 Lighthouse and Lighthouse CI are single-node tools without typed contracts, whole-site grouping, or agent-ready output. Unlighthouse v1 addresses all four.
 
-Most Lighthouse MCP servers wrap a single URL and dump raw JSON. They do not crawl a site, group routes by template, assert budgets, run in a Cloudflare Worker, or accept custom audit packs. Unlighthouse v1 fills that gap with one shared engine.
+Most Lighthouse MCP servers wrap a single URL and dump raw JSON. They do not crawl a site, group routes by family, assert budgets, run in a Cloudflare Worker, or accept custom audit packs. Unlighthouse v1 fills that gap with one shared engine.
 
 ## What is Unlighthouse?
 

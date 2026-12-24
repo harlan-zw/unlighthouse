@@ -38,7 +38,7 @@ const PACK_ORDER = [
 
 // D-045: category score cards link to the pack tab that projects that
 // category, not a bespoke category page (deleted). These five stay a
-// hand-maintained list — unlike the sidebar's pack tabs, they're score
+// hand-maintained list — unlike the generated check tabs, they're score
 // AGGREGATES (per CONTEXT.md), not a 1:1 mirror of pack.list, so there's no
 // generated source to collapse onto here.
 const CATEGORY_DEFS = [

@@ -4,6 +4,9 @@ import {
   CATEGORY_SPARKS,
   categorySparkForKey,
   categorySparkForTab,
+  inSparkOrder,
+  scoresLabel,
+  scoreSparks,
   sparkPath,
 } from '../app/utils/brand-spark'
 
@@ -72,5 +75,55 @@ describe('brand spark helpers', () => {
     expect(categorySparkForTab('CrUX')).toBeNull()
     expect(categorySparkForTab('Nuxt')).toBeNull()
     expect(categorySparkForTab('toString')).toBeNull()
+  })
+})
+
+describe('score sparks', () => {
+  it('draws the brand mark for a perfect site, in the shared left to right order', () => {
+    const sparks = scoreSparks({
+      'performance': 1,
+      'accessibility': 1,
+      'best-practices': 1,
+      'seo': 1,
+      'agentic-browsing': 1,
+    })
+    expect(sparks.map(spark => spark.role)).toEqual([
+      'anchor',
+      'cyan',
+      'emerald',
+      'amber',
+      'coral',
+    ])
+    expect(sparks[0]!.d).toBe(sparkPath(76, 128, 54, 98))
+    expect(sparks[4]!.d).toBe(sparkPath(180, 128, 54, 98))
+  })
+
+  it('scales each spark linearly and clamps scores outside 0 to 1', () => {
+    expect(scoreSparks({ performance: 0.5 })[0]!.d).toBe(sparkPath(128, 128, 27, 49))
+    expect(scoreSparks({ performance: 2 })[0]!.d).toBe(sparkPath(128, 128, 54, 98))
+  })
+
+  it('leaves out a category without a score, but keeps a zero score', () => {
+    expect(scoreSparks({ performance: null, seo: 0 }).map(spark => spark.category)).toEqual(['seo'])
+  })
+
+  it('sorts keyed items into spark order and keeps unknown ones last', () => {
+    expect(inSparkOrder([
+      { id: 'pwa' },
+      { id: 'seo' },
+      { id: 'performance' },
+      { id: 'agentic-browsing' },
+    ]).map(item => item.id))
+      .toEqual([
+        'agentic-browsing',
+        'performance',
+        'seo',
+        'pwa',
+      ])
+  })
+
+  it('describes the scores in text', () => {
+    expect(scoresLabel({ performance: 0.44, seo: 0.86, accessibility: null })).toBe('Performance 44, SEO 86')
+    expect(scoresLabel({})).toBe('No scores yet')
   })
 })

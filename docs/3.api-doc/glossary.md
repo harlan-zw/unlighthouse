@@ -33,9 +33,15 @@ It exposes `scanId`, `done`, `events`, `subscribe`, `stats()`, `state()`, and co
 
 ## Route Definition
 
-A route definition maps a framework page file to a URL template.
+A route definition maps a framework page file to a URL pattern.
 Configure `routeDefinitions` to provide page files and route names.
-Dynamic templates require concrete URLs from a sitemap, crawler, or explicit URL list.
+Dynamic page files require concrete URLs from a sitemap, crawler, or explicit URL list.
+
+## Route Family
+
+A route family is the set of routes that match the same route definition.
+The Routes page can group its list by route family.
+The `overview` report lists the same groups in `templateGroups`.
 
 ## Auditor
 

@@ -238,6 +238,13 @@ const cases: Partial<Record<CommandName, Case>> = {
       ],
     },
   },
+  'pack.issueCounts': {
+    input: {
+      scans: [
+        { scanId: SCAN_ID },
+      ],
+    },
+  },
   'pack.summaries': {
     input: { scanId: SCAN_ID },
   },

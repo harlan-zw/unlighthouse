@@ -156,17 +156,17 @@ function onFixRouteClick(event: MouseEvent, urlOrPath: string, allRoutes: readon
               />
               <CategorySpark v-if="issue.category" :category="issue.category" :size="13" />
               <UiSeverityDot v-else :severity="issueSeverityDot(issue.severity)" />
-              <span class="text-sm font-medium truncate">{{ issue.title }}</span>
-              <span class="text-xs text-muted shrink-0">{{ formatRouteCount(issue.routeCount) }}</span>
+              <AuditTitle :title="issue.title" class="truncate text-sm font-emphasis" />
             </div>
             <div class="flex shrink-0 items-center gap-1.5 text-sm">
               <template v-if="issue.metric && issue.impactMs != null && issue.impactMs > 0">
                 <span class="font-mono text-xs text-muted">{{ issue.metric.toUpperCase() }}</span>
                 <span class="font-semibold tabular-nums">{{ formatMetricValue(issue.impactMs, issue.metric === 'cls' ? '' : 'ms') }}</span>
+                <span class="ml-2 text-xs text-muted">{{ formatRouteCount(issue.routeCount) }}</span>
               </template>
               <template v-else>
                 <UiSeverityDot :severity="issueSeverityDot(issue.severity)" />
-                <span class="text-xs text-muted">{{ packLabel(issue.pack) }}</span>
+                <span class="text-xs text-muted">{{ formatRouteCount(issue.routeCount) }}</span>
               </template>
             </div>
           </button>

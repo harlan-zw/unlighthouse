@@ -1,6 +1,6 @@
 import { useIntervalFn } from '@vueuse/core'
 
-// Owns the backend health-pulse that the sidebar chrome and the compare layout
+// Owns the backend health-pulse that the app shell and the agents page
 // both render. Exposes optional root/site hints when provided by the host.
 const HEALTH_POLL_MS = 5_000
 

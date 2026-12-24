@@ -49,7 +49,7 @@ const dsComponentBanSelectors = [
   })),
   {
     selector: `VElement[rawName='UiCard'] > VStartTag > VAttribute[key.name='variant'][value.value='surface']`,
-    message: 'Avoid <UiCard variant="surface">: default <UiCard> lifts to L1 (--ui-card-bg) on Warm Chalk and Warm Obsidian.',
+    message: 'Avoid <UiCard variant="surface">: default <UiCard> lifts to L1 (--ui-card-bg) on White and Warm Obsidian.',
   },
   {
     selector: `VElement[rawName='UiCard'] > VStartTag:has(VAttribute[key.name='aria-label'], VAttribute[directive=true][key.name.name='bind'][key.argument.name='aria-label']):not(:has(VAttribute[key.name='role'], VAttribute[directive=true][key.name.name='bind'][key.argument.name='role']))`,

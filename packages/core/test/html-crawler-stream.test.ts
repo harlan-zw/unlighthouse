@@ -100,6 +100,78 @@ describe('hTML crawler', () => {
     finally { await site.close() }
   })
 
+  it('reads links from a start page outside the route policy without using up maxRoutes', async () => {
+    const site = await fixture({
+      '/': '<a href="/docs">Docs</a><a href="/blog">Blog</a>',
+      '/docs': '<a href="/docs/intro">Intro</a><a href="/">Home</a>',
+      '/docs/intro': '<p>Intro</p>',
+    })
+    const allows = (url: string) => new URL(url).pathname.startsWith('/docs')
+    const run = async (noFollow: boolean) => {
+      const audits: string[] = []
+      for await (const _event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        startUrl: site.origin,
+        allows,
+        noFollow,
+        maxRoutes: 2,
+        audit: async (url) => {
+          if (allows(url))
+            audits.push(new URL(url).pathname)
+        },
+      })) { /* Drain. */ }
+      return audits
+    }
+    try {
+      expect(await run(false)).toEqual(['/docs', '/docs/intro'])
+      expect(site.requests).toEqual(['/', '/docs', '/docs/intro'])
+      expect(await run(true)).toEqual([])
+      expect(site.requests).toHaveLength(3)
+    }
+    finally { await site.close() }
+  })
+
+  it.each([
+    {
+      name: 'counts an allowed redirect target toward maxRoutes',
+      home: {
+        status: 302,
+        headers: { location: '/docs' },
+      },
+      audits: ['/docs'],
+      skipped: [],
+    },
+    {
+      name: 'skips a start page that fails',
+      home: { status: 404 },
+      audits: [],
+      skipped: ['/'],
+    },
+  ])('$name', async ({ home, audits, skipped }) => {
+    const site = await fixture({
+      '/': home,
+      '/docs': '<a href="/docs/intro">Intro</a>',
+      '/docs/intro': '<p>Intro</p>',
+    })
+    const audited: string[] = []
+    const events: Array<{ type: string, path: string }> = []
+    try {
+      for await (const event of htmlCrawler().run({
+        seeds: seedsFor([site.origin]),
+        startUrl: site.origin,
+        allows: url => new URL(url).pathname.startsWith('/docs'),
+        maxRoutes: 1,
+        audit: async (url) => { audited.push(new URL(url).pathname) },
+      })) {
+        if (event.type === 'url-skipped' || event.type === 'url-failed')
+          events.push({ type: event.type, path: new URL(event.url).pathname })
+      }
+      expect(audited).toEqual(audits)
+      expect(events).toEqual(skipped.map(path => ({ type: 'url-skipped', path })))
+    }
+    finally { await site.close() }
+  })
+
   it('discovers canonical and x-default targets while skipping localized duplicate audits', async () => {
     const site = await fixture({
       '/': '<a href="/fr">French</a>',

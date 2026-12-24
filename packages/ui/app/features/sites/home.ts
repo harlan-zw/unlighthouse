@@ -1,8 +1,11 @@
-import type { Category } from '@unlighthouse/contracts'
+import type { Category, ScanId } from '@unlighthouse/contracts'
 import type { Site } from '~/features/sites/registry'
 import type { ScanRow } from '~/features/sites/scan-pairs'
-import { computed } from 'vue'
+import type { CategoryDrop } from '~/features/sites/site-drops'
+import { computed, watch } from 'vue'
 import { scanLinkPath } from '~/features/scan/scan-links'
+import { isActiveScanStatus } from '~/features/sites/landing'
+import { categoryDrops, comparableScans } from '~/features/sites/site-drops'
 import { originOf as parseOrigin } from '~/features/sites/site-url'
 import { useScanStore } from '~/stores/scan'
 import { siteSlug } from '~/utils/site'
@@ -22,11 +25,13 @@ interface SiteHomeRowData {
   slug: string
   url: string
   group: string | null
-  avg: number | null
   cats: Partial<Record<Category, number>>
-  series: number[]
+  drops: CategoryDrop[]
+  /** The latest full scan and the one its issues are compared with. */
+  issueScans: { scanId: ScanId, baseScanId?: ScanId } | null
   lastAt: string | null
-  scanCount: number
+  /** State of the newest scan when it has no results to show. */
+  pending: 'running' | 'paused' | 'failed' | 'empty' | null
   latestScanId: string | null
 }
 
@@ -44,33 +49,56 @@ function originOf(url: string): string {
 }
 
 function completedScans(scans: ScanRow[]): ScanRow[] {
-  return scans.filter(scan => scan.summary && (scan.summary.completed ?? 0) > 0)
+  // A running scan writes a partial summary. Keep the last full result until it ends.
+  return scans.filter(scan => !isActiveScanStatus(scan.status) && scan.status !== 'paused' && (scan.summary?.completed ?? 0) > 0)
+}
+
+function pendingState(scan: ScanRow | null): SiteHomeRowData['pending'] {
+  if (scan?.status === 'paused')
+    return 'paused'
+  if (scan?.status === 'error')
+    return 'failed'
+  if (isActiveScanStatus(scan?.status))
+    return 'running'
+  return scan?.status === 'complete' && !scan.summary?.completed
+    ? 'empty'
+    : null
 }
 
 function buildRow(input: SiteHomeInput, scans: ScanRow[]): SiteHomeRow {
   const completed = completedScans(scans)
-  const latest = completed[0] ?? null
-  const series = [...completed].reverse().slice(-12).map(scan => Math.round((scan.summary?.scoreAverage ?? 0) * 100))
+  // A cancelled scan holds part of the site. Use it only when nothing finished.
+  const latest = completed.find(scan => scan.status === 'complete') ?? completed[0] ?? null
+  const newest = scans[0] ?? null
+  const comparable = comparableScans(scans)
   const data: SiteHomeRowData = {
     key: input.site?.id ?? originOf(input.url),
     name: input.name,
     slug: siteSlug(input.url),
     url: input.url,
     group: input.group,
-    avg: latest?.summary?.scoreAverage ?? null,
     cats: latest?.summary?.scoresByCategory ?? {},
-    series,
-    lastAt: latest?.startedAt ?? null,
-    scanCount: completed.length,
-    latestScanId: latest?.scanId ?? scans[0]?.scanId ?? null,
+    drops: categoryDrops(scans),
+    issueScans: comparable[0]
+      ? { scanId: comparable[0].scanId, baseScanId: comparable[1]?.scanId }
+      : null,
+    lastAt: (pendingState(newest)
+      ? newest
+      : latest)?.startedAt ?? null,
+    pending: pendingState(newest),
+    latestScanId: (pendingState(newest)
+      ? newest
+      : latest ?? newest)?.scanId ?? null,
   }
   return input.registered
     ? { ...data, registered: true, site: input.site }
     : { ...data, registered: false, site: null }
 }
 
-export function useSitesHome() {
-  const router = useRouter()
+/** The most scans one count request accepts. */
+const MAX_COUNTED_SCANS = 200
+
+export function useSitesHome({ withIssues = false }: { withIssues?: boolean } = {}) {
   const store = useScanStore()
 
   const { data: histResp, status: historyStatus, error: historyError, refresh: refreshHistory } = useApiQuery(
@@ -78,6 +106,12 @@ export function useSitesHome() {
     () => ({ page: 1, pageSize: 200 }),
   )
   const { data: sitesData, error: sitesError, refresh: refreshSites } = useApiQuery('sites.list', () => ({}))
+
+  // This page can stay open through a whole scan, so follow the live one.
+  watch(() => [store.scanId, store.status] as const, ([id], [previousId]) => {
+    if (id || previousId)
+      void refreshHistory()
+  })
 
   const allScans = computed(() => histResp.value?.items ?? [])
 
@@ -135,41 +169,47 @@ export function useSitesHome() {
     ]
   })
 
-  const isEmpty = computed(() => historyStatus.value !== 'pending' && !rows.value.length && !store.isActive)
-
-  const activeScan = computed(() => ({
-    isActive: store.isActive,
-    site: store.site,
-    scanId: store.scanId,
-    scanned: store.scanned,
-    total: store.total,
-    percent: store.percent,
-  }))
-
-  function openActiveScan() {
-    if (!store.scanId)
-      return
-    router.push(scanLinkPath(encodeURIComponent(siteSlug(store.site || '')), store.scanId))
+  // Counts arrive after the list, and the list never waits for them.
+  const issueScans = computed(() => rows.value.flatMap(row => row.issueScans ?? []).slice(0, MAX_COUNTED_SCANS))
+  const { data: issueCounts } = useApiQuery('pack.issueCounts', () => ({ scans: issueScans.value }), {
+    enabled: computed(() => withIssues && issueScans.value.length > 0),
+  })
+  const countByScan = computed(() => new Map(issueCounts.value?.counts.map(count => [count.scanId, count])))
+  function issuesOf(row: SiteHomeRow) {
+    return row.issueScans
+      ? countByScan.value.get(row.issueScans.scanId) ?? null
+      : null
   }
 
-  function openSite(row: SiteHomeRow) {
+  const isLoading = computed(() => historyStatus.value === 'pending' && !rows.value.length)
+  const droppedRows = computed(() => rows.value.filter(row => row.drops.length))
+  const steadyRows = computed(() => rows.value.filter(row => !row.drops.length))
+
+  /** Percent of the live scan when it belongs to this site. */
+  function livePercent(row: SiteHomeRow): number | null {
+    return (store.isActive || store.status === 'paused') && store.site && originOf(store.site) === originOf(row.url)
+      ? store.percent
+      : null
+  }
+
+  function siteLink(row: SiteHomeRow): string {
     const encodedSlug = encodeURIComponent(row.slug)
-    if (row.latestScanId)
-      router.push(scanLinkPath(encodedSlug, row.latestScanId))
-    else
-      router.push(`/sites/${encodedSlug}`)
+    return row.latestScanId
+      ? scanLinkPath(encodedSlug, row.latestScanId)
+      : `/sites/${encodedSlug}`
   }
 
   return {
-    historyStatus,
+    isLoading,
     historyError,
     sitesError,
     refreshHistory,
     refreshSites,
     rows,
-    isEmpty,
-    activeScan,
-    openActiveScan,
-    openSite,
+    droppedRows,
+    steadyRows,
+    issuesOf,
+    livePercent,
+    siteLink,
   }
 }

@@ -66,6 +66,8 @@ function buildSingle(p: AuditorProviderConfig, opts: ResolveAuditorOptions): Aud
       const flags = rawFlags && typeof rawFlags === 'object'
         ? rawFlags as Record<string, unknown>
         : undefined
+      if (Array.isArray(flags?.plugins) && flags.plugins.length > 0)
+        logger?.warn?.('The riplh auditor does not run Lighthouse plugins. Use --auditor local to run lighthouseOptions.plugins.')
       const indexedDb = resolveIndexedDbSeed(opts.config.indexedDb)
       return createRiplhAuditor({
         layer: p.layer,
