@@ -37,7 +37,7 @@ Use `defineUnlighthouseConfig` from `unlighthouse/config` for typed project conf
 | `scanner.device` | Mobile or desktop for a single-device config. |
 | `scanner.samples` | Audit repetitions, from 1 to 10. Keeps the median run. |
 | `scanner.perfConcurrency` | Serial performance audits by default, or parallel audits with contended scores. |
-| `scanner.include` and `scanner.exclude` | URL path filters. |
+| `scanner.include` and `scanner.exclude` | URL path filters. `exclude` wins when a path matches both. |
 | `scanner.maxRoutes` | Maximum route count. |
 | `scanner.mode` | Site scan or single-page scan. |
 | `scanner.crawler` | Stop following links when false. |

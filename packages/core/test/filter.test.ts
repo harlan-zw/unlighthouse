@@ -72,6 +72,18 @@ describe('createFilter', () => {
     })
   })
 
+  it('applies exclude to paths that also match include', () => {
+    const f = createFilter({
+      include: ['/docs'],
+      exclude: ['/docs/private', /\/draft$/],
+    })
+    expect(f('/docs/intro')).toBe(true)
+    expect(f('/docs/private')).toBe(false)
+    expect(f('/docs/private/keys')).toBe(false)
+    expect(f('/docs/intro/draft')).toBe(false)
+    expect(f('/blog')).toBe(false)
+  })
+
   it('supports RegExp rules', () => {
     const f = createFilter({
       include: [/^\/products\//],

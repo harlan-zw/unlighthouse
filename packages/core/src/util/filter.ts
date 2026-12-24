@@ -44,10 +44,9 @@ export function createFilter(options: CreateFilterOptions = {}): (path: string) 
     return () => true
 
   return function (path: string): boolean {
-    // check include first
     for (const v of [
-      { rules: include, result: true },
       { rules: exclude, result: false },
+      { rules: include, result: true },
     ]) {
       const regexRules = v.rules.filter((rule): rule is RegExp => rule instanceof RegExp)
       if (regexRules.some(r => r.test(path)))
