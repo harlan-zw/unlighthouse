@@ -33,13 +33,13 @@ Unlighthouse includes smart defaults for large sites. Understanding these helps 
 
 These defaults optimize scanning for sites with thousands of pages:
 
-- [ignoreI18nPages](/api-doc/config#scanner-ignorei18npages) enabled
-- [maxRoutes](/api-doc/config#scanner-maxroutes) set to 200
-- [skipJavascript](/api-doc/config#scanner-skipjavascript) enabled
-- [samples](/api-doc/config#scanner-samples) set to 1
-- [throttling](/api-doc/config#scanner-throttle) enabled, except for local sites
-- [crawler](/api-doc/config#scanner-crawler) enabled
-- [dynamicSampling](/api-doc/config#scanner-dynamicsampling) set to 8
+- [ignoreI18nPages](/api-doc/config#scannerignorei18npages) enabled
+- [maxRoutes](/api-doc/config#scannermaxroutes) set to 200
+- [skipJavascript](/api-doc/config#scannerskipjavascript) enabled
+- [samples](/api-doc/config#scannersamples) set to 1
+- [throttling](/api-doc/config#scannerthrottle) enabled, except for local sites
+- [crawler](/api-doc/config#scannercrawler) enabled
+- [dynamicSampling](/api-doc/config#scannerdynamicsampling) set to 8
 
 For example, when scanning a blog with thousands of posts, it may be redundant to scan every single blog post, as the
 DOM is very similar. Using the configuration we can select exactly how many posts should be scanned.
