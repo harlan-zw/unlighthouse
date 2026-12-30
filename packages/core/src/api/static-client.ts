@@ -22,7 +22,7 @@ import type { CommandName } from '@unlighthouse/contracts/commands'
 import type { UnlighthouseConfig } from '@unlighthouse/contracts/config'
 import type { HookMap } from '@unlighthouse/contracts/hooks'
 import type { Pack } from '@unlighthouse/contracts/packs'
-import type { BlobStore, SiteRecord, Storage } from '@unlighthouse/contracts/ports'
+import type { BlobStore, SiteInsert, Storage, StoredSiteId } from '@unlighthouse/contracts/ports'
 import type { Device, ScanRoute } from '@unlighthouse/contracts/types/atoms'
 import type { PackRegistry } from '../packs/index'
 import type { HandlerCtx } from './handlers'
@@ -192,7 +192,7 @@ export async function buildStaticSnapshot(opts: {
   }
 
   const allSites = await storage.sites.list()
-  let sites: SiteRecord[]
+  let sites: SiteInsert[]
   if (scan) {
     const scanOrigin = originOf(scan.site)
     const matchingSites = allSites.filter(site => originOf(site.url) === scanOrigin)
@@ -349,12 +349,13 @@ function createStaticBlobStore(
   }
 }
 
-function seedStorage(snapshot: StaticSnapshot, fetchBlob?: StaticBlobFetcher): Storage {
-  const storage = memoryStorage()
-  storage.blobs = createStaticBlobStore(storage.blobs, snapshot, fetchBlob)
+async function seedStorage(storage: Storage, snapshot: StaticSnapshot): Promise<void> {
+  const siteIds = new Map<string, StoredSiteId>()
+  for (const site of snapshot.sites)
+    siteIds.set(site.id, (await storage.sites.ensure(site)).id)
 
   for (const scan of snapshot.scans)
-    void storage.scans.create(scan)
+    await storage.scans.create({ ...scan, siteId: siteIds.get(scan.siteId ?? '') ?? null })
 
   // Group rows by (scanId, device) for putBatch; all artifact keys ride through
   // unchanged so an offline snapshot points at the blobs it actually contains.
@@ -368,16 +369,11 @@ function seedStorage(snapshot: StaticSnapshot, fetchBlob?: StaticBlobFetcher): S
   for (const [k, rows] of byScanDevice) {
     const [scanId, device] = k.split('::')
     if ((device === 'mobile' || device === 'desktop') && scanId)
-      void storage.routes.putBatch(parseScanId(scanId), device, rows)
+      await storage.routes.putBatch(parseScanId(scanId), device, rows)
   }
 
   for (const run of snapshot.packRuns)
-    void storage.packRuns.put(run)
-
-  for (const site of snapshot.sites)
-    void storage.sites.create(site)
-
-  return storage
+    await storage.packRuns.put(run)
 }
 
 function createStaticHandlerCtx(
@@ -465,7 +461,9 @@ export function createStaticClient(
   snapshot: StaticSnapshot,
   opts?: { packs?: PackRegistry, fetchBlob?: StaticBlobFetcher },
 ): UnlighthouseClient {
-  const storage = seedStorage(snapshot, opts?.fetchBlob)
+  const storage = memoryStorage()
+  storage.blobs = createStaticBlobStore(storage.blobs, snapshot, opts?.fetchBlob)
+  let seeded: Promise<void> | undefined
   const handlers = createHandlers()
   const executor = createCommandExecutor({ handlers })
   const packRegistry = buildStaticPackRegistry(snapshot, opts?.packs)
@@ -492,6 +490,7 @@ export function createStaticClient(
         throw new Error(WRITE_REJECT_MESSAGE)
       if (!handler || typeof handler.run !== 'function')
         throw new Error(`${name}: not available in a static report`)
+      await (seeded ??= seedStorage(storage, snapshot))
       const output = await executor.execute(name, input ?? {}, ctx)
       return cmd.output.parse(output)
     }

@@ -151,6 +151,35 @@ export default typegen(antfu({
       },
     ],
   },
+}, {
+  // The database file holds the scan history. Code that opens or upgrades it may
+  // rename the file, and may never delete it.
+  name: 'unlighthouse/keep-scan-history',
+  files: ['packages/unlighthouse/src/cli/storage-init.ts', 'packages/core/src/storage/**/*.ts'],
+  rules: {
+    'no-restricted-imports': [
+      'error',
+      {
+        paths: [
+          'fs',
+          'node:fs',
+          'fs/promises',
+          'node:fs/promises',
+        ].map(name => ({
+          name,
+          importNames: [
+            'default',
+            'promises',
+            'rm',
+            'rmSync',
+            'unlink',
+            'unlinkSync',
+          ],
+          message: 'Storage code never deletes the scan history. Rename the file instead (setAsideDatabase).',
+        })),
+      },
+    ],
+  },
 }), {
   dtsPath: fileURLToPath(new URL('eslint-typegen.d.ts', import.meta.url)),
 })

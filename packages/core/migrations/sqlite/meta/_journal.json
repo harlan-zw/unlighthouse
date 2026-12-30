@@ -50,6 +50,13 @@
       "when": 1797167327762,
       "tag": "0006_tiny_morg",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798588800000,
+      "tag": "0007_storage_integrity",
+      "breakpoints": true
     }
   ]
 }

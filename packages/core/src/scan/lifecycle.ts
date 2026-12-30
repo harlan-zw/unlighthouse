@@ -16,7 +16,7 @@ import type { LighthouseResult } from '../report/types'
 import type { EmitFn } from './route-audit'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { normaliseDeviceMatrix, parseUrl } from '@unlighthouse/contracts/types/atoms'
-import { deriveSiteId, deriveSiteName, siteOrigin } from '../util/site'
+import { ensureSite } from '../util/site'
 import { aggregateScores, finalizeScan, nowIso, toStructuredError } from './route-audit'
 
 export interface ScanLifecycleContext {
@@ -114,33 +114,14 @@ export function createScanLifecycle(options: CreateScanLifecycleOptions): ScanLi
       return
 
     const siteUrl = parseUrl(scan.site)
-    let siteId: string | null = null
-    try {
-      siteId = deriveSiteId(scan.site)
-      if (!await storage.sites.get(siteId)) {
-        try {
-          await storage.sites.create({
-            id: siteId,
-            name: deriveSiteName(scan.site),
-            url: siteOrigin(scan.site),
-            group: null,
-            createdAt: nowIso(),
-          })
-        }
-        catch (error) {
-          logOperationalWarn('scan.site_create_failed', error, { scanId, siteId, site: scan.site }, logger)
-          siteId = null
-        }
-      }
-    }
-    catch (error) {
+    const siteRecord = await ensureSite(storage.sites, scan.site).catch((error) => {
       logOperationalWarn('scan.site_association_failed', error, { scanId, site: scan.site }, logger)
-      siteId = null
-    }
+      return null
+    })
 
     await storage.scans.create({
       scanId,
-      siteId,
+      siteId: siteRecord?.id ?? null,
       site: siteUrl,
       mode: scan.mode,
       device: devices[0],

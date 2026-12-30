@@ -1,17 +1,13 @@
-// Runtime migrations for sqlite databases that pre-date a schema bump.
-// `INIT_SQL_STATEMENTS` covers fresh databases via `CREATE TABLE IF NOT
-// EXISTS`, but that's a no-op against existing tables — so anything that
-// adds a column, rewrites a primary key, etc., needs an explicit upgrade
-// path. This module owns that path.
+// Runtime upgrade for a local SQLite database that an older version wrote.
 //
-// Each migration is a pair of functions:
-//   - `needs(db)` checks the db's current state. Cheap. Idempotent.
-//   - `apply(db)` performs the migration inside a transaction. Throws on
-//     real corruption; never on "already migrated."
+// `INIT_SQL_STATEMENTS` is the only list of tables, indexes, and added columns.
+// The upgrade compares the file with that list, so a new column needs one ALTER
+// there and nothing here. `MIGRATIONS` holds what a list of names cannot say.
 //
-// Run all of them in order at boot. Adding a new schema bump means
-// appending one entry; old entries stay so an ancient database can
-// catch up through every intermediate version.
+// The whole upgrade is one transaction. After a crash, a lock, or a full disk
+// the file holds the old schema with every row, and the next open tries again.
+
+import { INIT_SQL_STATEMENTS } from './init-sql'
 
 export interface SqliteMigrationDatabase {
   exec: (sql: string) => unknown
@@ -21,179 +17,235 @@ export interface SqliteMigrationDatabase {
   }
 }
 
-/** Run synchronous SQL work atomically, without a native package dependency. */
+/**
+ * Run synchronous SQL work atomically, without a native package dependency.
+ * It takes the write lock first. A deferred transaction that reads and then
+ * writes fails at once when another process wrote in between.
+ */
 export function runSqliteTransaction<T>(db: Pick<SqliteMigrationDatabase, 'exec'>, operation: () => T): T {
-  db.exec('BEGIN')
+  db.exec('BEGIN IMMEDIATE')
   try {
     const result = operation()
     db.exec('COMMIT')
     return result
   }
   catch (error) {
-    db.exec('ROLLBACK')
+    try {
+      db.exec('ROLLBACK')
+    }
+    catch {
+      // SQLite rolls back by itself after a full disk or an I/O error, and then
+      // refuses this ROLLBACK. The first error is the one that says why.
+    }
     throw error
   }
+}
+
+function columnsOf(db: SqliteMigrationDatabase, table: string): string[] {
+  const rows = db.prepare(`PRAGMA table_info(\`${table}\`)`).all() as Array<{ name: string }>
+  return rows.map(row => row.name.toLowerCase())
+}
+
+type InitStatement
+  = | { adds: 'object', name: string, sql: string }
+    | { adds: 'column', table: string, column: string, sql: string }
+
+function parseInitStatement(sql: string): InitStatement {
+  const object = /^CREATE (?:TABLE|INDEX) IF NOT EXISTS `(\w+)`/.exec(sql)
+  if (object)
+    return { adds: 'object', name: object[1]!, sql }
+  const column = /^ALTER TABLE `(\w+)` ADD COLUMN `(\w+)`/.exec(sql)
+  if (column) {
+    return {
+      adds: 'column',
+      table: column[1]!,
+      column: column[2]!,
+      sql,
+    }
+  }
+  throw new Error(`The schema upgrade cannot check this statement in INIT_SQL_STATEMENTS: ${sql}`)
 }
 
 interface Migration {
   /** Stable name for logging. */
   id: string
-  /** True if the migration should run against this db. */
+  /** `schema` runs before the missing tables and columns are added, `data` after. */
+  phase: 'schema' | 'data'
+  /** True if the migration should run against this db. Read only. */
   needs: (db: SqliteMigrationDatabase) => boolean
-  /** Apply the change. Wrap in a transaction. */
+  /** Apply the change. The caller owns the transaction. */
   apply: (db: SqliteMigrationDatabase) => void
 }
 
-// SQLite has no `IF NOT EXISTS` for ALTER and no first-class column
-// metadata — but `PRAGMA table_info(<table>)` returns one row per
-// column. Cheap, no transaction needed, returns [] for non-existent
-// tables.
-function hasColumn(db: SqliteMigrationDatabase, table: string, column: string): boolean {
-  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
-  return rows.some(r => r.name === column)
+// The rows that a deleted parent leaves behind on a connection that does not
+// enforce foreign keys. `migrations/sqlite/0007_storage_integrity.sql` holds the
+// same rules for D1. Comparisons come before their diffs. A row with no parent
+// at all is valid, and `NULL NOT IN` an empty table is true, so test for NULL.
+function orphan(column: string, parent: string, key: string) {
+  return `(\`${column}\` IS NOT NULL AND \`${column}\` NOT IN (SELECT \`${key}\` FROM \`${parent}\`))`
 }
-
-function tableExists(db: SqliteMigrationDatabase, table: string): boolean {
-  const row = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(table)
-  return row != null
-}
+const UNKNOWN_SITE = orphan('site_id', 'sites', 'id')
+const DELETED_SCAN = orphan('scan_id', 'scans', 'scan_id')
+const ORPHAN_ROWS: ReadonlyArray<readonly [table: string, condition: string]> = [
+  ['comparisons', `${orphan('base_scan_id', 'scans', 'scan_id')} OR ${orphan('current_scan_id', 'scans', 'scan_id')}`],
+  [
+    'comparison_diffs',
+    orphan('comparison_id', 'comparisons', 'id'),
+  ],
+  ['scan_routes', DELETED_SCAN],
+  ['pack_runs', DELETED_SCAN],
+  ['assertions', DELETED_SCAN],
+  ['scan_crux', DELETED_SCAN],
+]
 
 const MIGRATIONS: Migration[] = [
-  // D-029 — scan_routes PK widens from (scan_id, url) to
-  // (scan_id, url, device). SQLite can't widen a PK in place; we rebuild
-  // the table and copy rows over with device='mobile' (the historical
-  // default for single-device scans). foreign_keys is briefly disabled so
-  // the dependent aggregation tables don't reject the rename mid-flight.
+  // D-029: the scan_routes key widens from (scan_id, url) to (scan_id, url,
+  // device). SQLite cannot widen a key in place, so rebuild the table. The
+  // column default gives each old row device='mobile'.
   {
     id: 'd029-scan-routes-device-column',
-    needs: db => tableExists(db, 'scan_routes') && !hasColumn(db, 'scan_routes', 'device'),
+    phase: 'schema',
+    needs: (db) => {
+      const columns = columnsOf(db, 'scan_routes')
+      return columns.length > 0 && !columns.includes('device')
+    },
     apply: (db) => {
-      db.exec('PRAGMA foreign_keys = OFF')
-      try {
-        runSqliteTransaction(db, () => {
-          db.exec(`ALTER TABLE scan_routes RENAME TO scan_routes_d029_old`)
-          db.exec(`
-            CREATE TABLE scan_routes (
-              scan_id text NOT NULL,
-              url text NOT NULL,
-              device text NOT NULL DEFAULT 'mobile',
-              path text NOT NULL,
-              route_name text,
-              score_performance real,
-              score_accessibility real,
-              score_seo real,
-              score_best_practices real,
-              lcp real,
-              cls real,
-              inp real,
-              fcp real,
-              ttfb real,
-              tbt real,
-              si real,
-              lighthouse_version text NOT NULL,
-              captured_at text NOT NULL,
-              lhr_blob_key text NOT NULL,
-              report_blob_key text,
-              PRIMARY KEY (scan_id, url, device),
-              FOREIGN KEY (scan_id) REFERENCES scans(scan_id) ON DELETE cascade
-            )
-          `)
-          db.exec(`
-            INSERT INTO scan_routes (
-              scan_id, url, device, path, route_name,
-              score_performance, score_accessibility, score_seo, score_best_practices,
-              lcp, cls, inp, fcp, ttfb, tbt, si,
-              lighthouse_version, captured_at, lhr_blob_key, report_blob_key
-            )
-            SELECT
-              scan_id, url, 'mobile', path, route_name,
-              score_performance, score_accessibility, score_seo, score_best_practices,
-              lcp, cls, inp, fcp, ttfb, tbt, si,
-              lighthouse_version, captured_at, lhr_blob_key, report_blob_key
-            FROM scan_routes_d029_old
-          `)
-          db.exec(`DROP TABLE scan_routes_d029_old`)
-          db.exec(`CREATE INDEX IF NOT EXISTS idx_scan_routes_scan_id ON scan_routes (scan_id)`)
-        })
+      db.exec('ALTER TABLE `scan_routes` RENAME TO `scan_routes_d029_old`')
+      for (const statement of INIT_SQL_STATEMENTS.map(parseInitStatement)) {
+        if (statement.adds === 'object' && statement.name === 'scan_routes')
+          db.exec(statement.sql)
       }
-      finally {
-        db.exec('PRAGMA foreign_keys = ON')
-      }
+      const added = columnsOf(db, 'scan_routes')
+      const shared = columnsOf(db, 'scan_routes_d029_old').filter(column => added.includes(column)).join(', ')
+      db.exec(`INSERT INTO \`scan_routes\` (${shared}) SELECT ${shared} FROM \`scan_routes_d029_old\``)
+      db.exec('DROP TABLE `scan_routes_d029_old`')
+    },
+  },
+  {
+    id: 'orphan-rows',
+    phase: 'data',
+    needs: (db) => {
+      const found = (table: string, condition: string) =>
+        db.prepare(`SELECT 1 FROM \`${table}\` WHERE ${condition} LIMIT 1`).get() !== undefined
+      return found('scans', UNKNOWN_SITE) || ORPHAN_ROWS.some(([table, condition]) => found(table, condition))
+    },
+    apply: (db) => {
+      db.exec(`UPDATE \`scans\` SET \`site_id\` = NULL WHERE ${UNKNOWN_SITE}`)
+      for (const [table, condition] of ORPHAN_ROWS)
+        db.exec(`DELETE FROM \`${table}\` WHERE ${condition}`)
     },
   },
 ]
 
-// Columns added additively over the schema's life. INIT_SQL_STATEMENTS also
-// carries ALTERs for these, but those run blind (errors swallowed) and a stale
-// build or a forgotten ALTER can leave an existing DB missing one — which then
-// crashes at INSERT time with a cryptic "table X has no column named Y"
-// mid-scan. This list is the authoritative guard: checked (only ALTER when
-// missing) and verified afterwards, so drift is healed loudly or escalated to
-// a reset rather than surfacing as a runtime crash.
-const ADDITIVE_COLUMNS: Array<{ table: string, column: string, ddl: string }> = [
-  { table: 'scans', column: 'mode', ddl: 'ALTER TABLE `scans` ADD COLUMN `mode` text DEFAULT \'site\'' },
-  { table: 'scans', column: 'site_id', ddl: 'ALTER TABLE `scans` ADD COLUMN `site_id` text REFERENCES `sites`(`id`) ON DELETE SET NULL' },
-  { table: 'scan_routes', column: 'score_agentic_browsing', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `score_agentic_browsing` real' },
-  { table: 'scan_routes', column: 'auditor', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `auditor` text' },
-  { table: 'scan_routes', column: 'execution_layer', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `execution_layer` text' },
-  { table: 'scan_routes', column: 'timing_ms', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `timing_ms` real' },
-  { table: 'scan_routes', column: 'warnings_count', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `warnings_count` integer' },
-  { table: 'scan_routes', column: 'has_runtime_error', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `has_runtime_error` integer' },
-  { table: 'scan_routes', column: 'report_blob_key', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `report_blob_key` text' },
-  { table: 'scan_routes', column: 'screenshot_blob_key', ddl: 'ALTER TABLE `scan_routes` ADD COLUMN `screenshot_blob_key` text' },
-  { table: 'comparison_diffs', column: 'device', ddl: 'ALTER TABLE `comparison_diffs` ADD COLUMN `device` text NOT NULL DEFAULT \'mobile\'' },
-]
-
-export interface EnsureSchemaOptions {
-  /** Called when a missing column is added. */
-  onAdd?: (col: string) => void
-  /** Called when a column couldn't be added (will trigger a reset upstream). */
-  onUnhealable?: (col: string, err: string) => void
+/** The names of the tables, indexes, and columns that the file does not have. */
+function missingSchema(db: SqliteMigrationDatabase): string[] {
+  const objects = new Set((db.prepare('SELECT name FROM sqlite_master').all() as Array<{ name: string }>).map(row => row.name))
+  return INIT_SQL_STATEMENTS.map(parseInitStatement).flatMap((statement) => {
+    if (statement.adds === 'object') {
+      return objects.has(statement.name)
+        ? []
+        : [statement.name]
+    }
+    // A table that does not exist yet gets the column from its CREATE TABLE.
+    return !objects.has(statement.table) || columnsOf(db, statement.table).includes(statement.column)
+      ? []
+      : [`${statement.table}.${statement.column}`]
+  })
 }
 
-/**
- * Verify the additive columns exist; add any that are missing. Returns the
- * columns that are STILL missing afterwards (an ALTER threw) — the caller
- * treats a non-empty result as an irreparably-stale DB and recreates it.
- * Idempotent + cheap (a PRAGMA per column), safe on every boot.
- */
-export function ensureSchema(db: SqliteMigrationDatabase, opts: EnsureSchemaOptions = {}): string[] {
-  const stillMissing: string[] = []
-  for (const { table, column, ddl } of ADDITIVE_COLUMNS) {
-    if (!tableExists(db, table))
-      continue
-    if (hasColumn(db, table, column))
-      continue
-    try {
-      db.exec(ddl)
-      opts.onAdd?.(`${table}.${column}`)
-    }
-    catch (_err) {
-      // fall through to the post-check
-    }
-    if (!hasColumn(db, table, column)) {
-      stillMissing.push(`${table}.${column}`)
-      opts.onUnhealable?.(`${table}.${column}`, 'ALTER did not add the column')
+function applyUpgrade(db: SqliteMigrationDatabase): string[] {
+  const applied: string[] = []
+  const migrate = (phase: Migration['phase']) => {
+    for (const migration of MIGRATIONS) {
+      if (migration.phase !== phase || !migration.needs(db))
+        continue
+      migration.apply(db)
+      applied.push(migration.id)
     }
   }
-  return stillMissing
+
+  migrate('schema')
+  applied.push(...missingSchema(db))
+  for (const statement of INIT_SQL_STATEMENTS.map(parseInitStatement)) {
+    if (statement.adds === 'object' || !columnsOf(db, statement.table).includes(statement.column))
+      db.exec(statement.sql)
+  }
+  migrate('data')
+  return applied
 }
 
-interface ApplyMigrationsOptions {
-  /** Called with each migration's id once it applies. Useful for logging. */
-  onApply?: (id: string) => void
+declare const proven: unique symbol
+
+/**
+ * Proof that no retry can upgrade this file: SQLite refused a schema statement
+ * because of what the file holds. Only `upgradeSqliteSchema` can make one, and
+ * a host needs one before it may put the file aside.
+ */
+export interface UnhealableSchema {
+  readonly message: string
+  readonly [proven]: true
+}
+
+export type SchemaUpgrade
+  /** The file has the current schema. `applied` names what changed. */
+  = | { _tag: 'current', applied: string[] }
+  /** The upgrade did not run. The file is as it was, and nothing shows that it is bad. */
+    | { _tag: 'blocked', cause: unknown }
+    | { _tag: 'unhealable', proof: UnhealableSchema }
+
+const SQLITE_ERROR = 1
+
+/**
+ * SQLite reports a statement that does not fit the schema as SQLITE_ERROR. A
+ * lock, a read-only file, a full disk, and an I/O error have their own codes.
+ * An error with no code proves nothing.
+ */
+function isSchemaError(error: unknown): error is Error {
+  return error instanceof Error
+    && 'errcode' in error
+    && typeof error.errcode === 'number'
+    && (error.errcode & 0xFF) === SQLITE_ERROR
+}
+
+function upgrade(db: SqliteMigrationDatabase): SchemaUpgrade {
+  try {
+    if (missingSchema(db).length === 0 && !MIGRATIONS.some(migration => migration.needs(db)))
+      return { _tag: 'current', applied: [] }
+    // A table rebuild and a cleanup work on rows whose parent is missing.
+    // SQLite ignores this PRAGMA inside a transaction.
+    db.exec('PRAGMA foreign_keys = OFF')
+  }
+  catch (cause) {
+    return { _tag: 'blocked', cause }
+  }
+  try {
+    return {
+      _tag: 'current',
+      applied: runSqliteTransaction(db, () => applyUpgrade(db)),
+    }
+  }
+  catch (cause) {
+    return isSchemaError(cause)
+      ? {
+          _tag: 'unhealable',
+          proof: { message: cause.message } as UnhealableSchema,
+        }
+      : { _tag: 'blocked', cause }
+  }
 }
 
 /**
- * Run every applicable migration against `db` in order. Cheap on the
- * already-current case (each `needs` check is a single PRAGMA / sqlite_master
- * lookup) so it's safe to call on every host boot.
+ * Bring a local SQLite database to the current schema and remove rows whose
+ * parent is gone. A current file is only read, so this is safe on every open.
+ *
+ * Every delete in the repositories relies on cascades, so the connection always
+ * leaves here with foreign keys on, whatever the driver starts with.
  */
-export function applyMigrations(db: SqliteMigrationDatabase, opts: ApplyMigrationsOptions = {}): void {
-  for (const m of MIGRATIONS) {
-    if (!m.needs(db))
-      continue
-    m.apply(db)
-    opts.onApply?.(m.id)
+export function upgradeSqliteSchema(db: SqliteMigrationDatabase): SchemaUpgrade {
+  try {
+    return upgrade(db)
+  }
+  finally {
+    db.exec('PRAGMA foreign_keys = ON')
   }
 }

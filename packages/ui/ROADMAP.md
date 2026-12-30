@@ -52,7 +52,7 @@ Deleted: `/history`, `/sites` (management merges into `/`), `/compare/[id]`, `/s
 
 **Decision.** `/` becomes the only site list; `/sites` and `/history` are deleted; the dashboard KPI cards (total scans, cross-site average score) are deleted (they answer no actionable question, per DESIGN.md "diagnose, don't display").
 
-- Home rows = `sites.list` union origins present in `history.list` but not registered, marked "unregistered". This preserves reachability of orphan scans (deleted sites keep their scans via `onDelete: 'set null'`; `scan.import` can reference unknown sites; the delete dialog explicitly promises "Scan history will be preserved").
+- Home rows = `sites.list` union origins present in `history.list` but not registered, marked "unregistered". This preserves reachability of orphan scans (deleted sites keep their scans via `onDelete: 'set null'`; `scan.import` registers the site of a scan that has one; the delete dialog explicitly promises "Scan history will be preserved").
 - Row content: favicon, name/group, latest per-category scores, `UiStat` sparkline trend, last-scan time, health, Scan action. Add/edit/delete/group management (from `/sites`) moves into this page.
 - The three `/history` fallback-redirect targets retarget to `/`. Client-side composition stays (realistic scan counts are small; `nuxt-use-query` dedupes the shared `history.list` fetch); no new command.
 - Onboarding middleware unchanged (counts only).

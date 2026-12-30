@@ -2,10 +2,21 @@
 // the multi-site management commit. Mirrors the memory adapter's shape so the
 // Storage port stays adapter-agnostic.
 
-import type { SiteRecord, SiteRepository } from '@unlighthouse/contracts'
+import type { SiteInsert, SiteRecord, SiteRepository } from '@unlighthouse/contracts'
+import type { SiteRowInsert } from '@unlighthouse/contracts/drizzle'
 import type { DrizzleDatabase, IdempotentWriteExecutor } from '../types'
 import { sites } from '@unlighthouse/contracts/drizzle'
 import { eq } from 'drizzle-orm'
+
+function insertToRow(site: SiteInsert): SiteRowInsert {
+  return {
+    id: site.id,
+    name: site.name,
+    url: site.url,
+    group: site.group ?? null,
+    createdAt: site.createdAt,
+  }
+}
 
 export function createSiteRepository(db: DrizzleDatabase, retryIdempotentWrite?: IdempotentWriteExecutor): SiteRepository {
   const write = retryIdempotentWrite ?? (async <T>(operation: () => Promise<T>) => operation())
@@ -24,16 +35,18 @@ export function createSiteRepository(db: DrizzleDatabase, retryIdempotentWrite?:
       return row ?? null
     },
 
-    async create(site: SiteRecord): Promise<SiteRecord> {
-      const [row] = await db.insert<SiteRecord>(sites).values({
-        id: site.id,
-        name: site.name,
-        url: site.url,
-        group: site.group ?? null,
-        createdAt: site.createdAt,
-      }).returning()
+    async create(site: SiteInsert): Promise<SiteRecord> {
+      const [row] = await db.insert<SiteRecord>(sites).values(insertToRow(site)).returning()
       if (!row)
         throw new Error(`Site insert returned no row: ${site.id}`)
+      return row
+    },
+
+    async ensure(site: SiteInsert): Promise<SiteRecord> {
+      await write(async () => { await db.insert(sites).values(insertToRow(site)).onConflictDoNothing() })
+      const row = await this.get(site.id)
+      if (!row)
+        throw new Error(`Site disappeared while it was registered: ${site.id}`)
       return row
     },
 

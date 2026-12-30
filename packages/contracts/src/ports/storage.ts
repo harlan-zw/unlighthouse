@@ -24,10 +24,18 @@ export type {
   ScanSummary,
 }
 
+declare const storedSiteId: unique symbol
+
+/**
+ * The id of a Site row that this Storage holds. Only a `SiteRepository` returns
+ * one, so a site id from another host or from a payload does not fit.
+ */
+export type StoredSiteId = string & { readonly [storedSiteId]: true }
+
 // Insert shape: persisted Scan minus server-managed fields.
 // @TODO: tighten to a Zod-inferred ScanInsert once contracts/types adds it.
-export type ScanInsert = Omit<Scan, 'completedAt' | 'summary'> & {
-  siteId?: string | null
+export type ScanInsert = Omit<Scan, 'siteId' | 'completedAt' | 'summary'> & {
+  siteId?: StoredSiteId | null
   completedAt?: Scan['completedAt']
   summary?: Scan['summary']
 }
@@ -261,18 +269,22 @@ export interface PackRunRepository {
 }
 
 export interface SiteRecord {
-  id: string
+  id: StoredSiteId
   name: string
   url: string
   group: string | null
   createdAt: string
 }
 
+export type SiteInsert = Omit<SiteRecord, 'id'> & { id: string }
+
 export interface SiteRepository {
   list: () => Promise<SiteRecord[]>
   get: (id: string) => Promise<SiteRecord | null>
   getByUrl: (url: string) => Promise<SiteRecord | null>
-  create: (site: SiteRecord) => Promise<SiteRecord>
+  create: (site: SiteInsert) => Promise<SiteRecord>
+  /** Return the Site with this id. Create it when the host does not have it. Safe to call from two writers at once. */
+  ensure: (site: SiteInsert) => Promise<SiteRecord>
   update: (id: string, patch: Partial<Omit<SiteRecord, 'id'>>) => Promise<SiteRecord | null>
   delete: (id: string) => Promise<boolean>
 }

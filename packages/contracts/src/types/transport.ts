@@ -1,6 +1,6 @@
 import type { UnlighthouseConfig } from '../config/index'
 import type { PackRun } from '../packs/index'
-import type { SiteRecord } from '../ports/storage'
+import type { SiteInsert } from '../ports/storage'
 import type { Scan, ScanRoute } from './atoms'
 import type { ClientOptionsPayload, ScanMeta, StaticScreenshotMap } from './index'
 
@@ -46,7 +46,7 @@ export interface StaticSnapshot {
   /** Precomputed `scan.categories` outputs keyed by `${scanId}` and `${scanId}@${device}`. */
   categories?: Record<string, StaticCategorySummary[]>
   packRuns: PackRun[]
-  sites: SiteRecord[]
+  sites: SiteInsert[]
   config: UnlighthouseConfig
   version?: string
 }

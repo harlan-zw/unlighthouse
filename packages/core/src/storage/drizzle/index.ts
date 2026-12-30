@@ -62,7 +62,8 @@ export function drizzleStorage(opts: DrizzleStorageOptions): DrizzleStorage {
 }
 
 export { INIT_SQL, INIT_SQL_STATEMENTS } from './init-sql'
-export { applyMigrations, ensureSchema, runSqliteTransaction } from './migrations'
+export { runSqliteTransaction, upgradeSqliteSchema } from './migrations'
+export type { SchemaUpgrade, SqliteMigrationDatabase, UnhealableSchema } from './migrations'
 // Repository factories, exported so any host with a drizzle-compatible driver
 // (D1, libsql, better-sqlite3) reuses the exact same query code — see the
 // Cloudflare d1-r2 storage, which builds a `drizzle-orm/d1` handle and calls

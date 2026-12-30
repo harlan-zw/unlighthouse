@@ -10,6 +10,7 @@ import type {
   ScanRepository,
   ScanRouteRepository,
   ScanRouteWrite,
+  SiteInsert,
   SiteRecord,
   SiteRepository,
   Storage,
@@ -433,6 +434,8 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
     },
   }
 
+  // This Map is the Site table, so a row that goes in has a stored id.
+  const storedSite = (site: SiteInsert): SiteRecord => clone(site) as SiteRecord
   const sitesRepo: SiteRepository = {
     async list() { return Array.from(sitesMap.values()).map(clone) },
     async get(id) {
@@ -448,8 +451,15 @@ export function memoryStorage(_opts: MemoryStorageOptions = {}): Storage {
         : null
     },
     async create(site) {
-      sitesMap.set(site.id, clone(site))
-      return clone(site)
+      const record = storedSite(site)
+      sitesMap.set(record.id, record)
+      return clone(record)
+    },
+    async ensure(site) {
+      const known = sitesMap.get(site.id)
+      return known
+        ? clone(known)
+        : this.create(site)
     },
     async update(id, patch) {
       const s = sitesMap.get(id)

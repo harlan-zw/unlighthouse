@@ -268,6 +268,20 @@ Legacy per-route JSON files are not imported automatically.
 Run a new scan for the v1 dashboard.
 Use storage APIs or dashboard downloads instead of depending on artifact filenames.
 
+### Custom storage hosts
+
+`upgradeSqliteSchema(db)` from `@unlighthouse/core/storage/drizzle` replaces `applyMigrations` and `ensureSchema`.
+It creates the schema, applies each upgrade in one transaction, and turns foreign keys on.
+Check the `_tag` of the result:
+
+- `current`: use the database.
+- `blocked`: stop. The file is unchanged, and `cause` holds the SQLite error.
+- `unhealable`: no retry can help. Rename the file before you create a new one.
+
+`ScanInsert.siteId` accepts only the `id` of a stored site.
+Get it from `storage.sites.ensure(site)`, `storage.sites.create(site)`, or `storage.sites.get(id)`.
+A custom `SiteRepository` must implement `ensure`.
+
 ## Fetch helpers
 
 `fetchUrlRaw()` response bodies are text.
