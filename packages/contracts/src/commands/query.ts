@@ -17,6 +17,7 @@ import { defineCommand } from './define'
 // ── query.routes ────────────────────────────────────────────────────────────
 export const QueryRoutes = defineCommand({
   name: 'query.routes',
+  effect: 'read',
   description:
     'Query route rows across scans. Pass scanId to scope to one scan, or projection to return selected metrics.',
   input: z.object({
@@ -58,6 +59,7 @@ const SqlEngineSchema = z.enum(['sqlite', 'libsql', 'd1'])
 
 export const QuerySql = defineCommand({
   name: 'query.sql',
+  effect: 'read',
   description:
     'Run a read-only SQLite query (SELECT or WITH) across all Unlighthouse tables (sites, scans, scan_routes, pack_runs, comparisons, comparison_diffs, assertions, scan_crux), or set schema: true to inspect table schemas and row counts.',
   http: { method: 'POST' },

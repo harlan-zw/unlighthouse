@@ -53,7 +53,7 @@ Add the same `mcpServers` JSON block to your client's configuration file. Suppor
 
 ## Tools
 
-Tools are projected from [`@unlighthouse/contracts/commands`](../contracts/src/commands/index.ts). Tool names replace `.` with `_` (for example, `scan.start` becomes `scan_start`). Destructive and live-session control commands are excluded via `mcp: { hidden: true }`.
+Tools are projected from [`@unlighthouse/contracts/commands`](../contracts/src/commands/index.ts). Tool names replace `.` with `_` (for example, `scan.start` becomes `scan_start`). Live-session control commands and commands that delete at once are excluded via `mcp: { hidden: true }`. `history_prune` can delete, so it previews first and needs the preview's `confirm` text.
 
 | Group   | Tools                                                                                      |
 | ------- | ------------------------------------------------------------------------------------------ |
@@ -96,14 +96,9 @@ Claude: [calls compare_findPrevious + compare_markdown]
 
 `projection.ts` iterates the command registry, converts each visible command's Zod input schema to JSON Schema, and registers it as an MCP tool. On tool call, it executes the command handler with a per-request `HandlerCtx`. If a handler returns an async iterable and the request includes `_meta.progressToken`, chunks emit as `notifications/progress` messages; otherwise chunks are collected into a JSON array.
 
-Handler errors map to MCP error codes:
+The projection sends each command's `effect` as MCP annotations, so a client can tell a read from a deletion.
 
-| Internal code    | MCP code         |
-| ---------------- | ---------------- |
-| `NOT_SUPPORTED`  | `MethodNotFound` |
-| `INPUT_INVALID`  | `InvalidParams`  |
-| `CONFIG_INVALID` | `InvalidParams`  |
-| Any other error  | `InternalError`  |
+A failed command returns a tool result with `isError: true` and the JSON error envelope as text. Clients show a result to the model, so the model can read which field to correct. Only an unknown tool is a protocol error (`MethodNotFound`).
 
 ## License
 

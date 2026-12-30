@@ -71,19 +71,26 @@ function unflatten(obj: Record<string, unknown>): Record<string, unknown> {
   return result
 }
 
-async function readInput(event: H3Event, method: HttpMethod, logger?: Logger): Promise<unknown> {
+async function readInput(event: H3Event, method: HttpMethod): Promise<unknown> {
   const params = getRouterParams(event) as Record<string, unknown>
   if (method === 'GET') {
     return unflatten(Object.assign(Object.create(null), getQuery(event) as Record<string, unknown>, params))
   }
-  // POST / PUT / DELETE → body, fall back to empty object.
-  const body = await readBody(event).catch((err) => {
-    logOperationalWarn('api.request_body_parse_failed', err, { method }, logger)
-    return undefined
+  const body: unknown = await readBody(event).catch((cause) => {
+    throw new UnlighthouseError({
+      code: ErrorCodes.INPUT_INVALID,
+      message: 'The request body is not valid JSON.',
+      cause,
+    })
   })
-  if (isRecord(body))
-    return Object.assign(Object.create(null), body, params)
-  return Object.assign(Object.create(null), params)
+  // No body at all is a call with no input. Anything else must be an object.
+  if (body !== undefined && !isRecord(body)) {
+    throw new UnlighthouseError({
+      code: ErrorCodes.INPUT_INVALID,
+      message: 'The request body must be a JSON object.',
+    })
+  }
+  return Object.assign(Object.create(null), body, params)
 }
 
 // Contract-drift detector: the server validates command input but nothing
@@ -137,7 +144,7 @@ export function createHttpRouter(opts: CreateHttpRouterOptions): H3 {
     const eventHandler = defineEventHandler(async (event) => {
       let phase: 'input' | 'ctx' | 'handler' = 'input'
       try {
-        const raw = await readInput(event, method, log)
+        const raw = await readInput(event, method)
         log?.debug(`${method} ${path}: input=${JSON.stringify(raw)}`)
         const result = await executor.execute(name, raw, async () => {
           phase = 'ctx'

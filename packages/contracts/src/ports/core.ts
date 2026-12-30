@@ -88,7 +88,7 @@ export interface CrawlSession {
 /**
  * Per-run config overrides. Merged on top of the host-supplied `config` for the
  * lifetime of a single session — lets API callers (`scan.start`) thread the
- * command input (site/device/categories/auditor/ciBuild) into the scan without
+ * command input (site/device/categories/ciBuild) into the scan without
  * mutating shared `Core` state. The overrides do not persist beyond the session.
  */
 export interface UnlighthouseCoreRunOverrides {
@@ -111,8 +111,6 @@ export interface UnlighthouseCoreRunOverrides {
   sampleSize?: number
   /** Maximum routes for this run, or false for no limit. Mapped onto `scanner.maxRoutes`. */
   maxRoutes?: number | false
-  /** Auditor provider name — selects from `config.auditor` when it's a router. */
-  auditor?: string
   /** CI metadata persisted on the scans row. */
   ciBuild?: {
     branch?: string

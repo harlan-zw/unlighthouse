@@ -10,6 +10,7 @@ import { defineCommand } from './define'
 // ── pack.run ────────────────────────────────────────────────────────────────
 export const PackRunCmd = defineCommand({
   name: 'pack.run',
+  effect: 'write',
   description: 'Run a check against a completed scan. Call pack.list for available checks and history.list for scanIds. Pass device to scope a matrix scan. Reports are cached; set refresh: true to recompute.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -55,6 +56,7 @@ export const PackRunCmd = defineCommand({
 // ── pack.list ───────────────────────────────────────────────────────────────
 export const PackList = defineCommand({
   name: 'pack.list',
+  effect: 'read',
   description: 'List registered checks with each check name, description, version, requirements, dashboard metadata, and report JSON Schema. Pass a check name to pack.run.',
   input: z.object({}),
   output: z.object({
@@ -112,6 +114,7 @@ export type TopIssueItem = z.infer<typeof TopIssueItemSchema>
 // A dashboard lists many sites at once, so one call covers every scan it shows.
 export const PackIssueCounts = defineCommand({
   name: 'pack.issueCounts',
+  effect: 'read',
   description: 'Count the distinct failed rules in each scan from cached check results. Pass baseScanId to also count the rules that are new or fixed since that scan.',
   input: z.object({
     scans: z.array(z.object({
@@ -135,6 +138,7 @@ export const PackIssueCounts = defineCommand({
 
 export const PackSummaries = defineCommand({
   name: 'pack.summaries',
+  effect: 'read',
   description: 'Summarize cached check results for a scan without running reconcilers. Pass scanId from history.list and optional device to scope a matrix scan.',
   input: z.object({
     scanId: ScanIdSchema,

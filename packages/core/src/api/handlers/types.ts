@@ -70,14 +70,15 @@ export interface HandlerCtx {
 /**
  * A handler implements one command end-to-end. Non-streaming handlers return a
  * single output; streaming handlers (events.tail, events.subscribe) return an
- * AsyncIterable.
+ * AsyncIterable. A streaming handler that can reject its input returns a
+ * promise, so the transport learns about it before the first byte.
  */
 export interface Handler<C extends Command = Command> {
   command: C
   run: (
     input: CommandInput<C>,
     ctx: HandlerCtx,
-  ) => Promise<CommandOutput<C>> | AsyncIterable<CommandOutput<C>>
+  ) => Promise<CommandOutput<C> | AsyncIterable<CommandOutput<C>>> | AsyncIterable<CommandOutput<C>>
 }
 
 /** Map of command-name → handler. Output of `createHandlers()`. */

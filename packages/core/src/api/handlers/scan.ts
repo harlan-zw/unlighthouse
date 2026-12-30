@@ -59,7 +59,6 @@ export const scanStart: Handler<typeof ScanStart> = {
         sampleSize: input.sampleSize,
         maxRoutes: input.maxRoutes,
         categories: input.categories,
-        auditor: input.auditor,
         ciBuild,
       },
     })

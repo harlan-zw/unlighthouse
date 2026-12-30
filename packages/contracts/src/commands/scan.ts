@@ -26,6 +26,7 @@ import { defineCommand } from './define'
 // wire stays back-compatible.
 export const ScanStart = defineCommand({
   name: 'scan.start',
+  effect: 'scan',
   description: 'Start a site scan. Pass device as "mobile", "desktop", or ["mobile", "desktop"] for a multi-device matrix scan. Omit device to use the host default (mobile). Filter matrix results by device in scan.results, pack.run, or query.routes.',
   input: z.object({
     site: UrlSchema,
@@ -38,7 +39,6 @@ export const ScanStart = defineCommand({
       z.literal(false),
     ]).optional(),
     categories: z.array(CategorySchema).optional(),
-    auditor: z.string().optional(),
     ciBuild: z
       .object({
         branch: z.string().optional(),
@@ -53,11 +53,12 @@ export const ScanStart = defineCommand({
     mode: z.enum(['site', 'page']),
     startedAt: z.iso.datetime(),
   }),
-  exitCodes: { ACTIVE_SCAN_CONFLICT: 9, QUOTA_EXCEEDED: 78 },
+  exitCodes: { ACTIVE_SCAN_CONFLICT: 9 },
 })
 
 export const ScanPreview = defineCommand({
   name: 'scan.preview',
+  effect: 'read',
   description: 'Preview the likely URL count for a scan without starting it.',
   input: z.object({
     site: UrlSchema,
@@ -95,6 +96,7 @@ export const ScanPreview = defineCommand({
 // ── scan.status ─────────────────────────────────────────────────────────────
 export const ScanStatusCmd = defineCommand({
   name: 'scan.status',
+  effect: 'read',
   description: 'Get status and progress counts for a scan.',
   input: z.object({ scanId: ScanIdSchema }),
   output: z.object({
@@ -115,6 +117,7 @@ export const ScanStatusCmd = defineCommand({
 // ── scan.cancel ─────────────────────────────────────────────────────────────
 export const ScanCancel = defineCommand({
   name: 'scan.cancel',
+  effect: 'write',
   description: 'Cancel a running scan.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -134,6 +137,7 @@ export const ScanCancel = defineCommand({
 // ── scan.pause ──────────────────────────────────────────────────────────────
 export const ScanPause = defineCommand({
   name: 'scan.pause',
+  effect: 'write',
   description: 'Pause a running scan (requires a pausable crawler).',
   input: z.object({ scanId: ScanIdSchema }),
   output: z.object({
@@ -147,6 +151,7 @@ export const ScanPause = defineCommand({
 // ── scan.resume ─────────────────────────────────────────────────────────────
 export const ScanResume = defineCommand({
   name: 'scan.resume',
+  effect: 'write',
   description: 'Resume a paused scan.',
   input: z.object({ scanId: ScanIdSchema }),
   output: z.object({
@@ -160,6 +165,7 @@ export const ScanResume = defineCommand({
 // ── scan.delete ─────────────────────────────────────────────────────────────
 export const ScanDelete = defineCommand({
   name: 'scan.delete',
+  effect: 'destroy',
   description: 'Delete a scan and its stored artifacts.',
   input: z.object({ scanId: ScanIdSchema }),
   output: z.object({
@@ -174,6 +180,7 @@ export const ScanDelete = defineCommand({
 // ── scan.meta ───────────────────────────────────────────────────────────────
 export const ScanMetaCmd = defineCommand({
   name: 'scan.meta',
+  effect: 'read',
   description: 'Get metadata, summary, and CI provenance for a scan.',
   input: z.object({
     scanId: ScanIdSchema.optional(),
@@ -202,6 +209,7 @@ export const ScanMetaCmd = defineCommand({
 // ── scan.current ────────────────────────────────────────────────────────────
 export const ScanCurrent = defineCommand({
   name: 'scan.current',
+  effect: 'read',
   description: 'Get the active scanId, or null if none is running.',
   input: z.object({}),
   output: z.object({
@@ -215,6 +223,7 @@ export const ScanCurrent = defineCommand({
 // ── scan.rescanAll ──────────────────────────────────────────────────────────
 export const ScanRescanAll = defineCommand({
   name: 'scan.rescanAll',
+  effect: 'scan',
   description: 'Start a new scan using an existing scan\'s site, mode, and devices.',
   input: z.object({ scanId: ScanIdSchema }),
   output: z.object({
@@ -233,6 +242,7 @@ export const ScanRescanAll = defineCommand({
 // built-in `overview` pack on the host. Agent entry point.
 export const ScanSummaryCmd = defineCommand({
   name: 'scan.summary',
+  effect: 'read',
   description: 'Get a compact overview of a completed scan: category averages, score distribution, worst 5 routes, and template groups. Call this first, then inspect findings with pack.run or route rows with scan.results and query.routes.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -284,6 +294,7 @@ export const ScanSummaryCmd = defineCommand({
 // Load-bearing example (v1.md lines 840–853).
 export const ScanResults = defineCommand({
   name: 'scan.results',
+  effect: 'read',
   description: 'List paginated route results for a scan with optional filters and sorting. Pass device to filter a multi-device matrix scan, or omit device to return all (url, device) rows.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -328,6 +339,7 @@ export const ScanResults = defineCommand({
 // ── scan.categories ────────────────────────────────────────────────────────
 export const ScanCategories = defineCommand({
   name: 'scan.categories',
+  effect: 'read',
   description: 'Get Lighthouse category scores and audit pass/fail counts for a scan.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -358,6 +370,7 @@ export const ScanCategories = defineCommand({
 // memory / D1) writes them verbatim — no recomputation.
 export const ScanImport = defineCommand({
   name: 'scan.import',
+  effect: 'write',
   description: 'Import a pre-computed scan payload (scan metadata, route metrics, and optional check runs) into storage. Fails with SCAN_ALREADY_EXISTS if scanId exists; call scan.delete first to replace.',
   input: z.object({
     scan: ScanSchema,

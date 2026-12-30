@@ -1,28 +1,15 @@
 import type { Command } from '@unlighthouse/contracts/commands'
-import { runMain } from 'citty'
+import { runCommand, runMain } from 'citty'
 import { version } from '../../package.json'
 import { emitError, exitCodeForError, isAgentMode, stampSchema, writeNdjson } from './agent-mode'
+import { checkCommandPath, readSharedFlags } from './command-line'
 import { buildCli } from './createCli'
+import { SHARED_CONTEXT_FLAGS } from './project'
 import { formatQuerySqlHuman } from './sql-format'
 
 export interface CliEntryOptions {
   argv?: string[]
   env?: NodeJS.ProcessEnv
-}
-
-// Subcommands point storage at the same --site/--root the scan ran under.
-function argFromArgv(argv: string[], name: string): string | undefined {
-  const flag = `--${name}`
-  const idx = argv.indexOf(flag)
-  const next = idx !== -1
-    ? argv[idx + 1]
-    : undefined
-  if (next && !next.startsWith('-'))
-    return next
-  const eq = argv.find(a => a.startsWith(`${flag}=`))
-  return eq
-    ? eq.slice(flag.length + 1)
-    : undefined
 }
 
 /** Build the CLI command without parsing arguments or touching process lifecycle. */
@@ -94,12 +81,9 @@ export function createCliCommand(options: CliEntryOptions = {}) {
       },
       createCtx: async () => {
         const { buildCliContext } = await import('./ctx')
+        // Subcommands point storage at the same --site/--root the scan ran under.
         const ctx = await buildCliContext({
-          site: argFromArgv(argv, 'site'),
-          root: argFromArgv(argv, 'root'),
-          auditor: argFromArgv(argv, 'auditor'),
-          layer: argFromArgv(argv, 'layer'),
-          debug: argv.includes('--debug') || argv.includes('-d'),
+          ...readSharedFlags(argv, SHARED_CONTEXT_FLAGS),
           env,
         })
         activeCtx = ctx
@@ -115,5 +99,19 @@ export function createCliCommand(options: CliEntryOptions = {}) {
 /** Run the executable CLI entrypoint. Importing this module does not run it. */
 export async function runCli(options: CliEntryOptions = {}): Promise<void> {
   const argv = options.argv ?? process.argv.slice(2)
-  await runMain(createCliCommand({ ...options, argv }), { rawArgs: argv })
+  const env = options.env ?? process.env
+  const command = createCliCommand({ ...options, argv })
+  const asksHelp = argv.includes('--help') || argv.includes('-h')
+  const asksVersion = argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')
+  if (asksHelp || asksVersion)
+    return runMain(command, { rawArgs: argv })
+  // Not runMain: it answers a usage error with a page on stdout and exit code 1.
+  try {
+    checkCommandPath(command, argv, SHARED_CONTEXT_FLAGS)
+    await runCommand(command, { rawArgs: argv })
+  }
+  catch (err) {
+    emitError(err, isAgentMode(argv), env)
+    process.exit(exitCodeForError(err))
+  }
 }

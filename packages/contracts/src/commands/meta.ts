@@ -8,6 +8,7 @@ import { defineCommand } from './define'
 // ── manifest ────────────────────────────────────────────────────────────────
 export const Manifest = defineCommand({
   name: 'manifest',
+  effect: 'read',
   description: 'Self-describing surface: every command, hook, error code, and default config.',
   input: z.object({}),
   output: z.object({
@@ -74,6 +75,7 @@ export const Manifest = defineCommand({
 // ── health ──────────────────────────────────────────────────────────────────
 export const Health = defineCommand({
   name: 'health',
+  effect: 'read',
   description: 'Check server health and storage reachability.',
   input: z.object({}),
   output: z.object({
@@ -92,6 +94,7 @@ export const Health = defineCommand({
 
 export const Ready = defineCommand({
   name: 'ready',
+  effect: 'read',
   description: 'Check server readiness for deploy probes.',
   input: z.object({}),
   output: Health.output,
@@ -101,6 +104,7 @@ export const Ready = defineCommand({
 // Hidden in CLI per v1.md line 14 — info also surfaces in `manifest`.
 export const AuditorsList = defineCommand({
   name: 'auditors.list',
+  effect: 'read',
   description: 'List registered auditors and their capabilities.',
   input: z.object({}),
   output: z.object({

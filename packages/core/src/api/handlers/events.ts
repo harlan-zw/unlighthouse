@@ -4,6 +4,7 @@ import type { CommandOutput } from '@unlighthouse/contracts/commands'
 import type { HookEvent } from '@unlighthouse/contracts/hooks'
 import type { Handler } from './types'
 import { EventsSubscribe, EventsTail } from '@unlighthouse/contracts/commands'
+import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { parseHookEvent } from '@unlighthouse/contracts/hooks'
 import { gunzipSync } from 'fflate'
 
@@ -54,10 +55,15 @@ function* decodePersistedEvents(blob: Uint8Array, filter: (event: HookEvent) => 
 
 export const eventsTail: Handler<typeof EventsTail> = {
   command: EventsTail,
-  run(input, ctx) {
+  async run(input, ctx) {
     const filter = makeFilter(input.events)
+    const blobKey = `scans/${input.scanId}/events.jsonl.gz`
+    const known = ctx.core.session()?.scanId === input.scanId
+      || await ctx.storage.scans.get(input.scanId) !== null
+      || await ctx.storage.blobs.has(blobKey)
+    if (!known)
+      throw new UnlighthouseError({ code: 'SCAN_NOT_FOUND', message: `scanId=${input.scanId}` })
     async function* gen(): AsyncIterable<CommandOutput<typeof EventsTail>> {
-      const blobKey = `scans/${input.scanId}/events.jsonl.gz`
       const blob = await ctx.storage.blobs.get(blobKey)
       if (blob) {
         yield* decodePersistedEvents(blob, filter)

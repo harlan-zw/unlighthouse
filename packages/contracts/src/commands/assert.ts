@@ -8,6 +8,7 @@ import { defineCommand } from './define'
 // ── assert.evaluate ─────────────────────────────────────────────────────────
 export const AssertEvaluate = defineCommand({
   name: 'assert.evaluate',
+  effect: 'read',
   description: 'Evaluate one or more assertions against a completed scan.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -21,4 +22,5 @@ export const AssertEvaluate = defineCommand({
     results: z.array(AssertionResultSchema),
   }),
   exitCodes: { ASSERTION_FAILED: 1, SCAN_NOT_FOUND: 64 },
+  failure: ({ passed }) => passed ? null : 'ASSERTION_FAILED',
 })

@@ -17,6 +17,7 @@ export type Site = z.infer<typeof SiteSchema>
 
 export const SitesList = defineCommand({
   name: 'sites.list',
+  effect: 'read',
   description: 'List stored sites managed by this host.',
   input: z.object({}),
   output: z.object({
@@ -26,6 +27,7 @@ export const SitesList = defineCommand({
 
 export const SitesCreate = defineCommand({
   name: 'sites.create',
+  effect: 'write',
   description: 'Create or update a site by id.',
   input: z.object({
     name: z.string().optional(),
@@ -40,6 +42,7 @@ export const SitesCreate = defineCommand({
 
 export const SitesDelete = defineCommand({
   name: 'sites.delete',
+  effect: 'destroy',
   description: 'Delete a site by id.',
   input: z.object({
     id: z.string(),

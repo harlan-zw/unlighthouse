@@ -471,9 +471,10 @@ describe('handlers — streaming', () => {
     expect(collected).toEqual([])
   })
 
-  it('events.tail with no persisted blob iterates empty cleanly', async () => {
+  it('events.tail of a stored scan with no events iterates empty cleanly', async () => {
     const ctx = makeCtx()
-    const result = handlers['events.tail'].run({ scanId: SCAN_ID }, ctx) as AsyncIterable<unknown>
+    await seed(ctx)
+    const result = await handlers['events.tail'].run({ scanId: SCAN_ID }, ctx) as AsyncIterable<unknown>
     expect(typeof result[Symbol.asyncIterator]).toBe('function')
     const collected: unknown[] = []
     for await (const item of result)
@@ -497,7 +498,7 @@ describe('handlers — streaming', () => {
     ].join('\n')
     const gz = gzipSync(Buffer.from(lines, 'utf-8'))
     await ctx.storage.blobs.put(`scans/${SCAN_ID}/events.jsonl.gz`, new Uint8Array(gz))
-    const iter = handlers['events.tail'].run({ scanId: SCAN_ID }, ctx) as AsyncIterable<{ event: string, timestamp: string }>
+    const iter = await handlers['events.tail'].run({ scanId: SCAN_ID }, ctx) as AsyncIterable<{ event: string, timestamp: string }>
     const out: Array<{ event: string, timestamp: string }> = []
     for await (const item of iter)
       out.push(item)
@@ -541,7 +542,7 @@ describe('handlers — streaming', () => {
       }),
     })
 
-    const iter = handlers['events.tail'].run({ scanId: SCAN_ID, follow: true }, ctx) as AsyncIterable<{ event: string }>
+    const iter = await handlers['events.tail'].run({ scanId: SCAN_ID, follow: true }, ctx) as AsyncIterable<{ event: string }>
     const out: string[] = []
     for await (const item of iter)
       out.push(item.event)
@@ -621,7 +622,7 @@ describe('handlers — scan.start / scan.rescanAll / history.rescan', () => {
     expect(commands['scan.start'].output.parse(result).scanId).toBe('newscan')
   })
 
-  it('scan.start threads input (site/device/categories/sampleSize/maxRoutes/auditor/ciBuild) into core.run(overrides)', async () => {
+  it('scan.start threads input (site/device/categories/sampleSize/maxRoutes/ciBuild) into core.run(overrides)', async () => {
     const handlers = createHandlers()
     const ctx = makeCtx()
     let receivedOpts: UnlighthouseCoreRunOptions | undefined
@@ -638,7 +639,6 @@ describe('handlers — scan.start / scan.rescanAll / history.rescan', () => {
       sampleSize: 3,
       maxRoutes: 100,
       categories: ['performance', 'seo'],
-      auditor: 'psi',
       ciBuild: { branch: 'main', hash: 'abc123', message: 'release' },
     }, ctx)
     expect(receivedOpts?.overrides).toEqual({
@@ -647,7 +647,6 @@ describe('handlers — scan.start / scan.rescanAll / history.rescan', () => {
       sampleSize: 3,
       maxRoutes: 100,
       categories: ['performance', 'seo'],
-      auditor: 'psi',
       ciBuild: { branch: 'main', hash: 'abc123', message: 'release' },
     })
   })
