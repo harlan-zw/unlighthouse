@@ -14,7 +14,6 @@ export const OPERATIONAL_LOG_CATALOG = {
   'core.scan_error_persist_failed': 'Core failed to persist a terminal scan error state',
   'core.event_persist_flush_failed': 'Stable scan event log flush failed after the scan reached a terminal state',
 
-  'scan.site_create_failed': 'Best-effort site row creation failed while starting a scan',
   'scan.site_association_failed': 'Scan could not be associated with a normalized site row',
   'host.output_cleanup_failed': 'Host failed to clear an output directory before scan boot',
   'host.client_resolve_failed': 'Host failed to resolve the bundled UI client package',
@@ -54,7 +53,6 @@ export const OPERATIONAL_LOG_CATALOG = {
 
   'storage.old_blob_delete_failed': 'Old report blob deletion failed after the replacement report was persisted',
   'storage.migration_statement_failed': 'Storage init skipped a schema statement after it failed with a tolerated error',
-  'storage.local_cache_delete_failed': 'Storage init failed to delete a stale local SQLite cache file during schema repair',
   'compare.pack_cache_read_failed': 'Compare pack-cache read failed and degraded to an empty pack list',
   'compare.scan_cache_read_failed': 'Compare scan metadata read failed and degraded to device-agnostic pack selection',
   'dashboard.pack_runs_read_failed': 'Dashboard route detail failed to read pack runs and degraded the pack panel',

@@ -8,6 +8,7 @@ export interface DrizzleQuery<T> extends PromiseLike<T> {
   returning: (fields?: unknown) => DrizzleQuery<T>
   set: (value: Record<string, unknown>) => DrizzleQuery<T>
   onConflictDoUpdate: (config: unknown) => DrizzleQuery<T>
+  onConflictDoNothing: (config?: unknown) => DrizzleQuery<T>
 }
 
 export interface DrizzleDatabase {

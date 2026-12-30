@@ -31,6 +31,7 @@ import { overviewPack } from '../../packs/overview'
 import { loadRouteContract } from '../../report/route-contracts'
 import { createScanPreviewIo, resolveScanPreview } from '../../scan/preview'
 import { readGitMeta } from '../../util/git-meta'
+import { ensureSite } from '../../util/site'
 import { listScanRoutes } from './route-results'
 
 function notFound(scanId: string): never {
@@ -264,11 +265,16 @@ export const scanImport: Handler<typeof ScanImport> = {
       })
     }
 
+    // The runner registered this site on its own host. This host can have none.
+    const site = scan.siteId === null
+      ? null
+      : await ctx.storage.sites.get(scan.siteId) ?? await ensureSite(ctx.storage.sites, scan.site)
+
     let created = false
     try {
       await ctx.storage.scans.create({
         scanId: scan.scanId,
-        siteId: scan.siteId,
+        siteId: site?.id ?? null,
         site: scan.site,
         mode: scan.mode,
         device: scan.device,

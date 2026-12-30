@@ -148,11 +148,10 @@ describe('d1R2Storage — Worker host command-surface parity (D-035)', () => {
   })
 
   it('round-trips persisted siteId and page mode through shared repositories', async () => {
-    const siteId = 'https://example.com'
-    await storage.sites.create({
-      id: siteId,
+    const { id: siteId } = await storage.sites.create({
+      id: 'https://example.com',
       name: 'Example',
-      url: siteId,
+      url: 'https://example.com',
       group: null,
       createdAt: '2026-07-03T00:00:00.000Z',
     })
@@ -164,6 +163,18 @@ describe('d1R2Storage — Worker host command-surface parity (D-035)', () => {
     })
 
     expect(await storage.scans.get(pageScanId)).toMatchObject({ siteId, mode: 'page' })
+  })
+
+  it('imports a scan of a site that this host has never seen', async () => {
+    const scan = {
+      ...scanInsert('scan_imported000000000000000000', '2026-07-05T00:00:00.000Z'),
+      site: parseUrl('https://imported.example/docs'),
+      siteId: 'https%3A%2F%2Fimported.example',
+    }
+    await handlers['scan.import'].run({ scan, routes: [] } as never, ctx)
+
+    expect(await storage.scans.get(scan.scanId)).toMatchObject({ siteId: scan.siteId })
+    expect(await storage.sites.get(scan.siteId)).toMatchObject({ name: 'imported.example', url: 'https://imported.example' })
   })
 
   it('rolls back the entire D1 route batch when one statement fails', async () => {

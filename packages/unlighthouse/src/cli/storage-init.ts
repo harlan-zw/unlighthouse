@@ -1,11 +1,12 @@
 import type { Logger } from '@unlighthouse/contracts'
+import type { UnhealableSchema } from '@unlighthouse/core/storage/drizzle'
 import type { Driver } from 'unstorage'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, renameSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { logOperationalWarn } from '@unlighthouse/contracts/logging'
 import { createLibsqlSqlExecutor, createSqliteSqlExecutor, createStorage } from '@unlighthouse/core/storage'
-import { applyMigrations, drizzleStorage, ensureSchema, INIT_SQL_STATEMENTS, runSqliteTransaction } from '@unlighthouse/core/storage/drizzle'
+import { drizzleStorage, INIT_SQL_STATEMENTS, upgradeSqliteSchema } from '@unlighthouse/core/storage/drizzle'
 import { unstorageBlobs } from '@unlighthouse/core/storage/unstorage-blobs'
 import fsDriver from 'unstorage/drivers/fs'
 import { downloadDependencies } from '../runtime-download'
@@ -190,7 +191,7 @@ async function buildBlobDriver(
 // libsql-backed storage. Returns the same shape as the node:sqlite
 // path so callers don't branch on driver. Two notable differences:
 //
-//   1. The runtime migrations module (applyMigrations) needs the
+//   1. The runtime upgrade (upgradeSqliteSchema) needs the
 //      node:sqlite sync API for schema introspection (PRAGMA
 //      table_info, prepared statements). We skip it for libsql and log
 //      a warning — operators wiring Turso start with a fresh DB, so
@@ -260,6 +261,70 @@ async function initLibsqlStorage(
   }
 }
 
+function databaseBlocked(path: string, cause: unknown): Error {
+  return new Error(
+    `Cannot open the scan history at ${path}: ${errorMessage(cause)}. The stored scans are unchanged. `
+    + `Stop other Unlighthouse processes. Make sure that the file, and any -wal and -shm file beside it, is writable. `
+    + `Make sure that the disk has free space. Then try again.`,
+    { cause },
+  )
+}
+
+type OpenedDatabase = { db: DatabaseSync } | { unhealable: UnhealableSchema }
+
+function tryOpenLocalDatabase(path: string, logger: InitStorageOptions['logger']): OpenedDatabase {
+  const existed = existsSync(path)
+  let db: DatabaseSync | undefined
+  try {
+    db = new DatabaseSync(path, { timeout: 5000 })
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;')
+  }
+  catch (error) {
+    db?.close()
+    throw databaseBlocked(path, error)
+  }
+
+  const upgrade = upgradeSqliteSchema(db)
+  if (upgrade._tag === 'current') {
+    if (existed && upgrade.applied.length)
+      logger?.info?.(`[storage] upgraded the scan history: ${upgrade.applied.join(', ')}`)
+    return { db }
+  }
+  db.close()
+  if (upgrade._tag === 'blocked')
+    throw databaseBlocked(path, upgrade.cause)
+  return { unhealable: upgrade.proof }
+}
+
+/**
+ * Rename a database so that a new one can take its place. The caller has closed
+ * its connection. The file holds stored scans, so nothing here deletes it.
+ */
+function setAsideDatabase(path: string, proof: UnhealableSchema): string {
+  // SQLite removes the -wal file when the last connection closes. If it is still
+  // there, another process has the database open and the rows are in two files.
+  if (existsSync(`${path}-wal`))
+    throw databaseBlocked(path, new Error(`${proof.message}, and another process has the file open`))
+  const aside = `${path}.${new Date().toISOString().replace(/[:.]/g, '-')}.bak`
+  renameSync(path, aside)
+  return aside
+}
+
+function openLocalDatabase(path: string, logger: InitStorageOptions['logger']): DatabaseSync {
+  const opened = tryOpenLocalDatabase(path, logger)
+  if ('db' in opened)
+    return opened.db
+
+  const aside = setAsideDatabase(path, opened.unhealable)
+  logger?.warn?.(
+    `[storage] Cannot upgrade the scan history: ${opened.unhealable.message}. The old file is now ${aside}. Unlighthouse starts with an empty history.`,
+  )
+  const fresh = tryOpenLocalDatabase(path, logger)
+  if ('db' in fresh)
+    return fresh.db
+  throw databaseBlocked(path, new Error(fresh.unhealable.message))
+}
+
 export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitStorageOptions) {
   const explicitDbUrl = dbUrl ?? env.UNLIGHTHOUSE_DB_URL
   const url = explicitDbUrl ?? `file:${join(outputPath, 'db.sqlite')}`
@@ -271,58 +336,7 @@ export async function initStorage({ outputPath, dbUrl, env = {}, logger }: InitS
   // file: scheme (default) — node:sqlite, sync API, runtime migrations.
   logger?.debug?.(`Opening SQLite (file): ${parsed.path}`)
 
-  const runInit = (db: DatabaseSync): void => {
-    runSqliteTransaction(db, () => {
-      for (const stmt of INIT_SQL_STATEMENTS) {
-        try {
-          db.exec(stmt)
-        }
-        catch (err) {
-          const msg = errorMessage(err)
-          if (!/duplicate column name/i.test(msg))
-            logOperationalWarn('storage.migration_statement_failed', err, { driver: 'sqlite', statement: stmt }, logger)
-        }
-      }
-    })
-    applyMigrations(db, {
-      onApply: id => logger?.info?.(`[storage] applied migration: ${id}`),
-    })
-  }
-
-  const openSqliteDb = (): DatabaseSync => {
-    const db = new DatabaseSync(parsed.path, { timeout: 5000, enableForeignKeyConstraints: false })
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;')
-    return db
-  }
-
-  let sqliteDb = openSqliteDb()
-  runInit(sqliteDb)
-
-  // Schema-drift guard. Heal any missing additive columns (a stale build or a
-  // forgotten ALTER otherwise crashes mid-scan with "no column named ..."). If
-  // a column genuinely can't be added, the on-disk schema is irreparably stale
-  // → recreate the local scan cache (it's regenerable; a clean reset beats a
-  // cryptic runtime crash).
-  const stillMissing = ensureSchema(sqliteDb, {
-    onAdd: col => logger?.info?.(`[storage] schema: added missing column ${col}`),
-  })
-  if (stillMissing.length) {
-    logger?.warn?.(
-      `[storage] outdated DB schema (missing ${stillMissing.join(', ')}); recreating local scan cache at ${parsed.path}. Prior scan history is cleared.`,
-    )
-    sqliteDb.close()
-    for (const suffix of ['', '-wal', '-shm']) {
-      try {
-        rmSync(`${parsed.path}${suffix}`, { force: true })
-      }
-      catch (err) {
-        logOperationalWarn('storage.local_cache_delete_failed', err, { path: `${parsed.path}${suffix}` }, logger)
-      }
-    }
-    sqliteDb = openSqliteDb()
-    runInit(sqliteDb)
-  }
-
+  const sqliteDb = openLocalDatabase(parsed.path, logger)
   const drizzleDb = createNativeSqliteDriver(sqliteDb)
   const drizzleAdapter = drizzleStorage({
     driver: drizzleDb,
