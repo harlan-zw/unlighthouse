@@ -1,4 +1,4 @@
-import type { UnlighthouseColumn, UnlighthouseTabs, UserConfig } from './types'
+import type { UnlighthouseColumn, UnlighthouseTabs, UserConfig } from '@unlighthouse/contracts'
 
 export const AppName = 'Unlighthouse'
 export const DefaultModuleRouterPrefix = '/__unlighthouse'

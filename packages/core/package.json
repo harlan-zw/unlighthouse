@@ -146,7 +146,6 @@
     },
     "./logger": {
       "types": "./dist/logger.d.mts",
-      "development": "./src/logger.ts",
       "import": "./dist/logger.mjs"
     },
     "./packs": {
@@ -165,8 +164,7 @@
   "files": [
     "dist",
     "dist-browser",
-    "dist/migrations/sqlite/**",
-    "src/logger.ts"
+    "migrations/sqlite"
   ],
   "engines": {
     "node": ">=24.13.1"
@@ -178,6 +176,22 @@
     "db:generate": "drizzle-kit generate",
     "test:attw": "attw --pack --profile esm-only",
     "test:publint": "publint"
+  },
+  "peerDependencies": {
+    "lighthouse": "*",
+    "puppeteer-core": "*",
+    "unstorage": "*"
+  },
+  "peerDependenciesMeta": {
+    "lighthouse": {
+      "optional": true
+    },
+    "puppeteer-core": {
+      "optional": true
+    },
+    "unstorage": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@unlighthouse/contracts": "workspace:*",

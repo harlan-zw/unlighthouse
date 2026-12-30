@@ -30,6 +30,7 @@
     "docs:serve": "npm -C docs run serve",
     "test:attw": "pnpm -r --filter './packages/**' --if-present run test:attw",
     "test:publint": "pnpm -r --filter './packages/**' --if-present run test:publint",
+    "test:published": "node scripts/check-published-packages.ts",
     "lint:docs": "pnpx markdownlint-cli ./docs && pnpx case-police 'docs/**/*.md' *.md",
     "lint:docs:fix": "pnpx markdownlint-cli ./docs --fix && pnpx case-police 'docs/**/*.md' *.md --fix",
     "bump:beta": "pnpm bump --release prerelease --preid beta"

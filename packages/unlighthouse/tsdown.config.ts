@@ -26,12 +26,11 @@ export default defineConfig({
     './src/cli/cli.ts',
     './src/cli/ci.ts',
     './src/cli/mcp.ts',
+    './src/config/define.ts',
   ],
   // These packages locate adjacent runtime assets, or remain optional downloads.
   deps: {
     neverBundle: [
-      'tinypool',
-      'ws',
       'better-opn',
       'lighthouse',
       'puppeteer-core',
@@ -61,9 +60,19 @@ export default defineConfig({
     ],
     dts: {
       neverBundle: true,
-      alwaysBundle: ['h3', 'hookable', 'consola'],
+      alwaysBundle: [
+        'c12',
+        'cac',
+        'citty',
+        'consola',
+        /^crossws(\/|$)/,
+        'h3',
+        'hookable',
+        'srvx',
+      ],
     },
   },
+  treeshake: { moduleSideEffects: 'no-external' },
   format: 'esm',
   dts: true,
   platform: 'node',

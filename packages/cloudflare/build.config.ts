@@ -4,7 +4,6 @@ import { defineBuildConfig } from 'obuild/config'
 // preserves its boundary and the declaration emitter does not inline them.
 const externals = [
   '@cloudflare/workers-types',
-  'h3',
   '@unlighthouse/contracts',
   '@unlighthouse/contracts/drizzle',
   '@unlighthouse/contracts/ports',

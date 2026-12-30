@@ -47,10 +47,11 @@ Dependency direction is acyclic:
 ```text
 contracts              (peer: zod)
    ^
-   +-- core            (peer: contracts; drizzle-orm, unstorage)
+   +-- core            (optional peers: lighthouse, puppeteer-core, unstorage)
           ^
           +-- ui                         (contracts client + core/api/static-client)
-          +-- mcp, cloudflare, unlighthouse, lighthouse-container
+          +-- mcp                        (optional peer: @modelcontextprotocol/sdk)
+          +-- cloudflare, unlighthouse, lighthouse-container
 ```
 
 Cross-package contracts live in `@unlighthouse/contracts`. Do not import internal modules from sibling packages.
@@ -70,7 +71,7 @@ Third-party packs publish as `@unlighthouse-pack/<name>` and are passed through 
 
 ## Workflow
 
-1. **Fork and branch** off `v1` (`main` is the v0 branch).
+1. **Fork and branch** off `main` (`0.x` is the v0 branch).
 2. **Install**: `pnpm i` (requires Node `>= 24.13.1` and pnpm `11`).
 3. **Build packages**: run `pnpm build:pkg` once before running `pnpm cli`. The CLI host spawns worker threads against compiled artifacts that cannot be stubbed.
 4. **Run the dev loop**:
@@ -83,8 +84,9 @@ Third-party packs publish as `@unlighthouse-pack/<name>` and are passed through 
    - `pnpm lint`
    - `pnpm typecheck`
    - `pnpm test` (write a failing test first for bug fixes)
+   - `pnpm test:published` after a change to `exports`, dependencies or public types. It installs each package without the workspace. Run `pnpm build:pkg` first.
 7. **Commit** with Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`), scoped where useful (`feat(ui):`, `feat(packs):`, `fix(core):`).
-8. **Open a pull request** against `v1` describing what changed, why, and any pattern deviations.
+8. **Open a pull request** against `main` describing what changed, why, and any pattern deviations.
 
 ### Stub mode (`pnpm stub`)
 

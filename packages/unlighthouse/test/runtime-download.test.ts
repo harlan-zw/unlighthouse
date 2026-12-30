@@ -7,18 +7,16 @@ import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import lhciPackage from '@lhci/utils/package.json' with { type: 'json' }
-import lighthousePackage from 'lighthouse/package.json' with { type: 'json' }
-import puppeteerPackage from 'puppeteer-core/package.json' with { type: 'json' }
+import jitiPackage from 'jiti/package.json' with { type: 'json' }
 import { expect, it } from 'vitest'
 import { downloadDependencies, downloadRuntimePackages, npmCommand, runtimePackageVersion } from '../src/runtime-download'
 
 it('uses installed workspace versions for runtime downloads in source mode', async () => {
-  const packages = [lhciPackage, lighthousePackage, puppeteerPackage]
-  const expected = packages.map(({ name, version }) => `${name}@${version}`)
+  const expected = [`@lhci/utils@${lhciPackage.version}`, `jiti@${jitiPackage.version}`]
   const cacheDir = await mkdtemp(join(tmpdir(), 'unlighthouse-workspace-pins-'))
   const installs: string[][] = []
   try {
-    await downloadDependencies(packages.map(pkg => pkg.name), {
+    await downloadDependencies(['@lhci/utils', 'jiti'], {
       cacheDir,
       install: async (_directory, pins) => { installs.push(pins) },
     })

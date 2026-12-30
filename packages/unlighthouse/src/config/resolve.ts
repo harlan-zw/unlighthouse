@@ -348,7 +348,7 @@ export async function resolveConfig(opts: ResolveConfigOptions = {}): Promise<Re
   })
 
   const merged = applyHostRules(replaceUrlLists(config, opts.overrides as UnlighthouseConfig | undefined), cwd, env)
-  const legacyHooks = (merged as UserConfig).hooks
+  const legacyHooks = (merged as { hooks?: object }).hooks
   if (legacyHooks && Object.keys(legacyHooks).length > 0) {
     throw new UnlighthouseError({
       code: 'CONFIG_INVALID',

@@ -19,7 +19,7 @@ const aliasEntries = [
   ['unlighthouse', './packages/unlighthouse/src/index.ts'],
   ['unlighthouse/cli', './packages/unlighthouse/src/cli/cli.ts'],
   ['unlighthouse/ci', './packages/unlighthouse/src/cli/ci.ts'],
-  ['unlighthouse/config', './packages/unlighthouse/config.mjs'],
+  ['unlighthouse/config', './packages/unlighthouse/src/config/define.ts'],
   ['@unlighthouse/ui', './packages/ui/'],
   ['@unlighthouse/contracts', './packages/contracts/src/index.ts'],
   ['@unlighthouse/contracts/commands', './packages/contracts/src/commands/index.ts'],

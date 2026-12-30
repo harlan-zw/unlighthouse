@@ -1,4 +1,5 @@
 import type { Logger } from '@unlighthouse/contracts'
+import type { RuntimePackageName } from './runtime-package-versions'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, rmSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { pathToFileURL } from 'node:url'
 import { npmProjectConfig } from './audit-download-config'
 import { installedRuntimePackageVersion } from './runtime-package-versions'
 
-declare const __UNLIGHTHOUSE_RUNTIME_PACKAGES__: Record<string, string>
+declare const __UNLIGHTHOUSE_RUNTIME_PACKAGES__: Record<RuntimePackageName, string>
 
 // Embed workspace versions in the published build so optional packages can be downloaded.
 const versions = typeof __UNLIGHTHOUSE_RUNTIME_PACKAGES__ === 'undefined'
@@ -513,18 +514,13 @@ export async function downloadRuntimePackages(packages: Record<string, string>, 
   return downloadRuntimePackagesInternal(packages, options, {})
 }
 
-export async function downloadDependencies(names: string[], options: RuntimeDownloadOptions = {}) {
+export async function downloadDependencies(names: RuntimePackageName[], options: RuntimeDownloadOptions = {}) {
   return downloadRuntimePackagesInternal(Object.fromEntries(names.map(name => [
     name,
     runtimePackageVersion(name),
   ])), options, { strictRegistryIsolation: true })
 }
 
-export function runtimePackageVersion(name: string): string {
-  if (!versions)
-    return installedRuntimePackageVersion(name)
-  const version = versions[name]
-  if (typeof version !== 'string' || !version)
-    throw new Error(`Dependency has no version pin: ${name}`)
-  return version
+export function runtimePackageVersion(name: RuntimePackageName): string {
+  return versions?.[name] ?? installedRuntimePackageVersion(name)
 }

@@ -110,6 +110,9 @@ jobs:
       - name: Check package exports
         run: pnpm test:publint
 
+      - name: Install the packed packages as a user
+        run: pnpm test:published
+
       - name: Pack public packages
         run: |
           mkdir "$RUNNER_TEMP/npm-release"

@@ -1,4 +1,4 @@
-import type { UnlighthouseRouteReport } from '../types'
+import type { UnlighthouseRouteReport } from '@unlighthouse/contracts'
 import type { ReporterConfig } from './types'
 import { readFile } from 'node:fs/promises'
 import { assertLighthouseResult } from '@unlighthouse/core/report'
