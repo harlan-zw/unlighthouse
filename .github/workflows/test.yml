@@ -201,3 +201,6 @@ jobs:
 
       - name: Test publint
         run: pnpm run test:publint
+
+      - name: Install the packed packages as a user
+        run: pnpm run test:published

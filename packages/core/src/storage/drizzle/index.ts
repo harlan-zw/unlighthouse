@@ -44,9 +44,9 @@ export interface DrizzleStorageOptions {
  * Build the row-storage half of `Storage`.
  *
  * No module-level state. Each call returns a fresh repository pair bound
- * to the provided drizzle driver. Migrations are NOT run here — ship the
- * SQL via `migrations/sqlite/**` and apply with `drizzle-orm/<driver>/migrator`
- * at boot, OR exec the bundled SQL once on first run.
+ * to the provided drizzle driver. Migrations are NOT run here. Apply the SQL
+ * files from `node_modules/@unlighthouse/core/migrations/sqlite` with Wrangler
+ * or `drizzle-orm/<driver>/migrator`, OR run `INIT_SQL_STATEMENTS` once.
  */
 export function drizzleStorage(opts: DrizzleStorageOptions): DrizzleStorage {
   const driver = asDrizzleDatabase(opts.driver)

@@ -105,7 +105,7 @@ export const health: Handler<typeof Health> = {
     return Health.output.parse({
       ok: rows === 'ok' && blobs === 'ok',
       version: ctx.version,
-      uptimeMs: Math.round(process.uptime() * 1000),
+      uptimeMs: Math.round(performance.now()),
       storage: { rows, blobs },
       activeScans: ctx.core.session()
         ? 1

@@ -1,5 +1,4 @@
 import type { Logger } from '@unlighthouse/contracts'
-import type { FetchOptions } from 'ofetch'
 import { ofetch } from 'ofetch'
 import { withoutTrailingSlash, withQuery } from 'ufo'
 import { utf8ToBase64 } from './base64'
@@ -16,8 +15,15 @@ export interface FetchUrlResponse {
   }
 }
 
+export interface FetchUrlOptions extends RequestInit {
+  params?: Record<string, unknown>
+  query?: Record<string, unknown>
+  /** Milliseconds. */
+  timeout?: number
+}
+
 export interface FetchUrlClient {
-  get: (url: string, opts?: FetchOptions<'text'>) => Promise<FetchUrlResponse>
+  get: (url: string, opts?: FetchUrlOptions) => Promise<FetchUrlResponse>
 }
 
 function normalizeRedirectUrl(value: string): string {

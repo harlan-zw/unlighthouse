@@ -33,6 +33,14 @@
     "test:attw": "attw --pack --profile esm-only",
     "test:publint": "publint"
   },
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": "*"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    }
+  },
   "dependencies": {
     "@unlighthouse/contracts": "workspace:*",
     "@unlighthouse/core": "workspace:*",

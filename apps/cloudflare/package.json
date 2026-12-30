@@ -25,7 +25,8 @@
   "dependencies": {
     "@unlighthouse/cloudflare": "workspace:*",
     "@unlighthouse/contracts": "workspace:*",
-    "@unlighthouse/core": "workspace:*"
+    "@unlighthouse/core": "workspace:*",
+    "h3": "catalog:dependencies"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

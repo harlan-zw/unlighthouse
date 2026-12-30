@@ -23,23 +23,25 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "types": "./types.d.mts",
+      "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
-    "./cli": "./dist/cli/cli.mjs",
-    "./ci": "./dist/cli/ci.mjs",
-    "./config": "./config.mjs",
+    "./cli": {
+      "types": "./dist/cli/cli.d.mts",
+      "default": "./dist/cli/cli.mjs"
+    },
+    "./ci": {
+      "types": "./dist/cli/ci.d.mts",
+      "default": "./dist/cli/ci.mjs"
+    },
+    "./config": {
+      "types": "./dist/config/define.d.mts",
+      "default": "./dist/config/define.mjs"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.mjs",
-  "types": "./types.d.mts",
-  "typesVersions": {
-    "*": {
-      "config": [
-        "dist/config"
-      ]
-    }
-  },
+  "types": "./dist/index.d.mts",
   "bin": {
     "unlighthouse": "bin/unlighthouse.mjs",
     "unlighthouse-ci": "bin/unlighthouse-ci.mjs",
@@ -47,12 +49,8 @@
   },
   "files": [
     "bin",
-    "config.d.mts",
-    "config.mjs",
     "dist",
-    "skills",
-    "types.d.mts",
-    "types.d.ts"
+    "skills"
   ],
   "engines": {
     "node": ">=24.13.1"
@@ -69,8 +67,6 @@
     "@unlighthouse/core": "workspace:*",
     "@unlighthouse/mcp": "workspace:*",
     "better-opn": "catalog:dependencies",
-    "tinypool": "catalog:",
-    "ws": "catalog:dependencies",
     "zod": "catalog:"
   },
   "devDependencies": {

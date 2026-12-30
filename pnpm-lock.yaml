@@ -379,6 +379,9 @@ importers:
       '@unlighthouse/core':
         specifier: workspace:*
         version: link:../../packages/core
+      h3:
+        specifier: catalog:dependencies
+        version: 2.0.8(crossws@0.4.17(srvx@1.0.10))
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -407,9 +410,6 @@ importers:
       drizzle-orm:
         specifier: catalog:dependencies
         version: 0.45.4(@cloudflare/workers-types@5.20261123.1)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/better-sqlite3@9.6.0)(@types/pg@8.6.1)(better-sqlite3@13.2.0)
-      h3:
-        specifier: catalog:dependencies
-        version: 2.0.8(crossws@0.4.17(srvx@1.0.10))
       riplh:
         specifier: catalog:dependencies
         version: 0.3.0
@@ -430,6 +430,9 @@ importers:
       chrome-launcher:
         specifier: catalog:dependencies
         version: 1.2.3(supports-color@10.2.2)
+      drizzle-orm:
+        specifier: catalog:dependencies
+        version: 0.45.4(@cloudflare/workers-types@5.20261123.1)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/better-sqlite3@9.6.0)(@types/pg@8.6.1)(better-sqlite3@13.2.0)
       lighthouse:
         specifier: catalog:dependencies
         version: 13.6.0(ajv@8.20.0)(rollup@4.68.8)(supports-color@10.2.2)(yauzl@2.10.0)
@@ -731,12 +734,6 @@ importers:
       better-opn:
         specifier: catalog:dependencies
         version: 3.0.2
-      tinypool:
-        specifier: 'catalog:'
-        version: 2.2.0
-      ws:
-        specifier: catalog:dependencies
-        version: 8.23.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7

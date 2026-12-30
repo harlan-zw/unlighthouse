@@ -1,13 +1,6 @@
-import type { ClientRuntimePayload, Logger, Storage } from '@unlighthouse/contracts'
+import type { ClientRuntimePayload, GenerateClientOptions, Logger, ResolvedUserConfig, RuntimeSettings, ScanMeta, StaticScreenshotMap, Storage } from '@unlighthouse/contracts'
 import type { Pack } from '@unlighthouse/contracts/packs'
 import type { PackRegistry } from '@unlighthouse/core/packs'
-import type {
-  GenerateClientOptions,
-  ResolvedUserConfig,
-  RuntimeSettings,
-  ScanMeta,
-  StaticScreenshotMap,
-} from './types'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'

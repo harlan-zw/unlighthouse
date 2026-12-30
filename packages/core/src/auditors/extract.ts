@@ -1,7 +1,11 @@
 import type { UnlighthouseInsights } from '@unlighthouse/contracts'
-import type { Result } from 'lighthouse'
 
-export function extractInsights(result: Result): UnlighthouseInsights {
+interface ScoredResult {
+  categories: Record<string, { title: string, score: number | null, categoryScoreDisplayMode?: 'gauge' | 'fraction' }>
+  audits: Record<string, { numericValue?: number }>
+}
+
+export function extractInsights(result: ScoredResult): UnlighthouseInsights {
   const categories: UnlighthouseInsights['categories'] = {}
   let totalScore = 0
   let categoryCount = 0

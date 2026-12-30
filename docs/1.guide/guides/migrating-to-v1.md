@@ -144,7 +144,9 @@ Crawlee-specific adapter hooks have no replacement.
 The HTML crawler supports cancellation, but does not expose pause or resume methods.
 
 Standalone Core hosts must install dependencies required by their chosen adapters.
+`@unlighthouse/core` lists them as optional peer dependencies.
 For the local Lighthouse auditor, install `lighthouse` and `puppeteer-core`.
+For blob storage through a driver, install `unstorage`.
 The `unlighthouse` host downloads these dependencies automatically.
 
 Standalone MCP hosts must install `@modelcontextprotocol/sdk`.
@@ -214,6 +216,7 @@ Hook registration works before initialization.
 ## Hooks
 
 Remove the legacy `hooks` property from config files.
+`defineUnlighthouseConfig` reports it as a type error.
 Populated config hooks raise `CONFIG_INVALID` instead of silently losing callbacks.
 Register supported v1 events on `host.hooks` before starting the scan.
 

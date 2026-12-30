@@ -1,17 +1,15 @@
 import type { Options as ChromeLaunchOptions } from 'chrome-launcher'
-import type { NestedHooks } from 'hookable'
-import type { Config, Flags, Result } from 'lighthouse'
 import type { ListenOptions } from 'listhen'
 import type http from 'node:http'
 import type https from 'node:https'
-import type { Page, LaunchOptions as PuppeteerLaunchOptions } from 'puppeteer-core'
 import type { QueryObject } from 'ufo'
 import type { UnlighthouseConfig } from '../config'
 import type { Pack } from '../packs'
-import type { AuditorReport } from '../ports/auditor'
 import type { Assertion, Device, ScanId } from './atoms'
+import type { LighthouseFlags } from './lighthouse-flags'
 
 export * from './atoms'
+export type { LighthouseFlags } from './lighthouse-flags'
 
 // Opaque type for the WebSocket broadcaster; the concrete class lives in @unlighthouse/core.
 // Contracts must not import from core, so we use a structural placeholder here.
@@ -102,7 +100,7 @@ export interface LighthouseReportAudit {
   }
 }
 
-export type LighthouseReport = Omit<Partial<Result>, 'categories' | 'audits'> & {
+export interface LighthouseReport {
   /**
    * The total score for the result, this is the sum of each category's result
    */
@@ -430,10 +428,6 @@ export interface ResolvedUserConfig {
    */
   debug: boolean
   /**
-   * Hooks to run to augment the behaviour of Unlighthouse.
-   */
-  hooks?: NestedHooks<UnlighthouseHooks>
-  /**
    * D-046: third-party/custom packs to register alongside the built-ins.
    * Packs are code (a reconciler closure + a Zod schema), not JSON — this is
    * why `packs` lives here (the TS-typed config surface) rather than in
@@ -654,11 +648,11 @@ export interface ResolvedUserConfig {
   /**
    * Changes the default behaviour of lighthouse.
    */
-  lighthouseOptions: Flags
+  lighthouseOptions: LighthouseFlags
   /**
-   * Change the behaviour of puppeteer.
+   * Accepted for v0 configs. No v1 auditor reads it.
    */
-  puppeteerOptions: PuppeteerLaunchOptions
+  puppeteerOptions: Record<string, unknown>
   chrome: {
     /**
      * Should chrome be attempted to be used from the system.
@@ -775,29 +769,6 @@ export interface RuntimeSettings {
   server?: http.Server | https.Server
 }
 
-export type HookResult = Promise<void> | void
-
-/**
- * Legacy user-config hooks. Surfaces the events the engine emits before/after
- * resolving config and during a scan. The v1 `HookMap` (in `./hooks`) is the
- * core hook bus; this interface is the user-facing config-side shape and stays
- * for `UnlighthouseConfig.hooks` to keep the public surface stable.
- */
-export interface UnlighthouseHooks {
-  'site-changed': (site: string) => HookResult
-  'resolved-config': (resolvedConfig: ResolvedUserConfig) => HookResult
-  'worker-finished': () => HookResult
-  'worker-cancelled': () => HookResult
-  'worker-error': (error: Error) => HookResult
-  'visited-client': () => HookResult
-  'task-added': (path: string, response: UnlighthouseRouteReport) => HookResult
-  'task-started': (path: string, response: UnlighthouseRouteReport) => HookResult
-  'task-complete': (path: string, response: UnlighthouseRouteReport, taskName: string) => HookResult
-  'discovered-internal-links': (path: string, internalLinks: string[]) => HookResult
-  'puppeteer:before-goto': (page: Page) => HookResult
-  'authenticate': (page: Page) => HookResult
-}
-
 export interface ScanMeta {
   /**
    * Total count of discovered routes
@@ -815,8 +786,8 @@ export interface ScanMeta {
 
 export interface UnlighthouseOptions {
   provider?: UnlighthouseProvider
-  lighthouseConfig?: Config
-  lighthouseFlags?: Flags
+  lighthouseConfig?: { extends?: string, settings?: LighthouseFlags, [key: string]: unknown }
+  lighthouseFlags?: LighthouseFlags
   port?: number
   logLevel?: 'info' | 'error' | 'silent' | 'verbose'
   emulatedFormFactor?: 'mobile' | 'desktop'
@@ -864,7 +835,8 @@ export interface UnlighthouseReport {
   fetchTime: string
   insights: UnlighthouseInsights
   artifacts?: unknown
-  raw?: Result | AuditorReport
+  /** The provider's Lighthouse result. Each auditor parses it. */
+  raw?: unknown
   // Gzipped LHCI-format LHR. Set by providers that produce a raw Lighthouse
   // run (local, mock, cdp-connect); core's ingest path persists it to the
   // blob store under the route's `lhrBlobKey` when present.

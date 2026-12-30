@@ -1,24 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { findPackageJSON } from 'node:module'
 
-export const runtimePackageNames: readonly string[] = [
-  'lighthouse',
-  'puppeteer-core',
-  '@puppeteer/browsers',
+/** Every package that the CLI downloads on first use. The build pins each version. */
+export const runtimePackageNames = [
   '@libsql/client',
   '@modelcontextprotocol/sdk',
   '@unlighthouse/ui',
-  '@unlighthouse/lighthouse-runtime',
   'unstorage',
   'aws4fetch',
   'jiti',
   '@lhci/utils',
-]
+] as const
 
-export function installedRuntimePackageVersion(name: string): string {
-  if (!runtimePackageNames.includes(name))
-    throw new Error(`Dependency has no version pin: ${name}`)
+export type RuntimePackageName = typeof runtimePackageNames[number]
 
+export function installedRuntimePackageVersion(name: RuntimePackageName): string {
   const manifest = findPackageJSON(name, import.meta.url)
   if (!manifest)
     throw new Error(`Cannot resolve runtime version: ${name}`)

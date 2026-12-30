@@ -22,18 +22,20 @@ export default defineConfig({
   format: 'esm',
   dts: true,
   platform: 'node',
+  treeshake: { moduleSideEffects: 'no-external' },
   deps: {
     alwaysBundle: [/^drizzle-orm(\/|$)/],
-    dts: { neverBundle: true },
-    neverBundle: [
-      'lighthouse',
-      'lighthouse/types/lhr/lhr',
-      'puppeteer-core',
-      'chrome-launcher',
-      'listhen',
-      'ufo',
-      'third-party-web',
-      /^@paulirish\//,
-    ],
+    // Types of a dev dependency must be in the bundle. A user does not have the package.
+    dts: {
+      neverBundle: true,
+      alwaysBundle: [
+        'chrome-launcher',
+        /^crossws(\/|$)/,
+        /^drizzle-orm(\/|$)/,
+        'get-port-please',
+        'listhen',
+        'ufo',
+      ],
+    },
   },
 })

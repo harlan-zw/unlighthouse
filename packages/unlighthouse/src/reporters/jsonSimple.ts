@@ -1,4 +1,4 @@
-import type { UnlighthouseRouteReport } from '../types'
+import type { UnlighthouseRouteReport } from '@unlighthouse/contracts'
 import type { ReportJsonSimple, SimpleRouteReport } from './types'
 
 export function reportJsonSimple(reports: UnlighthouseRouteReport[]): ReportJsonSimple {

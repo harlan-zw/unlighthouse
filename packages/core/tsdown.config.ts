@@ -53,6 +53,7 @@ export default defineConfig([
     format: 'esm',
     dts: true,
     platform: 'node',
+    treeshake: { moduleSideEffects: 'no-external' },
     deps: {
       neverBundle: [
         'lighthouse',
@@ -80,6 +81,8 @@ export default defineConfig([
           'h3',
           'hookable',
           'consola',
+          'srvx',
+          /^crossws(\/|$)/,
           'ofetch',
           'ufo',
         ],

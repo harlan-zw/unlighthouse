@@ -83,6 +83,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "chrome-launcher": "catalog:dependencies",
+    "drizzle-orm": "catalog:dependencies",
     "lighthouse": "catalog:dependencies",
     "listhen": "catalog:dependencies",
     "puppeteer-core": "catalog:dependencies",
