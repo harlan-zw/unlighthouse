@@ -2,9 +2,8 @@
 // Mirrors @unlighthouse/core/api/http.ts but emits MCP tools.
 
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import type { McpError } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolResult, Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import type { Command, CommandName } from '@unlighthouse/contracts/commands'
-import type { UnlighthouseErrorEnvelopeError } from '@unlighthouse/contracts/errors'
 import type { HandlerCtx, HandlerMap } from '@unlighthouse/core/api/handlers'
 import { commandEntries } from '@unlighthouse/contracts/commands'
 import { createErrorEnvelope } from '@unlighthouse/contracts/errors'
@@ -28,35 +27,6 @@ export interface CreateMcpServerOptions {
   identity?: { name?: string, version?: string }
   /** Include plain internal error messages. Defaults to false. */
   exposeInternal?: boolean
-}
-
-// Map UnlighthouseError.code → MCP error code.
-function mcpErrorCodeForCode(code: string, ErrorCode: typeof import('@modelcontextprotocol/sdk/types.js')['ErrorCode']): number {
-  if (code === 'NOT_SUPPORTED')
-    return ErrorCode.MethodNotFound
-  if (code === 'INPUT_INVALID' || code === 'CONFIG_INVALID')
-    return ErrorCode.InvalidParams
-  return ErrorCode.InternalError
-}
-
-function formatMcpErrorMessage(e: UnlighthouseErrorEnvelopeError): string {
-  const parts = [`[${e.code}] ${rewriteMcpCommandRefs(e.message)}`]
-  if (e.suggestion)
-    parts.push(`Suggestion: ${rewriteMcpCommandRefs(e.suggestion)}`)
-  if (e.docsUrl)
-    parts.push(`Docs: ${e.docsUrl}`)
-  return parts.join('\n')
-}
-
-function toMcpError(err: unknown, sdk: typeof import('@modelcontextprotocol/sdk/types.js'), exposeInternal = false): McpError {
-  const envelope = createErrorEnvelope(err, {
-    exposeInternal,
-  })
-  return new sdk.McpError(
-    mcpErrorCodeForCode(envelope.error.code, sdk.ErrorCode),
-    formatMcpErrorMessage(envelope.error),
-    envelope,
-  )
 }
 
 function toolNameFor(cmd: Command): string {
@@ -90,12 +60,43 @@ function rewriteMcpCommandRefs(text: string): string {
   return text.replace(COMMAND_REF_PATTERN, match => COMMAND_TO_TOOL.get(match) ?? match)
 }
 
-function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
-  const json = Object.fromEntries(Object.entries(z.toJSONSchema(schema)))
-  // Strip $schema — MCP clients don't need it and some reject extra keys.
-  if ('$schema' in json)
-    delete json.$schema
-  return json
+/**
+ * A failed command is a tool result, not a protocol error. Clients show a
+ * result to the model, so the model can read what to correct.
+ */
+function toToolError(err: unknown, exposeInternal: boolean): CallToolResult {
+  const { error } = createErrorEnvelope(err, { exposeInternal })
+  const envelope = {
+    error: {
+      ...error,
+      message: rewriteMcpCommandRefs(error.message),
+      suggestion: error.suggestion && rewriteMcpCommandRefs(error.suggestion),
+    },
+  }
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify(envelope),
+      },
+    ],
+  }
+}
+
+/** The MCP spec assumes the worst of a tool without hints, so state every fact. */
+function annotationsFor({ effect }: Command): ToolAnnotations {
+  return {
+    readOnlyHint: effect === 'read',
+    destructiveHint: effect === 'destroy',
+    openWorldHint: effect === 'scan',
+  }
+}
+
+function toJsonSchema(schema: z.ZodObject): Tool['inputSchema'] {
+  // MCP clients do not need $schema, and some reject extra keys.
+  const { $schema: _dialect, ...json } = z.toJSONSchema(schema)
+  return json as Tool['inputSchema']
 }
 
 export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Server> {
@@ -125,7 +126,7 @@ export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Ser
 
   // Build tool list + reverse map (tool name → command name) once.
   const toolToCommand = new Map<string, CommandName>()
-  const tools: Array<{ name: string, description: string, inputSchema: Record<string, unknown> }> = []
+  const tools: Tool[] = []
 
   for (const [name, cmd] of commandEntries()) {
     if (cmd.mcp?.hidden)
@@ -136,6 +137,7 @@ export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Ser
       name: toolName,
       description: rewriteMcpCommandRefs(cmd.description),
       inputSchema: toJsonSchema(cmd.input),
+      annotations: annotationsFor(cmd),
     })
   }
 
@@ -170,7 +172,7 @@ export async function createMcpServer(opts: CreateMcpServerOptions): Promise<Ser
       }
     }
     catch (err) {
-      throw toMcpError(err, sdk, opts.exposeInternal)
+      return toToolError(err, opts.exposeInternal ?? false)
     }
   })
 

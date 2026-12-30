@@ -16,7 +16,6 @@
 import type { HandlerCtx } from '@unlighthouse/core/api/handlers'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { McpError } from '@modelcontextprotocol/sdk/types.js'
 import { commands } from '@unlighthouse/contracts/commands'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { createUnlighthouseCore } from '@unlighthouse/core'
@@ -30,6 +29,17 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 let client: Client
 let scanId: string
+
+/** Call a tool and read its JSON answer. A failed call carries the error envelope. */
+async function callOn(target: Client, name: string, args: Record<string, unknown>) {
+  const result = await target.callTool({ name, arguments: args })
+  return {
+    isError: result.isError === true,
+    body: JSON.parse((result.content as Array<{ text: string }>)[0]!.text),
+  }
+}
+
+const call = async (name: string, args: Record<string, unknown>) => (await callOn(client, name, args)).body
 
 beforeAll(async () => {
   // Real core/storage stack, mocked auditor — gives us a writable scan and
@@ -200,70 +210,32 @@ describe('mCP device matrix surfacing (issue #349 Phase 8)', () => {
     expect(serialised).toMatch(/"type":\s*"array"/)
   })
 
-  it('accepts a single-device string for back-compat', async () => {
-    // String input — the union's first arm. Should round-trip without
-    // validation errors. We can't drive a full scan here without a fresh
-    // core (the suite-level core already ran one), but ACTIVE_SCAN_CONFLICT
-    // still proves the input passed validation and reached the handler.
-    let caught: unknown
-    try {
-      await client.callTool({
-        name: 'scan_start',
-        arguments: { site: 'http://device-matrix-single', device: 'mobile' },
-      })
-    }
-    catch (err) {
-      caught = err
-    }
-    // Either succeeded or hit the live-session guard — both prove the schema
-    // accepted the input. We only fail if it errored with a validation issue.
-    if (caught) {
-      const msg = (caught as { message?: string }).message ?? String(caught)
-      expect(msg).not.toMatch(/Input validation failed/i)
-    }
+  it.each([
+    ['one device', 'mobile'],
+    [
+      'a device matrix',
+      ['mobile', 'desktop'],
+    ],
+  ])('accepts %s', async (_label, device) => {
+    // A live session answers ACTIVE_SCAN_CONFLICT, which also proves that the input was read.
+    const { isError, body } = await callOn(client, 'scan_start', { site: 'http://device-matrix', device })
+    if (isError)
+      expect(body.error.code).toBe('ACTIVE_SCAN_CONFLICT')
+    else
+      expect(body.site).toBe('http://device-matrix')
   })
 
-  it('accepts a two-element device array', async () => {
-    let caught: unknown
-    try {
-      await client.callTool({
-        name: 'scan_start',
-        arguments: {
-          site: 'http://device-matrix-array',
-          device: ['mobile', 'desktop'],
-        },
-      })
-    }
-    catch (err) {
-      caught = err
-    }
-    if (caught) {
-      const msg = (caught as { message?: string }).message ?? String(caught)
-      expect(msg).not.toMatch(/Input validation failed/i)
-    }
-  })
-
-  it('rejects unsupported device values like ["tablet"]', async () => {
-    // Zod's enum rejects anything outside ('mobile' | 'desktop'). The
-    // projection wraps that as McpError(InvalidParams).
-    await expect(
-      client.callTool({
-        name: 'scan_start',
-        arguments: {
-          site: 'http://device-matrix-bad',
-          device: ['tablet'],
-        },
-      }),
-    ).rejects.toThrow(/Input validation failed/i)
-  })
-
-  it('rejects an empty device array (matrix must have at least one form-factor)', async () => {
-    await expect(
-      client.callTool({
-        name: 'scan_start',
-        arguments: { site: 'http://device-matrix-empty', device: [] },
-      }),
-    ).rejects.toThrow(/Input validation failed/i)
+  it.each([
+    [
+      'an unknown device',
+      ['tablet'],
+    ],
+    ['an empty matrix', []],
+  ])('names the field when it rejects %s', async (_label, device) => {
+    const { isError, body } = await callOn(client, 'scan_start', { site: 'http://device-matrix', device })
+    expect(isError).toBe(true)
+    expect(body.error.code).toBe('INPUT_INVALID')
+    expect(body.error.message).toMatch(/^scan_start: .*device/)
   })
 })
 
@@ -532,69 +504,71 @@ describe('mCP pack.run caching', () => {
   })
 })
 
-describe('mCP error projection', () => {
-  it('rewrites dotted command refs and uses Check terminology in PACK_NOT_FOUND', async () => {
-    let caught: unknown
-    try {
-      await client.callTool({
-        name: 'pack_run',
-        arguments: { scanId, pack: 'nonexistent-check' },
-      })
-    }
-    catch (err) {
-      caught = err
-    }
+describe('mCP tool facts', () => {
+  it('tells a client which tools read, delete, or audit a site', async () => {
+    const { tools } = await client.listTools()
+    const hints = Object.fromEntries(tools.map(tool => [tool.name, tool.annotations]))
+    expect(hints.scan_summary).toMatchObject({ readOnlyHint: true, openWorldHint: false })
+    expect(hints.history_prune).toMatchObject({ readOnlyHint: false, destructiveHint: true })
+    expect(hints.scan_start).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true })
+    expect(hints.pack_run).toMatchObject({ readOnlyHint: false, destructiveHint: false })
+    for (const tool of tools)
+      expect(tool.annotations, tool.name).toBeDefined()
+  })
 
-    expect(caught).toBeInstanceOf(McpError)
-    const mcpErr = caught as McpError
-    expect(mcpErr.message).toContain('[PACK_NOT_FOUND] Check `nonexistent-check` is not registered on this host. Run `pack_list` for available checks.')
-    expect(mcpErr.message).not.toMatch(/pack\.list|available packs/i)
-    expect(mcpErr.data).toMatchObject({
-      error: {
-        code: 'PACK_NOT_FOUND',
-      },
+  it('previews a prune and keeps the stored scans', async () => {
+    const before = await call('history_list', {})
+    const preview = await call('history_prune', { maxAgeDays: 1 })
+    expect(preview).toMatchObject({ dryRun: true })
+    expect((await call('history_list', {})).total).toBe(before.total)
+  })
+})
+
+describe('mCP error projection', () => {
+  it('returns a command failure as a tool result that the model can read', async () => {
+    const { isError, body } = await callOn(client, 'pack_run', { scanId, pack: 'nonexistent-check' })
+    expect(isError).toBe(true)
+    expect(body.error).toMatchObject({
+      code: 'PACK_NOT_FOUND',
+      message: 'Check `nonexistent-check` is not registered on this host. Run `pack_list` for available checks.',
     })
   })
 
-  it('includes suggestion (with underscore tool refs) and docsUrl in error text while preserving data envelope', async () => {
+  it('names tools, not commands, in the message and the suggestion', async () => {
     const handlers = createHandlers()
-    const baseHandler = handlers['pack.run']
-    const patchedHandlers = {
-      ...handlers,
-      'pack.run': {
-        ...baseHandler,
-        async run() {
-          throw new UnlighthouseError({
-            code: 'PACK_NOT_FOUND',
-            message: 'Check `missing` is not registered. Call `pack.list` first.',
-            suggestion: 'Inspect registered checks via `pack.list`, or inspect routes via `scan.results` and `query.routes`.',
-            docsUrl: 'https://unlighthouse.dev/docs/checks',
-          })
-        },
-      },
-    }
-
     const storage = memoryStorage()
     const auditor = createMockAuditor()
-    const core = createUnlighthouseCore({
-      config: { site: 'http://err-test' } as never,
-      auditor,
-      seeds: manualSeeds({
-        urls: ['http://err-test/'],
-      }),
-      crawler: parallelMapCrawler({ concurrency: 1 }),
-      storage,
-    })
+    const config = { site: 'http://err-test' } as never
     const server = await createMcpServer({
-      handlers: patchedHandlers,
+      handlers: {
+        ...handlers,
+        'pack.run': {
+          ...handlers['pack.run'],
+          async run() {
+            throw new UnlighthouseError({
+              code: 'PACK_NOT_FOUND',
+              message: 'Check `missing` is not registered. Call `pack.list` first.',
+              suggestion: 'Inspect routes via `scan.results` and `query.routes`.',
+              docsUrl: 'https://unlighthouse.dev/docs/checks',
+            })
+          },
+        },
+      },
       ctx: {
-        core,
+        core: createUnlighthouseCore({
+          config,
+          auditor,
+          seeds: manualSeeds({
+            urls: ['http://err-test/'],
+          }),
+          crawler: parallelMapCrawler({ concurrency: 1 }),
+          storage,
+        }),
         auditor,
         storage,
-        config: { site: 'http://err-test' } as never,
+        config,
         version: 'test',
       },
-      identity: { name: 'err-test', version: 'test' },
     })
     const [c, s] = InMemoryTransport.createLinkedPair()
     const errClient = new Client({ name: 'err-client', version: 'test' }, { capabilities: {} })
@@ -603,29 +577,20 @@ describe('mCP error projection', () => {
       errClient.connect(c),
     ])
 
-    let caught: unknown
-    try {
-      await errClient.callTool({
-        name: 'pack_run',
-        arguments: { scanId, pack: 'missing' },
-      })
-    }
-    catch (err) {
-      caught = err
-    }
-
-    expect(caught).toBeInstanceOf(McpError)
-    const mcpErr = caught as McpError
-    expect(mcpErr.message).toContain('[PACK_NOT_FOUND] Check `missing` is not registered. Call `pack_list` first.')
-    expect(mcpErr.message).toContain('Suggestion: Inspect registered checks via `pack_list`, or inspect routes via `scan_results` and `query_routes`.')
-    expect(mcpErr.message).toContain('Docs: https://unlighthouse.dev/docs/checks')
-    expect(mcpErr.message).not.toMatch(/\b(?:pack\.list|scan\.results|query\.routes)\b/)
-    expect(mcpErr.data).toMatchObject({
-      error: {
-        code: 'PACK_NOT_FOUND',
-        suggestion: 'Inspect registered checks via `pack.list`, or inspect routes via `scan.results` and `query.routes`.',
-        docsUrl: 'https://unlighthouse.dev/docs/checks',
-      },
+    const { isError, body } = await callOn(errClient, 'pack_run', { scanId, pack: 'missing' })
+    expect(isError).toBe(true)
+    expect(body.error).toMatchObject({
+      code: 'PACK_NOT_FOUND',
+      message: 'Check `missing` is not registered. Call `pack_list` first.',
+      suggestion: 'Inspect routes via `scan_results` and `query_routes`.',
+      docsUrl: 'https://unlighthouse.dev/docs/checks',
     })
+  })
+
+  it('answers a protocol error for a tool that does not exist', async () => {
+    await expect(client.callTool({
+      name: 'scan_delete',
+      arguments: { scanId },
+    })).rejects.toThrow(/Unknown tool: scan_delete/)
   })
 })

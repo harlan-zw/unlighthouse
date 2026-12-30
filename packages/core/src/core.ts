@@ -42,11 +42,13 @@ function generateScanId(): ScanId {
   return parseScanId(globalThis.crypto.randomUUID())
 }
 
+/** Fails to compile when an override reaches this point and nothing has read it. */
+function assertAllRead(_unread: Record<string, never>): void {}
+
 /**
  * Apply `UnlighthouseCoreRunOverrides` on top of the resolved config for a
- * single session. Returns a new object; never mutates the input. Unknown
- * override fields are no-ops. `categories` maps onto
- * `lighthouseOptions.onlyCategories` (Lighthouse-native shape).
+ * single session. Returns a new object; never mutates the input. `categories`
+ * maps onto `lighthouseOptions.onlyCategories` (Lighthouse-native shape).
  */
 function mergeOverrides(
   base: UnlighthouseConfig,
@@ -54,37 +56,40 @@ function mergeOverrides(
 ): UnlighthouseConfig {
   if (!overrides)
     return base
+  // `ciBuild` is not config. The scan lifecycle writes it on the scan row.
+  const { site, device, mode, categories, sampleSize, maxRoutes, ciBuild: _ciBuild, ...unread } = overrides
+  assertAllRead(unread)
   const next: UnlighthouseConfig = { ...base }
-  if (overrides.site)
-    next.site = overrides.site
+  if (site)
+    next.site = site
   // D-029: device may be Device | DeviceMatrix. `scanner.device` carries the
   // primary device (first element of the matrix) for back-compat with
   // adapters/UI reading config.scanner.device directly. The full matrix is
   // surfaced separately to orchestrate() via `normaliseDeviceMatrix`.
-  const primaryDevice = overrides.device
-    ? normaliseDeviceMatrix(overrides.device)[0]
+  const primaryDevice = device
+    ? normaliseDeviceMatrix(device)[0]
     : undefined
-  if (primaryDevice || overrides.sampleSize != null || overrides.maxRoutes != null || overrides.mode) {
+  if (primaryDevice || sampleSize != null || maxRoutes != null || mode) {
     next.scanner = {
       ...(base.scanner ?? {}),
       ...(primaryDevice
         ? { device: primaryDevice }
         : {}),
-      ...(overrides.sampleSize != null
-        ? { samples: overrides.sampleSize }
+      ...(sampleSize != null
+        ? { samples: sampleSize }
         : {}),
-      ...(overrides.maxRoutes != null
-        ? { maxRoutes: overrides.maxRoutes }
+      ...(maxRoutes != null
+        ? { maxRoutes }
         : {}),
-      ...(overrides.mode
-        ? { mode: overrides.mode }
+      ...(mode
+        ? { mode }
         : {}),
     }
   }
-  if (overrides.categories && overrides.categories.length) {
+  if (categories && categories.length) {
     next.lighthouseOptions = {
       ...(base.lighthouseOptions ?? {}),
-      onlyCategories: overrides.categories,
+      onlyCategories: categories,
     }
   }
   return next

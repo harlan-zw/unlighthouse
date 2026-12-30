@@ -52,11 +52,11 @@ describe('argsToInput JSON and flag normalization', () => {
     })
 
     expect(argsToInput(commands['scan.start'].input, {
-      'site': 'https://example.com',
-      'ci-build': '{"branch":"main","hash":"abc123"}',
-      'sample-size': '2',
-      'categories': 'performance,seo',
-      'device': 'mobile,desktop',
+      site: 'https://example.com',
+      ciBuild: '{"branch":"main","hash":"abc123"}',
+      sampleSize: '2',
+      categories: 'performance,seo',
+      device: 'mobile,desktop',
     })).toEqual({
       site: 'https://example.com',
       ciBuild: { branch: 'main', hash: 'abc123' },

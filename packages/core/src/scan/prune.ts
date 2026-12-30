@@ -49,6 +49,8 @@ export interface PruneResult {
 export interface PruneOptions {
   /** When true, report what would be deleted without mutating storage. */
   dryRun?: boolean
+  /** Delete only these scans, even when the policy selects more by now. */
+  only?: ReadonlySet<ScanId>
   /** Injected clock (ms since epoch) for `maxAgeDays`. Defaults to `Date.now()`. */
   now?: number
   /** Page size for walking the scan list. Defaults to 500. */
@@ -140,7 +142,7 @@ export async function pruneScans(
         reasons.push('count')
       if (ageCutoff != null && startedAtMs(scan) < ageCutoff)
         reasons.push('age')
-      if (reasons.length)
+      if (reasons.length && (opts.only?.has(scan.scanId) ?? true))
         candidates.push({ scan, reasons })
     })
 

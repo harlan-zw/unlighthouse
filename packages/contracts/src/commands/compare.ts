@@ -87,6 +87,7 @@ export type CompareReport = z.infer<typeof CompareReportSchema>
 // ── compare.run ─────────────────────────────────────────────────────────────
 export const CompareRun = defineCommand({
   name: 'compare.run',
+  effect: 'read',
   description: 'Compare two scans against metric and category thresholds.',
   input: z.object({
     baseScanId: ScanIdSchema,
@@ -100,6 +101,7 @@ export const CompareRun = defineCommand({
 // ── compare.markdown ────────────────────────────────────────────────────────
 export const CompareMarkdown = defineCommand({
   name: 'compare.markdown',
+  effect: 'read',
   description: 'Render a Markdown comparison summary for PR comments.',
   input: z.object({
     baseScanId: ScanIdSchema,
@@ -118,6 +120,7 @@ export const CompareMarkdown = defineCommand({
 // ── compare.findPrevious ────────────────────────────────────────────────────
 export const CompareFindPrevious = defineCommand({
   name: 'compare.findPrevious',
+  effect: 'read',
   description: 'Find the most recent prior scan for a site, device, and branch.',
   input: z.object({
     site: UrlSchema,
@@ -172,6 +175,7 @@ export type CompareRouteRow = z.infer<typeof CompareRouteRowSchema>
 
 export const CompareDetail = defineCommand({
   name: 'compare.detail',
+  effect: 'read',
   description: 'Compare two scans route by route with all metrics.',
   input: z.object({
     baseScanId: ScanIdSchema,

@@ -1,11 +1,13 @@
 // history.* handlers.
 
+import type { PruneResult } from '../../scan/prune'
 import type { Handler } from './types'
 import { HistoryList, HistoryPrune, HistoryRescan } from '@unlighthouse/contracts/commands'
 import { UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { normaliseDeviceMatrix } from '@unlighthouse/contracts/types/atoms'
 import { aggregatePersistedScanSummary } from '../../scan/lifecycle'
 import { pruneScans } from '../../scan/prune'
+import { sha1Hex } from '../../util/sha1'
 
 export const historyList: Handler<typeof HistoryList> = {
   command: HistoryList,
@@ -49,9 +51,20 @@ export const historyRescan: Handler<typeof HistoryRescan> = {
   },
 }
 
+/** The text that a caller sends back to delete exactly the scans in this preview. */
+function confirmTextFor(preview: PruneResult): string | null {
+  const scanIds = preview.deletions.map(deletion => deletion.scanId).sort()
+  if (scanIds.length === 0)
+    return null
+  const noun = scanIds.length === 1
+    ? 'scan'
+    : 'scans'
+  return `delete ${scanIds.length} ${noun} ${sha1Hex(scanIds.join('\n')).slice(0, 8)}`
+}
+
 // D-044: enforce retention. Merges `ctx.config.retention` with per-call
 // overrides (input wins where present) and runs `pruneScans` over the Storage
-// port. Dry-run reports what would be deleted without mutating.
+// port. Without `confirm` it reports what a confirmed call deletes.
 export const historyPrune: Handler<typeof HistoryPrune> = {
   command: HistoryPrune,
   async run(input, ctx) {
@@ -61,7 +74,21 @@ export const historyPrune: Handler<typeof HistoryPrune> = {
       maxAgeDays: input.maxAgeDays ?? base.maxAgeDays,
       keepCiBaselines: input.keepCiBaselines ?? base.keepCiBaselines,
     }
-    const result = await pruneScans(ctx.storage, retention, { dryRun: input.dryRun })
-    return HistoryPrune.output.parse(result)
+    const preview = await pruneScans(ctx.storage, retention, { dryRun: true })
+    const confirm = confirmTextFor(preview)
+    if (input.confirm === undefined)
+      return HistoryPrune.output.parse({ ...preview, confirm })
+    if (input.confirm !== confirm) {
+      throw new UnlighthouseError({
+        code: 'INPUT_INVALID',
+        message: 'history.prune: confirm does not match the scans that this policy selects now. No scan was deleted.',
+        suggestion: 'Call history.prune without confirm, read the preview, then send its confirm text with the same policy.',
+      })
+    }
+    const result = await pruneScans(ctx.storage, retention, {
+      dryRun: false,
+      only: new Set(preview.deletions.map(deletion => deletion.scanId)),
+    })
+    return HistoryPrune.output.parse({ ...result, confirm: null })
   },
 }

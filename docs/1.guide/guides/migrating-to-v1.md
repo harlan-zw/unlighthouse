@@ -161,6 +161,37 @@ export async function createServer(options: CreateMcpServerOptions) {
 }
 ```
 
+## Commands, HTTP API, and MCP tools
+
+These rules changed after `1.0.0-beta.8`. They apply to CLI subcommands, the HTTP API, and MCP tools.
+
+**An unknown key is an error.** Every command rejects a key, flag, or argument that it does not know, at every depth.
+The error is `INPUT_INVALID`: HTTP status 400, exit code 2. Earlier betas ignored the key and used the default.
+An HTTP body that is not a JSON object is the same error.
+For `scan.import`, send only the metric fields and `device` in `routes`. Remove `scanId` and the blob keys from rows that you copy from `scan.results`.
+
+**`history.prune` previews by default.** Remove `dryRun` from the input.
+Call the command without `confirm` to get the preview. To delete the listed scans, call it again with the `confirm` text from the preview.
+
+```sh
+unlighthouse history prune --maxScansPerSite 20
+unlighthouse history prune --maxScansPerSite 20 --confirm "delete 12 scans 3f9a1c2b"
+```
+
+Automatic retention from the `retention` config does not change.
+
+**`scan.start` has no `auditor` input.** The field had no effect.
+Select the auditor with `--auditor`, with the `auditor` config, or for one URL with `route.rescan`.
+
+**`assert evaluate` exits with code 1 when an assertion fails.** It still prints the result first.
+
+**CLI usage errors exit with code 2.** A missing flag or an unknown subcommand exited with code 1.
+With `--agent`, stderr has the JSON error envelope and stdout stays empty.
+
+**A failed MCP tool returns a result with `isError: true`.** Its text is the JSON error envelope. Earlier betas raised a protocol error.
+
+Commands that you define with `defineCommand` must state an `effect`: `read`, `write`, `destroy`, or `scan`.
+
 ## Programmatic scans
 
 Replace `createUnlighthouse(userConfig, provider)` with `createUnlighthouseHost({ userConfig, behavior })`.

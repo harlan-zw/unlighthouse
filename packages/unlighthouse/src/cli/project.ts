@@ -11,6 +11,7 @@ import type { ArgsDef, CommandDef } from 'citty'
 import { commandEntries, isAsyncIterable } from '@unlighthouse/contracts/commands'
 import { ErrorCodes, UnlighthouseError } from '@unlighthouse/contracts/errors'
 import { z } from 'zod'
+import { readFlags } from './command-line'
 
 const WRAPPER_TYPES = new Set([
   'optional',
@@ -36,7 +37,8 @@ const JSON_ARRAY_ELEMENT_TYPES = new Set([
 ])
 const TERMINAL_SCAN_STATUSES = new Set(['complete', 'error', 'cancelled'])
 
-const SHARED_CONTEXT_FLAGS: ArgsDef = {
+/** Flags that every projected subcommand reads, before or after its name. */
+export const SHARED_CONTEXT_FLAGS: ArgsDef = {
   site: { type: 'string', description: 'Target site URL (overrides config).' },
   root: { type: 'string', description: 'Working directory for reading config and scan storage.' },
   auditor: { type: 'string', description: 'Audit backend: riplh (default), local (Chrome Lighthouse), psi, crux, or mock.' },
@@ -111,24 +113,12 @@ function unionHasArrayBranch(base: ZodInternal | undefined): boolean {
   })
 }
 
-function toKebabCase(key: string): string {
-  return key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
-}
-
-function toCamelCase(key: string): string {
-  return key.replace(/-([a-z0-9])/g, (_, ch: string) => ch.toUpperCase())
-}
-
-function lookupArg(args: Record<string, unknown>, key: string): unknown {
-  if (args[key] !== undefined)
-    return args[key]
-  const kebab = toKebabCase(key)
-  if (kebab !== key && args[kebab] !== undefined)
-    return args[kebab]
-  const camel = toCamelCase(key)
-  if (camel !== key && args[camel] !== undefined)
-    return args[camel]
-  return undefined
+/** A list of plain words, which a caller can also write as a repeated flag. */
+function isWordList(field: ZodInternal): boolean {
+  const { base } = unwrap(field)
+  return base?.def?.type === 'array'
+    ? !isComplexJsonField(base)
+    : base?.def?.type === 'union' && unionHasArrayBranch(base)
 }
 
 function parseJsonFlag(key: string, raw: string): unknown {
@@ -157,8 +147,9 @@ function parseJsonFlag(key: string, raw: string): unknown {
  * Derive citty flags from a command's Zod object input. Booleans project as
  * `--flag`; everything else (string / number / enum / array / object / record)
  * is captured as a string and coerced back on execution (`argsToInput`).
- * Non-optional fields are marked `required`. Keys stay verbatim (camelCase) so
- * the mapping is lossless.
+ * Help marks a required field, but citty does not check it: the input schema is
+ * the only judge, so a missing flag fails the same way as a missing HTTP field.
+ * Keys stay verbatim (camelCase) so the mapping is lossless.
  */
 export function cittyFlagsFor(input: z.ZodType): ArgsDef {
   const args: ArgsDef = {}
@@ -168,7 +159,10 @@ export function cittyFlagsFor(input: z.ZodType): ArgsDef {
   for (const [key, field] of Object.entries(shape)) {
     const { base, required } = unwrap(field)
     const kind = base?.def?.type
-    const description = descriptionOf(field)
+    const description = [
+      descriptionOf(field),
+      required && '(Required)',
+    ].filter(Boolean).join(' ')
     const arg: Record<string, unknown> = kind === 'boolean'
       ? { type: 'boolean' }
       : { type: 'string' }
@@ -176,26 +170,27 @@ export function cittyFlagsFor(input: z.ZodType): ArgsDef {
       arg.valueHint = 'json'
     if (description)
       arg.description = description
-    if (required)
-      arg.required = true
     args[key] = arg as ArgsDef[string]
   }
   return args
 }
 
-/** Rebuild a command input object from parsed citty args, coercing per Zod type. */
+/** Rebuild a command input object from the text of its flags, coercing per Zod type. */
 export function argsToInput(input: z.ZodType, args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   if (!(input instanceof z.ZodObject))
     return out
   const shape = input.shape as Record<string, ZodInternal>
   for (const [key, field] of Object.entries(shape)) {
-    let value = lookupArg(args, key)
+    let value = args[key]
     if (value === undefined)
       continue
     const base = unwrap(field).base
     const kind = base?.def?.type
-    if (kind === 'number' && typeof value === 'string') {
+    if (Array.isArray(value)) {
+      value = value.flatMap(text => String(text).split(',')).map(text => text.trim()).filter(Boolean)
+    }
+    else if (kind === 'number' && typeof value === 'string') {
       value = value.trim() === ''
         ? value
         : Number(value)
@@ -426,11 +421,14 @@ async function resolveQuerySqlCliInput(
 
 function leafCommand(name: CommandName, cmd: Command, flags: ArgsDef, opts: CliProjectionOptions): CommandDef {
   const verb = cmd.name.split('.').pop() ?? cmd.name
+  const commandArgs = buildCommandArgs(name, flags)
+  const isList = (key: string) => key in cmd.input.shape && isWordList(cmd.input.shape[key] as ZodInternal)
   return {
     meta: { name: verb, description: cmd.description },
-    args: buildCommandArgs(name, flags),
-    async run({ args }) {
+    args: commandArgs,
+    async run({ rawArgs }) {
       try {
+        const args = readFlags(rawArgs, commandArgs, isList)
         const { createCommandExecutor } = await import('@unlighthouse/core/api/handlers')
         const handlers = typeof opts.handlers === 'function'
           ? await opts.handlers()
@@ -441,9 +439,9 @@ function leafCommand(name: CommandName, cmd: Command, flags: ArgsDef, opts: CliP
           resolvedCtx ??= await opts.createCtx()
           return resolvedCtx
         }
-        let raw = argsToInput(cmd.input, args as Record<string, unknown>)
+        let raw = argsToInput(cmd.input, args)
         if (name === 'query.sql')
-          raw = await resolveQuerySqlCliInput(raw, args as Record<string, unknown>)
+          raw = await resolveQuerySqlCliInput(raw, args)
         const result = await executor.execute(name, raw, getCtx)
 
         if (name === 'scan.start') {
@@ -471,6 +469,9 @@ function leafCommand(name: CommandName, cmd: Command, flags: ArgsDef, opts: CliP
         }
         else {
           await opts.emit(cmd, result)
+          const failure = cmd.failure?.(result)
+          if (failure)
+            throw new UnlighthouseError({ code: failure })
         }
         await opts.onComplete?.(cmd)
         return result

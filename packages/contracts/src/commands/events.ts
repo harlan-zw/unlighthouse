@@ -28,6 +28,7 @@ const QueryBool = z.preprocess(
 // Streaming. Returns AsyncIterable<HookEvent>.
 export const EventsSubscribe = defineCommand({
   name: 'events.subscribe',
+  effect: 'read',
   description:
     'Subscribe to the live scan event stream, optionally filtered by scanId or event name.',
   streaming: true,
@@ -50,6 +51,7 @@ export const EventsSubscribe = defineCommand({
 // + live events for an in-flight scan.
 export const EventsTail = defineCommand({
   name: 'events.tail',
+  effect: 'read',
   description:
     'Read stored events for a scan, optionally following live events while running.',
   streaming: true,

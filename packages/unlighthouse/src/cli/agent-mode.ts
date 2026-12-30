@@ -3,6 +3,8 @@
 // forward-compat seam), no ANSI, no prompts; maps UnlighthouseError.code to an
 // exit code via each command's `exitCodes`.
 
+import type { Command } from '@unlighthouse/contracts/commands'
+import type { ErrorCode } from '@unlighthouse/contracts/errors'
 import { createErrorEnvelope, UnlighthouseError } from '@unlighthouse/contracts/errors'
 
 /** Base URL the emitted JSON Schemas (D-037) are served from. */
@@ -14,11 +16,10 @@ export function schemaUrl(commandName: string, kind: 'input' | 'output'): string
 
 /** True when output should be machine-readable NDJSON rather than human text. */
 export function isAgentMode(argv: string[] = process.argv): boolean {
-  if (argv.includes('--agent'))
-    return true
-  if (argv.includes('--no-agent'))
-    return false
-  return !process.stdout.isTTY
+  const flag = argv.findLast(word => /^--(?:no-)?agent(?:=|$)/.test(word))
+  return flag === undefined
+    ? !process.stdout.isTTY
+    : !/^--no-agent|=(?:false|0)$/.test(flag)
 }
 
 /** Stamp a `$schema` URL onto an emitted object (arrays/scalars pass through). */
@@ -42,9 +43,9 @@ export function writeNdjson(value: unknown): void {
  * map (structured-error code -> exit code) wins; otherwise validation failures
  * exit 2 (usage) and everything else exits 1.
  */
-export function exitCodeForError(err: unknown, cmd?: { exitCodes?: Record<string, number> }): number {
+export function exitCodeForError(err: unknown, cmd?: Pick<Command, 'exitCodes'>): number {
   if (err instanceof UnlighthouseError) {
-    const mapped = cmd?.exitCodes?.[err.code]
+    const mapped = cmd?.exitCodes?.[err.code as ErrorCode]
     if (typeof mapped === 'number')
       return mapped
     if (err.category === 'validation')
@@ -61,5 +62,7 @@ export function emitError(err: unknown, agent: boolean, env: NodeJS.ProcessEnv =
     return
   }
   const e = envelope.error
-  process.stderr.write(`[${e.code}] ${e.message}\n`)
+  process.stderr.write(`[${e.code}] ${e.message}\n${e.suggestion
+    ? `${e.suggestion}\n`
+    : ''}`)
 }

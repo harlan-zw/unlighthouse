@@ -18,6 +18,7 @@ import { defineCommand } from './define'
 // ── route.get ──────────────────────────────────────────────────────────────
 export const RouteGet = defineCommand({
   name: 'route.get',
+  effect: 'read',
   description: 'Get route metrics, category scores, audit findings, screenshot URL, and Lighthouse provenance for one URL.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -61,6 +62,7 @@ export const RouteGet = defineCommand({
 // ── route.audits ───────────────────────────────────────────────────────────
 export const RouteAudits = defineCommand({
   name: 'route.audits',
+  effect: 'read',
   description: 'Get audit findings and detail items for one route, optionally filtered by category.',
   input: z.object({
     scanId: ScanIdSchema,
@@ -95,6 +97,7 @@ export const RouteAudits = defineCommand({
 // ── route.rescan ────────────────────────────────────────────────────────────
 export const RouteRescan = defineCommand({
   name: 'route.rescan',
+  effect: 'scan',
   description: 'Re-audit one URL in an existing scan. Optionally override the auditor or riplh layer.',
   input: z.object({
     scanId: ScanIdSchema,
