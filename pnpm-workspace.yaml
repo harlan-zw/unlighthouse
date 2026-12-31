@@ -145,7 +145,7 @@ catalogs:
     tailwindcss: ^4.3.5
     ufo: ^1.6.4
     vue: ^3.5.46
-    ws: ^8.23.0
+    ws: ^8.23.4
   devframe:
     '@fontsource-variable/fira-code': ^5.3.1
     '@fontsource-variable/hubot-sans': ^5.3.1

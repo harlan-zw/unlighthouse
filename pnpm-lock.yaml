@@ -230,8 +230,8 @@ catalogs:
       specifier: ^3.5.46
       version: 3.5.46
     ws:
-      specifier: ^8.23.0
-      version: 8.23.0
+      specifier: ^8.23.4
+      version: 8.23.4
   devframe:
     '@fontsource-variable/fira-code':
       specifier: ^5.3.1
@@ -259,8 +259,8 @@ catalogs:
       version: 1.4.0
 
 overrides:
-  '@vercel/queue>@vercel/oidc': 3.8.1
   '@nuxt/kit': 4.6.4
+  '@vercel/queue>@vercel/oidc': 3.8.1
   nuxt: 4.6.4
   vite: 8.3.8
 
@@ -459,7 +459,7 @@ importers:
         version: 2.2.0
       ws:
         specifier: catalog:dependencies
-        version: 8.23.0
+        version: 8.23.4
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -572,7 +572,7 @@ importers:
         version: 3.3.14(@typescript/typescript6@6.0.2)
       ws:
         specifier: catalog:dependencies
-        version: 8.23.0
+        version: 8.23.4
 
   packages/github-action:
     devDependencies:
@@ -736,7 +736,7 @@ importers:
         version: 2.2.0
       ws:
         specifier: catalog:dependencies
-        version: 8.23.0
+        version: 8.23.4
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -9478,6 +9478,18 @@ packages:
 
   ws@8.23.0:
     resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -20457,6 +20469,8 @@ snapshots:
   ws@8.21.0: {}
 
   ws@8.23.0: {}
+
+  ws@8.23.4: {}
 
   wsl-utils@0.3.1:
     dependencies:
